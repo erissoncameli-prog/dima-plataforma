@@ -437,21 +437,13 @@ function gerarLayout(tituloPagina, paginaAtiva) {
           </div>
           <!-- USER MENU -->
           <div style="position:relative" id="user-menu-wrap">
-            <button id="user-avatar-btn" onclick="toggleUserMenu()"
-              title="${esc(u?.nome_completo || 'Usuário')}"
-              style="width:36px;height:36px;border-radius:50%;padding:0;overflow:hidden;
-                background:linear-gradient(135deg,#F4D35E,#D4A017);
-                color:#1F4E2C;font-size:11px;font-weight:700;
-                display:flex;align-items:center;justify-content:center;
-                cursor:pointer;border:2px solid transparent;
-                box-shadow:0 1px 6px rgba(0,0,0,.15);transition:border-color .15s"
-              onmouseover="this.style.borderColor='rgba(31,78,44,.35)'"
-              onmouseout="this.style.borderColor='transparent'">
+            <button id="user-avatar-btn" class="tb-avatar${u?.avatar_url ? ' com-foto' : ''}" onclick="toggleUserMenu()"
+              title="${esc(u?.nome_completo || 'Usuário')}" aria-label="Menu da conta: ${esc(u?.nome_completo || 'Usuário')}">
               ${u?.avatar_url
-                ? `<img src="${u.avatar_url}" alt="${iniciais}" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display='none'">`
+                ? `<img src="${esc(u.avatar_url)}" alt="" decoding="async" onerror="this.remove();this.parentNode&&this.parentNode.classList.remove('com-foto')">${iniciais}`
                 : iniciais}
             </button>
-            <div id="user-menu-dropdown" style="display:none;position:absolute;right:0;top:46px;
+            <div id="user-menu-dropdown" style="display:none;position:absolute;right:0;top:62px;
               width:284px;background:#fff;border:1px solid rgba(0,0,0,.12);
               border-radius:12px;box-shadow:0 6px 28px rgba(0,0,0,.16);z-index:1000;overflow:hidden">
               <div style="padding:22px 20px 16px;text-align:center;background:#fafafa;border-bottom:1px solid #efefef">

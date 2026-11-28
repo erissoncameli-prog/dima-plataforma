@@ -38,11 +38,20 @@ body.dima-saindo .main-content {
      html.sb-sem-anim desliga as animações nesse 1º desenho (sem "pulo" ao abrir a página).
    - Troca de tela: View Transitions (global.css); a aba e o menu ficam no lugar e só a
      aba desliza. Sem suporte, a aba desliza na própria página antes de sair.          */
+/* Cor do menu escolhida pela pessoa, no html: o menu lateral e a faixa de saudação da Visão Geral
+   (css/visao-geral.css) leem daqui. --menu-tx = texto sobre essa cor. */
+:root { --menu-bg: #0E3A42; --menu-bg-2: #0A2E35; --menu-tx: #FFFFFF; --menu-linha: rgba(255,255,255,.35); }
+html[data-menu-cor="verde"]    { --menu-bg: #2A6139; --menu-bg-2: #163A21; }
+html[data-menu-cor="floresta"] { --menu-bg: #12241B; --menu-bg-2: #0C1A13; }
+html[data-menu-cor="grafite"]  { --menu-bg: #1A1D23; --menu-bg-2: #131519; }
+html[data-menu-cor="musgo"]    { --menu-bg: #33423A; --menu-bg-2: #28342D; }
+html[data-menu-cor="claro"]    { --menu-bg: #F6F7F5; --menu-bg-2: #EDF0EC; --menu-tx: #1F2A24; --menu-linha: rgba(16,40,24,.16); }
+
 .sidebar {
   /* Cores do menu = tokens. A cor escolhida pela pessoa vem de html[data-menu-cor] (layout.js,
      localStorage dima_menu_cor); sem escolha = Petróleo. Cor nova = um bloco de tokens abaixo. */
-  --sb-bg:     #0E3A42;
-  --sb-bg-2:   #0A2E35;
+  --sb-bg:     var(--menu-bg);
+  --sb-bg-2:   var(--menu-bg-2);
   --sb-borda:  rgba(255,255,255,.12);
   --sb-hover:  rgba(255,255,255,.09);
   --sb-tx:     rgba(226,238,240,.86);
@@ -59,29 +68,24 @@ body.dima-saindo .main-content {
   transition: width .3s cubic-bezier(.2,.8,.2,1);
 }
 html[data-menu-cor="verde"] .sidebar {
-  --sb-bg: #2A6139; --sb-bg-2: #163A21;
   --sb-borda: rgba(255,255,255,.14); --sb-hover: rgba(255,255,255,.10);
   --sb-tx: rgba(240,247,242,.86); --sb-tx-2: #F3F8F4; --sb-tx-3: rgba(240,247,242,.55);
   --sb-aba-tx: var(--verde, #1F4E2C);
 }
 html[data-menu-cor="floresta"] .sidebar {
-  --sb-bg: #12241B; --sb-bg-2: #0C1A13;
   --sb-tx: rgba(214,228,219,.86); --sb-tx-2: #EDF4EF; --sb-tx-3: rgba(214,228,219,.52);
   --sb-aba-tx: var(--verde, #1F4E2C);
 }
 html[data-menu-cor="grafite"] .sidebar {
-  --sb-bg: #1A1D23; --sb-bg-2: #131519;
   --sb-borda: rgba(255,255,255,.10); --sb-hover: rgba(255,255,255,.07);
   --sb-tx: rgba(222,225,231,.86); --sb-tx-2: #F1F2F5; --sb-tx-3: rgba(222,225,231,.50);
   --sb-aba-tx: var(--verde, #1F4E2C);
 }
 html[data-menu-cor="musgo"] .sidebar {
-  --sb-bg: #33423A; --sb-bg-2: #28342D;
   --sb-tx: rgba(228,235,230,.88); --sb-tx-2: #F2F6F3; --sb-tx-3: rgba(228,235,230,.56);
   --sb-aba-tx: #2E3B33;
 }
 html[data-menu-cor="claro"] .sidebar {
-  --sb-bg: #F6F7F5; --sb-bg-2: #F1F3F0;
   --sb-borda: rgba(16,40,24,.10); --sb-hover: rgba(16,40,24,.06);
   --sb-tx: #3B4540; --sb-tx-2: #1F2A24; --sb-tx-3: #6E7A72;
   --sb-forte: #13261A; --sb-aba-tx: #FFFFFF; --sb-ouro: #B7850F;
@@ -213,3 +217,23 @@ html[data-menu-cor="claro"] .sidebar .lang-btn.ativo { color: #fff; }
 }
 .sb-cor[aria-pressed="true"] { box-shadow: 0 0 0 2px #1F4E2C; }
 .sb-cor:focus-visible { outline: 2px solid #1F4E2C; outline-offset: 2px; }
+
+/* ── Foto do usuário no topo (layout.js, #user-avatar-btn) ──────────────────
+   54 px; com foto não há fundo dourado nem borda transparente por trás (o anel dourado
+   comia a imagem). A foto é o arquivo original, enquadrada um pouco acima do centro (rosto). */
+.tb-avatar {
+  position: relative; width: 54px; height: 54px; flex: none; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; overflow: hidden; cursor: pointer;
+  background: linear-gradient(135deg, #F4D35E, #D4A017); color: #1F4E2C; font: inherit; font-size: 15px; font-weight: 700;
+  border: 0; box-shadow: 0 0 0 2px #fff, 0 2px 10px rgba(0,0,0,.18);
+  transition: box-shadow .15s, transform .15s;
+}
+.tb-avatar.com-foto { background: #E9ECEA; color: transparent; }
+.tb-avatar img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: 50% 30%; image-rendering: auto; border-radius: 50%;
+}
+.tb-avatar:hover { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(31,78,44,.35), 0 2px 10px rgba(0,0,0,.18); }
+.tb-avatar:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1F4E2C; }
+html[data-tema="escuro"] .tb-avatar { box-shadow: 0 0 0 2px #1B2620, 0 2px 10px rgba(0,0,0,.4); }
+@media (max-width: 768px) { .tb-avatar { width: 44px; height: 44px; font-size: 13px; } }

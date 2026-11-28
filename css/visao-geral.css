@@ -195,9 +195,25 @@ body.dgm .vg-citacao { font-size: 12px; color: var(--erro-txt);
 body.dgm .vg-vazio { padding: 20px 0; text-align: center; color: var(--txt-3); font-size: 13px; display: flex; gap: 8px; justify-content: center; align-items: center; }
 
 /* faixa de saudação (Minhas tarefas) */
-body.dgm .vg-saud { background: linear-gradient(135deg, var(--pri-700), var(--pri-900)); color: #fff; border-radius: var(--r-card);
+/* Mesma cor do menu lateral (--menu-*, css/sidebar.css), em vidro: cor translúcida sobre o fundo da página,
+   desfoque, reflexo claro no alto e borda fina de luz (estilo "liquid glass"). */
+body.dgm .vg-saud {
+  position: relative; isolation: isolate; overflow: hidden;
+  color: var(--menu-tx); border-radius: 20px;
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--menu-bg) 80%, transparent) 0%,
+    color-mix(in srgb, var(--menu-bg-2) 88%, transparent) 100%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid color-mix(in srgb, #fff 28%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.30), inset 0 -1px 0 rgba(0,0,0,.08), 0 8px 24px -12px color-mix(in srgb, var(--menu-bg) 55%, transparent);
   padding: 20px 22px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: center; }
-html[data-tema="escuro"] body.dgm .vg-saud { background: linear-gradient(135deg, #1C4A33, #10291C); }
+body.dgm .vg-saud::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(120% 90% at 0% 0%, rgba(255,255,255,.22), transparent 55%),
+              linear-gradient(180deg, rgba(255,255,255,.10), transparent 45%); }
+html[data-tema="escuro"] body.dgm .vg-saud { border-color: rgba(255,255,255,.12); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 8px 24px -14px rgba(0,0,0,.6); }
+html[data-tema="escuro"] body.dgm .vg-saud::before { opacity: .45; }
+html[data-menu-cor="claro"] body.dgm .vg-saud { border-color: rgba(16,40,24,.10); box-shadow: inset 0 1px 0 #fff, 0 8px 24px -16px rgba(16,40,24,.35); }
+html[data-menu-cor="claro"][data-tema="escuro"] body.dgm .vg-saud { --menu-bg: #26302A; --menu-bg-2: #1C241F; --menu-tx: #EEF3EF; --menu-linha: rgba(255,255,255,.3); }
 body.dgm .vg-saud h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
 body.dgm .vg-saud p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
 body.dgm .vg-saud-n { display: flex; gap: 22px; flex-wrap: wrap; }
@@ -205,11 +221,11 @@ body.dgm .vg-saud-n div { display: flex; flex-direction: column; }
 body.dgm .vg-saud-n b { font-family: var(--font-mono); font-size: 22px; font-weight: 500; }
 body.dgm .vg-saud-n span { font-size: 12px; opacity: .8; }
 /* Editais abertos na faixa de saudação: botão que leva ao painel "Editais publicados" */
-body.dgm .vg-saud-n .vg-saud-ed { display: inline-flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid rgba(255,255,255,.35);
-  border-radius: 10px; background: rgba(255,255,255,.12); color: #fff; font: inherit; cursor: pointer; text-align: left; }
+body.dgm .vg-saud-n .vg-saud-ed { display: inline-flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--menu-linha);
+  border-radius: 12px; background: color-mix(in srgb, var(--menu-tx) 10%, transparent); color: var(--menu-tx); font: inherit; cursor: pointer; text-align: left; }
 body.dgm .vg-saud-n .vg-saud-ed[hidden] { display: none; }
-body.dgm .vg-saud-n .vg-saud-ed:hover { background: rgba(255,255,255,.2); }
-body.dgm .vg-saud-n .vg-saud-ed:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+body.dgm .vg-saud-n .vg-saud-ed:hover { background: color-mix(in srgb, var(--menu-tx) 18%, transparent); }
+body.dgm .vg-saud-n .vg-saud-ed:focus-visible { outline: 2px solid var(--menu-tx); outline-offset: 2px; }
 body.dgm .vg-saud-ed-t { display: flex; flex-direction: column; white-space: nowrap; }
 @media (max-width: 560px) { body.dgm .vg-saud-n .vg-saud-ed { width: 100%; } body.dgm .vg-saud-ed > .vg-ic.p { display: none; } }
 body.dgm .vg-saud-ed em { white-space: nowrap; font-style: normal; font-size: 11px; font-weight: 600; background: #FFE8A3; color: #5C3D00; border-radius: 999px; padding: 2px 8px; }
