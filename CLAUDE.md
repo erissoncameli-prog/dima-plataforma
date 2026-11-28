@@ -1688,6 +1688,11 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
 - **Responsável (usuário) de subtarefa** entra como observador, mas age na própria subtarefa sem editar a tarefa: `fn_subtarefa_concluir`,
   `fn_comentar_subtarefa` (comentário com `checklist_id`) e policy `anexo_insert_subtarefa`; no painel, "Responder ou anexar"/"Concluir"
   na subtarefa (`subMinha`, `faixaPapel`) e selo "Sua subtarefa". O e-mail da subtarefa responde para o código **da subtarefa**.
+- **Tarefa criada pelo sistema também manda e-mail** (migração `20261128_tarefa_email_fila`; caso TR-084): tarefa que nasce
+  dentro do banco (sem tela para chamar `enviar-email-tarefa`) entra em `tarefa_email_fila` por `fn_tarefa_email_enfileirar(tarefa,
+  evento, destinatarios)`; o cron `tarefas-emails` (a cada minuto, só com pendência) chama `enviar-email-tarefa {acao:'drenar'}`, que
+  envia e marca `enviado_em` (até 5 tentativas; `erro`/`resultado` na linha). Já usam: tarefas de devolução de viagem
+  (`fn_viagem_dev_criar_tarefa`). Função nova do banco que cria tarefa para alguém = chamar `fn_tarefa_email_enfileirar`, senão sai só o sino.
 - Bucket `tarefas-anexos`: caminho **sempre** `<tarefa_id>/<arquivo>` — as policies de storage leem a 1ª pasta (`fn_tarefa_id_do_path`) e aplicam o acesso da tarefa (ver/anexar: `fn_pode_ver_tarefa`; apagar: `fn_tarefa_pode_editar`). Arquivo fora desse padrão fica inacessível ao cliente.
 
 ### Lista de presença das reuniões (⚠️ ler antes de mexer em `presenca_*`)
@@ -1810,6 +1815,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 | `corrigir-tdr` | Correção automática de TDR | ❌ |
 | `sugerir-correcoes-tdr` | Sugestões de melhoria de TDR | ❌ |
 | `traduzir-contrato` | Tradução de contrato PT→EN | ❌ |
+| `enviar-email-tarefa` | E-mails do Painel de Tarefas (atribuição, prazo, comentário, subtarefa, revisão, reunião .ics, edital) chamados pela tela; `{acao:'drenar'}` (cron `tarefas-emails`) envia a fila `tarefa_email_fila` das tarefas criadas pelo sistema | ✅ |
 | `enviar-email-viagem` | Notificação de viagem aprovada | ✅ |
 | `enviar-email-produto` | Notificação de produto (entregue, aprovado, devolvido, pago) e envio à UNESCO com anexos; um envio por vez com nova tentativa; grava `produto_notif_log` com `detalhes` por destinatário; `reenviar_unesco:true` reenvia só à UNESCO | ✅ |
 | `notificar-unesco-conclusao` | Notificação UNESCO de conclusão | ✅ |
