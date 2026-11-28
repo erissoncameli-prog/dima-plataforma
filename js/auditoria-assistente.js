@@ -89,6 +89,8 @@ function setChatExecucao(id, dt) {
   const sub = document.getElementById('chat-header-sub')
   if (sub) sub.textContent = 'Auditoria de ' + (dt ? fmtDtHr(dt) : '?')
 }
+// execução que js/auditoria.js mostrou antes de este arquivo carregar
+if (window._auChatPendente) { setChatExecucao.apply(null, window._auChatPendente); window._auChatPendente = null }
 
 function toggleChat(forcar) {
   const abrir = typeof forcar === 'boolean' ? forcar : !_chatAberto

@@ -9,8 +9,8 @@
   (`js/kpi-graficos.js`; regras no CLAUDE.md), e a caixa **"Gráficos nos números do topo"** no menu do usuário para desligar tudo.
   Conferido com banco falso (`tests/kpi-graficos/conferir.js`, Edge): 15 telas × 3 larguras × 2 temas + a caixa. Ficaram sem gráfico
   de propósito: Usuários, ROPA, Presença e Diagnóstico. **Falta:** conferir com dados reais. Mudança de contagem: TDR em licitação saiu
-  de "Em andamento"; "Atrasados" não conta cancelado. Risco visto no teste: na Auditoria, `js/auditoria.js` chama `setChatExecucao`
-  (de `js/auditoria-assistente.js`, carregado depois) — se o banco responder antes de o 2º script carregar, a tela para.
+  de "Em andamento"; "Atrasados" não conta cancelado. Corrigido junto: a Auditoria parava se o banco respondesse antes de
+  `js/auditoria-assistente.js` carregar (`setChatExecucao` ainda não existia); agora a execução fica em `window._auChatPendente`.
 
 - **Lista de presença — relatório (28/11, fim da tarde), no ar:** PDF A4 **sempre em paisagem**, uma página por reunião, todos os
   campos (sexo, raça e idade para coordenação/super_admin) e **resumo por sexo e faixa de idade** de cada reunião (+ resumo geral

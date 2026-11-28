@@ -191,7 +191,10 @@ async function carregarExecucao(execucaoId) {
 
 async function mostrarExecucao(execucao) {
   _execAtual = execucao
-  setChatExecucao(execucao.id, execucao.concluido_em)
+  // o assistente (js/auditoria-assistente.js) carrega depois deste arquivo: se o banco responder antes,
+  // a execução fica guardada e o assistente a pega ao carregar (sem isso a tela parava aqui)
+  if (typeof setChatExecucao === 'function') setChatExecucao(execucao.id, execucao.concluido_em)
+  else window._auChatPendente = [execucao.id, execucao.concluido_em]
   renderFaixa()
   document.querySelectorAll('.au-hr').forEach(function (r) { r.classList.toggle('on', r.dataset.exec === execucao.id) })
   await carregarAchados(execucao.id)

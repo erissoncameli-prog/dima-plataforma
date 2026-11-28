@@ -148,7 +148,7 @@ const VISTAS = [['computador', { width: 1600, height: 900 }], ['notebook', { wid
         pg.on('pageerror', e => erros.push(e.message))
         await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
         await pg.route(/cdnjs\.cloudflare\.com|fonts\.(googleapis|gstatic)\.com|unpkg\.com/, r => r.fulfill({ body: '' }))
-        await pg.addInitScript(t => { try { localStorage.setItem('dima_ultima_atividade', String(Date.now())); localStorage.setItem('diag_tema', t); localStorage.setItem('siguc_guia_plataforma', '{"visto":true}') } catch (e) {} ; window.setChatExecucao = function () {} /* banco falso responde antes de o assistente carregar */ }, tema)
+        await pg.addInitScript(t => { try { localStorage.setItem('dima_ultima_atividade', String(Date.now())); localStorage.setItem('diag_tema', t); localStorage.setItem('siguc_guia_plataforma', '{"visto":true}') } catch (e) {} }, tema)
         await pg.goto(`${BASE}/pages/${pag}.html`)
         await pg.waitForSelector(sel + ' .kg-tem', { timeout: 15000 }).catch(() => {})
         await pg.waitForTimeout(300)
@@ -164,6 +164,8 @@ const VISTAS = [['computador', { width: 1600, height: 900 }], ['notebook', { wid
         if (!r.length) problemas.push(`${nome}: linha de números não apareceu`)
         r.forEach((c, i) => { if (!c.grafico && !(SEM_GRAFICO[pag] || []).includes(i + 1)) problemas.push(`${nome}: quadro ${i + 1} sem gráfico`); if (c.fora) problemas.push(`${nome}: quadro ${i + 1} com ${c.fora} elemento(s) fora`) })
         erros.forEach(e => problemas.push(`${nome}: erro na página: ${e}`))
+        // Auditoria: o assistente recebeu a execução mesmo carregando depois do banco responder
+        if (pag === 'auditoria') { const sub = await pg.evaluate(() => (document.getElementById('chat-header-sub') || {}).textContent || ''); if (!/Auditoria de [0-9]/.test(sub)) problemas.push(nome + ': assistente sem a execução (' + sub + ')') }
         if (tema === 'claro' && vista === 'computador') console.log(pag + ': ' + r.map(c => c.texto.trim()).join(' | '))
         const el = await pg.$(sel)
         if (el) await el.screenshot({ path: path.join(SAIDA, nome + '.png'), timeout: 4000 }).catch(() => problemas.push(nome + ': linha de números não está visível'))
