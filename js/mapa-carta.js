@@ -45,10 +45,11 @@ const Carta = (() => {
     })
   }
 
-  async function fundoSatelite(v) {
-    // zoom em que um pixel do tile ≤ um pixel do mapa, até 17 e no máximo ~80 tiles
+  // Monta um quadro de tiles (fonte = função (x, y, z) → endereço). Cada fonte vai num canvas
+  // próprio: se o servidor não liberar a leitura (CORS), só aquela camada fica de fora.
+  async function quadroTiles(v, fonte, { maxZ = 17, cor = null, formato = 'image/jpeg' } = {}) {
     let z = Math.ceil(Math.log2(v.W / (v.dx * 256)))
-    z = Math.max(2, Math.min(17, z))  // no Acre rural a Esri não tem imagem no nível 18
+    z = Math.max(2, Math.min(maxZ, z))
     const faixa = zz => {
       const n = 2 ** zz
       return [Math.floor(v.x0 * n), Math.floor((v.x0 + v.dx) * n), Math.floor(v.y0 * n), Math.floor((v.y0 + v.dy) * n), n]
@@ -57,12 +58,14 @@ const Carta = (() => {
     while ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 80 && z > 2) { z--; [tx0, tx1, ty0, ty1, n] = faixa(z) }
     const cv = document.createElement('canvas'); cv.width = v.W; cv.height = v.H
     const ctx = cv.getContext('2d')
-    ctx.fillStyle = '#1b2a22'; ctx.fillRect(0, 0, v.W, v.H)
+    if (cor) { ctx.fillStyle = cor; ctx.fillRect(0, 0, v.W, v.H) }
     const pedidos = []
     for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) {
       if (y < 0 || y >= n) continue
       const xx = ((x % n) + n) % n
-      pedidos.push(_img(TILE_SAT.replace('{z}', z).replace('{x}', xx).replace('{y}', y)).then(img => ({ img, x, y })))
+      let url = null
+      try { url = fonte(xx, y, z) } catch (e) {}
+      if (url) pedidos.push(_img(url).then(img => ({ img, x, y })))
     }
     const tiles = await Promise.all(pedidos)
     let ok = 0
@@ -74,7 +77,11 @@ const Carta = (() => {
       ctx.drawImage(img, a, b, w + 0.6, h + 0.6)
     }
     if (!ok) return null
-    try { return cv.toDataURL('image/jpeg', 0.82) } catch (e) { return null }
+    try { return cv.toDataURL(formato, 0.82) } catch (e) { return null }
+  }
+
+  async function fundoSatelite(v) {
+    return quadroTiles(v, (x, y, z) => TILE_SAT.replace('{z}', z).replace('{x}', x).replace('{y}', y), { maxZ: 17, cor: '#1b2a22' })
   }
 
   // ── Geometria → caminho SVG ────────────────────────────────────────────
@@ -108,6 +115,16 @@ const Carta = (() => {
 
   function camadaSVG(v, c) {
     const feats = c.features || (c.geojson?.features) || (c.feature ? [c.feature] : [])
+    if (c.tipo === 'ponto') {
+      const r = c.raio ?? 7
+      const pts = []
+      feats.forEach(f => {
+        const g = f.geometry || f
+        const lista = g.type === 'Point' ? [g.coordinates] : g.type === 'MultiPoint' ? g.coordinates : []
+        lista.forEach(([lo, la]) => { const [a, b] = px(v, lo, la); if (a >= -r && b >= -r && a <= v.W + r && b <= v.H + r) pts.push(`<circle cx="${a.toFixed(1)}" cy="${b.toFixed(1)}" r="${r}"/>`) })
+      })
+      return pts.length ? `<g fill="${c.preenchimento || c.cor || '#1d4ed8'}" fill-opacity="${c.opacidade ?? 0.95}" stroke="${c.contorno || '#fff'}" stroke-width="${c.espessura ?? 1.6}">${pts.join('')}</g>` : ''
+    }
     const d = feats.map(f => caminho(v, recortar(v, f))).join('')
     if (!d) return ''
     const linha = c.tipo === 'linha'
@@ -131,7 +148,8 @@ const Carta = (() => {
     const cantos = [para(lon0, lat0), para(lon1, lat0), para(lon0, lat1), para(lon1, lat1)]
     const eMin = Math.min(...cantos.map(c => c[0])), eMax = Math.max(...cantos.map(c => c[0]))
     const nMin = Math.min(...cantos.map(c => c[1])), nMax = Math.max(...cantos.map(c => c[1]))
-    const passo = passoBonito(Math.min(eMax - eMin, nMax - nMin), 4)
+    // ~6 linhas no lado maior: no mapa largo (impressão deitada) os rótulos de cima não se encostam
+    const passo = passoBonito(Math.max(eMax - eMin, nMax - nMin), 6)
     let linhas = '', rot = ''
     const halo = `stroke="#fff" stroke-width="2.6" paint-order="stroke" stroke-linejoin="round"`
     const fs = Math.max(12, Math.round(v.W / 92))
@@ -140,7 +158,8 @@ const Carta = (() => {
       linhas += `<path d="${pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('')}"/>`
       const topo = pts.reduce((a, b) => (Math.abs(b[1]) < Math.abs(a[1]) ? b : a))
       const x = Math.max(28, Math.min(v.W - 28, topo[0]))
-      if (x > 30 && x < v.W - 30) rot += `<text x="${x.toFixed(1)}" y="${fs + 3}" text-anchor="middle" ${halo}>${num(e)} E</text>`
+      // rótulos longe da seta do norte, no canto de cima à direita
+      if (x > 30 && x < v.W - Math.max(80, v.W / 16)) rot += `<text x="${x.toFixed(1)}" y="${fs + 3}" text-anchor="middle" ${halo}>${num(e)} E</text>`
     }
     for (let n = Math.ceil(nMin / passo) * passo; n <= nMax; n += passo) {
       const pts = []; for (let k = 0; k <= 12; k++) { const [lo, la] = de(eMin + (eMax - eMin) * k / 12, n); pts.push(px(v, lo, la)) }
@@ -166,7 +185,7 @@ const Carta = (() => {
     const alvo = m / 4
     const p = 10 ** Math.floor(Math.log10(alvo)), r = alvo / p
     const comp = (r < 1.5 ? 1 : r < 3.5 ? 2 : r < 7.5 ? 5 : 10) * p
-    const w = comp / mPorPx, x = 14, y = v.H - 18, fs = Math.max(12, Math.round(v.W / 92))
+    const fs = Math.max(12, Math.round(v.W / 92)), w = comp / mPorPx, x = 14, y = v.H - fs * 2 - 16   // texto da escala numérica dentro da moldura
     const rot = c => (c >= 1000 ? num(c / 1000, c % 1000 ? 1 : 0) + ' km' : num(c) + ' m')
     const quarto = w / 4
     let seg = ''
@@ -223,6 +242,12 @@ const Carta = (() => {
     const sat = opts.fundo !== 'sem'
     const fundo = sat ? await fundoSatelite(v) : null
     const grade = gradeUTM(v, sat ? '#ffffff' : '#64748b')
+    const imagens = []
+    for (const s of (opts.imagens || [])) {
+      const url = await quadroTiles(v, s.fonte, { maxZ: s.maxZ ?? 18, formato: 'image/png' })
+      if (url) imagens.push(`<image href="${url}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="none" opacity="${s.opacidade ?? 1}"/>`)
+      s.ok = !!url
+    }
     const camadas = (opts.camadas || []).map(c => camadaSVG(v, c)).join('')
     let loc = ''
     if (opts.localizacao !== false) {
@@ -233,7 +258,7 @@ const Carta = (() => {
     }
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="carta-svg" role="img" aria-label="${esc(opts.titulo || 'Mapa')}">
       ${fundo ? `<image href="${fundo}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="none"/>` : `<rect width="${W}" height="${H}" fill="#f8faf8"/>`}
-      ${grade.svg}${camadas}${norteSVG(v)}${escalaSVG(v, opts.larguraMm)}${loc}
+      ${imagens.join('')}${grade.svg}${camadas}${norteSVG(v)}${escalaSVG(v, opts.larguraMm)}${loc}
       <rect x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" fill="none" stroke="#111" stroke-width="1.4"/>
     </svg>`
     return { svg, fundoOk: !!fundo || !sat, zona: grade.zona }

@@ -1574,6 +1574,18 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   2008+, ASV ligada ao imóvel (as ASV do SIGUC só têm ponto: vale o código do CAR ou o ponto dentro), RL 80% / art. 67, focos por ano,
   embargos (sobreposição ou código do CAR). Porcentagens sobre a **área do polígono** (onde o PRODES é medido). Botão de texto com
   `.btn-close` nas janelas `car-ov` leva também `car-btn-txt` (o `.btn-close` do mapa é um quadrado de 30 px).
+  **Etapa 6 (29/11/2026)**: **barra de abas numa faixa** (`js/mapa-barra.js`, `mlb*`: `.mlb-tabs` com `flex:1 1 0; width:0` — sem o
+  width:0 a página rola de lado —, setas ‹ › só do lado escondido, roda do mouse, aba aberta rola até aparecer, painel posicionado embaixo
+  da aba por `mlbPosicionar`). **Imprimir o mapa** (`js/mapa-imprimir.js`, botão "Imprimir mapa"): FolhaA4 deitada ou em pé com o
+  enquadramento da tela desenhado por `Carta.mapa` — fundo = o mapa de fundo da tela (`googleLayer`), camadas de imagem ligadas montadas
+  dos tiles (`_miFonteTiles` troca `_tileZoom` por um instante; cada camada num canvas próprio, a que não liberar CORS sai e é avisada),
+  vetores e pontos com o estilo da tela (`_miColetar`, até 8.000) e a legenda da tela (`CART.itensLegenda`). `Carta` ganhou `imagens`
+  (quadros de tiles), `tipo:'ponto'` e `quadroTiles`. **Preferências na conta** (`js/mapa-preferencias.js`, tabela `mapa_preferencias`,
+  migração `20261129_mapa_etapa6_preferencias`, cada pessoa só a sua): as chaves de `MPF_CHAVES` (inclui `dima_mapa_base` e
+  `dima_mapa_pino`) vão para a conta a cada 30 s/ao sair e voltam ANTES de o mapa montar (`mapaPrefCarregar` no início da página; falhou a
+  leitura ⇒ não grava nessa visita). Chave nova de preferência ⇒ entrar em `MPF_CHAVES`. **Tela cheia imersiva** (`js/mapa-imersivo.js`):
+  tecla F; no computador o painel vira gaveta de vidro (`body.mp-gaveta-aberta`), botões "Painel"/alfinete na linha das abas
+  (`.mlb-faixa`; no canto do mapa cobriam o seletor de fundo); sem alfinete, clique no mapa fecha. No celular segue a folha de baixo.
 - **Senha do mapa no servidor** (migração `20261128_mapa_etapa1_a` + `_b_sql_editor`): `_confirmarComSenha(desc, cb, acao)` chama a
   Edge Function **`mapa-confirmar`** (bloqueio `fn_rem_senha_bloqueada_ate`), que emite confirmação de uso único (5 min,
   `mapa_confirmacoes`); a gravação é por RPC que a consome e grava `mapa_pontos_log` pelo banco (`fn_mapa_log`):

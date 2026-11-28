@@ -9,6 +9,11 @@
   contrato em uma linha compacta com barra fina. Só tela (`pages/tdrs.html`, `css/tdrs.css`), nada no banco. Conferido com banco falso
   (`tests/tdr-cartao/conferir.js`, computador/celular × claro/escuro). **Falta:** olhar com dados reais (TDRs antigos sem registro de fase
   mostram "—").
+- **Mapa — etapa 6 (29/11): migração do Mapa das UCs concluída.** Abas numa faixa com setas, **Imprimir mapa** (folha A4 com o fundo, as
+  camadas e a legenda da tela), **preferências do mapa na conta** (migração `20261129_mapa_etapa6_preferencias` aplicada) e tela cheia
+  com gaveta, alfinete e tecla F. `tests/mapa/conferir.js`: 66 ok. **Falta:** testar com login real (salvar ponto, PRODES e titular no
+  relatório do CAR, Monitoramento com dados do SIGUC, imprimir, preferências em dois aparelhos). Ficaram para depois: aparência das UCs/TIs/
+  municípios (C3, C4, C5, C8). Dependem do dono: Sentinel-2 (Copernicus) e Planet (assinatura).
 - **Mapa — etapa 5 (dados do SIGUC) (28/11, noite):** API somente leitura no SIGUC (`api-dados-ambientais`, migration 369, já
   aplicada e publicada) e ponte `siguc-dados` no DIMA (publicada; chave criada no banco do DIMA). Aba **Monitoramento** (alertas DETER,
   focos, filtros, resumo, atualização a cada 5 min, análise do alerta), **linha do tempo** e Código Florestal + embargos no relatório do

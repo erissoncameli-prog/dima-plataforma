@@ -1,4 +1,4 @@
-// Conferência das etapas 1 a 5 do Mapa Interativo (ferramentas vindas do SIGUC) com banco falso.
+// Conferência das etapas 1 a 6 do Mapa Interativo (ferramentas vindas do SIGUC) com banco falso.
 // Nada toca o Supabase; mapas base e imagens são trocados por um quadrado vazio.
 // Confere: página sem erro; medir (área) e o clique da medição não abrir janela de camada;
 // minha localização; escala; legenda única; rótulo da imagem; janela configurada e cor por
@@ -311,6 +311,65 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     confere(await pg.evaluate(() => !document.getElementById('tl-barra') && !!_mon.layerAl), 'fechar a linha do tempo devolve os alertas ao vivo')
     await pg.evaluate(async () => { document.getElementById('mon-al').checked = false; document.getElementById('mon-fo').checked = false; await monLigar('al', false); await monLigar('fo', false); fecharLayerBar('mon') })
 
+
+    // ── Etapa 6: barra numa faixa, preferências na conta e tela cheia imersiva
+    const barra = await pg.evaluate(() => {
+      const tabs = [...document.querySelectorAll('.mlb-tabs .mlb-tab')]
+      return { abas: tabs.length, linhas: new Set(tabs.map(t => t.offsetTop)).size, pagina: document.scrollingElement.scrollWidth - innerWidth }
+    })
+    confere(barra.abas >= 9 && barra.linhas === 1 && barra.pagina <= 1, `barra de camadas numa linha só (${barra.abas} abas, ${barra.linhas} linha) e a página não rola de lado`)
+    await pg.setViewportSize({ width: 1000, height: 800 }); await pg.waitForTimeout(400)
+    await pg.evaluate(() => { document.querySelector('.mlb-tabs').scrollLeft = 0 }); await pg.waitForTimeout(200)
+    const set1 = await pg.evaluate(() => ({ dir: !document.querySelector('.mlb-seta-dir').hidden, esq: !document.querySelector('.mlb-seta-esq').hidden, pagina: document.querySelector('.mlb-faixa').getBoundingClientRect().right - document.querySelector('.page-body').getBoundingClientRect().right }))
+    await pg.click('.mlb-seta-dir'); await pg.waitForTimeout(700)
+    const set2 = await pg.evaluate(() => ({ rolou: document.querySelector('.mlb-tabs').scrollLeft > 0, esq: !document.querySelector('.mlb-seta-esq').hidden }))
+    confere(set1.dir && !set1.esq && set2.rolou && set2.esq && set1.pagina <= 1, 'tela estreita: seta › aparece, rola as abas e a seta ‹ aparece')
+    await pg.evaluate(() => toggleLayerBar('zee')); await pg.waitForTimeout(700)
+    const pz = await pg.evaluate(() => { const b = document.getElementById('mapa-layerbar').getBoundingClientRect(), p = document.getElementById('mlb-panel-zee').getBoundingClientRect(), t = document.getElementById('mlb-btn-zee').getBoundingClientRect(), tabs = document.querySelector('.mlb-tabs').getBoundingClientRect()
+      return { dentro: p.left >= b.left - 1 && p.right <= b.right + 1, abaVisivel: t.left >= tabs.left - 1 && t.right <= tabs.right + 1 } })
+    confere(pz.dentro && pz.abaVisivel, 'aba aberta rola até aparecer e o painel dela fica dentro da largura da barra')
+    await pg.evaluate(() => fecharLayerBar('zee'))
+    await pg.setViewportSize({ width: 1440, height: 900 }); await pg.waitForTimeout(300)
+    // preferências na conta (tabela trocada por memória na página; o banco falso não devolve a linha gravada)
+    const pref = await pg.evaluate(async () => {
+      const mem = {}, orig = db.from.bind(db)
+      db.from = t => t !== 'mapa_preferencias' ? orig(t) : {
+        select() { return this }, eq() { return this },
+        maybeSingle: async () => ({ data: mem.linha || null, error: null }),
+        upsert(l) { mem.linha = { dados: l.dados, atualizado_em: new Date(Date.now() + 1000).toISOString() }; return { select: () => ({ single: async () => ({ data: { atualizado_em: mem.linha.atualizado_em }, error: null }) }) } },
+      }
+      _aplicarModoMapa('hibrido')
+      await mapaPrefCarregar()
+      await mapaPrefSalvar()
+      const gravou = mem.linha && mem.linha.dados.dima_mapa_base === 'hibrido'
+      // "outro aparelho": nada no aparelho, conta com uma versão mais nova
+      localStorage.removeItem('dima_mapa_pref_sinc'); localStorage.setItem('dima_mapa_base', 'ruas')
+      mem.linha = { dados: { ...mem.linha.dados, dima_mapa_base: 'topo' }, atualizado_em: new Date(Date.now() + 5000).toISOString() }
+      const trouxe = await mapaPrefCarregar()
+      return { gravou, trouxe, base: localStorage.getItem('dima_mapa_base') }
+    })
+    confere(pref.gravou && pref.trouxe && pref.base === 'topo', `preferências: grava o mapa de fundo na conta e outro aparelho recebe a versão da conta (${JSON.stringify(pref)})`)
+    await pg.evaluate(() => _aplicarModoMapa('satelite'))
+    // tela cheia imersiva: tecla F, gaveta, alfinete
+    await pg.evaluate(() => document.activeElement && document.activeElement.blur())
+    await pg.keyboard.press('f'); await pg.waitForTimeout(400)
+    const im1 = await pg.evaluate(() => ({ cheio: document.body.classList.contains('mapa-cheio'), ctrl: getComputedStyle(document.getElementById('mp-gaveta-ctrl')).display !== 'none',
+      fechada: getComputedStyle(document.querySelector('.mapa-painel-wrap')).visibility === 'hidden' }))
+    await pg.click('#mp-gaveta-btn'); await pg.waitForTimeout(400)
+    const im2 = await pg.evaluate(() => getComputedStyle(document.querySelector('.mapa-painel-wrap')).visibility === 'visible')
+    await pg.click('#mapa', { position: { x: 200, y: 300 } }); await pg.waitForTimeout(400)
+    const im3 = await pg.evaluate(() => getComputedStyle(document.querySelector('.mapa-painel-wrap')).visibility === 'hidden')
+    await pg.click('#mp-gaveta-pino'); await pg.waitForTimeout(300)
+    await pg.click('#mapa', { position: { x: 200, y: 300 } }); await pg.waitForTimeout(400)
+    const im4 = await pg.evaluate(() => ({ aberta: getComputedStyle(document.querySelector('.mapa-painel-wrap')).visibility === 'visible', pino: localStorage.getItem('dima_mapa_pino') }))
+    await pg.screenshot({ path: path.join(SAIDA, 'tela-cheia.png') })
+    await pg.click('#mp-gaveta-pino')
+    await pg.evaluate(() => document.activeElement && document.activeElement.blur())
+    await pg.keyboard.press('f'); await pg.waitForTimeout(400)
+    const im5 = await pg.evaluate(() => !document.body.classList.contains('mapa-cheio'))
+    confere(im1.cheio && im1.ctrl && im1.fechada && im2 && im3, 'tela cheia pela tecla F: painel vira gaveta que abre no botão e fecha ao clicar no mapa')
+    confere(im4.aberta && im4.pino === '1' && im5, 'alfinete deixa a gaveta aberta (fica guardado) e F sai da tela cheia')
+
     // ── Etapa 4: CAR por área (SICAR de verdade), análise em lote e relatório com mapa
     await pg.evaluate(async () => { const t = document.getElementById('pa-toggle'); t.checked = true; await togglePA(true) })
     await pg.evaluate(() => carAbrirAssentamento('AC0012000'))
@@ -356,6 +415,21 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     confere(r.txt.includes('Código Florestal, autorizações e embargos') && r.txt.includes('TE-123') && r.txt.includes('ASV-TESTE-01') && /Recomendação:/.test(r.txt), 'relatório: Código Florestal com embargo vigente e ASV lidos do SIGUC')
     const pags = await rel.$$('.fa4-folhas .fa4-pag'); if (pags[0]) await pags[0].screenshot({ path: path.join(SAIDA, 'relatorio-car-1.png') }); if (pags[1]) await pags[1].screenshot({ path: path.join(SAIDA, 'relatorio-car-2.png') })
     await rel.close()
+
+    // imprimir o mapa (F3): mesma folha A4, sem interceptação ativa (janela nova)
+    await pg.evaluate(() => { mapaL.setView([-9.97, -67.82], 13, { animate: false }); mapaImprimirAbrir() })
+    await pg.fill('#mi-titulo', 'Mapa de teste')
+    const [imp] = await Promise.all([ctx.waitForEvent('page', { timeout: 30000 }), pg.click('#mi-opcoes .btn-primary')])
+    await imp.waitForFunction(() => document.querySelectorAll('.fa4-folhas .carta-svg').length > 0, null, { timeout: 120000 }).catch(() => {})
+    await imp.waitForTimeout(600)
+    const mi = await imp.evaluate(() => ({ svg: document.querySelectorAll('.fa4-folhas .carta-svg').length, img: document.querySelectorAll('.fa4-folhas .carta-svg image').length,
+      desenhos: document.querySelectorAll('.fa4-folhas .carta-svg path, .fa4-folhas .carta-svg circle').length, leg: document.querySelectorAll('.fa4-folhas .mi-leg-i').length,
+      txt: document.querySelector('.fa4-folhas').textContent, aviso: document.querySelector('.fa4-aviso').textContent, pags: document.querySelectorAll('.fa4-pag').length,
+      paisagem: !!document.querySelector('.fa4-folhas .doc-paisagem, .fa4-pag.doc-paisagem') }))
+    confere(mi.svg === 1 && mi.img >= 1 && mi.desenhos > 20 && mi.leg >= 1, `imprimir o mapa: fundo, ${mi.desenhos} desenhos e ${mi.leg} itens de legenda`)
+    confere(mi.txt.includes('Mapa de teste') && /Grade UTM SIRGAS 2000/.test(mi.txt) && !mi.aviso && mi.pags === 1, `imprimir o mapa: título, grade UTM, uma página e nada passa da folha (${mi.pags} pág. ${mi.aviso})`)
+    const pagsMap = await imp.$$('.fa4-folhas .fa4-pag'); if (pagsMap[0]) await pagsMap[0].screenshot({ path: path.join(SAIDA, 'imprimir-mapa.png') })
+    await imp.close()
     await pg.evaluate(() => { document.getElementById('pa-toggle').checked = false; togglePA(false) })
     // KML: tabela da descrição vira atributo; imagem sobreposta é contada
     const kml = await pg.evaluate(async t => { const r = await kmlLerArquivo(new File([t], 'lotes.kml')); return { n: r.geojson.features.length, p: r.geojson.features[0]?.properties, fora: kmlTextoIgnorados(r.ignorados), doc: r.nomeDocumento } }, KML)

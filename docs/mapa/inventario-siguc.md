@@ -290,6 +290,14 @@ Os dados são públicos (INPE e NASA), sem dado pessoal. A chave do DIMA fica nu
 - As ASV do SIGUC não têm polígono (só ponto; 10 de 46 com o código do CAR): a área autorizada é a declarada na ASV.
 - Conferência: `tests/mapa/conferir.js` (58 itens; SIGUC e PRODES falsos no teste).
 
+**Etapa 6 — feita em 29/11/2026:**
+- A1 barra numa faixa com setas (`js/mapa-barra.js`); F3 imprimir o mapa na FolhaA4 com o fundo e as camadas da tela
+  (`js/mapa-imprimir.js`); A9 preferências na conta (`js/mapa-preferencias.js`, tabela `mapa_preferencias`); A8 tela cheia
+  imersiva com gaveta, alfinete e tecla F (`js/mapa-imersivo.js`). F4 (área desenhada) segue fora por decisão do dono.
+- Conferência: `tests/mapa/conferir.js` (66 itens).
+- **Ficou para depois** (só aparência): C3 colorir UCs por tipo, C4 bloco Aparência, C5 rosca das UCs, C8 estilo dos municípios.
+- **Depende do dono:** Sentinel-2 (conta no Copernicus) e Planet (assinatura).
+
 **Defeitos do SIGUC achados no caminho** (o DIMA já saiu corrigido; falta corrigir lá):
 - `data/uc_detalhes.json` é público no site do SIGUC e traz telefone e e-mail pessoal (Gmail) de gestores.
 - MapBiomas: o servidor `/api/geo?svc=tile` responde `cog-http-403` (bucket `mapbiomas-public` fechado). Trocar pela API da

@@ -126,7 +126,9 @@ window.CART = (function () {
       <span class="cart-leg-degrade-rot"><span>${_cartEsc(it.min)}</span><span>${_cartEsc(it.max)}</span></span></div>`
   }
 
+  let _ultimosItens = []
   function legendaAtualizar(itens) {
+    _ultimosItens = Array.isArray(itens) ? itens.slice() : []
     const div = document.getElementById('cart-legenda-ctrl')
     if (!div) return
     const corpo = div.querySelector('.cart-leg-corpo')
@@ -145,5 +147,6 @@ window.CART = (function () {
     div.hidden = !texto
   }
 
-  return { init, legendaAtualizar, imagemDataAtualizar }
+  // itens da legenda que está na tela (a impressão do mapa usa os mesmos)
+  return { init, legendaAtualizar, imagemDataAtualizar, itensLegenda: () => _ultimosItens.slice(), simboloSVG: _simboloSVG, degradeHTML: _degradeHTML }
 })()

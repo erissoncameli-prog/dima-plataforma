@@ -1087,6 +1087,13 @@ Object.assign(AJUDA, {
         'No Esri Wayback, o grupo "Foto nova nesta área" lista só as datas em que a foto do centro do mapa mudou de verdade; "Datas desta área" refaz a busca depois de mover o mapa.',
         'As camadas do mapa (pontos, UCs, CAR) continuam por cima dos dois lados. Esc ou "Sair da comparação" encerra.',
       ]},
+      { titulo: 'Imprimir, tela cheia e preferências', itens: [
+        '"Imprimir mapa" faz uma folha A4 (deitada ou em pé) com o que está na tela: o mesmo enquadramento, as camadas ligadas, a legenda, grade UTM, escala e norte. Abre em outra aba para imprimir ou salvar em PDF.',
+        'Camadas de imagem (PRODES, MapBiomas, NASA) entram na folha quando o servidor delas libera a imagem; se alguma não entrar, a folha avisa.',
+        'A tecla F liga e desliga a tela cheia. Nela, o painel da direita vira uma gaveta: o botão "Painel" abre e fecha, e o alfinete deixa a gaveta sempre aberta.',
+        'As abas de camadas ficam numa linha só; se não couberem, use as setas ou a roda do mouse.',
+        'Suas escolhas no mapa (mapa de fundo, camadas ligadas, cores das UCs, estilo dos assentamentos, meio físico, ZEE, legenda) ficam guardadas na sua conta e valem em qualquer computador ou celular em que você entrar.',
+      ]},
       { titulo: 'Editar', itens: [
         'Adicionar e importar pontos é da coordenação e do super_admin.',
         'Salvar ou excluir pede a sua senha. Ela é conferida no servidor e, depois de 5 erros em 30 minutos, a confirmação fica bloqueada por 30 minutos.',
