@@ -1052,10 +1052,24 @@ produção em transação desfeita). Catálogo e regras em `docs/tdr/modelos.md`
   `sobra` com "[Trazido do modelo antigo — revisar]". Destino mostrado na tela = `DESTINO` em `js/tdr-documento.js` (mudou no SQL ⇒ muda lá).
 - **Conferência** = `fn_tdr_doc_conferir(tdr)` (lista de `{secao, numero, titulo, msg}`): obrigatórias, campos obrigatórios dos quadros, PF (produtos:
   soma = valor do TDR, prazos crescentes e ≤ duração, títulos distintos; critérios = 100; demais etapas ≤ 30%), PJ (lotes com itens completos,
-  entrega para todo lote, parcelas especiais = 100%). **Só avisa** na 2a; a trava no submeter entra na 2b. Regra nova entra na função.
+  entrega para todo lote, parcelas especiais = 100%). Na 2a só avisava; desde a 2b trava o envio (ver abaixo). Regra nova entra na função.
 - Tela: aba Documento mostra o modelo, as pendências, "Passar para o modelo oficial" (prévia + justificativa) e, no oficial, as seções na ordem do
   modelo com partes (quadro, edital, Anexo I/VI, textos oficiais), quadros e tabelas **só leitura** e textos fixos recolhidos. A aba de campos
   rotula cada campo com o número da seção (`rotuloDoc`) e esconde campo sem seção no modelo.
+
+**Fase 2b no ar (29/11/2026) — editores de quadros e tabelas**, migrações `20261129_tdr_03_quadros` + `_03b_numero_inteiro`, testes
+`supabase/tests/tdr/40_quadros.sql` (15 passos, produção em transação desfeita):
+- Quadro/tabela/marcações gravam só por `fn_tdr_doc_salvar_dados(tdr, secao, dados, justificativa≥10, base)`: elaboradora na elaboração = revisão
+  nova direta; os demais = proposta (mesma regra do texto). O banco normaliza pelo esquema (`fn_tdr_doc_norm_dados`/`_norm_linha`/`_norm_valor`):
+  só chaves do esquema, número é número (inteiro fica inteiro), lista fechada só aceita as opções, lista de textos vira array, parcelas viram
+  números, limites (60 linhas, 30 lotes). Tipo de coluna novo ⇒ ensinar `fn_tdr_doc_norm_valor` e `campoEd` (`js/tdr-documento.js`).
+- Proposta de dados: `tdr_doc_propostas.dados_antes/dados_depois` (jsonb) + `antes/depois` em texto "chave: valor" (`fn_tdr_doc_dados_texto`) para a
+  diferença; `fn_tdr_doc_decidir` aplica texto ou dados e marca `superada` se a seção mudou. Ler dados de uma seção: `fn_tdr_doc_dados(conteudo, secao)`.
+- Campo de quadro com `campo_cache` (área de atuação do PF) atualiza `tdrs` em `fn_tdr_doc_nova_revisao`.
+- **Trava**: `trg_tdr_doc_pendencias` recusa (`MODELO_PENDENTE`) levar TDR do modelo oficial a submetido, em revisão UNESCO ou aprovado com
+  pendência de `fn_tdr_doc_conferir`. TDR no provisório não é afetado. `tdrErroTexto` tira qualquer código do começo da mensagem.
+- Tela: "Editar"/"Propor alteração" em cada quadro; editor por esquema (`D.ed`, caminho `data-p`, `edOp` mais/tirar/subir/descer), soma ao vivo de
+  produtos e pontos, nome do lote sugerido no cronograma; proposta de dados mostra "Ver o quadro antes e depois".
 
 ### Licitação do TDR em rodadas (⚠️ ler antes de mexer em licitação)
 - Migração `20261013_licitacao_rodadas` (+ `_b_acoes`). Cada envio é uma rodada em `tdr_licitacao_rodadas` (modalidade, processo,

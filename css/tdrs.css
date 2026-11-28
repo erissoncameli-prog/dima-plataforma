@@ -493,3 +493,18 @@ body.dgm :is(.main-content, .td-ov) .td-doc-marc .td-doc-ok, body.dgm :is(.main-
 /* tabela larga rola dentro do quadro (a seção é flex em coluna: sem min-width 0 a tabela alarga a página no celular) */
 body.dgm :is(.main-content, .td-ov) :is(.td-doc-sec, .td-doc-sub, .td-doc-cart) > * { min-width: 0; }
 body.dgm :is(.main-content, .td-ov) .td-doc .tbl-wrap { max-width: 100%; overflow-x: auto; }
+
+/* Editor de quadro e tabela (Fase 2b) */
+body.dgm :is(.main-content, .td-ov) .td-ed { gap: 10px; }
+body.dgm :is(.main-content, .td-ov) .td-ed-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 12px; }
+body.dgm :is(.main-content, .td-ov) .td-ed-g3 { grid-template-columns: 110px 100px minmax(0, 1fr) auto; align-items: end; }
+body.dgm :is(.main-content, .td-ov) .td-ed-campo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+body.dgm :is(.main-content, .td-ov) .td-ed-campo .form-label { margin: 0; }
+body.dgm :is(.main-content, .td-ov) .td-ed-linhas { display: flex; flex-direction: column; gap: 8px; }
+body.dgm :is(.main-content, .td-ov) .td-ed-linha { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+  border: 1px solid var(--lin); border-radius: var(--r-in); background: var(--sup); }
+body.dgm :is(.main-content, .td-ov) .td-ed-sub { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--lin); }
+@media (max-width: 640px) {
+  body.dgm :is(.main-content, .td-ov) .td-ed-g3 { grid-template-columns: 1fr 1fr; }
+}
+body.dgm :is(.main-content, .td-ov) :is(.td-ed-linhas, .td-ed-sub) > .btn { align-self: flex-start; }

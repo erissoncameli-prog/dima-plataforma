@@ -1,8 +1,9 @@
-/* ── TDR · aba Documento (Fases 1 e 2a de docs/tdr/plano-construcao.md; migrações 20261129_tdr_01_documento e _02_modelos) ──
+/* ── TDR · aba Documento (Fases 1, 2a e 2b de docs/tdr/plano-construcao.md; migrações 20261129_tdr_01_documento, _02_modelos, _03_quadros) ──
    Fase 2a: TDR no modelo oficial (PF = edital de consultor individual; PJ bens = convite de licitação) mostra as seções
-   numeradas do modelo — texto, quadros, tabelas, marcações e textos fixos da UNESCO (só leitura; quadros e tabelas se
-   editam na Fase 2b) — e as pendências de fn_tdr_doc_conferir. TDR no modelo provisório oferece "Passar para o modelo
-   oficial" (fn_tdr_doc_migrar), que grava uma revisão nova.
+   numeradas do modelo — texto, quadros, tabelas, marcações e textos fixos da UNESCO — e as pendências de fn_tdr_doc_conferir
+   (com pendência o TDR não é submetido: trg_tdr_doc_pendencias). TDR no modelo provisório oferece "Passar para o modelo
+   oficial" (fn_tdr_doc_migrar), que grava uma revisão nova. Fase 2b: quadros e tabelas se editam aqui (editar/edOp/salvarEd →
+   fn_tdr_doc_salvar_dados); a elaboradora grava direto, os demais propõem.
    Mostra o texto vigente (revisão numerada com SHA-256), as propostas de alteração (decidir, recusar,
    retirar), os comentários por seção (responder, resolver), as revisões (comparar duas), os arquivos e a
    trilha de eventos. Tudo vem de fn_tdr_doc_historico; toda gravação é por função do banco
@@ -88,6 +89,100 @@
     }
   }
 
+  // ── editor de quadro/tabela (Fase 2b): estado em D.ed, caminho de cada campo em data-p ("linhas.0.titulo") ──
+  const clone = o => JSON.parse(JSON.stringify(o ?? {}));
+  const LONGO = ['descricao','caracteristica','descritivo','risco','controles','acoes','endereco','titulo'];
+  function pega(o, p){ return p.split('.').reduce((a,k)=>a==null?undefined:a[/^\d+$/.test(k)?+k:k], o); }
+  function poe(o, p, v){ const ks = p.split('.'); let a = o;
+    ks.slice(0,-1).forEach((k,i)=>{ const kk = /^\d+$/.test(k)?+k:k; if(a[kk]==null) a[kk] = /^\d+$/.test(ks[i+1])?[]:{}; a = a[kk]; });
+    const u = ks[ks.length-1]; a[/^\d+$/.test(u)?+u:u] = v; }
+  const vl = v => v==null ? '' : String(v);
+  function campoEd(c, p, v){
+    const id = 'de-'+p.replace(/\./g,'-'), rot = esc(c.rotulo||c.chave), t = c.tipo||'texto';
+    let inp;
+    if (t==='simnao') inp = `<select class="form-control" id="${id}" data-p="${p}" data-t="simnao"><option value="">—</option><option value="true" ${v===true?'selected':''}>Sim</option><option value="false" ${v===false?'selected':''}>Não</option></select>`;
+    else if (t==='lista' && c.opcoes) inp = `<select class="form-control" id="${id}" data-p="${p}"><option value="">—</option>${c.opcoes.map(o=>`<option value="${esc(o)}" ${o===v?'selected':''}>${esc(c.rotulos?.[o]||o)}</option>`).join('')}</select>`;
+    else if (t==='lista') inp = `<textarea class="form-control" id="${id}" data-p="${p}" rows="3" placeholder="Uma por linha">${esc((Array.isArray(v)?v:[v].filter(Boolean)).join('\n'))}</textarea>`;
+    else if (t==='lista_percentual') inp = `<input class="form-control" id="${id}" data-p="${p}" value="${esc((Array.isArray(v)?v:[]).join('; '))}" placeholder="ex.: 30; 70">`;
+    else if (['numero','dinheiro','percentual_na'].includes(t)) inp = `<input class="form-control" id="${id}" data-p="${p}" inputmode="decimal" value="${esc(vl(v))}"${t==='percentual_na'?' placeholder="Não se aplica"':''}>`;
+    else if (LONGO.includes(c.chave) || c.longo) inp = `<textarea class="form-control" id="${id}" data-p="${p}" rows="2">${esc(vl(v))}</textarea>`;
+    else inp = `<input class="form-control" id="${id}" data-p="${p}" value="${esc(vl(v))}"${c.chave==='lote'?' list="de-lotes"':''}>`;
+    return `<div class="td-ed-campo"><label class="form-label" for="${id}">${rot}${c.obrigatorio?' *':''}${c.sufixo?` <span class="td-peq">(${esc(c.sufixo)})</span>`:''}</label>${inp}</div>`;
+  }
+  const btnOp = (op, p, ic, rot) => `<button type="button" class="btn btn-sm btn-secondary" onclick="TdrDoc.edOp('${op}','${p}')" title="${rot}" aria-label="${rot}">${ic?tdIc(ic):''}${ic?'':rot}</button>`;
+  const opsLinha = (p, i, n) => `<div class="td-doc-acoes">${i>0?btnOp('subir',p,'','↑ Subir'):''}${i<n-1?btnOp('descer',p,'','↓ Descer'):''}${btnOp('tirar',p,'','Remover')}</div>`;
+  function faixasEd(p, fx){
+    return `<div class="td-ed-sub"><div class="td-peq"><strong>Faixas de pontuação</strong></div>${(fx||[]).map((f,i)=>`<div class="td-ed-grade td-ed-g3">
+        ${campoEd({chave:'pct',rotulo:'% da pontuação',tipo:'numero'}, `${p}.${i}.pct`, f.pct)}
+        ${campoEd({chave:'pontos',rotulo:'Pontos',tipo:'numero'}, `${p}.${i}.pontos`, f.pontos)}
+        ${campoEd({chave:'rotulo',rotulo:'Faixa',tipo:'texto'}, `${p}.${i}.rotulo`, f.rotulo)}
+        ${btnOp('tirar',`${p}.${i}`,'','Remover faixa')}</div>`).join('')}
+      ${btnOp('mais',p,'','+ Faixa')}</div>`;
+  }
+  function linhasEd(m, d, p, cols, extra){
+    const L = pega(d, p) || [];
+    return `<div class="td-ed-linhas">${L.map((l,i)=>`<div class="td-ed-linha"><div class="td-lin" style="justify-content:space-between;gap:8px"><strong class="td-peq">Linha ${i+1}</strong>${opsLinha(`${p}.${i}`,i,L.length)}</div>
+        <div class="td-ed-grade">${[...(extra||[]), ...cols].map(c => c.tipo==='faixas' ? '' : campoEd(c, `${p}.${i}.${c.chave}`, l[c.chave])).join('')}</div>
+        ${cols.some(c=>c.tipo==='faixas') ? faixasEd(`${p}.${i}.faixas`, l.faixas) : ''}</div>`).join('') || '<div class="td-peq">Nenhuma linha ainda.</div>'}
+      ${btnOp('mais',p,'','+ Linha')}</div>`;
+  }
+  function formEd(m, d){
+    const e = m.esquema||{}, cols = e.colunas||[];
+    switch (m.tipo){
+      case 'campos': return `<div class="td-ed-grade">${(e.campos||[]).filter(f=>f.tipo!=='auto').map(f=>campoEd(f, f.chave, d[f.chave])).join('')}</div>`;
+      case 'tabela_produtos': case 'tabela_criterios': case 'tabela_entregas': case 'tabela_riscos': {
+        const extra = m.tipo==='tabela_criterios' ? [{chave:'tipo',rotulo:'Critério',tipo:'lista',opcoes:['obrigatorio','desejavel'],rotulos:{obrigatorio:'Obrigatório',desejavel:'Desejável'}}] : [];
+        let soma = '';
+        if (m.tipo==='tabela_produtos') { const t = (d.linhas||[]).reduce((a,l)=>a+(+String(l.valor_brl||0).replace(',','.')||0),0);
+          soma = `<div class="td-peq" id="de-soma">Soma: <strong>${esc(brl(t))}</strong> · valor do TDR: ${esc(brl(D.doc?.tdr?.valor_brl))}</div>`; }
+        if (m.tipo==='tabela_criterios') { const t = (d.linhas||[]).reduce((a,l)=>a+(+String(l.pontos||0).replace(',','.')||0),0);
+          soma = `<div class="td-peq" id="de-soma">Soma: <strong>${esc(String(t))}</strong> pontos (precisa ser 100)</div>`; }
+        let lotesDl = '';
+        if (m.tipo==='tabela_entregas') { const lot = (fn => fn ? (fn.dados?.lotes||[]) : [])((atual()?.conteudo?.secoes||[]).find(x=>x.codigo==='pj1.lotes'));
+          lotesDl = `<datalist id="de-lotes">${lot.map(x=>`<option value="${esc(x.nome||'')}">`).join('')}</datalist><div class="td-peq">Use o nome do lote igual ao do item 3.</div>`; }
+        return ('intro' in d ? campoEd({chave:'intro',rotulo:'Texto antes da tabela',longo:true}, 'intro', d.intro) : '')
+          + linhasEd(m, d, 'linhas', cols, extra) + soma + lotesDl
+          + ('observacoes' in d ? campoEd({chave:'observacoes',rotulo:'Observações abaixo da tabela',longo:true}, 'observacoes', d.observacoes) : '');
+      }
+      case 'tabela_lotes':
+        return `<div class="td-ed-linhas">${(d.lotes||[]).map((lo,i)=>`<div class="td-ed-linha"><div class="td-lin" style="justify-content:space-between;gap:8px"><strong class="td-peq">Lote ${i+1}</strong>${opsLinha(`lotes.${i}`,i,(d.lotes||[]).length)}</div>
+            ${campoEd({chave:'nome',rotulo:'Nome do lote',obrigatorio:true}, `lotes.${i}.nome`, lo.nome)}
+            ${linhasEd(m, d, `lotes.${i}.itens`, cols)}</div>`).join('') || '<div class="td-peq">Nenhum lote ainda.</div>'}
+          ${btnOp('mais','lotes','','+ Lote')}</div>`;
+      case 'marcacoes':
+        return `<div class="td-ed-linhas">${(e.itens||[]).map(it=>{ const v = d[it.chave]||{}; const id = 'de-'+it.chave+'-ap';
+          return `<div class="td-ed-linha"><label class="td-lin" style="gap:8px" for="${id}"><input type="checkbox" id="${id}" data-p="${it.chave}.aplicavel" data-t="check" ${v.aplicavel?'checked':''}><strong>${esc(it.rotulo)}</strong></label>
+            ${(it.parametros||[]).length?`<div class="td-ed-grade">${it.parametros.map(pa=>campoEd(pa, `${it.chave}.${pa.chave}`, v[pa.chave])).join('')}</div>`:''}</div>`; }).join('')}</div>`;
+      default: return '';
+    }
+  }
+  function lerEd(){
+    const box = document.getElementById('de-'+D.ed.codigo); if(!box) return D.ed.dados;
+    box.querySelectorAll('[data-p]').forEach(el=>{
+      const v = el.dataset.t==='check' ? el.checked : el.dataset.t==='simnao' ? (el.value===''?null:el.value==='true') : el.value;
+      poe(D.ed.dados, el.dataset.p, v);
+    });
+    return D.ed.dados;
+  }
+  function desenharEd(){
+    const m = secModelo(D.ed.codigo), box = document.getElementById('de-'+D.ed.codigo); if(!m||!box) return;
+    const pode = D.doc?.pode||{};
+    box.innerHTML = `<div class="td-doc-form td-ed">
+      ${formEd(m, D.ed.dados)}
+      <label class="form-label" for="de-just">${pode.direta?'O que mudou e por quê':'Justificativa da proposta'} (pelo menos 10 caracteres)</label>
+      <textarea class="form-control" id="de-just" rows="2">${esc(D.ed.just||'')}</textarea>
+      <div class="td-peq">${pode.direta?'Salvar grava uma revisão nova com seu nome, a data e a hora.':'A proposta vai para quem decide aceitar ou recusar.'}</div>
+      <div class="td-doc-acoes"><button class="btn btn-sm btn-secondary" onclick="TdrDoc.cancelarEd()">Cancelar</button>
+        <button class="btn btn-sm btn-primary" onclick="TdrDoc.salvarEd(this)">${tdIc('salvar')}${pode.direta?'Salvar (revisão nova)':'Enviar proposta'}</button></div></div>`;
+    box.querySelectorAll('[data-p]').forEach(el=>el.addEventListener('input', somaEd));
+  }
+  function somaEd(){
+    const el = document.getElementById('de-soma'); if(!el || !D.ed) return;
+    const m = secModelo(D.ed.codigo), d = lerEd(), num = x => +String(x||0).replace(',','.')||0;
+    if (m.tipo==='tabela_produtos') el.innerHTML = `Soma: <strong>${esc(brl((d.linhas||[]).reduce((a,l)=>a+num(l.valor_brl),0)))}</strong> · valor do TDR: ${esc(brl(D.doc?.tdr?.valor_brl))}`;
+    if (m.tipo==='tabela_criterios') el.innerHTML = `Soma: <strong>${esc(String((d.linhas||[]).reduce((a,l)=>a+num(l.pontos),0)))}</strong> pontos (precisa ser 100)`;
+  }
+
   // texto de uma seção para comparar revisões (quadro e tabela viram linhas "chave: valor")
   function textoDe(s){
     if (!s) return '';
@@ -143,6 +238,9 @@
       </div>
       <div class="td-peq">${autor} · ${dt(p.criado_em)}${p.autor_externo?` · autor no arquivo: ${esc(p.autor_externo)}`:''}</div>
       <div class="td-doc-diff">${diff(p.antes, p.depois)}</div>
+      ${p.dados_depois && secModelo(p.secao) ? `<details class="td-doc-det"><summary>Ver o quadro antes e depois</summary>
+        <div class="td-peq"><strong>Antes</strong></div>${blocoDados(secModelo(p.secao), {dados:p.dados_antes||{}})}
+        <div class="td-peq" style="margin-top:8px"><strong>Proposto</strong></div>${blocoDados(secModelo(p.secao), {dados:p.dados_depois})}</details>` : ''}
       ${p.justificativa?`<div class="td-peq"><strong>Justificativa:</strong> ${esc(p.justificativa)}</div>`:''}
       ${rod}
     </article>`;
@@ -242,9 +340,12 @@
         if (m.tipo==='auto') return cab + `<section class="td-doc-sec" id="ds-${esc(m.codigo)}"><h4 class="td-doc-sec-tit${m.nivel>1?' td-doc-n2':''}">${esc(tit)}</h4>
             <div class="td-peq">${tdIc('info')} ${esc(m.orientacao||'Gerado automaticamente.')}</div></section>`;
         const sel = pendSec.has(m.codigo) ? ` <span class="td-doc-selo td-doc-al">${tdIc('alerta')}pendência</span>` : '';
+        const acaoEd = pode.direta ? `<button class="btn btn-sm btn-secondary" onclick="TdrDoc.editar('${esc(m.codigo)}')">${tdIc('editar')}Editar</button>`
+          : pode.propor ? `<button class="btn btn-sm btn-secondary" onclick="TdrDoc.editar('${esc(m.codigo)}')">${tdIc('editar')}Propor alteração</button>`
+          : `<span class="td-peq">${tdIc('cadeado')} Nesta fase você não altera este quadro.</span>`;
         const corpo = m.tipo==='texto'
           ? `<div class="td-doc-txt">${s?.texto?esc(s.texto):'<span class="td-peq">(em branco)</span>'}</div>`
-          : blocoDados(m, s) + `<div class="td-peq">${tdIc('cadeado')} Este quadro se edita na próxima etapa (Fase 2b); por enquanto, comente o que precisa mudar.</div>`;
+          : `<div id="dv-${esc(m.codigo)}">${blocoDados(m, s)}<div class="td-doc-acoes" style="margin-top:6px">${acaoEd}</div></div><div id="de-${esc(m.codigo)}" hidden></div>`;
         return cab + `<section class="td-doc-sec" id="ds-${esc(m.codigo)}">
           ${cabSec(m.codigo, tit, m.nivel, sel)}
           ${m.orientacao?`<div class="td-peq">${esc(m.orientacao)}</div>`:''}
@@ -265,7 +366,7 @@
     const conf = doc.conferencia||[];
     const blocoConf = oficial ? (conf.length ? `<details class="td-doc-det" open><summary>${tdIc('alerta')} Pendências do modelo (${conf.length})</summary>
         <ul class="td-doc-conf">${conf.map(c=>`<li><a href="#ds-${esc(c.secao)}" onclick="document.getElementById('ds-${esc(c.secao)}')?.scrollIntoView({behavior:'smooth',block:'start'});return false">${esc(tituloSec(c.secao))}</a> — ${esc(c.msg)}</li>`).join('')}</ul>
-        <div class="td-peq">Por enquanto as pendências só avisam; a partir da Fase 2b o TDR não é submetido com pendência.</div></details>`
+        <div class="td-peq">Com pendência, o TDR não é submetido, não vai à UNESCO nem é aprovado.</div></details>`
       : `<div class="td-peq td-doc-ok">${tdIc('check')} Nenhuma pendência no modelo.</div>`) : '';
     const nrev = (doc.revisoes||[]).length;
     const opt = v => (doc.revisoes||[]).map(x=>`<option value="${x.numero}" ${x.numero===v?'selected':''}>Revisão ${x.numero}</option>`).join('');
@@ -378,6 +479,55 @@
       const { error } = await db.rpc('fn_tdr_doc_resolver', { p_comentario:id });
       if(error){ toast(erroTxt(error),'error'); return; }
       await recarregar('Comentário marcado como resolvido.');
+    },
+    editar(cod){
+      const m = secModelo(cod); if(!m) return;
+      if (D.ed && D.ed.codigo !== cod) this.cancelarEd();
+      const s = (atual()?.conteudo?.secoes||[]).find(x=>x.codigo===cod);
+      const d = clone(s?.dados);
+      if (['tabela_produtos','tabela_criterios','tabela_entregas','tabela_riscos'].includes(m.tipo) && !Array.isArray(d.linhas)) d.linhas = [];
+      if (m.tipo==='tabela_lotes' && !Array.isArray(d.lotes)) d.lotes = [];
+      D.ed = { codigo: cod, dados: d, just: '' };
+      document.getElementById('dv-'+cod).hidden = true;
+      document.getElementById('de-'+cod).hidden = false;
+      desenharEd();
+      document.querySelector(`#de-${CSS.escape(cod)} [data-p]`)?.focus();
+    },
+    edOp(op, p){
+      if(!D.ed) return;
+      lerEd(); D.ed.just = document.getElementById('de-just')?.value || '';
+      const d = D.ed.dados;
+      if (op==='mais'){
+        let arr = pega(d, p); if(!Array.isArray(arr)){ arr = []; poe(d, p, arr); }
+        const m = secModelo(D.ed.codigo);
+        arr.push(/faixas$/.test(p) ? {pct:'',pontos:'',rotulo:''} : p==='lotes' ? {nome:'',itens:[{}]}
+          : m.tipo==='tabela_criterios' && p==='linhas' ? {tipo:'desejavel',faixas:[]} : {});
+      } else {
+        const ks = p.split('.'), i = +ks.pop(), arr = pega(d, ks.join('.'));
+        if (!Array.isArray(arr)) return;
+        if (op==='tirar') arr.splice(i, 1);
+        if (op==='subir' && i>0) [arr[i-1], arr[i]] = [arr[i], arr[i-1]];
+        if (op==='descer' && i<arr.length-1) [arr[i+1], arr[i]] = [arr[i], arr[i+1]];
+      }
+      desenharEd();
+    },
+    cancelarEd(){
+      if(!D.ed) return;
+      const c = D.ed.codigo; D.ed = null;
+      const de = document.getElementById('de-'+c), dv = document.getElementById('dv-'+c);
+      if (de){ de.hidden = true; de.innerHTML = ''; } if (dv) dv.hidden = false;
+    },
+    async salvarEd(btn){
+      if(!D.ed) return;
+      const dados = lerEd(), just = (document.getElementById('de-just')?.value||'').trim();
+      if (just.length<10){ toast('Escreva o que mudou e por quê (pelo menos 10 caracteres).','error'); document.getElementById('de-just')?.focus(); return; }
+      if (btn) btn.disabled = true;
+      const { data, error } = await db.rpc('fn_tdr_doc_salvar_dados', { p_tdr:D.tdrId, p_secao:D.ed.codigo, p_dados:dados,
+        p_justificativa:just, p_base:atual()?.numero ?? null });
+      if (error){ if(btn) btn.disabled=false; toast(erroTxt(error),'error'); return; }
+      if (data?.nada){ toast('Nada mudou neste quadro.','info'); this.cancelarEd(); return; }
+      D.ed = null;
+      await recarregar(data?.direta ? `Quadro salvo. Revisão ${data.revisao} gravada.` : 'Proposta enviada para decisão.');
     },
     abrirMigrar(){
       const box = document.getElementById('dmig-form'); if(!box) return;

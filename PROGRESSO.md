@@ -25,6 +25,13 @@
   Corrigido: a aba de UCs deixava de montar o painel depois de usar "Minha localização". ~33 MB de dados novos em `data/`.
   **Falta:** aparência das UCs/TIs (colorir por tipo, bloco Aparência, rosca, municípios) — de baixo valor, ficou para depois;
   próxima é a etapa 4 (CAR: por município e assentamento, Código Florestal, embargos, relatório com mapas reais).
+- **TDR — Fase 2b (editores de quadros e tabelas) NO AR (29/11/2026).** Migrações `20261129_tdr_03_quadros` + `_03b_numero_inteiro`
+  aplicadas. Cada quadro/tabela do modelo oficial tem "Editar" (elaboradora: revisão nova) ou "Propor alteração" (demais: vai para
+  decisão); o banco valida e limpa os dados pelo esquema; proposta de quadro mostra antes e depois. **Trava**: TDR no modelo oficial
+  com pendência não é submetido, não vai à UNESCO nem é aprovado (`MODELO_PENDENTE`). 15 testes no banco (transação desfeita)
+  passaram; editores conferidos com dados simulados (produtos, critérios com faixas, lotes, marcações; computador e celular).
+  **Falta:** (1) teste com login: passar um TDR para o modelo, preencher quadro e produtos, propor como técnico, aceitar como
+  coordenação, tentar submeter com pendência; (2) Fase 2c (modelo PJ serviços, aguarda o dono); (3) Fase 3 (.docx de ida e volta).
 - **TDR — Fase 2a (modelos oficiais) NO AR (29/11/2026).** Migração `20261129_tdr_02_modelos` aplicada: modelos PF (edital de
   consultor individual) e PJ bens (convite de licitação) no banco, publicados e imutáveis; TDR PF novo nasce no modelo oficial;
   "Passar para o modelo oficial" na aba Documento (`fn_tdr_doc_migrar`, revisão nova, nada se perde); "Pendências do modelo"

@@ -1780,7 +1780,7 @@ function _atualizarProgressoAgente(etapa, pct){
 // fn_tdr_mudar_fase, que valida quem pode, grava tdr_acoes e avisa a equipe no sino.
 function tdrErroTexto(erro){
   const m=String(erro||'Erro ao mudar a fase.');
-  return m.replace(/^(TDR_FASE|TDR_MOTIVO|TDR_SEM_CONTRATO|TDR_SEM_VALOR|DOCUMENTO_ALTERADO|TDR_CANCELAMENTO|TDR_EM_CANCELAMENTO|LICITACAO):\s*/,'');
+  return m.replace(/^[A-Z][A-Z_]+:\s*/,'');  // código do erro do banco (TDR_FASE, MODELO_PENDENTE…) sai; fica a frase
 }
 async function faseTDR(para,op={}){
   if(!tdrAtual)return;
