@@ -25,6 +25,11 @@
   Corrigido: a aba de UCs deixava de montar o painel depois de usar "Minha localização". ~33 MB de dados novos em `data/`.
   **Falta:** aparência das UCs/TIs (colorir por tipo, bloco Aparência, rosca, municípios) — de baixo valor, ficou para depois;
   próxima é a etapa 4 (CAR: por município e assentamento, Código Florestal, embargos, relatório com mapas reais).
+- **TDR — modelos oficiais (29/11/2026): catálogo pronto, nada implementado.** O dono enviou os modelos PF (edital de consultor
+  individual, .docx) e PJ bens (convite de licitação da UNESCO, PDF). Catálogo de seções, tipos, conferência automática e
+  migração em `docs/tdr/modelos.md` (decisões D6–D9: PF = edital inteiro; PJ = TR + dados da licitação; PJ serviços terá modelo
+  próprio, a enviar; editor por seções sem ProseMirror). **Próximo:** Fase 2a (modelos no banco + conferência + migração por TDR).
+  **Falta do dono:** modelo PJ de serviços e o convite PJ em .docx (para a Fase 3).
 - **TDR — Fase 1 (documento com revisões, propostas e comentários) NO AR (29/11/2026).** Migrações `20261129_tdr_01_documento` + `_01b`
   aplicadas, `corrigir-tdr` v15 (IA só propõe), aba **Documento** em `pages/tdrs.html` (`js/tdr-documento.js`), revisão guiada gravando pelo
   documento. 24 TDRs em construção com a revisão 1. 19 testes no banco (transação desfeita) passaram. **Falta:** (1) colar

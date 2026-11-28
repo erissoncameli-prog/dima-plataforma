@@ -13,6 +13,8 @@ Decisões do dono (28/11/2026):
   aprovados/contratados/cancelados ficam como estão, só leitura.
 - **D5 — Sem edição em tempo real**: cada pessoa propõe quando quiser; a tela avisa se outra pessoa mexeu na mesma seção.
   Nenhum servidor extra (Yjs) agora.
+- **D6–D9 (29/11/2026)** — modelos oficiais PF (edital inteiro) e PJ bens (TR + dados da licitação), PJ serviços a enviar e
+  **editor por seções sem biblioteca extra** (substitui o ProseMirror do §5). Catálogo completo em `docs/tdr/modelos.md`.
 
 ---
 
@@ -166,6 +168,9 @@ Gerado **no navegador** com `docx` (dolanmiu, MIT): revisão vigente no layout d
 ---
 
 ## 5. Editor (Fase 2)
+
+> **Substituído em 29/11/2026 (D9)**: o editor da Fase 2 é por seções, com formulários para as tabelas e sem ProseMirror —
+> ver `docs/tdr/modelos.md` §1 e §4. O texto abaixo fica como registro da proposta original.
 
 - ProseMirror (núcleo MIT) + `prosemirror-suggest-changes` (MIT, Handle with Care) + `prosemirror-tables` (tabelas simples) +
   `prosemirror-history`. **Empacotados uma vez** num arquivo `js/vendor/tdr-editor-<versão>.js` (licenças no `NOTICE` e em
