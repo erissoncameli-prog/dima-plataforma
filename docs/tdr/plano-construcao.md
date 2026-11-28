@@ -1,7 +1,7 @@
 # TDR — construção do documento na plataforma, com rastro de cada alteração · especificação
 
-Status: **proposta aprovada na abordagem A (28/11/2026)** — editor por seções na plataforma, rastro no Postgres,
-ida e volta do .docx. Nada implementado ainda. Este documento é o contrato das migrações `2026xxxx_tdr_doc_*`.
+Status: **Fases 0 e 1 em produção (29/11/2026)**; Fase 2 aguarda os modelos oficiais de TDR PF e PJ. Abordagem A aprovada em 28/11/2026.
+Este documento é o contrato das migrações `2026xxxx_tdr_doc_*`.
 
 Decisões do dono (28/11/2026):
 - **D1 — Abordagem A** (seções + Postgres). Descartadas: SuperDoc (AGPL ou US$ 6 mil/ano), ONLYOFFICE/Collabora

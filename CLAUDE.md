@@ -1013,6 +1013,28 @@ propostas e comentários imutáveis no banco + ida e volta do .docx; protótipo 
   a sessão da pessoa. Editor antigo `pages/revisar-tdr.html` desligado (redireciona para `tdrs.html?tdr=`).
 - TDR 1.5.2-002 ficou em `enviado_unesco` (sem valor: `trg_tdr_exige_valor` impediu a correção do nome); a função já o trata como em revisão.
 
+**Fase 1 no ar (29/11/2026) — documento do TDR**, migração `20261129_tdr_01_documento` (+ `_01b` e `_sql_editor`), testes
+`supabase/tests/tdr/20_documento.sql` (19 passos, produção em transação desfeita), tela `js/tdr-documento.js` (aba **Documento**):
+- Tabelas `tdr_doc_revisoes` (numeradas, `conteudo` = `{secoes:[{codigo,titulo,texto}]}`, SHA-256), `tdr_doc_propostas` (troca do texto de
+  UMA seção, antes/depois, P-001… por TDR), `tdr_doc_comentarios` (por seção, resposta em um nível, resolver), `tdr_doc_arquivos`, `tdr_doc_eventos`
+  (trilha; `clock_timestamp()`). Leitura = `fn_tdr_pode_ver`; **nenhuma escrita pelo cliente** (sem grant/policy); revisões, eventos e arquivos não
+  se alteram; proposta e comentário só mudam de situação com a chave `dima.tdr_doc='rpc'`. Exclusão só em cascata do `apagar_tdr` (`_sql_editor`).
+- **Os campos de texto de `tdrs` (objeto, escopo, formação, experiência, área, equipe, atestados) são cache da revisão vigente**
+  (`trg_tdr_doc_guarda_campos`, `TDR_DOC`): só `fn_tdr_doc_nova_revisao` grava. TDR novo nasce com a revisão 1 (`trg_tdr_doc_inicial`); os 24 em
+  construção ganharam a revisão 1 na carga; os encerrados não têm documento (aba mostra aviso).
+- Seções = `tdr_doc_secoes_modelo` (por enquanto os campos antigos via `campo_legado`; o modelo oficial PF/PJ entra como seções novas).
+- Regras em `fn_tdr_doc_pode_u` (`fn_tdr_doc_pode` para a tela): **editar direto** = a elaboradora (`elaborador_id`, senão `criado_por`) na
+  elaboração/correção ⇒ revisão nova; **propor** = quem edita, a equipe e a coordenação (elaboração) / equipe e coordenação (avaliação);
+  **decidir** = elaboradora, responsável/substituto da atividade ou coordenação (elaboração), só coordenação depois; **nunca quem propôs**.
+  Proposta sobre texto que mudou vira `superada`. `fn_tdr_mudar_fase` recusa enviar à UNESCO/aprovar com proposta pendente
+  (`PROPOSTAS_PENDENTES`) e grava o marco (evento `fase` com revisão e hash).
+- RPCs da tela: `fn_tdr_doc_salvar(tdr, textos{codigo|campo: texto}, justificativa≥10, base)` (base velha ⇒ `DOCUMENTO_ALTERADO`), `fn_tdr_doc_decidir`
+  (recusa com motivo ≥ 10), `fn_tdr_doc_retirar`, `fn_tdr_doc_comentar`, `fn_tdr_doc_resolver`, `fn_tdr_doc_arquivo` (confere o objeto no
+  storage e o SHA-256 calculado no navegador), `fn_tdr_doc_historico` (tudo da aba). O agente só propõe: `corrigir-tdr` →
+  `fn_tdr_doc_propor_agente` (service_role, origem `agente_ia`, autor = quem acionou); a revisão guiada grava por `fn_tdr_doc_salvar`.
+- Avisos no sino `tdr_proposta`, `tdr_proposta_decidida`, `tdr_comentario` (sem o `_sql_editor` o sino fica mudo; nada mais para).
+  `tdr_versoes` ficou como histórico antigo (só TDR sem documento ainda grava lá). ROPA TRAT-012.
+
 ### Licitação do TDR em rodadas (⚠️ ler antes de mexer em licitação)
 - Migração `20261013_licitacao_rodadas` (+ `_b_acoes`). Cada envio é uma rodada em `tdr_licitacao_rodadas` (modalidade, processo,
   abertura, `edital_url`, fundamento/justificativa, `prazo_em` + `prazo_original`, `situacao` aberta | com_propostas | deserta |
@@ -1872,8 +1894,8 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 |------|-----------|-------------|
 | `auditor-ia` | Auditoria automática em 6 domínios + agentes de orçamento (`fn_auditoria_orcamento`) e patrimônio (`fn_auditoria_patrimonio`) + supervisor Claude | ✅ |
 | `chat-auditor` | Assistente da Auditoria (v6): conversa gravada em `ia_conversas`/`ia_mensagens` e limite por pessoa; só super_admin/coordenação; Claude com ferramentas **somente leitura** pelo cliente do usuário (RLS) — achados, saldo, extrato, contrato, TDR, execução direta, remanejamentos, produtos, viagens | ✅ |
-| `analisar-tdr` | Análise IA de TDR submetido | ❌ |
-| `corrigir-tdr` | Correção automática de TDR | ❌ |
+| `analisar-tdr` | Análise IA de TDR submetido; a fase sai de `fn_tdr_fase_agente` | ❌ |
+| `corrigir-tdr` | Pede correções à IA e grava como **propostas pendentes** no documento do TDR (`fn_tdr_doc_propor_agente`); nunca altera o TDR | ❌ |
 | `sugerir-correcoes-tdr` | Sugestões de melhoria de TDR | ❌ |
 | `traduzir-contrato` | Tradução de contrato PT→EN | ❌ |
 | `enviar-email-tarefa` | E-mails do Painel de Tarefas (atribuição, prazo, comentário, subtarefa, revisão, reunião .ics, edital) chamados pela tela; `{acao:'drenar'}` (cron `tarefas-emails`) envia a fila `tarefa_email_fila` das tarefas criadas pelo sistema | ✅ |

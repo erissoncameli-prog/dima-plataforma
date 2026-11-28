@@ -21,6 +21,12 @@
   e pôr `CDSE_CLIENT_ID`/`CDSE_CLIENT_SECRET` na Vercel do DIMA; conferir em produção que a Vercel publicou as funções
   (`/api/sentinel?bbox=…` deve responder "sem-credenciais" até lá). Próximas: etapa 3 (áreas territoriais: assentamentos, zonas de
   manejo, meio físico, ZEE, aparência das UCs/TIs).
+- **TDR — Fase 1 (documento com revisões, propostas e comentários) NO AR (29/11/2026).** Migrações `20261129_tdr_01_documento` + `_01b`
+  aplicadas, `corrigir-tdr` v15 (IA só propõe), aba **Documento** em `pages/tdrs.html` (`js/tdr-documento.js`), revisão guiada gravando pelo
+  documento. 24 TDRs em construção com a revisão 1. 19 testes no banco (transação desfeita) passaram. **Falta:** (1) colar
+  `supabase/migrations/20261129_tdr_01_documento_sql_editor.sql` no SQL Editor (avisos no sino e trava de exclusão); (2) testar na tela: técnico
+  propõe, coordenação aceita/recusa, elaboradora salva direto, comentar/responder/resolver, comparar revisões; (3) TDR modelo PF/PJ (Fase 2: editor
+  por seções com as seções oficiais) e Fase 3 (.docx).
 - **TDR — Fase 0 (fluxo de fases) NO AR (29/11/2026).** Migração `20261129_tdr_00_fluxo_fases` aplicada, Edge Function nova
   `tdr-fase` (v1) e `analisar-tdr` (v26), `corrigir-tdr` (v14), `importar-arquivo-drive` (v14) publicadas, tela `pages/tdrs.html`.
   Regras no CLAUDE.md ("TDR — fases, devolução e rastro"). 22 testes no banco (transação desfeita) passaram. 7 dos 8 TDRs em

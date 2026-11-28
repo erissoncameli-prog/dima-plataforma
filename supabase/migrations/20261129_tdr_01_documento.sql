@@ -363,7 +363,7 @@ end $$;
 create or replace function public.fn_tdr_doc_nova_revisao(p_tdr uuid, p_conteudo jsonb, p_origem text, p_props uuid[],
                                                           p_uid uuid, p_resumo text)
 returns integer language plpgsql security definer set search_path = public as $$
-declare v_n integer; m record; v_txt text; v_fase text;
+declare v_n integer; m record; v_txt text; v_fase text; v_chave text := coalesce(current_setting('dima.tdr_doc', true), '');
 begin
   select coalesce(max(numero), 0) + 1 into v_n from public.tdr_doc_revisoes where tdr_id = p_tdr;
   select status::text into v_fase from public.tdrs where id = p_tdr;
@@ -379,7 +379,7 @@ begin
                      m.campo_legado, m.campo_legado) using nullif(v_txt, ''), p_tdr;
     end if;
   end loop;
-  perform set_config('dima.tdr_doc', '', true);
+  perform set_config('dima.tdr_doc', v_chave, true);   -- quem chamou ainda grava a proposta
 
   perform public.fn_tdr_doc_evento(p_tdr, 'revisao', p_uid, null, v_n, null, null,
                                    jsonb_build_object('origem', p_origem, 'sha256', public.fn_tdr_doc_sha(p_conteudo), 'resumo', p_resumo));

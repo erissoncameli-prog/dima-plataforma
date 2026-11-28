@@ -196,6 +196,16 @@ const AJUDA = {
           'Cada salvamento dos campos vira uma versão, com o seu nome, a data e a hora.',
           'Use a análise do agente na tela para conferir o TDR antes de submeter.',
         ]},
+        { titulo: 'Aba Documento: alterações e comentários', itens: [
+          'O texto do TDR tem revisões numeradas. Cada revisão guarda quem fez, a data, a hora e um código (SHA-256) que prova que o texto não mudou depois.',
+          'Quem elabora o TDR salva o texto direto: cada salvamento vira uma revisão nova.',
+          'Os demais propõem alterações: escrevem na aba de campos e clicam em "Propor alteração". A proposta aparece na aba Documento, com o antes e o depois.',
+          'Na elaboração, decidem quem elabora, o responsável ou substituto da atividade e a coordenação. Da avaliação em diante, só a coordenação. Ninguém decide a própria proposta, e recusar exige motivo.',
+          'Se o texto mudou depois da proposta, ela fica "desatualizada" e precisa ser refeita sobre o texto atual.',
+          'Comentários ficam presos à seção, com respostas, e são marcados como resolvidos por quem comentou, por quem elabora ou pela coordenação.',
+          'O Agente IA também só propõe: as sugestões dele entram como propostas para alguém decidir.',
+          'Com proposta pendente, o TDR não vai à UNESCO nem é aprovado.',
+        ]},
       ]
     },
     en: {
