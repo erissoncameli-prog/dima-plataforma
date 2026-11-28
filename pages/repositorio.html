@@ -15,6 +15,7 @@
 <!-- design system da mesa (tokens + tema, escopo body.dgm) + componentes do Repositório -->
 <link href="../css/diagnostico-mesa.css" rel="stylesheet">
 <link href="../css/repositorio.css" rel="stylesheet">
+<link href="../css/kpi-graficos.css" rel="stylesheet">
 </head>
 <body class="dgm">
 <div id="app"><div class="rp-carrega" role="status">Carregando repositório…</div></div>
@@ -67,6 +68,7 @@
 <script src="../js/guia-app.js"></script>
 <script src="../js/guias-plataforma.js"></script>
 <script src="../js/diag-tema.js"></script>
+<script src="../js/kpi-graficos.js"></script>
 <script src="../js/ajuda.js"></script>
 <script>
 const CATEGORIAS = [
@@ -247,6 +249,29 @@ function renderStats() {
     k('link', 'Links', todosLinks.length, 'ativos' + (nInativos ? ' · ' + nInativos + (nInativos === 1 ? ' desativado' : ' desativados') : '')) +
     k('predio', 'Veículos', veics, 'fontes distintas') +
     k('cal', 'Neste mês', mes, ultimo ? 'último em ' + rpData(ultimo) : 'nenhum ainda');
+  if (window.KpiG) { const K = ['mat', 'links', 'veic', 'mes'];
+    KpiG.aplicar(document.getElementById('stats'), rpGraficos(), c => K[[...c.parentNode.children].indexOf(c)]); }
+}
+
+// Mini gráfico dos números do topo (js/kpi-graficos.js) + frase de leitura
+if (window.KpiG) KpiG.redesenho(() => renderStats());
+function rpGraficos() {
+  const G = KpiG, out = {};
+  // Veículos: quanto dos links vem dos 3 veículos que mais publicam
+  const porV = {}; todosLinks.forEach(l => { const v = nomeVeiculo(l); porV[v] = (porV[v] || 0) + 1; });
+  const lv = Object.entries(porV).sort((a, b) => b[1] - a[1]), top = lv.slice(0, 3), sTop = top.reduce((s, x) => s + x[1], 0);
+  const it = top.map(([v, n], i) => ({ v: n, cor: `color-mix(in srgb, var(--ok) ${[100, 70, 45][i]}%, transparent)`, dica: `${v}: ${n} link${n !== 1 ? 's' : ''}` }));
+  it.push({ v: todosLinks.length - sTop, cor: 'var(--bg-2)', dica: `Demais ${Math.max(0, lv.length - 3)} veículos` });
+  out.veic = G.bloco(G.faixa(it, ['3 maiores', 'demais']), lv.length ? `mais: <b>${esc(top[0][0])}</b>` : 'nenhum veículo');
+  // Neste mês: links incluídos por mês (12 meses)
+  const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'], h = new Date(), ms = [];
+  for (let i = 11; i >= 0; i--) { const m = new Date(h.getFullYear(), h.getMonth() - i, 1); ms.push({ k: m.getFullYear() + '-' + String(m.getMonth() + 1).padStart(2, '0'), r: MES[m.getMonth()], ano: m.getFullYear(), v: 0 }); }
+  const ix = Object.fromEntries(ms.map((m, i) => [m.k, i]));
+  todosLinks.forEach(l => { const d = new Date(l.inserido_em); if (isNaN(d)) return; const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); if (k in ix) ms[ix[k]].v++; });
+  ms.forEach(m => m.dica = `${m.r}/${m.ano}: ${m.v} link${m.v !== 1 ? 's' : ''}`);
+  const media = Math.round(ms.slice(0, 11).reduce((s, m) => s + m.v, 0) / 11);
+  out.mes = G.bloco(G.colunas(ms, 'var(--ok)'), `média de <b>${media}</b> por mês`);
+  return out;
 }
 
 function renderCats() {

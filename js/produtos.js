@@ -300,6 +300,7 @@ async function renderStats(){
 
 // Mini gráfico de cada número do topo (js/kpi-graficos.js) + frase de leitura
 var statsGraf={};
+window.KpiG&&KpiG.redesenho(function(){renderStats();});
 function prGraficos(t){
   var G=KpiG,out={};
   function de(s){return t.filter(function(p){return s.indexOf(p.situacao)>=0;});}

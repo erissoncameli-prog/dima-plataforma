@@ -290,6 +290,7 @@ function renderStats() {
 }
 
 // Mini gráfico de cada número do topo (js/kpi-graficos.js) + frase de leitura
+window.KpiG && KpiG.redesenho(() => renderStats());
 function mzGraficos(comMeta, media) {
   const G = KpiG, out = {};
   // Indicadores: situação de cada um (mesma regra de sitItem)

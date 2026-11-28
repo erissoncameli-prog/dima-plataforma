@@ -297,6 +297,28 @@ function remKpis() {
     + kpi('cadeado', 'Reservado', 'reservado', usd2(soma('reservado_usd')), 'por pedidos em aprovação')
     + kpi('alerta', 'Déficit', 'deficit', usd2(vDef), defs.length ? `em ${defs.length} atividade${defs.length === 1 ? '' : 's'} (${defs.map(a => esc(a.codigo)).join(', ')})` : 'nenhuma atividade', defs.length ? 'erro' : '')
     + kpi('doc', 'Contratos travados', 'cobertura', REM.travados.length, 'aguardando cobertura', REM.travados.length ? 'al' : '')
+  if (window.KpiG) { const g = remGraficos(defs), K = ['rem', 'res', 'def', 'trav']
+    KpiG.aplicar(el, g, c => K[[...c.parentNode.children].indexOf(c)]) }
+}
+// Mini gráfico de cada número do topo (js/kpi-graficos.js) + frase de leitura.
+// Valores da vw_orcamento_atividade (REM.ativs), nunca recalculados aqui.
+if (window.KpiG) KpiG.redesenho(() => remKpis())
+function remGraficos(defs) {
+  const G = KpiG, out = {}, A = REM.ativs, num = v => Number(v || 0)
+  // Remanejável: em quantas atividades está o dinheiro livre
+  const lr = A.filter(a => num(a.remanejavel_usd) > 0).sort((a, b) => num(b.remanejavel_usd) - num(a.remanejavel_usd))
+  const tot = lr.reduce((s, a) => s + num(a.remanejavel_usd), 0), top = lr.slice(0, 3)
+  const it = top.map((a, i) => ({ v: num(a.remanejavel_usd), cor: 'color-mix(in srgb, var(--ok) ' + [100, 70, 45][i] + '%, transparent)', dica: a.codigo + ': ' + usd2(a.remanejavel_usd) }))
+  it.push({ v: tot - top.reduce((s, a) => s + num(a.remanejavel_usd), 0), cor: 'var(--bg-2)', dica: 'Demais ' + Math.max(0, lr.length - 3) + ' atividades' })
+  out.rem = G.bloco(G.faixa(it, ['3 maiores', 'demais']), lr.length ? '<b>' + G.pct(top.reduce((s, a) => s + num(a.remanejavel_usd), 0), tot) + '%</b> em ' + top.length + ' de ' + lr.length + ' atividades' : 'nada livre')
+  // Reservado: que parte do livre está presa em pedidos em aprovação
+  const res = A.reduce((s, a) => s + num(a.reservado_usd), 0)
+  out.res = G.bloco(G.anel(res, res + tot, 'var(--alerta)', usd2(res) + ' reservado de ' + usd2(res + tot)), 'do livre está<br>reservado em pedidos')
+  // Déficit: as atividades com mais déficit
+  const ld = defs.slice().sort((a, b) => num(b.deficit_usd) - num(a.deficit_usd)).slice(0, 4)
+  if (ld.length) out.def = G.bloco(G.barras(ld.map(a => ({ r: String(a.codigo).slice(0, 8), v: Math.round(num(a.deficit_usd)), vTxt: G.usd(a.deficit_usd).replace('US$ ', ''), cor: 'var(--erro)', dica: a.codigo + ': déficit ' + usd2(a.deficit_usd) }))),
+    'maior: <b>' + esc(ld[0].codigo) + '</b>', 'erro')
+  return out
 }
 function remBarra(comp, vig, res) {
   const v = Number(vig || 0), c = Number(comp || 0), pct = v > 0 ? c / v * 100 : (c > 0 ? 101 : 0)

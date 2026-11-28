@@ -410,6 +410,40 @@
         tabela('Por local', 'local', agrupar('local_id', b => b.local_nome || 'Sem local')) + '</div>'
     // a 2ª coluna da 1ª grade fica vazia de propósito quando não há mais cartões; remove para não sobrar espaço
     const g = $('pt-conteudo').querySelectorAll('.pt-grade2')[0]; if (g) { g.lastElementChild.remove(); g.style.gridTemplateColumns = 'minmax(0,1fr)' }
+    if (window.KpiG) { const gr = graficos(at, av), K = kpis.map(k => k[1])
+      KpiG.aplicar($('pt-conteudo').querySelector('.pt-kpis'), gr, c => K[[...c.parentNode.children].indexOf(c)]) }
+  }
+  if (window.KpiG) KpiG.redesenho(() => { if ($('pt-conteudo') && $('pt-conteudo').querySelector('.pt-kpis')) renderPainel() })
+
+  // Mini gráfico de cada número do topo (js/kpi-graficos.js) + frase de leitura.
+  // Valores e depreciação vêm da vw_pat_bens (nunca recalculados aqui).
+  function graficos(at, av) {
+    const G = KpiG, out = {}, n = v => Number(v || 0)
+    // Bens: em que situação estão
+    const SI = [['em_uso', 'Em uso', 'var(--ok)'], ['em_estoque', 'Em estoque', 'var(--info)'], ['emprestado', 'Emprestado', 'var(--alerta)'],
+      ['em_manutencao', 'Em manutenção', 'var(--alerta)'], ['extraviado', 'Extraviado', 'var(--erro)']]
+    const outros = at.filter(b => !SI.some(s => s[0] === b.situacao)).length
+    const nEst = at.filter(b => b.situacao === 'em_estoque').length
+    out['Bens no patrimônio'] = G.bloco(G.faixa(SI.map(([s, r, cor]) => { const v = at.filter(b => b.situacao === s).length; return { v, cor, dica: r + ': ' + v } })
+      .concat([{ v: outros, cor: 'var(--txt-3)', dica: 'Outras situações: ' + outros }]), ['em uso', 'extraviado']),
+      at.length ? '<b>' + G.pct(at.filter(b => b.situacao === 'em_uso').length, at.length) + '%</b> em uso' + (nEst ? ' · ' + nEst + ' em estoque' : '') : 'nenhum bem')
+    // Valor de aquisição: concentração por categoria
+    const cat = {}; at.forEach(b => { const k = b.categoria_nome || 'Sem categoria'; cat[k] = (cat[k] || 0) + n(b.valor_aquisicao_brl) })
+    const lc = Object.entries(cat).sort((a, b) => b[1] - a[1]), tot = lc.reduce((s, x) => s + x[1], 0)
+    const it = lc.slice(0, 3).map(([k, v], i) => ({ v, cor: 'color-mix(in srgb, var(--ok) ' + [100, 70, 45][i] + '%, transparent)', dica: k + ': ' + brl(v) }))
+    it.push({ v: tot - lc.slice(0, 3).reduce((s, x) => s + x[1], 0), cor: 'var(--bg-2)', dica: 'Demais categorias' })
+    out['Valor de aquisição'] = G.bloco(G.faixa(it, ['maior categoria', 'demais']), lc.length ? 'mais em <b>' + esc(lc[0][0]) + '</b>' : 'sem valor')
+    // Valor contábil: quanto do valor já foi depreciado
+    const aq = at.reduce((s, b) => s + n(b.valor_aquisicao_brl), 0), ct = at.reduce((s, b) => s + n(b.valor_contabil_brl), 0)
+    out['Valor contábil hoje'] = G.bloco(G.bala(ct, aq, { cor: 'var(--ok)', legenda: ['contábil', 'aquisição'], dica: 'Valor contábil ' + brl(ct) + ' de ' + brl(aq) + ' de aquisição' }),
+      aq ? '<b>' + G.pct(aq - ct, aq) + '%</b> já depreciado' : 'sem valor')
+    // Em uso / Em estoque (quem não vê valor): sem gráfico extra
+    // Pendências: de que tipo
+    const P = [['incorp.', S.pode.gerir ? S.fila.length : 0, 'A incorporar'], ['sem NF', av.nf.length, 'Sem nota fiscal'], ['termo', av.termo.length, 'Em termo pendente'], ['emprést.', av.vencido.length, 'Empréstimo vencido']]
+    const maior = P.reduce((a, b) => b[1] > a[1] ? b : a, P[0])
+    out['Pendências'] = G.bloco(G.barras(P.map(([r, v, nome], i) => ({ r, v, cor: i === 3 ? 'var(--erro)' : 'var(--alerta)', dica: nome + ': ' + v }))),
+      maior[1] ? 'mais: <b>' + maior[2].toLowerCase() + '</b>' : 'nada pendente', av.vencido.length ? 'erro' : '')
+    return out
   }
 
   // ── Lista de bens ─────────────────────────────────────────────────────────

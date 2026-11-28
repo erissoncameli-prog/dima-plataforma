@@ -309,6 +309,7 @@ function renderStats() {
 }
 
 // Mini gráfico de cada número do topo (js/kpi-graficos.js) + frase de leitura
+window.KpiG && KpiG.redesenho(() => renderStats());
 function foGraficos(ativos, comVig, valorVig) {
   const G = KpiG, out = {};
   // Ativos: quantos estão sendo usados

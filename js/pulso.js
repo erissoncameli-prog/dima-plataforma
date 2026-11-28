@@ -656,6 +656,30 @@ function pIc(n) { return '<svg class="pu-ic" viewBox="0 0 24 24" aria-hidden="tr
         : '<p class="pu-sub" style="margin:8px 0 0">Nenhum ciclo com esses filtros.</p>') +
       '</div>' + evolucaoHTML() + '</div>'
     const busca = el.querySelector('.pu-busca'); if (busca && S._focoBusca) { busca.focus(); busca.setSelectionRange(busca.value.length, busca.value.length) }
+    if (window.KpiG) { const g = graficosPainel(C, abertos), K = ['ciclos', 'abertos', 'encerrados', 'resp', 'comp']
+      KpiG.aplicar(el.querySelector('.pu-kpis'), g, x => K[[...x.parentNode.children].indexOf(x)]) }
+  }
+  if (window.KpiG) KpiG.redesenho(() => { if (document.querySelector('#pu-painel .pu-kpis')) desenharPainel() })
+
+  // Mini gráfico dos números do painel (js/kpi-graficos.js) + frase de leitura.
+  // Índices vêm de fn_pulso_ciclos (nunca recalculados aqui; < 5 respostas não tem índice).
+  function graficosPainel(C, abertos) {
+    const G = KpiG, out = {}, DIA = 864e5
+    const ord = C.slice().sort((a, b) => new Date(a.criado_em) - new Date(b.criado_em)).slice(-10)
+    // Abertos: há quantos dias estão recebendo respostas
+    const d = abertos.map(c => Math.floor((Date.now() - new Date(c.criado_em)) / DIA))
+    if (abertos.length) out.abertos = G.bloco(G.barras([[0, 7, '≤7d'], [8, 15, '≤15d'], [16, 1e9, '15+']].map(([a, b, r], i) => {
+      const v = d.filter(x => x >= a && x <= b).length; return { r, v, cor: i === 2 ? 'var(--alerta)' : 'var(--pu-d4, var(--ok))', dica: 'Abertos há ' + (b < 1e9 ? a + ' a ' + b : 'mais de 15') + ' dias: ' + v } })),
+      'mais antigo: <b>' + Math.max(...d) + ' dias</b>', Math.max(...d) > 15 ? 'alerta' : '')
+    // Respostas: por ciclo (os 10 mais recentes)
+    if (ord.length > 1) out.resp = G.bloco(G.colunas(ord.map(c => ({ r: dataBR(c.criado_em).slice(0, 5), v: c.n_respostas, dica: c.titulo + ': ' + c.n_respostas + ' respostas' })), 'var(--ok)'),
+      'último ciclo: <b>' + ord[ord.length - 1].n_respostas + '</b>')
+    // Comprometimento: evolução nos ciclos com resultado
+    const cr = ord.filter(c => c.indices && c.indices.comprometimento != null)
+    if (cr.length > 1) { const a = cr[cr.length - 2].indices.comprometimento, b = cr[cr.length - 1].indices.comprometimento
+      out.comp = G.bloco(G.colunas(cr.map(c => ({ r: dataBR(c.criado_em).slice(0, 5), v: c.indices.comprometimento, dica: c.titulo + ': ' + c.indices.comprometimento })), 'var(--ok)'),
+        b === a ? 'igual ao ciclo anterior' : (b > a ? 'subiu ' : 'caiu ') + '<b>' + Math.abs(b - a) + ' pontos</b>', b < a ? 'alerta' : 'ok') }
+    return out
   }
 
   function kpiP(rot, v, sub, cls) {

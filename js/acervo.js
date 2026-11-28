@@ -328,7 +328,44 @@ function filtroAtivo() {
 // ═══ Render — palco completo ═════════════════════════════════════════
 function montarPalco() {
   document.getElementById('palco').innerHTML = palcoHtml();
+  acvAplicarGraficos();
   renderCorpo();
+}
+
+// Mini gráfico de cada número do topo (js/kpi-graficos.js) + frase de leitura
+if (window.KpiG) KpiG.redesenho(() => { if (document.querySelector('#palco .acv-kpis')) redesenhar(false); });
+function acvAplicarGraficos() {
+  if (!window.KpiG) return;
+  const g = acvGraficos(), K = ['obras', 'arquivos', 'portal', 'lacuna'];
+  KpiG.aplicar(document.querySelector('#palco .acv-kpis'), g, c => K[[...c.parentNode.children].indexOf(c)]);
+}
+function acvGraficos() {
+  const G = KpiG, out = {};
+  // Produtos no acervo: aprovações por mês (12 meses)
+  const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'], h = new Date(), ms = [];
+  for (let i = 11; i >= 0; i--) { const m = new Date(h.getFullYear(), h.getMonth() - i, 1); ms.push({ k: m.getFullYear() + '-' + String(m.getMonth() + 1).padStart(2, '0'), r: MES[m.getMonth()], ano: m.getFullYear(), v: 0 }); }
+  const ix = Object.fromEntries(ms.map((m, i) => [m.k, i]));
+  obras.forEach(o => { const k = String(o.entrega_ref_data || '').slice(0, 7); if (k in ix) ms[ix[k]].v++; });
+  ms.forEach(m => m.dica = m.r + '/' + m.ano + ': ' + m.v + ' produto' + (m.v !== 1 ? 's' : '') + ' aprovado' + (m.v !== 1 ? 's' : ''));
+  const n3 = ms.slice(-3).reduce((s, m) => s + m.v, 0);
+  out.obras = G.bloco(G.colunas(ms, 'var(--ok)'), '<b>' + n3 + '</b> nos últimos 3 meses');
+  // Arquivos vigentes: de que tipo
+  const TM = [['documento', 'Documentos'], ['imagem', 'Imagens'], ['video', 'Vídeos'], ['planilha', 'Planilhas'], ['apresentacao', 'Apresentações']];
+  const cnt = {}; obras.forEach(o => (o._formatos || []).forEach(t => { cnt[t] = (cnt[t] || 0) + 1; }));
+  const cores = ['var(--ok)', 'var(--info)', 'var(--alerta)', 'var(--txt-2)', 'var(--txt-3)'];
+  const outros = Object.keys(cnt).filter(k => !TM.some(t => t[0] === k)).reduce((s, k) => s + cnt[k], 0);
+  const mais = TM.slice().sort((a, b) => (cnt[b[0]] || 0) - (cnt[a[0]] || 0))[0];
+  out.arquivos = G.bloco(G.faixa(TM.map(([k, r], i) => ({ v: cnt[k] || 0, cor: cores[i], dica: r + ': ' + (cnt[k] || 0) + ' produto(s)' }))
+      .concat([{ v: outros, cor: 'var(--bg-2)', dica: 'Outros formatos: ' + outros }]), ['documento', 'outros']),
+    Object.keys(cnt).length ? 'mais: <b>' + mais[1].toLowerCase() + '</b>' : 'sem arquivos');
+  // No portal: que parte dos arquivos vigentes está liberada
+  const nArq = obras.reduce((t, o) => t + (o.total_vigentes || 0), 0), nPub = Object.values(publicos).filter(p => p.valida).length;
+  out.portal = G.bloco(G.anel(nPub, nArq, 'var(--ok)', nPub + ' de ' + nArq + ' arquivos vigentes no portal'), 'dos arquivos<br>no portal público');
+  // Aprovados sem arquivo: em que resultado está a lacuna
+  const lac = obras.filter(o => !o.total_vigentes), rs = [...new Set(obras.map(o => o.resultado_codigo).filter(Boolean))].sort();
+  if (rs.length) out.lacuna = G.bloco(G.barras(rs.map(r => { const v = lac.filter(o => o.resultado_codigo === r).length; return { r, v, cor: 'var(--alerta)', dica: r + ': ' + v + ' sem arquivo' }; })),
+    lac.length ? 'clique para ver quais' : 'nenhuma lacuna', lac.length ? 'alerta' : 'ok');
+  return out;
 }
 function palcoHtml() {
   return kpisHtml() + barraComando() + '<div class="acv-filtros2">' + chipsHtml() + '</div>'
@@ -351,7 +388,7 @@ function kpisHtml() {
     + (nLac
       ? '<button type="button" class="acv-kpi al' + (filtro.lacuna ? ' on' : '') + '" id="acv-lacuna" aria-pressed="' + filtro.lacuna + '">'
         + '<span class="acv-kpi-l">' + acvIc('alerta', 'p') + 'Aprovados sem arquivo</span><span class="acv-kpi-v">' + nLac + '</span>'
-        + '<span class="acv-kpi-s">' + (filtro.lacuna ? 'mostrando · clique para voltar' : 'clique para ver') + '</span></button>'
+        + '<span class="acv-kpi-s">' + (filtro.lacuna ? 'mostrando · clique para voltar' : (window.KpiG && KpiG.ligado() ? 'aprovados, sem arquivo vigente' : 'clique para ver')) + '</span></button>'
       : kpi('check', 'Aprovados sem arquivo', 0, 'nenhuma lacuna'))
     + '</div>';
 }
@@ -609,6 +646,7 @@ function religarComando(focoBusca) {
 function redesenhar(focoBusca) {
   const palco = document.getElementById('palco');
   palco.innerHTML = palcoHtml();
+  acvAplicarGraficos();
   renderCorpo();
   religarComando(focoBusca);
 }

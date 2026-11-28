@@ -613,7 +613,7 @@ function renderStats(){
       <span class="kg-esq">
         <span class="td-kpi-lbl">${lbl}</span>
         <span class="td-kpi-num">${lista.length}</span>
-        <span class="td-kpi-val">${G?G.brl(val):fmtBRL(val)}</span>
+        <span class="td-kpi-val">${G&&G.ligado()?G.brl(val):fmtBRL(val)}</span>
       </span>${graf[k]||''}</span>
     </button>`;
   }).join('');
@@ -624,6 +624,7 @@ const TD_GRUPO_ANDAMENTO=['submetido','pendente_correcao','em_avaliacao','em_rev
 function tdAtrasado(x){return !!(x.prazo_limite&&new Date(x.prazo_limite)<new Date()&&!FASES_POS_APROVACAO.includes(x.status)&&x.status!=='cancelado');}
 
 // Mini gráfico de cada número do topo (js/kpi-graficos.js) + frase de leitura
+window.KpiG&&KpiG.redesenho(()=>renderStats());
 function tdGraficos(d){
   const G=KpiG, out={}, cor=v=>`var(--td-${v})`;
   // Total: onde está o grosso dos TDRs

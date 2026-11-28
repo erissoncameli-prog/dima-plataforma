@@ -271,6 +271,29 @@ function renderKpis() {
   el.innerHTML = k('critico', 'Crítico', c.critico === 1 ? 'aberto' : 'abertos') + k('alto', 'Alto', c.alto === 1 ? 'aberto' : 'abertos') +
     k('medio', 'Médio', c.medio === 1 ? 'aberto' : 'abertos') +
     k('baixo', 'Baixo', (c.baixo === 1 ? 'aberto' : 'abertos') + (c.info ? ' · + ' + plural(c.info, 'informativo', 'informativos') : ''))
+  if (window.KpiG) {
+    const g = auGraficos(), S = ['critico', 'alto', 'medio', 'baixo']
+    KpiG.aplicar(el, g, function (x) { return S.find(function (s) { return x.classList.contains('s-' + s) }) })
+  }
+}
+// Mini gráfico de cada número do topo (js/kpi-graficos.js) + frase de leitura:
+// em que domínio estão os achados abertos de cada severidade.
+if (window.KpiG) KpiG.redesenho(function () { renderKpis() })
+const DOM_CURTO = { tdr_contrato: 'TDR', financeiro: 'Financ.', orcamento: 'Orçam.', produtos: 'Prod.', viagens: 'Viag.', matriz: 'Matriz', qualidade_dados: 'Dados', patrimonio: 'Patrim.', acessos: 'Acesso' }
+function auGraficos() {
+  const G = KpiG, out = {}
+  const abertos = _achados.filter(ehAberto), doms = []
+  abertos.forEach(function (a) { const d = domDe(a); if (doms.indexOf(d) < 0) doms.push(d) })
+  ;['critico', 'alto', 'medio', 'baixo'].forEach(function (s) {
+    const l = abertos.filter(function (a) { return a.severidade === s })
+    if (!l.length) return
+    const por = doms.map(function (d) { return { d: d, v: l.filter(function (a) { return domDe(a) === d }).length } }).filter(function (x) { return x.v }).sort(function (a, b) { return b.v - a.v })
+    const top = por.slice(0, 4)
+    out[s] = G.bloco(G.barras(top.map(function (x) { const nome = DOMINIOS[x.d] || x.d
+        return { r: DOM_CURTO[x.d] || String(nome).slice(0, 6), v: x.v, cor: 'var(--c)', dica: nome + ': ' + x.v } })),
+      'mais em <b>' + esc(String(DOMINIOS[top[0].d] || top[0].d).toLowerCase()) + '</b>')
+  })
+  return out
 }
 
 // ── Filtros (situação + domínio) ───────────────────────────────

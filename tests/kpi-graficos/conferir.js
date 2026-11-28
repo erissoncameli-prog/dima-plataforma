@@ -96,11 +96,34 @@ const banco = montar({
   resultados: [], tdr_cancelamentos: [], cotacoes_usd: [{ id: 'q', data_ref: dia(0), cotacao: 5.4, criado_em: ts(0) }],
   contratos_produtos: produtos, viagem_protocolos: viag, vw_tdr_execucao_direta: [], vw_saldo_atividade: saldos, atividade_responsaveis: [],
   matriz_itens: mz, vw_matriz_progresso: prog, vw_matriz_contribuicoes: [{ matriz_item_id: mz[1].id }, { matriz_item_id: mz[5].id }], ods_refs: [], metas_km_refs: [],
-  __rpc: { fn_cob_livre: 0, get_minhas_atividades: ativs, fn_viagem_fontes_permitidas: [] },
+  // fase 3
+  vw_orcamento_atividade: ativs.map((a, i) => ({ id: a.id, atividade_id: a.id, codigo: a.codigo, nome_pt: a.nome_pt, resultado_codigo: 'R1', orcamento_vigente_usd: a.orcamento_usd,
+    remanejavel_usd: [30000, 12000, 8000, 0, 2500, 0, 900, 15000][i], reservado_usd: i === 1 ? 5000 : 0, deficit_usd: i === 5 ? 18000 : i === 3 ? 4200 : 0, saldo_usd: 0, debito_usd: 0 })),
+  vw_acervo_obras: Array.from({ length: 10 }, (_, i) => ({ id: 'ob' + i, obra_id: 'ob' + i, titulo: 'Produto ' + i, total_vigentes: i % 4 ? 2 : 0, total_superadas: i % 3, tipos_midia: [['documento'], ['documento', 'imagem'], ['video'], ['planilha']][i % 4],
+    resultado_codigo: 'R' + (1 + i % 3), entrega_ref_data: dia(-i * 35), situacao_acervo: 'aprovado', rotulos_vigentes: [], rotulos_midia: [] })),
+  vw_acervo_midias: [], vw_acervo_publicacoes: [{ midia_id: 'm1', publico: true, valida: true }, { midia_id: 'm2', publico: true, valida: true }],
+  vw_pat_bens: Array.from({ length: 9 }, (_, i) => ({ id: 'b' + i, numero: 'PAT-00000' + i, situacao: ['em_uso', 'em_uso', 'em_uso', 'em_estoque', 'emprestado', 'em_uso', 'em_manutencao', 'em_uso', 'em_estoque'][i],
+    valor_aquisicao_brl: 3000 + i * 1500, valor_contabil_brl: 2000 + i * 900, depreciacao_acumulada_brl: 1000, valor_aquisicao_usd: 600, categoria_nome: ['Informática', 'Mobiliário', 'Veículos'][i % 3],
+    categoria_codigo: 'c' + (i % 3), nf_pendente: i === 2, termo_pendente: i === 4, devolver_ate: i === 4 ? dia(-3) : null, quantidade: 1, n_fotos: 1 })),
+  pat_locais: [], pat_categorias: [], pat_termos: [], pat_ocorrencias: [], pat_baixas: [],
+  auditoria_execucoes: [{ id: 'ex1', criado_em: ts(-1), iniciado_em: ts(-1), concluido_em: ts(-1), status: 'concluido', total_achados: 6, achados_criticos: 1 }],
+  auditoria_registros: [['critico', 'financeiro', 'Orçamento: déficit'], ['alto', 'tdr_contrato', 'x'], ['alto', 'viagens', 'y'], ['alto', 'tdr_contrato', 'z'], ['medio', 'produtos', 'w'], ['baixo', 'matriz', 'k']]
+    .map(([s, d, t], i) => ({ id: 'ar' + i, execucao_id: 'ex1', severidade: s, dominio: d, titulo: t, descricao: 'd', status: 'aberto', criado_em: ts(-i) })),
+  repositorio_links: Array.from({ length: 14 }, (_, i) => ({ id: 'rl' + i, url: 'https://' + ['g1.globo.com', 'ac24horas.com', 'agencia.ac.gov.br', 'folha.uol.com.br'][i % 4] + '/m' + i,
+    titulo: 'Matéria ' + (i % 6), inserido_em: ts(-i * 25), ativo: true, categoria: 'noticia', idioma: 'pt' })),
+  __rpc: { fn_cob_livre: 0, get_minhas_atividades: ativs, fn_viagem_fontes_permitidas: [], fn_pat_a_incorporar: [{ contrato_produto_id: 'p1', restante: 1000, valor_ref: 2000 }],
+    fn_pulso_ciclos: [5, 9, 12, 7, 15].map((n, i) => ({ id: 'pc' + i, titulo: 'Ciclo ' + i, criado_em: ts(-120 + i * 25), aberto: i >= 3, n_respostas: n, meu: true, autor: 'Ana',
+      indices: n >= 5 ? { comprometimento: 60 + i * 4, sintonia: 70 } : null })),
+    fn_api_acessos: Array.from({ length: 40 }, (_, i) => ({ id: 'aa' + i, criado_em: ts(-(i % 25)), cliente: 'Painel BI', rota: '/v1/resumo', status: 200 })),
+    fn_api_clientes: [], fn_api_pedidos: [], fn_pat_pode_ver: true, fn_pat_pode_gerir: true, fn_pat_pode_coordenar: true, fn_pat_pode_ver_valor: true },
 })
 
 const PAGINAS = [['tdrs', '#stats'], ['contratos', '#stats'], ['financeiro', '#stats'],
-  ['produtos', '#stats'], ['viagens', '#stats'], ['atividades', '#stats-row'], ['fornecedores', '#stats'], ['matriz', '#stats-row']]
+  ['produtos', '#stats'], ['viagens', '#stats'], ['atividades', '#stats-row'], ['fornecedores', '#stats'], ['matriz', '#stats-row'],
+  ['remanejamentos', '#rm-kpis'], ['acervo', '.acv-kpis'], ['patrimonio', '.pt-kpis'], ['auditoria', '#au-kpis'], ['pulso', '.pu-kpis'],
+  ['integracoes', '.ad-kpis'], ['repositorio', '#stats']]
+// Quadros que ficam sem gráfico de propósito (dado não dá leitura melhor que o número)
+const SEM_GRAFICO = { remanejamentos: [4], pulso: [1, 3], integracoes: [1, 2, 3], repositorio: [1, 2] }
 const SO = (process.env.SO || '').split(',').filter(Boolean)
 const VISTAS = [['computador', { width: 1600, height: 900 }], ['notebook', { width: 1280, height: 800 }], ['celular', { width: 390, height: 844 }]]
 
@@ -125,7 +148,7 @@ const VISTAS = [['computador', { width: 1600, height: 900 }], ['notebook', { wid
         pg.on('pageerror', e => erros.push(e.message))
         await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
         await pg.route(/cdnjs\.cloudflare\.com|fonts\.(googleapis|gstatic)\.com|unpkg\.com/, r => r.fulfill({ body: '' }))
-        await pg.addInitScript(t => { try { localStorage.setItem('dima_ultima_atividade', String(Date.now())); localStorage.setItem('diag_tema', t); localStorage.setItem('siguc_guia_plataforma', '{"visto":true}') } catch (e) {} }, tema)
+        await pg.addInitScript(t => { try { localStorage.setItem('dima_ultima_atividade', String(Date.now())); localStorage.setItem('diag_tema', t); localStorage.setItem('siguc_guia_plataforma', '{"visto":true}') } catch (e) {} ; window.setChatExecucao = function () {} /* banco falso responde antes de o assistente carregar */ }, tema)
         await pg.goto(`${BASE}/pages/${pag}.html`)
         await pg.waitForSelector(sel + ' .kg-tem', { timeout: 15000 }).catch(() => {})
         await pg.waitForTimeout(300)
@@ -138,11 +161,25 @@ const VISTAS = [['computador', { width: 1600, height: 900 }], ['notebook', { wid
           })
         }, sel)
         const nome = `${pag}-${vista}-${tema}`
-        r.forEach((c, i) => { if (!c.grafico) problemas.push(`${nome}: quadro ${i + 1} sem gráfico`); if (c.fora) problemas.push(`${nome}: quadro ${i + 1} com ${c.fora} elemento(s) fora`) })
+        if (!r.length) problemas.push(`${nome}: linha de números não apareceu`)
+        r.forEach((c, i) => { if (!c.grafico && !(SEM_GRAFICO[pag] || []).includes(i + 1)) problemas.push(`${nome}: quadro ${i + 1} sem gráfico`); if (c.fora) problemas.push(`${nome}: quadro ${i + 1} com ${c.fora} elemento(s) fora`) })
         erros.forEach(e => problemas.push(`${nome}: erro na página: ${e}`))
         if (tema === 'claro' && vista === 'computador') console.log(pag + ': ' + r.map(c => c.texto.trim()).join(' | '))
         const el = await pg.$(sel)
-        if (el) await el.screenshot({ path: path.join(SAIDA, nome + '.png') })
+        if (el) await el.screenshot({ path: path.join(SAIDA, nome + '.png'), timeout: 4000 }).catch(() => problemas.push(nome + ': linha de números não está visível'))
+        // Caixa do menu do usuário: desligar tira todos os gráficos, religar devolve (sem recarregar)
+        if (tema === 'claro' && vista === 'computador') {
+          const tem = () => pg.evaluate(s => document.querySelectorAll(s + ' .kg-tem').length, sel)
+          const antes = await tem()
+          await pg.evaluate(() => dimaGraficosNumeros(false)); await pg.waitForTimeout(400)
+          const desl = await tem()
+          if (el) await (await pg.$(sel))?.screenshot({ path: path.join(SAIDA, pag + '-desligado.png'), timeout: 4000 }).catch(() => {})
+          await pg.evaluate(() => dimaGraficosNumeros(true)); await pg.waitForTimeout(400)
+          const relig = await tem()
+          if (desl !== 0 || relig !== antes) problemas.push(`${pag}: caixa liga/desliga — antes ${antes}, desligado ${desl}, religado ${relig}`)
+          const pref = await pg.evaluate(() => localStorage.getItem('dima_kpi_graficos'))
+          if (pref !== '1') problemas.push(`${pag}: preferência não gravada (${pref})`)
+        }
         await pg.close()
       }
       await ctx.close()

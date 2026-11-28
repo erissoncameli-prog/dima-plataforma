@@ -931,7 +931,14 @@ Migrações `20261006_pulso_equipe*.sql` (a `_c_perguntas` torna as perguntas pe
   A página do QR segue `prefers-color-scheme`. ⚠️ Em comentário CSS não escrever `--x-*/` — o `*/` fecha o comentário
   e engole a regra seguinte (os tokens do tema claro sumiram por isso).
 
-### Mini gráficos nos números do topo (28/11/2026 — TDRs, Contratos, Financeiro, Produtos, Viagens, Atividades, Fornecedores, Matriz)
+### Mini gráficos nos números do topo (28/11/2026 — 15 telas)
+- Telas: TDRs, Contratos, Financeiro, Produtos, Viagens, Atividades, Fornecedores, Matriz, Remanejamento, Acervo, Patrimônio,
+  Auditoria, Pulso (painel), Integrações (só "Chamadas em 30 dias") e Repositório. **Sem gráfico de propósito**: Usuários (já tem a
+  faixa por perfil), ROPA (registro legal), Presença e Diagnóstico (já têm gráficos logo abaixo dos números).
+- **Caixa "Gráficos nos números do topo"** no menu do usuário (`js/layout.js`, `dimaGraficosNumeros`): liga/desliga em todas as telas,
+  preferência só do aparelho (`localStorage dima_kpi_graficos`, `'0'` = desligado, padrão ligado). Desligado, `KpiG.bloco` devolve '' e
+  cada tela volta ao quadro simples (as barras antigas reaparecem); `kg-in`/`kg-esq` sem `kg-tem` são `display: contents`. Toda tela
+  com gráfico registra o redesenho com `KpiG.redesenho(fn)` — trocar a caixa redesenha na hora, sem recarregar. Tela nova: registrar.
 - Cada quadro de número ganha, ao lado, um gráfico pequeno + uma **frase de leitura** (o que decidir). Peça única
   `js/kpi-graficos.js` (`KpiG.barras/colunas/faixa/anel/bala/dispersao/bloco`, `KpiG.brl`, `KpiG.diasDesde`) + `css/kpi-graficos.css`
   (prefixo `kg-`, carregar **depois** do CSS da página). SVG próprio, sem biblioteca; cor só `var(--token)`; o SVG é `aria-hidden` e a
@@ -939,14 +946,16 @@ Migrações `20261006_pulso_equipe*.sql` (a `_c_perguntas` torna as perguntas pe
   quadro estreito (≤ 205 px, container query) põe o gráfico embaixo. Quadro já desenhado: `KpiG.aplicar(container, graficos, chave)`
   embrulha o conteúdo e encaixa o gráfico. Funções por tela: `tdGraficos`, `ctGraficos`, `fiGraficos`, `prGraficos` (a consulta dos números
   de Produtos traz valor, vencimento e entregas), `viGraficos`, `atGraficos` (saldo só da `vw_saldo_atividade`), `foGraficos`, `mzGraficos`
-  ("confirmar sobe" conta só indicador com contribuição pendente, igual ao número).
+  ("confirmar sobe" conta só indicador com contribuição pendente, igual ao número), `remGraficos`, `acvGraficos` (`acvAplicarGraficos`
+  também no `redesenhar` do Acervo), `graficos` em `js/patrimonio.js` (valores da `vw_pat_bens`), `auGraficos`, `graficosPainel` (Pulso;
+  índices de `fn_pulso_ciclos`), `inGraficos`, `rpGraficos`.
 - O gráfico mostra **o que está dentro do número ou como ele se relaciona com outro** (fase, idade, prazo, concentração, planejado ×
   contratado, % pago × % do prazo), nunca repete o número. Só dado já carregado; saldo oficial continua na `vw_saldo_atividade`.
 - Acertos junto: TDR "Em andamento" = submetido/correção/avaliação/revisão UNESCO (licitação conta em Aprovados; quadro e filtro usam
   `TD_GRUPO_ANDAMENTO`); "Atrasados" não conta cancelado (`tdAtrasado`); em Contratos os cliques "Contratado" e "Pago" filtram só vigentes.
 - Conferir: `PW_CANAL=msedge node tests/kpi-graficos/conferir.js` (banco falso; computador/notebook/celular × claro/escuro; imagens em
-  `tests/kpi-graficos/saida/`; `SO=produtos,matriz` roda só essas). Próxima fase: Remanejamento, Acervo, Patrimônio, Auditoria, Pulso,
-  Usuários, Integrações, ROPA, Presença, Diagnóstico, Repositório.
+  `tests/kpi-graficos/saida/`; `SO=produtos,matriz` roda só essas; confere também a caixa desligar/religar). Quadro sem gráfico de
+  propósito entra em `SEM_GRAFICO` do teste.
 
 ### Sem faixa lateral nem caixa colorida (⚠️ vale para toda tela e relatório)
 - **Nunca** faixa colorida na borda esquerda (`border-left: 2–4px solid <cor>`, `box-shadow: inset 3px 0 0`) em cartão, aviso, nota

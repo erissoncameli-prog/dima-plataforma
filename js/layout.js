@@ -472,6 +472,14 @@ function gerarLayout(tituloPagina, paginaAtiva) {
                   </svg>
                   Aprender a usar
                 </button>
+                <label title="Mostra ou esconde os gráficos pequenos ao lado dos números do topo das telas (vale para todas, neste aparelho)"
+                  style="display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:8px;cursor:pointer;color:#3c4043;font-size:13px;transition:background .12s"
+                  onmouseover="this.style.background='#f1f3f4'"
+                  onmouseout="this.style.background=''">
+                  <input type="checkbox" id="um-kpi-graficos" ${_dimaGraficosLigados() ? 'checked' : ''} onchange="dimaGraficosNumeros(this.checked)"
+                    style="width:16px;height:16px;margin:0 1px;accent-color:#1F4E2C;cursor:pointer;flex:none">
+                  Gráficos nos números do topo
+                </label>
               </div>
               <div style="border-top:1px solid #efefef"></div>
               <div style="padding:6px 8px">
@@ -592,6 +600,15 @@ function fecharUserMenu() {
   _userMenuAberto = false;
   const d = document.getElementById('user-menu-dropdown');
   if (d) d.style.display = 'none';
+}
+
+// Gráficos pequenos ao lado dos números do topo (js/kpi-graficos.js): preferência do aparelho.
+// A caixa vale para todas as telas; na tela atual os números são redesenhados na hora.
+function _dimaGraficosLigados() { try { return localStorage.getItem('dima_kpi_graficos') !== '0'; } catch (e) { return true; } }
+function dimaGraficosNumeros(on) {
+  if (window.KpiG) KpiG.definir(on);
+  else { try { localStorage.setItem('dima_kpi_graficos', on ? '1' : '0'); } catch (e) {} }
+  if (typeof toast === 'function') toast(on ? 'Gráficos nos números ligados.' : 'Gráficos nos números desligados.', 'info');
 }
 
 // ── SINO DE NOTIFICAÇÕES ──────────────────────────────────────

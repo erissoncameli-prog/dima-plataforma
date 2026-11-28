@@ -314,6 +314,7 @@ function renderStats() {
 
 // Mini gráfico de cada número do topo (js/kpi-graficos.js) + frase de leitura.
 // Saldo, comprometido e pago vêm da vw_saldo_atividade (a.saldo), nunca recalculados aqui.
+window.KpiG && KpiG.redesenho(() => renderStats());
 function atGraficos() {
   const G = KpiG, out = {}, A = todasAtividades, num = v => parseFloat(v || 0);
   // Atividades: em que fase estão

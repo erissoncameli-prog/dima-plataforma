@@ -5,11 +5,12 @@
 
 ## Estado atual — 28/11/2026
 
-- **Mini gráficos nos números do topo (28/11, noite), na main:** fase 1 (TDRs, Contratos, Financeiro) e fase 2 (Produtos, Viagens,
-  Atividades, Fornecedores, Matriz). Cada quadro tem gráfico + frase de leitura (`js/kpi-graficos.js`; regras no CLAUDE.md). Conferido
-  com banco falso (`tests/kpi-graficos/conferir.js`, Edge): 8 telas × 3 larguras × 2 temas, nada fora do quadro, sem erro. **Falta:**
-  conferir com dados reais; fase 3 (Remanejamento, Acervo, Patrimônio, Auditoria, Pulso, Usuários, Integrações, ROPA, Presença,
-  Diagnóstico, Repositório). Mudança de contagem: TDR em licitação saiu de "Em andamento"; "Atrasados" não conta cancelado.
+- **Mini gráficos nos números do topo (28/11, noite), na main:** fases 1–3 em 15 telas, cada quadro com gráfico + frase de leitura
+  (`js/kpi-graficos.js`; regras no CLAUDE.md), e a caixa **"Gráficos nos números do topo"** no menu do usuário para desligar tudo.
+  Conferido com banco falso (`tests/kpi-graficos/conferir.js`, Edge): 15 telas × 3 larguras × 2 temas + a caixa. Ficaram sem gráfico
+  de propósito: Usuários, ROPA, Presença e Diagnóstico. **Falta:** conferir com dados reais. Mudança de contagem: TDR em licitação saiu
+  de "Em andamento"; "Atrasados" não conta cancelado. Risco visto no teste: na Auditoria, `js/auditoria.js` chama `setChatExecucao`
+  (de `js/auditoria-assistente.js`, carregado depois) — se o banco responder antes de o 2º script carregar, a tela para.
 
 - **Lista de presença — relatório (28/11, fim da tarde), no ar:** PDF A4 **sempre em paisagem**, uma página por reunião, todos os
   campos (sexo, raça e idade para coordenação/super_admin) e **resumo por sexo e faixa de idade** de cada reunião (+ resumo geral

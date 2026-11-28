@@ -5,8 +5,10 @@
    Carregar DEPOIS do CSS da página (o quadro vira grade de 2 colunas). */
 
 body.dgm .kg-tem.kg-tem { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; container-type: inline-size; }
-body.dgm .kg-in { display: grid; grid-template-columns: minmax(0, max-content) minmax(92px, 1fr); column-gap: 14px; align-items: center; width: 100%; }
-body.dgm .kg-esq { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* sem gráfico (caixa desligada): os invólucros somem e o quadro volta ao desenho da página */
+body.dgm .kg-in, body.dgm .kg-esq { display: contents; }
+body.dgm .kg-tem .kg-in { display: grid; grid-template-columns: minmax(0, max-content) minmax(92px, 1fr); column-gap: 14px; align-items: center; width: 100%; }
+body.dgm .kg-tem .kg-esq { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 body.dgm .kg-dir { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 body.dgm .kg-graf { display: block; line-height: 0; }
 body.dgm .kg-svg { display: block; width: 100%; max-width: 170px; height: auto; margin-left: auto; overflow: visible; }
@@ -34,7 +36,7 @@ body.dgm .kg-diag { stroke: var(--txt-3); stroke-width: 1; stroke-dasharray: 2 2
 
 /* quadro estreito: gráfico abaixo do número */
 @container (max-width: 205px) {
-  body.dgm .kg-in { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+  body.dgm .kg-tem .kg-in { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
   body.dgm .kg-svg { margin-left: 0; max-width: 100%; }
   body.dgm .kg-dir:has(.kg-anel) { justify-content: flex-start; }
   body.dgm .kg-ler { text-align: left; }

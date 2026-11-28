@@ -1242,6 +1242,7 @@ function renderStats(){
 }
 
 // Mini gráfico de cada número do topo (js/kpi-graficos.js) + frase de leitura
+window.KpiG&&KpiG.redesenho(()=>renderStats());
 function viGraficos(t){
   const G=KpiG,out={},de=s=>t.filter(p=>p.situacao===s);
   const ateSaida=p=>p.dt_saida?-G.diasDesde(p.dt_saida):null;

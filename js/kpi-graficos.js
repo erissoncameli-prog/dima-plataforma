@@ -24,6 +24,18 @@
 
   const KpiG = {};
 
+  /* Liga/desliga (caixa "Gráficos nos números do topo" no menu do usuário, js/layout.js).
+     Preferência só do aparelho (localStorage dima_kpi_graficos = '0' desliga). Desligado,
+     bloco() devolve '' e cada tela volta ao quadro simples (com as barras antigas). */
+  const CHAVE = 'dima_kpi_graficos', redes = [];
+  KpiG.ligado = function () { try { return localStorage.getItem(CHAVE) !== '0'; } catch (e) { return true; } };
+  /* A tela registra a função que redesenha os números; trocar a caixa chama todas. */
+  KpiG.redesenho = function (fn) { if (typeof fn === 'function') redes.push(fn); };
+  KpiG.definir = function (on) {
+    try { localStorage.setItem(CHAVE, on ? '1' : '0'); } catch (e) {}
+    redes.forEach(f => { try { f(); } catch (e) { console.warn('KpiG: redesenho', e); } });
+  };
+
   /* R$ curto: 950 · 14 mil · 2,3 mi */
   KpiG.brl = function (v) {
     v = n(v); const a = Math.abs(v), s = v < 0 ? '−' : '';
@@ -129,6 +141,7 @@
 
   /* Coluna direita do quadro: gráfico + frase. tom: '' | 'erro' | 'alerta' | 'ok' */
   KpiG.bloco = function (grafico, leitura, tom) {
+    if (!KpiG.ligado()) return '';
     return `<span class="kg-dir"><span class="kg-graf" aria-hidden="true">${grafico}</span>`
       + (leitura ? `<span class="kg-ler${tom ? ' kg-' + tom : ''}">${leitura}</span>` : '') + '</span>';
   };

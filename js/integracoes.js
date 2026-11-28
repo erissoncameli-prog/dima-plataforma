@@ -105,6 +105,19 @@ function inRender () {
         `<button type="button" role="tab" aria-selected="${IN.aba === k}" onclick="IN.aba='${k}';inRender()">${adIc(ic, 'p')}${r}${n ? `<span class="ad-n">${n}</span>` : ''}</button>`).join('')}</div>
       <div id="in-painel">${({ pedidos: inPainelPedidos, chaves: inPainelChaves, acessos: inPainelAcessos, como: inPainelComo })[IN.aba]()}</div>
     </div>`
+  if (window.KpiG) KpiG.aplicar(el.querySelector('.ad-kpis'), inGraficos(), c => [...c.parentNode.children].indexOf(c) === 3 ? 'chamadas' : null)
+}
+
+// Mini gráfico de "Chamadas em 30 dias" (js/kpi-graficos.js): chamadas por dia, da trilha carregada (api_acessos)
+if (window.KpiG) KpiG.redesenho(() => inRender())
+function inGraficos () {
+  const G = KpiG, dias = []
+  for (let i = 29; i >= 0; i--) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i); dias.push({ k: d.toISOString().slice(0, 10), d, v: 0 }) }
+  const ix = Object.fromEntries(dias.map((x, i) => [x.k, i]))
+  IN.A.forEach(a => { const d = new Date(a.criado_em); d.setHours(0, 0, 0, 0); const k = d.toISOString().slice(0, 10); if (k in ix) dias[ix[k]].v++ })
+  dias.forEach(x => { x.r = x.d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }); x.dica = x.r + ': ' + x.v + ' chamada' + (x.v !== 1 ? 's' : '') })
+  const n7 = dias.slice(-7).reduce((s, x) => s + x.v, 0)
+  return { chamadas: G.bloco(G.colunas(dias, 'var(--ok)'), '<b>' + n7 + '</b> nos últimos 7 dias' + (IN.A.length >= 200 ? '<br>(últimas 200 chamadas)' : '')) }
 }
 
 function inPainelPedidos () {
