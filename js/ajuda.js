@@ -206,6 +206,14 @@ const AJUDA = {
           'O Agente IA também só propõe: as sugestões dele entram como propostas para alguém decidir.',
           'Com proposta pendente, o TDR não vai à UNESCO nem é aprovado.',
         ]},
+        { titulo: 'Trabalhar o TDR no Word', itens: [
+          'Na aba Documento, "Baixar Word" gera o TDR da revisão atual. Cada seção fica numa caixa: escreva dentro dela e não apague as caixas nem os títulos.',
+          'Pode usar o controle de alterações e os comentários do Word. As marcas são lidas como aceitas e os comentários vão para a seção certa, com o nome de quem comentou.',
+          'Depois, "Enviar Word editado" mostra o que mudou em cada seção antes de gravar. Quem elabora grava direto (revisão nova); os demais viram propostas.',
+          'Se a seção também mudou na plataforma depois que você baixou, ela aparece como conflito e só entra se você marcar.',
+          'Quando a UNESCO devolve o TDR em Word, a coordenação usa "Registrar retorno da UNESCO": as mudanças viram propostas da UNESCO para decidir.',
+          'O arquivo enviado fica guardado no TDR com o código SHA-256, seu nome, a data e a hora. Só funciona com o Word baixado da plataforma.',
+        ]},
         { titulo: 'Modelo oficial do TDR (PF e PJ)', itens: [
           'Os TDRs seguem o modelo oficial da UNESCO: PF = edital de consultor individual (Termo de Referência no Anexo I); PJ de compra de bens = convite para licitação (Termo de Referência no Anexo VI); PJ de serviços = solicitação de proposta, RFP (Termo de Referência no Anexo III, produtos pagos por parcela em % e pontuação técnica).',
           'TDR PF novo já nasce no modelo oficial. TDR antigo ou PJ mostra o aviso "Modelo oficial disponível" na aba Documento.',

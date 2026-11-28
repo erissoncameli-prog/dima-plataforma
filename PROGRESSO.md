@@ -34,6 +34,14 @@
   Corrigido: a aba de UCs deixava de montar o painel depois de usar "Minha localização". ~33 MB de dados novos em `data/`.
   **Falta:** aparência das UCs/TIs (colorir por tipo, bloco Aparência, rosca, municípios) — de baixo valor, ficou para depois;
   próxima é a etapa 4 (CAR: por município e assentamento, Código Florestal, embargos, relatório com mapas reais).
+- **TDR — Fase 3 (ida e volta do Word) NO AR (29/11/2026).** Migrações `20261129_tdr_05_word` + `_05b_download` aplicadas; módulo
+  `js/tdr-docx.js`. Aba Documento: "Baixar Word" (seções em caixas do Word com etiqueta), "Enviar Word editado" e "Registrar retorno da
+  UNESCO" (lê as caixas, aceita as marcas de revisão, traz comentários, prévia com conflitos, grava arquivo + propostas/revisão numa
+  transação). Corrigido junto: o registro de download da Fase 1 nunca funcionava. 6 testes no banco passaram; ida e volta conferida no
+  navegador (arquivo válido, sem mudança = nada; com marcas, linha nova e comentário = lido certo). **Falta:** (1) abrir o Word gerado
+  no Microsoft Word de verdade, editar e enviar com login (não há Word nesta máquina de testes — conferido só com JSZip e mammoth);
+  (2) Fase 4 (relatório A4 do histórico, IA lendo a revisão, regras do auditor); (3) textos integrais dos anexos fixos quando chegarem
+  os modelos em Word.
 - **TDR — Fase 2c (modelo PJ de serviços) NO AR (29/11/2026).** O dono enviou a RFP de serviços (Edital UNES 2604/2026, ATER).
   Migração `20261129_tdr_04_pj_servicos` aplicada: modelo `pj_servicos` (TR no Anexo III), quadro "Dados da solicitação de proposta",
   produtos por parcela (%), equipe mínima, habilitação técnica, pontuação técnica com total do quadro (700 no modelo), matriz de riscos

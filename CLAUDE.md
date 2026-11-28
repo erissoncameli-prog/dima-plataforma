@@ -1082,6 +1082,22 @@ produção em transação desfeita). Catálogo e regras em `docs/tdr/modelos.md`
 - `tabela_entregas`/`tabela_riscos` = **tabela genérica** (tela e normalização pelas colunas do esquema); seção nova de tabela simples usa uma delas
   (o check de `tipo` não muda sem DROP). Tela: `TR_ANEXO` (título do TR por modelo), `temPct`/`metaPontos`/`textoSoma`, `DESTINO.pj_servicos`.
 
+**Fase 3 no ar (29/11/2026) — ida e volta do Word**, migrações `20261129_tdr_05_word` + `_05b_download`, testes `supabase/tests/tdr/60_word.sql` (6 passos),
+módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º uso; o .docx nunca passa por servidor de terceiros):
+- **Baixar Word** (todos que veem): revisão vigente na ordem do modelo; cada seção editável num **controle de conteúdo** do Word com etiqueta
+  `dima:<código>` (texto = parágrafos; quadro/tabela = tabela montada pelo esquema; lotes = "Lote: nome" + tabela; marcações = Sim/Não + "Rótulo: valor";
+  faixas = "pts | % | rótulo"). Fixos/automáticos fora dos controles (não voltam). Propriedades `dima_tdr_id`, `dima_revisao`, `dima_sha256`, `dima_modelo`,
+  `dima_numero`. Download registrado por `fn_tdr_doc_arquivo('download', 'gerado:<nome>')` — o arquivo baixado não é guardado.
+- **Enviar Word editado** (quem edita ou propõe) e **Registrar retorno da UNESCO** (coordenação, TDR em revisão UNESCO): o navegador lê por etiqueta,
+  aceita as marcas de revisão (w:ins entra, w:del sai), pega autores das marcas e comentários do Word (presos à seção onde começam), compara com a
+  **revisão de origem** e com a vigente (mudou nos dois ⇒ conflito, só entra se marcado) e mostra a prévia; nada grava antes de confirmar. Gravar =
+  upload em `tdrs-arquivos/tdr-<id>/doc/<uuid>.docx` (`upsert:false`) + `fn_tdr_doc_importar(...)` numa transação: arquivo conferido no storage com
+  SHA-256, texto por `fn_tdr_doc_registrar`, quadros normalizados, comentários `[Comentário no Word — autor]`. Elaboradora na elaboração ⇒ revisão nova
+  direta (`importacao`); demais ⇒ propostas origem `arquivo`; UNESCO ⇒ origem `unesco`, que **quem trouxe o arquivo pode decidir** (o texto é da
+  UNESCO; `fn_tdr_doc_decidir`/`historico` tratam `origem='unesco'` sem a regra de autor). Arquivo sem as caixas da plataforma é recusado na tela.
+- Mudou o desenho de uma tabela no Word ⇒ mudar o gerador e o leitor juntos (`dadosWord` × `lerDados`, mesmo arquivo).
+- `_05b` corrigiu a Fase 1: `fn_tdr_doc_arquivo` com tipo `download` quebrava ("record o is not assigned yet") e o download nunca era registrado.
+
 ### Licitação do TDR em rodadas (⚠️ ler antes de mexer em licitação)
 - Migração `20261013_licitacao_rodadas` (+ `_b_acoes`). Cada envio é uma rodada em `tdr_licitacao_rodadas` (modalidade, processo,
   abertura, `edital_url`, fundamento/justificativa, `prazo_em` + `prazo_original`, `situacao` aberta | com_propostas | deserta |

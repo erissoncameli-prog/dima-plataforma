@@ -1,6 +1,6 @@
 # TDR — construção do documento na plataforma, com rastro de cada alteração · especificação
 
-Status: **Fases 0, 1, 2a, 2b e 2c em produção (29/11/2026)**; próxima = Fase 3 (.docx de ida e volta). Abordagem A aprovada em 28/11/2026.
+Status: **Fases 0, 1, 2a, 2b, 2c e 3 em produção (29/11/2026)**; próxima = Fase 4 (relatório A4 do histórico, IA lendo a revisão, auditor). Abordagem A aprovada em 28/11/2026.
 Este documento é o contrato das migrações `2026xxxx_tdr_doc_*`.
 
 Decisões do dono (28/11/2026):

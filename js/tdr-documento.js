@@ -199,6 +199,76 @@
     el.innerHTML = textoSoma(secModelo(D.ed.codigo), lerEd());
   }
 
+  // ── Word: comparação do arquivo com a revisão de origem e com a vigente ──
+  async function shaHex(buf){ const h = await crypto.subtle.digest('SHA-256', buf); return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join(''); }
+  const normTxt = s => String(s||'').replace(/\r/g,'').split('\n').map(l=>l.replace(/\s+$/,'')).join('\n').replace(/\n{3,}/g,'\n\n').trim();
+  // forma canônica para comparar dados (o banco normaliza de verdade; aqui só evita proposta que não muda nada)
+  function canon(v){
+    if (Array.isArray(v)) return v.map(canon);
+    if (v && typeof v === 'object'){ const o = {}; Object.keys(v).sort().forEach(k => { const c = canon(v[k]);
+      if (c !== null && c !== '' && !(Array.isArray(c) && !c.length)) o[k] = c; }); return o; }
+    if (typeof v === 'string'){ const s = v.trim().replace(/\r/g,''); return /^-?\d+([.,]\d+)?$/.test(s) ? Number(s.replace(',','.')) : s; }
+    if (typeof v === 'number' || typeof v === 'boolean') return v;
+    return null;
+  }
+  const igualDados = (a, b) => JSON.stringify(canon(a||{})) === JSON.stringify(canon(b||{}));
+  function montarPrevia(lido, arq, buf, sha){
+    const revs = D.doc?.revisoes||[], vig = atual();
+    const nb = parseInt(lido.meta.dima_revisao, 10);
+    const base = revs.find(r => r.numero === nb) || vig;
+    const avisos = [...lido.avisos];
+    if (!revs.find(r => r.numero === nb)) avisos.push('O arquivo não diz de qual revisão saiu; ele foi comparado com a revisão vigente.');
+    else if (base.numero !== vig.numero) avisos.push(`O arquivo saiu da revisão ${base.numero}; a vigente é a ${vig.numero}. Seções que mudaram nos dois lugares aparecem como conflito.`);
+    if (lido.meta.dima_modelo && lido.meta.dima_modelo !== (D.doc?.modelo_info?.codigo||'provisorio'))
+      avisos.push('O arquivo foi baixado em outro modelo do TDR; só as seções que existem no modelo atual foram lidas.');
+    const sec = (rev, c) => (rev?.conteudo?.secoes||[]).find(s => s.codigo === c);
+    const itens = []; let n = 0;
+    Object.entries(lido.secoes).forEach(([cod, v]) => {
+      const m = secModelo(cod), tipo = v.texto != null ? 'texto' : 'dados';
+      const b = sec(base, cod), c = sec(vig, cod);
+      if (tipo === 'texto'){
+        const f = normTxt(v.texto), tb = normTxt(b?.texto), tc = normTxt(c?.texto);
+        if (f === tb || f === tc) return;
+        itens.push({ n: n++, codigo: cod, tipo, titulo: tituloSec(cod), antes: c?.texto || '', novo: f, conflito: tb !== tc });
+      } else {
+        const db_ = b?.dados, dc = c?.dados;
+        if (igualDados(v.dados, db_) || igualDados(v.dados, dc)) return;
+        itens.push({ n: n++, codigo: cod, tipo, titulo: tituloSec(cod), antes: textoDe(c), novoTxt: textoDe({dados: v.dados}), novo: v.dados, conflito: !igualDados(db_, dc), m });
+      }
+    });
+    const faltam = (D.doc?.modelo||[]).filter(m => !['titulo','fixo','auto'].includes(m.tipo) && !(m.codigo in lido.secoes) && (vig?.conteudo?.secoes||[]).some(s=>s.codigo===m.codigo));
+    if (faltam.length) avisos.push(`${faltam.length} seção(ões) não estão no arquivo e ficam como estão: ${faltam.slice(0,5).map(m=>tituloSec(m.codigo)).join('; ')}${faltam.length>5?'…':''}.`);
+    return { nome: arq.name, tamanho: arq.size, buf, sha, base: base?.numero ?? null, itens, avisos, autores: lido.autores, comentarios: lido.comentarios };
+  }
+  function desenharPrevia(){
+    const w = D.word, box = document.getElementById('dw-prev'); if (!w || !box) return;
+    const pode = D.doc?.pode||{}, unesco = D.wordTipo === 'unesco';
+    const destino = unesco ? 'As alterações viram propostas de origem "Retorno UNESCO" para a coordenação decidir.'
+      : pode.direta ? 'Você elabora este TDR: as alterações viram uma revisão nova, direto.' : 'As alterações viram propostas para quem decide aceitar ou recusar.';
+    box.innerHTML = `<div class="td-doc-cart td-dw">
+      <div class="td-lin" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><strong class="td-lin" style="gap:6px">${tdIc('documento')}${esc(w.nome)}</strong>
+        <span class="td-peq">feito sobre a revisão ${w.base ?? '—'} · SHA-256 ${curto(w.sha)}</span></div>
+      <div class="td-peq">${esc(destino)} Nada é gravado até você confirmar.</div>
+      ${w.avisos.length?`<ul class="td-doc-conf">${w.avisos.map(a=>`<li class="td-doc-al">${esc(a)}</li>`).join('')}</ul>`:''}
+      <h4 class="td-doc-sec-tit">${w.itens.length ? `${w.itens.length} seção(ões) com alteração` : 'Nenhuma seção mudou em relação à plataforma'}</h4>
+      ${w.itens.map(it => `<div class="td-doc-cart">
+        <div class="td-lin" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><strong>${esc(it.titulo)}</strong>
+          ${it.conflito?`<label class="td-lin td-doc-al" style="gap:6px"><input type="checkbox" id="dw-c-${it.n}"> Conflito: a seção também mudou na plataforma — incluir mesmo assim</label>`:''}</div>
+        <div class="td-doc-diff">${diff(it.antes, it.tipo==='texto'?it.novo:it.novoTxt)}</div>
+        ${it.tipo==='dados'&&it.m?`<details class="td-doc-det"><summary>Ver o quadro como ficaria</summary>${blocoDados(it.m, {dados:it.novo})}</details>`:''}
+      </div>`).join('')}
+      ${w.comentarios.length?`<label class="td-lin" style="gap:6px"><input type="checkbox" id="dw-coms" checked> Trazer ${w.comentarios.length} comentário(s) do Word para as seções</label>
+        <ul class="td-doc-conf">${w.comentarios.slice(0,8).map(c=>`<li><strong>${esc(c.autor||'Sem autor')}</strong> em ${esc(c.secao?tituloSec(c.secao):'documento todo')}: ${esc(c.texto)}</li>`).join('')}${w.comentarios.length>8?`<li class="td-peq">e mais ${w.comentarios.length-8}…</li>`:''}</ul>`:''}
+      ${w.autores.length?`<div class="td-peq">Autores das marcas de revisão no Word: ${esc(w.autores.join(', '))}</div>`:''}
+      <label class="form-label" for="dw-just">De onde vem o arquivo e o que mudou (pelo menos 10 caracteres)</label>
+      <textarea class="form-control" id="dw-just" rows="2">${unesco?'Retorno da UNESCO recebido em ':''}</textarea>
+      <div class="td-doc-acoes"><button class="btn btn-sm btn-secondary" onclick="TdrDoc.cancelarWord()">Cancelar</button>
+        <button class="btn btn-sm btn-primary" onclick="TdrDoc.gravarWord(this)" ${!w.itens.length&&!w.comentarios.length?'disabled':''}>${tdIc('salvar')}Gravar</button></div>
+      <div class="td-peq">${tdIc('cadeado')} O arquivo enviado fica guardado no TDR com o SHA-256, seu nome, a data e a hora.</div>
+    </div>`;
+    box.scrollIntoView({behavior:'smooth', block:'start'});
+  }
+
   // texto de uma seção para comparar revisões (quadro e tabela viram linhas "chave: valor")
   function textoDe(s){
     if (!s) return '';
@@ -206,7 +276,7 @@
     const lin = [];
     const anda = (v, p) => { if (v==null) return;
       if (Array.isArray(v)) v.forEach((x,i)=>anda(x, p+'['+(i+1)+']'));
-      else if (typeof v==='object') Object.keys(v).forEach(k=>anda(v[k], p?p+'.'+k:k));
+      else if (typeof v==='object') Object.keys(v).sort().forEach(k=>anda(v[k], p?p+'.'+k:k));
       else lin.push(p+': '+v); };
     anda(s.dados||{}, '');
     return lin.join('\n');
@@ -390,6 +460,13 @@
       <div class="td-doc-topo">
         <div><strong>Revisão ${r.numero}</strong> · SHA-256 ${curto(r.sha256)} · ${quem(r.autor)} · ${dt(r.criado_em)}</div>
         <div class="td-peq">Modelo: <strong>${esc(doc.modelo_info?.nome||'Modelo provisório')}</strong>${doc.modelo_info?.oficial?' · versão '+esc(String(doc.modelo_info.versao)):''}</div>
+        <div class="td-doc-acoes">
+          <button class="btn btn-sm btn-secondary" onclick="TdrDoc.baixarWord(this)">${tdIc('baixar')}Baixar Word</button>
+          ${pode.direta||pode.propor?`<button class="btn btn-sm btn-secondary" onclick="TdrDoc.escolherWord('upload')">${tdIc('subir')}Enviar Word editado</button>`:''}
+          ${pode.unesco?`<button class="btn btn-sm btn-secondary" onclick="TdrDoc.escolherWord('unesco')">${tdIc('subir')}Registrar retorno da UNESCO (Word)</button>`:''}
+          <input type="file" id="dw-arq" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onchange="TdrDoc.lerWord(this)">
+        </div>
+        <div id="dw-prev" hidden></div>
         ${marcos.length?`<div class="td-lin" style="flex-wrap:wrap;gap:6px">${marcos.slice(0,4).map(m=>`<span class="td-doc-selo">${tdIc('check')}${esc(FASE[m.detalhes.para]||m.detalhes.para)} · rev. ${m.revisao}</span>`).join('')}</div>`:''}
         <div class="td-peq">${tdIc('info')} ${esc(comoEdita)} Nada aqui se apaga: proposta recusada, comentário resolvido e arquivo antigo continuam no histórico.</div>
       </div>
@@ -544,6 +621,74 @@
       if (data?.nada){ toast('Nada mudou neste quadro.','info'); this.cancelarEd(); return; }
       D.ed = null;
       await recarregar(data?.direta ? `Quadro salvo. Revisão ${data.revisao} gravada.` : 'Proposta enviada para decisão.');
+    },
+    // ── Word: baixar, ler o editado, prévia, gravar (js/tdr-docx.js + fn_tdr_doc_importar) ──
+    async baixarWord(btn){
+      if (!window.TdrDocx){ toast('O módulo do Word não carregou.','error'); return; }
+      if (btn) btn.disabled = true;
+      try {
+        const doc = Object.assign({}, D.doc, { tdr_id: D.tdrId });
+        const blob = await TdrDocx.gerar(doc);
+        const nome = `TDR-${String(D.doc?.tdr?.numero||'').replace(/[^\w.-]+/g,'_')}-rev${atual()?.numero ?? ''}.docx`;
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+        const sha = await shaHex(await blob.arrayBuffer());
+        const { error } = await db.rpc('fn_tdr_doc_arquivo', { p_tdr:D.tdrId, p_tipo:'download', p_caminho:'gerado:'+nome, p_nome:nome,
+          p_sha256:sha, p_tamanho:blob.size, p_obs:'Gerado na plataforma (o arquivo baixado não é guardado).' });
+        if (error) toast('Word baixado, mas o download não foi registrado: ' + erroTxt(error), 'warning');
+        else toast('Word baixado. Edite dentro das caixas de cada seção e envie de volta por "Enviar Word editado".', 'success');
+      } catch (e) { toast('Não foi possível gerar o Word: ' + (e?.message||e), 'error'); }
+      finally { if (btn) btn.disabled = false; }
+    },
+    escolherWord(tipo){
+      D.wordTipo = tipo;
+      const inp = document.getElementById('dw-arq'); if (!inp) return;
+      inp.value = ''; inp.click();
+    },
+    async lerWord(inp){
+      const arq = inp.files?.[0]; if (!arq) return;
+      const box = document.getElementById('dw-prev'); if (!box) return;
+      box.hidden = false; box.innerHTML = `<div class="td-doc-cart"><span class="td-peq">Lendo o arquivo…</span></div>`;
+      try {
+        if (arq.size > 20 * 1024 * 1024) throw new Error('arquivo maior que 20 MB.');
+        const buf = await arq.arrayBuffer();
+        const lido = await TdrDocx.ler(buf, D.doc);
+        if (lido.meta.dima_tdr_id && lido.meta.dima_tdr_id !== D.tdrId)
+          throw new Error(`este Word é de outro TDR (${lido.meta.dima_numero || 'sem número'}). Baixe o Word deste TDR e edite esse arquivo.`);
+        if (!lido.controles)
+          throw new Error('o arquivo não tem as caixas de seção da plataforma. Use "Baixar Word", edite o arquivo baixado e envie esse arquivo.');
+        D.word = montarPrevia(lido, arq, buf, await shaHex(buf));
+        desenharPrevia();
+      } catch (e) {
+        box.innerHTML = `<div class="td-doc-cart"><div class="td-doc-no">${tdIc('alerta')} Não foi possível usar o arquivo: ${esc(e?.message||String(e))}</div>
+          <div class="td-doc-acoes"><button class="btn btn-sm btn-secondary" onclick="TdrDoc.cancelarWord()">Fechar</button></div></div>`;
+      }
+    },
+    cancelarWord(){ D.word = null; const box = document.getElementById('dw-prev'); if (box){ box.hidden = true; box.innerHTML = ''; } },
+    async gravarWord(btn){
+      const w = D.word; if (!w) return;
+      const just = (document.getElementById('dw-just')?.value||'').trim();
+      if (just.length < 10){ toast('Escreva de onde vem o arquivo e o que mudou (pelo menos 10 caracteres).','error'); return; }
+      const textos = {}, dados = {};
+      w.itens.forEach(it => { const marcado = !it.conflito || document.getElementById('dw-c-'+it.n)?.checked;
+        if (!marcado) return; if (it.tipo === 'texto') textos[it.codigo] = it.novo; else dados[it.codigo] = it.novo; });
+      const coms = document.getElementById('dw-coms')?.checked === false ? [] : w.comentarios;
+      if (!Object.keys(textos).length && !Object.keys(dados).length && !coms.length){ toast('Nada para gravar.','info'); return; }
+      if (btn) btn.disabled = true;
+      try {
+        const caminho = `tdr-${D.tdrId}/doc/${crypto.randomUUID()}.docx`;
+        const { error: eUp } = await db.storage.from('tdrs-arquivos').upload(caminho, new Blob([w.buf]),
+          { upsert:false, contentType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+        if (eUp) throw eUp;
+        const { data, error } = await db.rpc('fn_tdr_doc_importar', { p_tdr:D.tdrId, p_tipo:D.wordTipo==='unesco'?'unesco':'upload',
+          p_caminho:caminho, p_nome:w.nome, p_sha256:w.sha, p_tamanho:w.tamanho, p_base:w.base, p_textos:textos, p_dados:dados,
+          p_comentarios:coms, p_autores:w.autores.join(', ') || null, p_justificativa:just });
+        if (error) throw error;
+        D.word = null;
+        const n = (data?.propostas||[]).length;
+        await recarregar(data?.direta ? `Word gravado: revisão ${data.revisao} com ${n} alteração(ões)${data.comentarios?` e ${data.comentarios} comentário(s)`:''}.`
+          : `${n} proposta(s)${data?.comentarios?` e ${data.comentarios} comentário(s)`:''} gravadas a partir do Word.`);
+      } catch (e) { if (btn) btn.disabled = false; toast(erroTxt(e), 'error'); }
     },
     abrirMigrar(){
       const box = document.getElementById('dmig-form'); if(!box) return;
