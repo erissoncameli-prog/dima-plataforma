@@ -1024,6 +1024,15 @@ Object.assign(AJUDA, {
       { titulo: 'Imagens e rios', itens: [
         'Na aba Cobertura Vegetal: "Rios e lagos (IBGE)" mostra a hidrografia do Acre (escala 1:100 mil, 2023).',
         '"Imagem do dia (NASA)" mostra a imagem de satélite de uma data. É de baixa resolução, mas serve para ver fumaça e nuvens do dia. A NASA publica com um ou dois dias de atraso.',
+        '"MapBiomas" mostra o uso e a cobertura do solo de qualquer ano desde 1985 (escolha o ano). É uma classificação de imagens, não uma foto.',
+        '"Sentinel-2" mostra foto de satélite de 10 m: por ano (a época seca, com menos nuvem) ou por data recente na área visível. Se aparecer aviso de credencial, o servidor ainda não foi ligado ao Copernicus.',
+        '"Planet" só funciona com assinatura: o programa gratuito terminou em janeiro de 2025.',
+      ]},
+      { titulo: 'Comparar imagens', itens: [
+        'O botão com dois quadros, abaixo da medição, divide o mapa em dois lados. Em cada lado você escolhe a fonte (MapBiomas, Esri Wayback, Google, Sentinel-2, PRODES) e a data.',
+        'Arraste a alça do meio (ou use as setas do teclado) para comparar. Os botões ‹ e › andam uma data para trás ou para a frente.',
+        'No Esri Wayback, o grupo "Foto nova nesta área" lista só as datas em que a foto do centro do mapa mudou de verdade; "Datas desta área" refaz a busca depois de mover o mapa.',
+        'As camadas do mapa (pontos, UCs, CAR) continuam por cima dos dois lados. Esc ou "Sair da comparação" encerra.',
       ]},
       { titulo: 'Editar', itens: [
         'Adicionar e importar pontos é da coordenação e do super_admin.',

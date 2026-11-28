@@ -245,7 +245,20 @@ Os dados são públicos (INPE e NASA), sem dado pessoal. A chave do DIMA fica nu
   `supabase/migrations/20261128_mapa_etapa1_b_sql_editor.sql` — **colar no SQL Editor**; até lá a tela usa o caminho antigo.
 - Conferência: `tests/mapa/conferir.js` (17 itens, banco falso).
 
+**Etapa 2 — feita em 28/11/2026:**
+- B1 MapBiomas de qualquer ano (1985–2025), pela **API da plataforma MapBiomas** (tiles do Earth Engine), sem servidor nosso.
+  O caminho do SIGUC (servidor que lê o COG oficial) e o do DIMA (tiles da Coleção 8) pararam: o bucket público fechou (403).
+- B7 Esri Wayback e B8 comparar imagens (cortina com MapBiomas, Wayback, Google, Sentinel-2, PRODES e Planet).
+- B5/B6 Planet e Sentinel-2: servidores `/api/planet` e `/api/sentinel` na Vercel, com trava de origem. **Para ligar o
+  Sentinel-2**: criar a conta do DIMA no Copernicus Data Space, gerar um cliente OAuth e pôr `CDSE_CLIENT_ID` e
+  `CDSE_CLIENT_SECRET` nas variáveis da Vercel do DIMA. Planet só com assinatura.
+- Conferência: `tests/mapa/conferir.js` (26 itens; usa a API do MapBiomas e a lista do Wayback de verdade).
+
 **Defeitos do SIGUC achados no caminho** (o DIMA já saiu corrigido; falta corrigir lá):
+- MapBiomas: o servidor `/api/geo?svc=tile` responde `cog-http-403` (bucket `mapbiomas-public` fechado). Trocar pela API da
+  plataforma, como em `js/mapa-camadas.js` do DIMA.
+- Servidores `/api/sentinel`, `/api/planet` e `/api/geo` aceitam pedido de qualquer site (`Access-Control-Allow-Origin: *`, sem
+  trava): copiar a trava `api/_origem.js` do DIMA.
 - NASA GIBS: o endereço sem `_Level{N}` responde 400 ("TILEMATRIXSET is invalid") e alguns produtos (VIIRS SNPP cor real,
   anomalias térmicas, VIIRS fogo 375 m) não respondem mais em Web Mercator.
 - Hidrografia IBGE: `CCAR:BC250_Massa_Dagua_A`/`CCAR:BC250_Trecho_Drenagem_L` não existem mais ("LayerNotDefined");

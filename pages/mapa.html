@@ -47,6 +47,8 @@
 <script src="../js/mapa-kml.js"></script>
 <script src="../js/mapa-camadas-config.js"></script>
 <script src="../js/mapa-cartografia.js"></script>
+<script src="../js/mapa-camadas.js"></script>
+<script src="../js/mapa-comparar.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script>
@@ -568,24 +570,54 @@ function renderPagina(){
             <div class="mlb-veg-card">
               <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--cinza-50);border-bottom:1px solid var(--borda)">
                 <input type="checkbox" id="veg-mapbiomas-toggle" style="accent-color:var(--sucesso);width:13px;height:13px;cursor:pointer" onchange="toggleCamadaVeg('mapbiomas',this.checked)">
-                <span style="font-size:11px;font-weight:600;color:var(--cinza-800);flex:1">MapBiomas 2023</span>
-                <span style="font-size:9px;background:var(--azul-bg);color:var(--azul-medio);border-radius:99px;padding:1px 5px;font-weight:600">BR</span>
+                <span style="font-size:11px;font-weight:600;color:var(--cinza-800);flex:1">MapBiomas</span>
+                <span style="font-size:9px;color:var(--azul-medio);font-weight:700">BR</span>
               </div>
               <div style="padding:7px 8px;display:flex;flex-direction:column;gap:5px">
-                <div style="font-size:9px;color:var(--cinza-500);line-height:1.3">Uso e cobertura do solo. Resolução 30m.</div>
+                <div style="font-size:9px;color:var(--cinza-500);line-height:1.3">Uso e cobertura do solo de cada ano desde 1985. Resolução 30 m (classificação, não foto).</div>
+                <div style="display:flex;align-items:center;gap:5px">
+                  <span style="font-size:9px;color:var(--cinza-500)">Ano</span>
+                  <select id="mb-ano" onchange="mbAlterarAno()" aria-label="Ano do MapBiomas" style="font-size:11px;padding:2px 4px;border:1px solid var(--borda);border-radius:var(--raio);font-family:inherit;flex:1;min-width:0"><option value="">mais recente</option></select>
+                </div>
                 <div style="display:flex;align-items:center;gap:5px">
                   <span style="font-size:9px;color:var(--cinza-500)">Opac.</span>
                   <input type="range" min="10" max="100" value="70" class="camada-slider" id="veg-mapbiomas-opacity" oninput="setOpacidadeVeg('mapbiomas',this.value)" style="flex:1">
                   <span id="veg-mapbiomas-opacity-val" style="font-size:9px;font-weight:700;color:var(--cinza-700);width:24px;text-align:right">70%</span>
                 </div>
-                <div id="veg-mapbiomas-legenda" style="display:none;margin-top:2px">
-                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px">
-                    <div style="display:flex;align-items:center;gap:4px;font-size:9px;color:var(--cinza-700)"><div style="width:8px;height:8px;background:#1f8d49;border-radius:2px;flex-shrink:0"></div>Floresta</div>
-                    <div style="display:flex;align-items:center;gap:4px;font-size:9px;color:var(--cinza-700)"><div style="width:8px;height:8px;background:#e974ed;border-radius:2px;flex-shrink:0"></div>Pastagem</div>
-                    <div style="display:flex;align-items:center;gap:4px;font-size:9px;color:var(--cinza-700)"><div style="width:8px;height:8px;background:#d6bc74;border-radius:2px;flex-shrink:0"></div>Agricultura</div>
-                    <div style="display:flex;align-items:center;gap:4px;font-size:9px;color:var(--cinza-700)"><div style="width:8px;height:8px;background:#2532e4;border-radius:2px;flex-shrink:0"></div>Água</div>
-                  </div>
+                <div id="mb-status" style="font-size:9px;line-height:1.3"></div>
+                <div id="veg-mapbiomas-legenda" style="display:none;margin-top:2px"><div id="mb-legenda-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:2px"></div></div>
+              </div>
+            </div>
+
+            <!-- Sentinel-2 -->
+            <div class="mlb-veg-card">
+              <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--cinza-50);border-bottom:1px solid var(--borda)">
+                <input type="checkbox" id="veg-sentinel-toggle" style="accent-color:var(--azul-medio);width:13px;height:13px;cursor:pointer" onchange="toggleCamadaVeg('sentinel',this.checked)">
+                <span style="font-size:11px;font-weight:600;color:var(--cinza-800);flex:1">Sentinel-2</span>
+                <span style="font-size:9px;color:var(--azul-medio);font-weight:700">ESA</span>
+              </div>
+              <div style="padding:7px 8px;display:flex;flex-direction:column;gap:5px">
+                <div style="font-size:9px;color:var(--cinza-500);line-height:1.3">Foto de satélite de 10 m. Por ano: a época seca (mai–out) com menos nuvem.</div>
+                <select id="s2-valor" onchange="s2Alterar()" aria-label="Imagem do Sentinel-2" style="font-size:11px;padding:3px 5px;border:1px solid var(--borda);border-radius:var(--raio);font-family:inherit;width:100%"></select>
+                <div style="display:flex;align-items:center;gap:5px">
+                  <span style="font-size:9px;color:var(--cinza-500)">Opac.</span>
+                  <input type="range" min="10" max="100" value="100" class="camada-slider" id="veg-sentinel-opacity" oninput="setOpacidadeVeg('sentinel',this.value)" style="flex:1">
+                  <span id="veg-sentinel-opacity-val" style="font-size:9px;font-weight:700;color:var(--cinza-700);width:24px;text-align:right">100%</span>
                 </div>
+                <div id="s2-status" style="font-size:9px;line-height:1.3"></div>
+              </div>
+            </div>
+
+            <!-- Planet -->
+            <div class="mlb-veg-card">
+              <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--cinza-50);border-bottom:1px solid var(--borda)">
+                <input type="checkbox" id="veg-planet-toggle" disabled style="accent-color:var(--azul-medio);width:13px;height:13px;cursor:pointer" onchange="toggleCamadaVeg('planet',this.checked)">
+                <span style="font-size:11px;font-weight:600;color:var(--cinza-800);flex:1">Planet (mensal)</span>
+                <span style="font-size:9px;color:var(--cinza-500);font-weight:700">Planet</span>
+              </div>
+              <div style="padding:7px 8px;display:flex;flex-direction:column;gap:5px">
+                <select id="planet-mosaico" onchange="planetAlterar()" aria-label="Mês do mosaico Planet" disabled style="font-size:11px;padding:3px 5px;border:1px solid var(--borda);border-radius:var(--raio);font-family:inherit;width:100%"><option>—</option></select>
+                <div id="planet-status" style="font-size:9px;color:var(--cinza-500);line-height:1.3">Conferindo…</div>
               </div>
             </div>
 
@@ -1192,11 +1224,16 @@ function iniciarMapa(){
   if (typeof CART !== 'undefined') CART.init(mapaL);
   if (typeof medMontar === 'function') medMontar(mapaL);
   if (typeof gpsMontar === 'function') gpsMontar(mapaL, { ucEm: _ucNomeEm });
+  // Comparar imagens (etapa 2): avisa quais imagens do painel ficaram por baixo, sem mexer nelas
+  if (typeof cmpMontar === 'function') cmpMontar(mapaL, {
+    camadasPorBaixo: () => [['prodes','PRODES anual'],['prodes_hist','PRODES até 2007'],['mapbiomas','MapBiomas'],['sentinel','Sentinel-2'],['planet','Planet'],['gibs','Imagem do dia (NASA)']]
+      .filter(([k]) => VEG_LAYERS[k]?.layer && mapaL.hasLayer(VEG_LAYERS[k].layer)).map(([, n]) => n),
+  });
   if (typeof ccfEstilos === 'function') ccfEstilos();
   if (typeof ccfInstalarDadosPessoais === 'function') ccfInstalarDadosPessoais(() => db);
   // A legenda acompanha o que entra e sai do mapa (inclusive camadas e filtros)
   let _legT = null;
-  const _legAgendar = () => { clearTimeout(_legT); _legT = setTimeout(_atualizarLegendaMapa, 150); };
+  const _legAgendar = () => { clearTimeout(_legT); _legT = setTimeout(() => { _atualizarLegendaMapa(); _atualizarRotuloImagem(); }, 150); };
   mapaL.on('layeradd layerremove', _legAgendar);
   _atualizarRotuloImagem();
 
@@ -1229,6 +1266,7 @@ function _simboloGeom(gj){
 }
 function _atualizarLegendaMapa(){
   if (typeof CART === 'undefined' || !mapaL) return;
+  if (typeof _cmp !== 'undefined' && _cmp.ativo) { CART.legendaAtualizar([]); return; }   // a comparação tem legenda própria
   const it = [];
   const noMapa = l => l && mapaL.hasLayer(l);
   // Pontos de entrega: um item por tipo que está aparecendo
@@ -1242,8 +1280,12 @@ function _atualizarLegendaMapa(){
   // Cobertura vegetal e imagens
   if (noMapa(VEG_LAYERS.prodes.layer)) it.push({ simbolo: 'rect', cor: '#e53e3e', label: 'PRODES — desmatamento recente' }, { simbolo: 'rect', cor: '#f6ad55', label: 'PRODES — anos anteriores' });
   if (noMapa(VEG_LAYERS.prodes_hist.layer)) it.push({ simbolo: 'rect', cor: '#c2410c', label: 'PRODES — acumulado até 2007' });
-  if (noMapa(VEG_LAYERS.mapbiomas.layer)) [['#1f8d49','Floresta'],['#e974ed','Pastagem'],['#d6bc74','Agricultura'],['#2532e4','Água']]
-    .forEach(([c, l]) => it.push({ simbolo: 'rect', cor: c, label: 'MapBiomas — ' + l, opacidade: 0.9 }));
+  if (noMapa(VEG_LAYERS.mapbiomas.layer)) {
+    const ano = document.getElementById('mb-ano')?.value || '';
+    const gr = (typeof _mapaMb !== 'undefined' && _mapaMb && _mapaMb.grupos) || [];
+    gr.forEach(g => it.push({ simbolo: 'rect', cor: g.cor, label: `MapBiomas ${ano} — ${g.nome}`.replace('  ', ' '), opacidade: 0.9 }));
+  }
+  if (noMapa(VEG_LAYERS.sentinel.layer)) it.push({ simbolo: 'rect', cor: '#64748b', label: 'Sentinel-2 (foto de satélite)', opacidade: 0.3 });
   if (noMapa(VEG_LAYERS.hidro_ibge.layer)) it.push({ simbolo: 'line', cor: '#2b6cb0', label: 'Rios e massas d’água (IBGE)' });
   // Camadas de delimitação
   (camadas || []).filter(c => c.visivel && noMapa(c.layer)).forEach(c => {
@@ -1284,6 +1326,18 @@ function _atualizarLegendaMapa(){
 // Rótulo da imagem exibida: a NASA informa a data; Google e Esri são mosaicos sem data única.
 function _atualizarRotuloImagem(){
   if (typeof CART === 'undefined') return;
+  if (typeof _cmp !== 'undefined' && _cmp.ativo) { CART.imagemDataAtualizar(null); return; }   // a comparação tem os próprios rótulos
+  const s2 = VEG_LAYERS.sentinel, pl = VEG_LAYERS.planet;
+  if (s2 && s2.layer && mapaL && mapaL.hasLayer(s2.layer)) {
+    const v = document.getElementById('s2-valor')?.value || '';
+    CART.imagemDataAtualizar(v.startsWith('data:') ? `Imagem Sentinel-2 · ${v.slice(5).split('-').reverse().join('/')}` : `Imagem Sentinel-2 · época seca ${v.slice(4)} (mosaico mai–out)`);
+    return;
+  }
+  if (pl && pl.layer && mapaL && mapaL.hasLayer(pl.layer)) {
+    const s = document.getElementById('planet-mosaico');
+    CART.imagemDataAtualizar('Imagem Planet · ' + (s && s.selectedOptions[0] ? s.selectedOptions[0].textContent : ''));
+    return;
+  }
   const g = VEG_LAYERS.gibs;
   if (g && g.layer && mapaL && mapaL.hasLayer(g.layer)) {
     const prod = GIBS_CAMADAS.find(x => x.id === g.produto) || GIBS_CAMADAS[0];
@@ -1407,13 +1461,36 @@ function _bmgToggle(header){
 
 // ── Cobertura Vegetal — WMS overlays ──────────────────────────────────────
 const VEG_LAYERS = {
+  // MapBiomas por ano, pela API da plataforma MapBiomas (js/mapa-camadas.js). O endereço
+  // antigo (bucket mapbiomas-public, Coleção 8) responde 403 desde que o bucket foi fechado.
   mapbiomas: {
     layer: null,
     make(opacity){
-      return L.tileLayer(
-        'https://storage.googleapis.com/mapbiomas-public/brasil/collection-8/lclu/coverage/{z}/{x}/{y}.png',
-        { attribution:'MapBiomas Coleção 8 (2023)', opacity:opacity/100, maxZoom:22, maxNativeZoom:12 }
-      );
+      const ano = Number(document.getElementById('mb-ano')?.value) || null;
+      const lay = mapaMapbiomasLayer(L, { ano, opacidade: opacity });
+      const st = document.getElementById('mb-status');
+      if(st){ st.style.color = 'var(--cinza-500)'; st.textContent = 'Buscando o mapa do ano…'; }
+      lay.on('mbpronto', () => { if(st) st.textContent = ''; });
+      lay.on('mberro', () => { if(st){ st.style.color = 'var(--erro)'; st.textContent = 'O MapBiomas não respondeu agora (' + lay.mbEstado + '). Tente de novo em instantes.'; } });
+      return lay;
+    }
+  },
+  // Sentinel-2 pelo servidor /api/sentinel (credencial do Copernicus na Vercel)
+  sentinel: {
+    layer: null,
+    make(opacity){
+      const v = document.getElementById('s2-valor')?.value || ('ano:' + (new Date().getFullYear() - 1));
+      return v.startsWith('data:')
+        ? mapaSentinelLayer(L, { data: v.slice(5), nuvem: 100, opacidade: opacity })
+        : mapaSentinelLayer(L, { ano: Number(v.slice(4)), opacidade: opacity });
+    }
+  },
+  // Planet pelo servidor /api/planet (só com assinatura; o NICFI gratuito acabou em 01/2025)
+  planet: {
+    layer: null,
+    make(opacity){
+      const m = document.getElementById('planet-mosaico')?.value;
+      return m ? mapaPlanetLayer(L, m, opacity) : null;
     }
   },
   prodes: {
@@ -1512,7 +1589,9 @@ function toggleCamadaVeg(id, ativo){
   if(ativo){
     const opacityEl = document.getElementById(`veg-${id}-opacity`);
     const opacity = opacityEl ? parseInt(opacityEl.value) : 70;
+    if(cfg.layer){ mapaL.removeLayer(cfg.layer); cfg.layer = null; }
     cfg.layer = cfg.make(opacity);
+    if(!cfg.layer){ const t = document.getElementById(`veg-${id}-toggle`); if(t) t.checked = false; return; }
     cfg.layer.addTo(mapaL);
     // garante que fica abaixo dos pontos/camadas
     cfg.layer.setZIndex(150);
@@ -1523,8 +1602,52 @@ function toggleCamadaVeg(id, ativo){
     const leg = document.getElementById(`veg-${id}-legenda`);
     if(leg) leg.style.display = 'none';
   }
-  if(id === 'gibs') _atualizarRotuloImagem();
+  if(['gibs','sentinel','planet'].includes(id)) _atualizarRotuloImagem();
 }
+
+// ── Painel Cobertura Vegetal: listas do MapBiomas, Sentinel-2 e Planet ──
+// Preenchidas na 1ª abertura do painel (nada é pedido a quem não abre a aba).
+let _vegListasPedidas = false;
+async function _vegPrepararListas(){
+  if(_vegListasPedidas) return;
+  _vegListasPedidas = true;
+  // MapBiomas: anos e legenda vêm da API
+  mapaMapbiomasInfo().then(info => {
+    const sel = document.getElementById('mb-ano'), st = document.getElementById('mb-status');
+    if(info.erro){ if(st){ st.style.color = 'var(--erro)'; st.textContent = 'O MapBiomas não respondeu agora (' + info.erro + ').'; } _vegListasPedidas = false; return; }
+    if(sel) sel.innerHTML = info.anos.map(a => `<option value="${a}">${a}</option>`).join('');
+    const leg = document.getElementById('mb-legenda-grid');
+    if(leg) leg.innerHTML = info.grupos.map(g => `<div style="display:flex;align-items:center;gap:4px;font-size:9px;color:var(--cinza-700)"><div style="width:8px;height:8px;background:${escHtml(g.cor)};border-radius:2px;flex-shrink:0"></div>${escHtml(g.nome)}</div>`).join('');
+  });
+  // Sentinel-2: anos da época seca já; o servidor diz se a credencial está ok e quais cenas recentes há
+  const s2 = document.getElementById('s2-valor');
+  const atual = new Date().getFullYear(), parcial = new Date() < new Date(atual, 10, 1);
+  let h = '<optgroup label="Época seca (mai–out), menos nuvem">';
+  for(let a = atual; a >= 2017; a--) h += `<option value="ano:${a}"${a === atual - 1 ? ' selected' : ''}>Época seca ${a}${a === atual && parcial ? ' (parcial)' : ''}</option>`;
+  if(s2) s2.innerHTML = h + '</optgroup>';
+  const b = mapaL.getBounds();
+  mapaSentinelCenas([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]).then(c => {
+    const st = document.getElementById('s2-status');
+    if(!c.disponivel){
+      if(st){ st.style.color = c.motivo ? 'var(--erro)' : 'var(--cinza-500)'; st.textContent = c.motivo ? mapaSentinelMotivoTexto(c.motivo) : 'Nenhuma cena recente na área visível.'; }
+      return;
+    }
+    if(s2 && c.datas.length) s2.insertAdjacentHTML('beforeend', '<optgroup label="Cenas recentes na área visível">' +
+      c.datas.map(d => `<option value="data:${d.data}">${d.data.split('-').reverse().join('/')} — nuvens ${Math.round(d.nuvem)}%</option>`).join('') + '</optgroup>');
+    if(st){ st.style.color = 'var(--cinza-500)'; st.textContent = `${c.datas.length} cena(s) nos últimos ${c.dias || 60} dias nesta área.`; }
+  });
+  // Planet: só com assinatura
+  mapaPlanetMosaicos().then(p => {
+    const sel = document.getElementById('planet-mosaico'), st = document.getElementById('planet-status'), cb = document.getElementById('veg-planet-toggle');
+    if(!p.disponivel){ if(st) st.textContent = mapaPlanetMotivoTexto(p.motivo) || 'Planet indisponível.'; return; }
+    if(sel){ sel.innerHTML = p.mosaicos.map(m => `<option value="${escHtml(m.name)}">${escHtml(m.label)}</option>`).join(''); sel.disabled = false; }
+    if(cb) cb.disabled = false;
+    if(st) st.textContent = `${p.mosaicos.length} mosaico(s) mensais disponíveis.`;
+  });
+}
+function mbAlterarAno(){ if(VEG_LAYERS.mapbiomas.layer) toggleCamadaVeg('mapbiomas', true); }
+function s2Alterar(){ if(VEG_LAYERS.sentinel.layer) toggleCamadaVeg('sentinel', true); _atualizarRotuloImagem(); }
+function planetAlterar(){ if(VEG_LAYERS.planet.layer) toggleCamadaVeg('planet', true); _atualizarRotuloImagem(); }
 
 function setOpacidadeVeg(id, val){
   const cfg = VEG_LAYERS[id];
@@ -1993,6 +2116,7 @@ function toggleLayerBar(id){
   if(abrindo){
     panel.style.display = '';
     btn?.classList.add('ativo');
+    if(id === 'veg') _vegPrepararListas();
   }
 }
 function fecharLayerBar(id){

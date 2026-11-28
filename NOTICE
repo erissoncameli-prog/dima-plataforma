@@ -56,7 +56,8 @@ Fontes servidas pelo Google Fonts (ex.: DM Sans, Fraunces) ... SIL Open Font Lic
 - js/guia-app.js, css/guia-app.css, js/pin-baralho.js, css/pin-baralho.css:
   vindos do SIGUC-AC (repositório erissoncameli-prog/siguc-ac), sistema também
   concebido e desenvolvido por Erisson Cameli Santiago e abrangido pela LICENSE.
-- js/mapa-medicao.js, js/mapa-gps.js, js/mapa-kml.js, js/mapa-camadas-config.js:
+- js/mapa-medicao.js, js/mapa-gps.js, js/mapa-kml.js, js/mapa-camadas-config.js,
+  js/mapa-camadas.js, js/mapa-comparar.js, api/sentinel.js, api/planet.js:
   vindos do Mapa das UCs do SIGUC-AC (mesmo autor), adaptados ao Mapa Interativo.
 
 -------------------------------------------------------------------------------
@@ -68,3 +69,6 @@ Fontes servidas pelo Google Fonts (ex.: DM Sans, Fraunces) ... SIL Open Font Lic
   titulares, usadas apenas para identificação do projeto.
 - Base de dados do CAR/SICAR e demais dados públicos importados: de seus
   órgãos de origem.
+- Imagens e mapas exibidos no Mapa Interativo: MapBiomas (CC BY 4.0, pela API da
+  plataforma MapBiomas), Esri World Imagery Wayback, NASA GIBS, IBGE, INPE/PRODES,
+  Copernicus Sentinel-2 e Planet — de seus titulares, conforme os termos de cada um.

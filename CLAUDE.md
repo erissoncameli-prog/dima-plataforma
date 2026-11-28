@@ -1427,6 +1427,17 @@ propostas e comentários imutáveis no banco + ida e volta do .docx; protótipo 
   legenda única montada por `_atualizarLegendaMapa()` a cada `layeradd/layerremove`, rótulo da imagem). Camada nova ⇒ ensinar a
   legenda. **Rios do IBGE** = `CCAR:BC100_AC_2023_*` (o `CCAR:BC250_*` do SIGUC não existe mais) e **NASA GIBS** exige
   `GoogleMapsCompatible_Level{N}` por produto (`GIBS_CAMADAS`) — o endereço sem nível responde 400.
+  **Etapa 2 (28/11/2026)**: `js/mapa-camadas.js` = fonte única dos endereços de imagem (PRODES, MapBiomas, Wayback, Google,
+  Sentinel-2, Planet; nunca remontar URL na página) e `js/mapa-comparar.js` (`cmpMontar`: cortina com duas fontes e datas).
+  **MapBiomas** vem da API da plataforma (`prd.plataforma.mapbiomas.org/api/v1`, cabeçalho `tenant-id: mapbiomas`, mesma do plugin
+  oficial do QGIS): subtema anual de cobertura escolhido por regra (anos em `asset.years`), legenda e cores da API, e por ano um
+  endereço de tiles do **Earth Engine** (temporário, só na sessão). O bucket `mapbiomas-public` fechou (403 em tudo, inclusive a
+  Coleção 8 que o DIMA usava e o COG do SIGUC). **Wayback** (lista e "foto nova nesta área") também é direto do navegador.
+  **Sentinel-2 e Planet** passam por **`/api/sentinel` e `/api/planet`** (funções da Vercel, vindas do SIGUC) com a trava
+  `api/_origem.js` (só páginas da plataforma; domínio novo ⇒ `DIMA_ORIGENS` ou variável `DIMA_ORIGENS_EXTRA`). Variáveis na
+  Vercel do DIMA: `CDSE_CLIENT_ID`/`CDSE_CLIENT_SECRET` (conta própria do Copernicus — a cota de 10 mil pedidos/mês é por conta) e
+  `PLANET_API_KEY` (só com assinatura; o NICFI gratuito acabou em 01/2025). Sem elas a tela mostra o motivo, nunca quebra.
+  O plano Hobby da Vercel limita a 12 funções por deploy: hoje são 2 (`_origem.js` não conta).
 - **Senha do mapa no servidor** (migração `20261128_mapa_etapa1_a` + `_b_sql_editor`): `_confirmarComSenha(desc, cb, acao)` chama a
   Edge Function **`mapa-confirmar`** (bloqueio `fn_rem_senha_bloqueada_ate`), que emite confirmação de uso único (5 min,
   `mapa_confirmacoes`); a gravação é por RPC que a consome e grava `mapa_pontos_log` pelo banco (`fn_mapa_log`):

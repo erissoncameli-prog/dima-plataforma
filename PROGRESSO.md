@@ -14,7 +14,13 @@
   **Falta:** (1) colar `supabase/migrations/20261128_mapa_etapa1_b_sql_editor.sql` no SQL Editor (salvar polígono/trilha numa
   transação, fecha gravação direta de vídeo/fotos e do registro); (2) testar com login real: salvar ponto com senha, abrir
   PRODES de um imóvel CAR; (3) renovar a credencial do Copernicus (Sentinel-2) no painel do Copernicus — no SIGUC dá 401;
-  (4) etapa 2 (MapBiomas por ano, Wayback, comparar imagens). Defeitos do SIGUC achados (NASA e IBGE) estão no inventário.
+  (4) ~~etapa 2~~ feita (abaixo). Defeitos do SIGUC achados (NASA, IBGE, MapBiomas, servidores abertos) estão no inventário.
+- **Mapa — etapa 2 (28/11, noite), na main:** MapBiomas de qualquer ano pela API da plataforma MapBiomas (o bucket público fechou
+  e o MapBiomas do DIMA e do SIGUC estavam em branco), Esri Wayback e **comparar imagens** (cortina). Servidores `/api/sentinel` e
+  `/api/planet` na Vercel (primeiras funções da Vercel do DIMA), com trava de origem. **Falta:** criar a conta do DIMA no Copernicus
+  e pôr `CDSE_CLIENT_ID`/`CDSE_CLIENT_SECRET` na Vercel do DIMA; conferir em produção que a Vercel publicou as funções
+  (`/api/sentinel?bbox=…` deve responder "sem-credenciais" até lá). Próximas: etapa 3 (áreas territoriais: assentamentos, zonas de
+  manejo, meio físico, ZEE, aparência das UCs/TIs).
 - **TDR — Fase 0 (fluxo de fases) NO AR (29/11/2026).** Migração `20261129_tdr_00_fluxo_fases` aplicada, Edge Function nova
   `tdr-fase` (v1) e `analisar-tdr` (v26), `corrigir-tdr` (v14), `importar-arquivo-drive` (v14) publicadas, tela `pages/tdrs.html`.
   Regras no CLAUDE.md ("TDR — fases, devolução e rastro"). 22 testes no banco (transação desfeita) passaram. 7 dos 8 TDRs em
