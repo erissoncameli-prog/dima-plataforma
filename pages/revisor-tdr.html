@@ -213,8 +213,8 @@ async function init(){
   try{
     const{data:{user}}=await db.auth.getUser();
     if(user){
-      const{data:prof}=await db.from('usuarios').select('nome').eq('id',user.id).single();
-      nomeUsuario=prof?.nome||user.email||'Usuário';
+      const{data:prof}=await db.from('usuarios').select('nome_completo').eq('id',user.id).single();
+      nomeUsuario=prof?.nome_completo||user.email||'Usuário';
     }
   }catch(_){}
 
@@ -478,41 +478,24 @@ async function concluirRevisao(){
       }
     }
 
-    // Atualizar TDR
-    if(Object.keys(camposParaSalvar).length>0){
-      const{error}=await db.from('tdrs').update(camposParaSalvar).eq('id',tdrId);
-      if(error)throw new Error(error.message);
-    }
-
-    // Buscar próximo número de versão
-    const{data:ultimaVersao}=await db.from('tdr_versoes').select('numero_versao').eq('tdr_id',tdrId).order('numero_versao',{ascending:false}).limit(1).maybeSingle();
-    const proximaVersao=((ultimaVersao?.numero_versao||0))+1;
-
-    // Salvar versão
+    // Grava pelo documento do TDR (20261129_tdr_01_documento): quem edita direto gera revisão nova;
+    // os demais viram propostas para quem decide. Nada é gravado direto em tdrs nem em tdr_versoes.
     const aceitosIA=logCampos.filter(l=>l.estado==='aceito-ia').map(l=>l.label);
     const aceitosUser=logCampos.filter(l=>l.estado==='aceito-user').map(l=>l.label);
     const rejeitados=logCampos.filter(l=>l.estado==='rejeitado').map(l=>l.label);
-
     let comentario='Revisão guiada concluída.';
-    if(aceitosIA.length)comentario+=` IA aceita em: ${aceitosIA.join(', ')}.`;
-    if(aceitosUser.length)comentario+=` Editado por ${nomeUsuario} em: ${aceitosUser.join(', ')}.`;
-    if(rejeitados.length)comentario+=` Rejeitados: ${rejeitados.join(', ')}.`;
+    if(aceitosIA.length)comentario+=` Sugestão do agente aceita em: ${aceitosIA.join(', ')}.`;
+    if(aceitosUser.length)comentario+=` Texto ajustado por ${nomeUsuario} em: ${aceitosUser.join(', ')}.`;
+    if(rejeitados.length)comentario+=` Sugestões recusadas: ${rejeitados.join(', ')}.`;
 
-    const{error:versaoError}=await db.from('tdr_versoes').insert({
-      tdr_id:tdrId,
-      numero_versao:proximaVersao,
-      usuario_id:null,
-      fase:tdrInfo.status,
-      snapshot_dados:{campos:logCampos},
-      campos_alterados:camposAlterados,
-      comentario,
-      autor_nome:aceitosUser.length?nomeUsuario:'Agente IA',
-    });
-    if(versaoError)throw new Error('Erro ao registrar versão: '+versaoError.message);
+    if(Object.keys(camposParaSalvar).length>0){
+      const{data:r,error}=await db.rpc('fn_tdr_doc_salvar',{p_tdr:tdrId,p_textos:camposParaSalvar,p_justificativa:comentario,p_base:null});
+      if(error)throw new Error(String(error.message||error).replace(/^[A-Z_]+:\s*/,''));
+      toast(r?.direta?`Revisão ${r.revisao} gravada.`:`Proposta(s) ${(r?.propostas||[]).join(', ')} enviada(s) para decisão.`,'success');
+    }
 
-    toast('✅ Revisão salva! Redirecionando...','success');
     setTimeout(()=>{
-      location.href=`tdrs.html?abrir=${tdrId}&aba=versoes`;
+      location.href=`tdrs.html?abrir=${tdrId}&aba=documento`;
     },1500);
 
   }catch(e){

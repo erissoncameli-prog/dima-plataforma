@@ -426,3 +426,46 @@ body.dgm .td-lic-op input { margin-top: 3px; accent-color: var(--pri-600); }
   body.dgm .td-lic-linha { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-bottom: 8px; border-bottom: 1px dashed var(--lin); }
   body.dgm .td-lic-x { grid-column: 1 / -1; justify-self: end; }
 }
+
+/* ── Aba Documento do TDR (js/tdr-documento.js, migração 20261129_tdr_01_documento) ──────────
+   Cartões neutros; estado só na cor do texto/selo (sem faixa lateral nem caixa tingida). */
+body.dgm :is(.main-content, .td-ov) .td-doc { display: flex; flex-direction: column; gap: 12px; }
+body.dgm :is(.main-content, .td-ov) .td-doc-topo { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px;
+  background: var(--sup-2); border: 1px solid var(--lin); border-radius: var(--r-in); }
+body.dgm :is(.main-content, .td-ov) .td-doc-h { margin: 10px 0 0; font-size: 14px; font-weight: 700; color: var(--txt); }
+body.dgm :is(.main-content, .td-ov) .td-doc-cart { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px;
+  background: var(--sup-2); border: 1px solid var(--lin); border-radius: var(--r-in); }
+body.dgm :is(.main-content, .td-ov) .td-doc-selo { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600;
+  padding: 1px 8px; border-radius: var(--r-pill); color: var(--txt-2); background: var(--bg-2); }
+body.dgm :is(.main-content, .td-ov) .td-doc-ok { color: var(--ok); }
+body.dgm :is(.main-content, .td-ov) .td-doc-no { color: var(--erro); }
+body.dgm :is(.main-content, .td-ov) .td-doc-al { color: var(--alerta); }
+body.dgm :is(.main-content, .td-ov) .td-doc-mudo { color: var(--txt-3); }
+body.dgm :is(.main-content, .td-ov) .td-doc-diff { font-size: 13.5px; line-height: 1.6; padding: 8px 10px; background: var(--sup);
+  border: 1px solid var(--lin); border-radius: var(--r-ctl); white-space: pre-wrap; overflow-wrap: break-word; }
+body.dgm :is(.main-content, .td-ov) .td-doc-ins { text-decoration: underline 2px; text-underline-offset: 3px; color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 10%, transparent); }
+body.dgm :is(.main-content, .td-ov) .td-doc-del { color: var(--erro); text-decoration: line-through; opacity: .85; }
+body.dgm :is(.main-content, .td-ov) .td-doc-del + .td-doc-ins { margin-left: 3px; }
+body.dgm :is(.main-content, .td-ov) .td-doc-acoes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+body.dgm :is(.main-content, .td-ov) .td-doc-decisao, body.dgm :is(.main-content, .td-ov) .td-doc-form {
+  display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--lin); }
+body.dgm :is(.main-content, .td-ov) .td-doc-sec { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--lin); }
+body.dgm :is(.main-content, .td-ov) .td-doc-sec-tit { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--txt); }
+body.dgm :is(.main-content, .td-ov) .td-doc-txt { font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: break-word; color: var(--txt); }
+body.dgm :is(.main-content, .td-ov) .td-doc-com { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; margin-left: 12px;
+  background: var(--sup-2); border: 1px solid var(--lin); border-radius: var(--r-ctl); }
+body.dgm :is(.main-content, .td-ov) .td-doc-com.resolvido { opacity: .75; }
+body.dgm :is(.main-content, .td-ov) .td-doc-resp { padding-top: 6px; border-top: 1px solid var(--lin); }
+body.dgm :is(.main-content, .td-ov) .td-doc-cita { font-size: 12.5px; font-style: italic; color: var(--txt-2); }
+body.dgm :is(.main-content, .td-ov) .td-doc-det { border: 1px solid var(--lin); border-radius: var(--r-in); padding: 10px 14px; }
+body.dgm :is(.main-content, .td-ov) .td-doc-det > summary { cursor: pointer; font-weight: 600; color: var(--txt-2); }
+body.dgm :is(.main-content, .td-ov) .td-doc-det[open] > summary { margin-bottom: 10px; }
+body.dgm :is(.main-content, .td-ov) .td-doc-det .td-doc-cart { margin-bottom: 8px; }
+body.dgm :is(.main-content, .td-ov) .td-doc-hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+body.dgm :is(.main-content, .td-ov) .td-doc-hist li { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 10px; padding: 7px 0;
+  border-bottom: 1px solid var(--lin); font-size: 13px; }
+@media (max-width: 640px) {
+  body.dgm :is(.main-content, .td-ov) .td-doc-hist li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  body.dgm :is(.main-content, .td-ov) .td-doc-com { margin-left: 0; }
+}
