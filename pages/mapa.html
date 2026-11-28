@@ -40,6 +40,13 @@
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://unpkg.com/shpjs@4.0.4/dist/shp.js"></script>
 <script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
+<script src="../js/vendor/proj4-2.11.0.min.js"></script>
+<script src="../js/vendor/togeojson-7.1.2.umd.js"></script>
+<script src="../js/mapa-medicao.js"></script>
+<script src="../js/mapa-gps.js"></script>
+<script src="../js/mapa-kml.js"></script>
+<script src="../js/mapa-camadas-config.js"></script>
+<script src="../js/mapa-cartografia.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script>
@@ -582,6 +589,48 @@ function renderPagina(){
               </div>
             </div>
 
+            <!-- Hidrografia IBGE -->
+            <div class="mlb-veg-card">
+              <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--cinza-50);border-bottom:1px solid var(--borda)">
+                <input type="checkbox" id="veg-hidro_ibge-toggle" style="accent-color:var(--azul-medio);width:13px;height:13px;cursor:pointer" onchange="toggleCamadaVeg('hidro_ibge',this.checked)">
+                <span style="font-size:11px;font-weight:600;color:var(--cinza-800);flex:1">Rios e lagos (IBGE)</span>
+                <span style="font-size:9px;color:var(--azul-medio);font-weight:700">IBGE</span>
+              </div>
+              <div style="padding:7px 8px;display:flex;flex-direction:column;gap:5px">
+                <div style="font-size:9px;color:var(--cinza-500);line-height:1.3">Base cartográfica do Acre, escala 1:100 mil (2023).</div>
+                <div style="display:flex;align-items:center;gap:5px">
+                  <span style="font-size:9px;color:var(--cinza-500)">Opac.</span>
+                  <input type="range" min="10" max="100" value="90" class="camada-slider" id="veg-hidro_ibge-opacity" oninput="setOpacidadeVeg('hidro_ibge',this.value)" style="flex:1">
+                  <span id="veg-hidro_ibge-opacity-val" style="font-size:9px;font-weight:700;color:var(--cinza-700);width:24px;text-align:right">90%</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- NASA GIBS (imagem diária) -->
+            <div class="mlb-veg-card">
+              <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--cinza-50);border-bottom:1px solid var(--borda)">
+                <input type="checkbox" id="veg-gibs-toggle" style="accent-color:var(--azul-medio);width:13px;height:13px;cursor:pointer" onchange="toggleCamadaVeg('gibs',this.checked)">
+                <span style="font-size:11px;font-weight:600;color:var(--cinza-800);flex:1">Imagem do dia (NASA)</span>
+                <span style="font-size:9px;color:var(--azul-medio);font-weight:700">NASA</span>
+              </div>
+              <div style="padding:7px 8px;display:flex;flex-direction:column;gap:5px">
+                <select id="gibs-produto" onchange="gibsAlterar()" aria-label="Produto da NASA" style="font-size:11px;padding:3px 5px;border:1px solid var(--borda);border-radius:var(--raio);font-family:inherit;width:100%">
+                  ${GIBS_CAMADAS.map(p => `<option value="${p.id}">${p.rotulo}</option>`).join('')}
+                </select>
+                <div id="gibs-desc" style="font-size:9px;color:var(--cinza-500);line-height:1.3">${GIBS_CAMADAS[0].desc}</div>
+                <div style="display:flex;align-items:center;gap:5px">
+                  <input type="date" id="gibs-data" value="${_gibsDataPadrao()}" max="${new Date().toISOString().slice(0,10)}" min="2000-03-01" onchange="gibsAlterar()" aria-label="Data da imagem" style="font-size:11px;padding:2px 4px;border:1px solid var(--borda);border-radius:var(--raio);font-family:inherit;flex:1;min-width:0">
+                  <button type="button" onclick="gibsRecente()" style="font-size:10px;padding:3px 7px;border:1px solid var(--borda);border-radius:var(--raio);background:var(--branco);color:var(--cinza-700);cursor:pointer">Recente</button>
+                </div>
+                <div style="display:flex;align-items:center;gap:5px">
+                  <span style="font-size:9px;color:var(--cinza-500)">Opac.</span>
+                  <input type="range" min="10" max="100" value="85" class="camada-slider" id="veg-gibs-opacity" oninput="setOpacidadeVeg('gibs',this.value)" style="flex:1">
+                  <span id="veg-gibs-opacity-val" style="font-size:9px;font-weight:700;color:var(--cinza-700);width:24px;text-align:right">85%</span>
+                </div>
+                <div style="font-size:9px;color:var(--cinza-500);line-height:1.3">Baixa resolução, mas diária: serve para ver fumaça e nuvem do dia. Com zoom alto a imagem fica borrada.</div>
+              </div>
+            </div>
+
           </div>
         </div>
       </div>
@@ -948,12 +997,13 @@ function renderPagina(){
             <input id="nc-cor" type="color" value="#16a34a" style="height:36px;padding:2px 4px;cursor:pointer;width:100%">
           </div>
           <div class="form-group full">
-            <label>Arquivo (GeoJSON ou Shapefile .zip) *</label>
+            <label>Arquivo (GeoJSON, Shapefile .zip, KML ou KMZ) *</label>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button class="btn btn-outline" style="font-size:12px;flex-shrink:0" onclick="document.getElementById('nc-arquivo').click()">${mpIc('pasta')}Selecionar arquivo</button>
               <span id="nc-arquivo-status" style="font-size:12px;color:var(--cinza-400)">Nenhum arquivo selecionado</span>
             </div>
-            <input type="file" id="nc-arquivo" accept=".geojson,.json,.zip" style="display:none" onchange="onNovaCamadaArquivo(this.files[0])">
+            <input type="file" id="nc-arquivo" accept=".geojson,.json,.zip,.kml,.kmz" style="display:none" onchange="onNovaCamadaArquivo(this.files[0])">
+            <div style="font-size:11px;color:var(--cinza-500);margin-top:6px;line-height:1.4">CPF, CNPJ, nome de ocupante, proprietário ou titular, telefone e e-mail que vierem no arquivo são guardados à parte pelo banco e não aparecem no mapa.</div>
           </div>
         </div>
       </div>
@@ -1137,7 +1187,111 @@ function iniciarMapa(){
   mapaL.createPane('prodesPane');
   mapaL.getPane('prodesPane').style.zIndex = 460;
 
+  // Ferramentas vindas do SIGUC (etapa 1, docs/mapa/inventario-siguc.md): escala,
+  // legenda única e rótulo da imagem; medir; minha localização.
+  if (typeof CART !== 'undefined') CART.init(mapaL);
+  if (typeof medMontar === 'function') medMontar(mapaL);
+  if (typeof gpsMontar === 'function') gpsMontar(mapaL, { ucEm: _ucNomeEm });
+  if (typeof ccfEstilos === 'function') ccfEstilos();
+  if (typeof ccfInstalarDadosPessoais === 'function') ccfInstalarDadosPessoais(() => db);
+  // A legenda acompanha o que entra e sai do mapa (inclusive camadas e filtros)
+  let _legT = null;
+  const _legAgendar = () => { clearTimeout(_legT); _legT = setTimeout(_atualizarLegendaMapa, 150); };
+  mapaL.on('layeradd layerremove', _legAgendar);
+  _atualizarRotuloImagem();
+
   requestAnimationFrame(() => mapaL.invalidateSize());
+}
+
+// Ferramenta de medição ligada ⇒ o clique é da medição (não abre CAR nem camadas)
+function _medindo(){ return typeof medFerramentaAtiva === 'function' && !!medFerramentaAtiva(); }
+
+// "Em qual UC estou" para a Minha localização: usa as UCs do arquivo; se ainda não
+// foram baixadas, baixa em segundo plano e responde na próxima leitura.
+let _ucNomeEmCarga = null;
+function _ucNomeEm(lat, lng){
+  if (typeof _ucGeojson === 'undefined' || !_ucGeojson) {
+    if (!_ucNomeEmCarga) _ucNomeEmCarga = fetch('../data/uc_acre.geojson').then(r => r.ok ? r.json() : null)
+      .then(j => { if (j && !_ucGeojson) _ucGeojson = j; }).catch(() => {});
+    return undefined;
+  }
+  const pt = turf.point([lng, lat]);
+  const f = (_ucGeojson.features || []).find(x => { try { return turf.booleanPointInPolygon(pt, x); } catch(_) { return false; } });
+  return f ? ((f.properties.sigla ? f.properties.sigla + ' — ' : '') + (f.properties.nome || '')) : null;
+}
+
+// ── Legenda única (CART) ───────────────────────────────────────────────
+function _simboloGeom(gj){
+  const t = (gj?.features || []).find(f => f?.geometry)?.geometry?.type || '';
+  if (/Point/.test(t)) return 'circle';
+  if (/LineString/.test(t)) return 'line';
+  return 'rect';
+}
+function _atualizarLegendaMapa(){
+  if (typeof CART === 'undefined' || !mapaL) return;
+  const it = [];
+  const noMapa = l => l && mapaL.hasLayer(l);
+  // Pontos de entrega: um item por tipo que está aparecendo
+  const tiposVis = new Map();
+  (pontos || []).filter(p => (!p.geometry_type || p.geometry_type === 'ponto') && pontoVisivel(p)).forEach(p => {
+    const t = p.tipo_atividade || 'Sem tipo';
+    if (!tiposVis.has(t)) tiposVis.set(t, corIcone(p));
+  });
+  [...tiposVis.entries()].slice(0, 10).forEach(([t, cor]) => it.push({ simbolo: 'circle', cor, label: t }));
+  if (tiposVis.size > 10) it.push({ simbolo: 'circle', cor: '#9ca3af', label: `mais ${tiposVis.size - 10} tipo(s) de entrega` });
+  // Cobertura vegetal e imagens
+  if (noMapa(VEG_LAYERS.prodes.layer)) it.push({ simbolo: 'rect', cor: '#e53e3e', label: 'PRODES — desmatamento recente' }, { simbolo: 'rect', cor: '#f6ad55', label: 'PRODES — anos anteriores' });
+  if (noMapa(VEG_LAYERS.prodes_hist.layer)) it.push({ simbolo: 'rect', cor: '#c2410c', label: 'PRODES — acumulado até 2007' });
+  if (noMapa(VEG_LAYERS.mapbiomas.layer)) [['#1f8d49','Floresta'],['#e974ed','Pastagem'],['#d6bc74','Agricultura'],['#2532e4','Água']]
+    .forEach(([c, l]) => it.push({ simbolo: 'rect', cor: c, label: 'MapBiomas — ' + l, opacidade: 0.9 }));
+  if (noMapa(VEG_LAYERS.hidro_ibge.layer)) it.push({ simbolo: 'line', cor: '#2b6cb0', label: 'Rios e massas d’água (IBGE)' });
+  // Camadas de delimitação
+  (camadas || []).filter(c => c.visivel && noMapa(c.layer)).forEach(c => {
+    const fo = c.style_config?.fillOpacity ?? 0.22;
+    const cc = typeof ccfItensLegenda === 'function' ? ccfItensLegenda(c, fo) : null;
+    if (cc && cc.length) { it.push(...cc); return; }
+    const simb = _simboloGeom(c.geojson);
+    const feats = c.geojson?.features || [];
+    const nomes = feats.map(f => f.properties?.name || f.properties?.Name || f.properties?.NAME || '').filter(Boolean);
+    if (nomes.length > 1 && nomes.length <= 12) {
+      const ocultos = new Set(c.style_config?.hiddenFeatures || []);
+      nomes.forEach((n, i) => { if (!ocultos.has(n)) it.push({ simbolo: simb, cor: c.feature_colors?.[n] || SUBBACIA_PALETTE[i % SUBBACIA_PALETTE.length], label: c.nome + ' — ' + n, dash: simb === 'rect', opacidade: fo }); });
+    } else {
+      it.push({ simbolo: simb, cor: simb === 'circle' ? '#38bdf8' : c.cor, label: c.nome, dash: simb === 'rect', opacidade: fo });
+    }
+  });
+  // Unidades de Conservação (uma por UC até 12; acima disso, só o grupo)
+  if (typeof _ucLayer !== 'undefined' && noMapa(_ucLayer)) {
+    const ucs = new Map();
+    _ucLayer.eachLayer(l => { const p = l.feature?.properties; if (p && !ucs.has(p.nome)) ucs.set(p.nome, { cor: _ucCorNome(p.nome, p.cor), sigla: p.sigla }); });
+    if (ucs.size <= 12) ucs.forEach((v, n) => it.push({ simbolo: 'rect', cor: v.cor, label: (v.sigla ? v.sigla + ' — ' : '') + n, opacidade: _ucOpacity }));
+    else it.push({ simbolo: 'rect', cor: '#059669', label: `Unidades de Conservação (${ucs.size})`, opacidade: _ucOpacity });
+  }
+  if (typeof _tiLayer !== 'undefined' && noMapa(_tiLayer)) {
+    const fases = new Map();
+    _tiLayer.eachLayer(l => { const f = l.feature?.properties?.fase_ti || 'Sem informação'; if (!fases.has(f)) fases.set(f, _tiCorFase(f)); });
+    fases.forEach((cor, f) => it.push({ simbolo: 'rect', cor, label: 'Terra Indígena — ' + f, opacidade: _tiOpacity }));
+  }
+  if (typeof _carLayer !== 'undefined' && noMapa(_carLayer)) {
+    [['ativo','Ativo'],['aguardando','Aguardando'],['analise','Em análise'],['outro','Outros']]
+      .forEach(([k, l]) => it.push({ simbolo: 'rect', cor: _carCor(k), label: 'CAR — ' + l, opacidade: 0.2 }));
+  }
+  if (typeof _munLayer !== 'undefined' && noMapa(_munLayer)) it.push({ simbolo: 'line', cor: _munCor, label: 'Limites municipais', dash: true });
+  if (typeof _acreLayer !== 'undefined' && noMapa(_acreLayer)) it.push({ simbolo: 'line', cor: '#FACC15', label: 'Limite do Acre' });
+  CART.legendaAtualizar(it);
+}
+
+// Rótulo da imagem exibida: a NASA informa a data; Google e Esri são mosaicos sem data única.
+function _atualizarRotuloImagem(){
+  if (typeof CART === 'undefined') return;
+  const g = VEG_LAYERS.gibs;
+  if (g && g.layer && mapaL && mapaL.hasLayer(g.layer)) {
+    const prod = GIBS_CAMADAS.find(x => x.id === g.produto) || GIBS_CAMADAS[0];
+    CART.imagemDataAtualizar(`Imagem NASA ${prod.rotulo} · ${g.data.split('-').reverse().join('/')}`);
+    return;
+  }
+  if (modoMapaAtual === 'satelite' || modoMapaAtual === 'hibrido') CART.imagemDataAtualizar('Imagem Google: mosaico de várias datas (sem data única)');
+  else CART.imagemDataAtualizar(null);
 }
 
 function _adicionarRosaDosVentos(){
@@ -1200,6 +1354,7 @@ function _aplicarModoMapa(modo){
   document.querySelectorAll('.bmg-tile').forEach(t =>
     t.classList.toggle('ativo', t.dataset.modo === modo)
   );
+  if (typeof _atualizarRotuloImagem === 'function' && typeof CART !== 'undefined') _atualizarRotuloImagem();
 }
 
 let _bmgOpen = true;
@@ -1291,7 +1446,65 @@ const VEG_LAYERS = {
       });
     }
   },
+  // Rios e massas d'água do IBGE (etapa 1 da migração do SIGUC). O SIGUC usa a BC250
+  // (CCAR:BC250_*), que o IBGE renomeou — conferido em 28/11/2026: "LayerNotDefined".
+  // Para o Acre existe a BC100 de 2023 (1:100 mil), mais detalhada.
+  hidro_ibge: {
+    layer: null,
+    make(opacity){
+      return L.tileLayer.wms('https://geoservicos.ibge.gov.br/geoserver/ows', {
+        layers: 'CCAR:BC100_AC_2023_Massa_Dagua_A,CCAR:BC100_AC_2023_Trecho_Drenagem_L',
+        format: 'image/png', transparent: true, version: '1.1.1',
+        attribution: 'Hidrografia · IBGE (BC100 Acre, 2023)',
+        opacity: opacity / 100, maxZoom: 22, maxNativeZoom: 17,
+        errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==',
+      });
+    }
+  },
+  // Imagem diária da NASA (GIBS). A matriz de tiles muda por produto (GoogleMapsCompatible_LevelN):
+  // o endereço sem o nível, usado no SIGUC, responde 400 "TILEMATRIXSET is invalid" (conferido 28/11/2026).
+  gibs: {
+    layer: null,
+    produto: 'MODIS_Terra_CorrectedReflectance_TrueColor',
+    data: _gibsDataPadrao(),
+    make(opacity){
+      const p = GIBS_CAMADAS.find(x => x.id === this.produto) || GIBS_CAMADAS[0];
+      return L.tileLayer(
+        `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${p.id}/default/${this.data}/GoogleMapsCompatible_Level${p.nivel}/{z}/{y}/{x}.${p.ext}`,
+        { attribution: 'NASA GIBS / Earthdata', opacity: opacity / 100, maxZoom: 22, maxNativeZoom: p.nivel,
+          errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==' }
+      );
+    }
+  },
 };
+
+// Produtos da NASA GIBS que respondem em Web Mercator (testados em 28/11/2026)
+const GIBS_CAMADAS = [
+  { id: 'MODIS_Terra_CorrectedReflectance_TrueColor', ext: 'jpg', nivel: 9, rotulo: 'MODIS Terra (cor real)', desc: '250 m · passa de manhã' },
+  { id: 'MODIS_Aqua_CorrectedReflectance_TrueColor',  ext: 'jpg', nivel: 9, rotulo: 'MODIS Aqua (cor real)',  desc: '250 m · passa à tarde' },
+  { id: 'VIIRS_NOAA20_CorrectedReflectance_TrueColor', ext: 'jpg', nivel: 9, rotulo: 'VIIRS NOAA-20 (cor real)', desc: '375 m' },
+  { id: 'MODIS_Terra_Land_Surface_Temp_Day',          ext: 'png', nivel: 7, rotulo: 'Temperatura da superfície (dia)', desc: '1 km · MODIS Terra' },
+];
+// A NASA publica com ~1–2 dias de atraso: o padrão é anteontem.
+function _gibsDataPadrao(){
+  const d = new Date(Date.now() - 2 * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+function gibsAlterar(){
+  const g = VEG_LAYERS.gibs;
+  const sel = document.getElementById('gibs-produto'), dt = document.getElementById('gibs-data');
+  if (sel) g.produto = sel.value;
+  if (dt && /^\d{4}-\d{2}-\d{2}$/.test(dt.value)) g.data = dt.value;
+  const desc = document.getElementById('gibs-desc');
+  if (desc) desc.textContent = (GIBS_CAMADAS.find(x => x.id === g.produto) || GIBS_CAMADAS[0]).desc;
+  if (g.layer) { toggleCamadaVeg('gibs', false); toggleCamadaVeg('gibs', true); }
+  _atualizarRotuloImagem();
+}
+function gibsRecente(){
+  const dt = document.getElementById('gibs-data');
+  if (dt) dt.value = _gibsDataPadrao();
+  gibsAlterar();
+}
 
 function toggleCamadaVeg(id, ativo){
   const cfg = VEG_LAYERS[id];
@@ -1310,6 +1523,7 @@ function toggleCamadaVeg(id, ativo){
     const leg = document.getElementById(`veg-${id}-legenda`);
     if(leg) leg.style.display = 'none';
   }
+  if(id === 'gibs') _atualizarRotuloImagem();
 }
 
 function setOpacidadeVeg(id, val){
@@ -1375,17 +1589,25 @@ function _renderizarCamada(c){
     : allFeatures;
 
   const geoJsonVis = { ...c.geojson, features: visibleFeatures };
+  // Cor por atributo (js/mapa-camadas-config.js): quando configurada, vence a paleta
+  const coresAttr = typeof ccfCoresClasses === 'function' ? ccfCoresClasses(c) : null;
 
   c.layer = L.geoJSON(geoJsonVis, {
     pointToLayer: (feature, latlng) => {
       const sz = _tamanhoIcone();
+      const corPt = (coresAttr && ccfCorDaFeicao(c, feature.properties, coresAttr)) || '#38bdf8';
       return L.marker(latlng, { icon: L.divIcon({
         className: '',
-        html: `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:#38bdf8;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:${Math.round(sz*.65)}px;color:#fff;font-weight:900;font-family:sans-serif;line-height:1">✱</div>`,
+        html: `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${corPt};box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:${Math.round(sz*.65)}px;color:#fff;font-weight:900;font-family:sans-serif;line-height:1">✱</div>`,
         iconSize:[sz,sz], iconAnchor:[sz/2,sz/2], popupAnchor:[0,-sz/2]
       })});
     },
-    style: usePalette
+    style: coresAttr
+      ? (feature) => {
+          const fill = ccfCorDaFeicao(c, feature.properties, coresAttr) || c.cor;
+          return { color: globalStroke || fill, weight: strokeWidth, opacity: .9, fillColor: fill, fillOpacity, dashArray: '5 4' };
+        }
+      : usePalette
       ? (feature) => {
           const p    = feature.properties || {};
           const nome = p.name || p.Name || p.NAME || '';
@@ -1498,9 +1720,12 @@ function renderCamadasHtml(){
           <span class="camada-style-val">${sw}px</span>
         </div>
 
+      </div>
+      ${typeof ccfEditorHTML === 'function' ? ccfEditorHTML(c) : ''}
+      <div class="camada-expand-section">
         <button id="btn-ssc-${c.id}" onclick="salvarStyleCamada('${c.id}')"
-          class="btn btn-primary" style="font-size:11px;padding:5px 0;margin-top:4px;width:100%">
-          💾 Salvar estilo
+          class="btn btn-primary" style="font-size:11px;padding:5px 0;width:100%">
+          Salvar estilo e janela
         </button>
       </div>` : '';
 
@@ -1611,10 +1836,29 @@ async function salvarStyleCamada(id){
     feature_colors: c.feature_colors || {},
     style_config:   c.style_config   || {},
   }).eq('id', id);
-  if(btn){ btn.disabled = false; btn.textContent = '💾 Salvar estilo'; }
+  if(btn){ btn.disabled = false; btn.textContent = 'Salvar estilo e janela'; }
   if(error){ toast('Erro ao salvar: ' + error.message, 'error'); return; }
-  toast('Estilo salvo com sucesso!', 'success');
+  toast('Estilo e janela salvos.', 'success');
 }
+
+// Editor "Janela ao clicar" e "Colorir por atributo" (js/mapa-camadas-config.js):
+// muda o style_config em memória e redesenha; gravar é o botão "Salvar estilo e janela".
+// Texto (rótulo, sufixo, casas) não redesenha o editor, para não perder o foco.
+function _ccfEditorEvento(ev){
+  const el = ev.target.closest && ev.target.closest('[data-ccf-acao]'); if(!el) return;
+  const box = el.closest('[data-ccf-editor]'); if(!box || typeof ccfEditar !== 'function') return;
+  const c = camadas.find(x => x.id === box.dataset.ccfEditor); if(!c) return;
+  const acao = el.dataset.ccfAcao;
+  if(ev.type === 'input' && !['rotulo','sufixo','casas','cor'].includes(acao)) return;
+  ccfEditar(c, acao, el);
+  if(c.visivel) _renderizarCamada(c);
+  if(['colorir','modo','inverter','mostrar'].includes(acao)){
+    const tmp = document.createElement('div'); tmp.innerHTML = ccfEditorHTML(c);
+    if(tmp.firstElementChild) box.replaceWith(tmp.firstElementChild);
+  }
+}
+document.addEventListener('change', _ccfEditorEvento);
+document.addEventListener('input', _ccfEditorEvento);
 
 async function removerCamada(id){
   if(!confirm('Remover esta camada permanentemente?')) return;
@@ -1648,7 +1892,22 @@ function onNovaCamadaArquivo(file){
   const statusEl = document.getElementById('nc-arquivo-status');
   statusEl.textContent = 'Processando…';
   statusEl.style.color = 'var(--cinza-500)';
-  const isZip = file.name.toLowerCase().endsWith('.zip');
+  const nomeArq = file.name.toLowerCase();
+  // KML/KMZ (Google Earth, QGIS, ArcGIS): js/mapa-kml.js converte para GeoJSON
+  if(nomeArq.endsWith('.kml') || nomeArq.endsWith('.kmz')){
+    kmlLerArquivo(file).then(res => {
+      const n = res.geojson.features.length;
+      if(!n){ statusEl.textContent = 'Nenhuma geometria encontrada.' + (kmlTextoIgnorados(res.ignorados) ? ' (' + kmlTextoIgnorados(res.ignorados) + ')' : ''); statusEl.style.color = 'var(--erro)'; return; }
+      _novaCamadaGeoJson = res.geojson;
+      const nomeEl = document.getElementById('nc-nome');
+      if(nomeEl && !nomeEl.value.trim() && res.nomeDocumento) nomeEl.value = res.nomeDocumento;
+      const fora = kmlTextoIgnorados(res.ignorados);
+      statusEl.textContent = `${n} feição${n>1?'ões':''} lida${n>1?'s':''} do ${nomeArq.endsWith('.kmz')?'KMZ':'KML'}` + (fora ? ` · ${fora}` : '');
+      statusEl.style.color = 'var(--sucesso)';
+    }).catch(err => { statusEl.textContent = 'Não foi possível ler: ' + err.message; statusEl.style.color = 'var(--erro)'; });
+    return;
+  }
+  const isZip = nomeArq.endsWith('.zip');
   if(isZip){
     const reader = new FileReader();
     reader.onload = async e => {
@@ -1703,7 +1962,7 @@ async function salvarNovaCamada(){
   const apa_key = document.getElementById('nc-apa').value;
   const cor = document.getElementById('nc-cor').value;
   if(!nome){ alert('Informe um nome para a camada.'); return; }
-  if(!_novaCamadaGeoJson){ alert('Selecione um arquivo GeoJSON ou Shapefile .zip.'); return; }
+  if(!_novaCamadaGeoJson){ alert('Selecione um arquivo GeoJSON, Shapefile .zip, KML ou KMZ.'); return; }
   const btn = document.getElementById('btn-salvar-nova-camada');
   btn.disabled = true; btn.textContent = 'Salvando…';
   const { data, error } = await db.from('apa_demarcacoes').insert({
@@ -2613,13 +2872,12 @@ async function salvarPonto(){
   const tipo = tipoSel==='__outro' ? (document.getElementById('f-tipo-livre')?.value.trim()||null) : (tipoSel||null);
   if(!nome||!apa||isNaN(lat)||isNaN(lng)){ alert('Preencha Nome, APA, Latitude e Longitude.'); return; }
 
-  const pontoAntes = editandoId ? (pontos.find(p=>p.id===editandoId)||null) : null;
   const acao = editandoId ? 'editar' : 'criar';
   const desc = acao==='editar'
-    ? `✏️ <strong>Editar ponto</strong><br><span style="color:var(--cinza-600)">${escHtml(nome)}</span>`
-    : `➕ <strong>Criar ponto</strong><br><span style="color:var(--cinza-600)">${escHtml(nome)}</span>`;
+    ? `<strong>Editar ponto</strong><br><span style="color:var(--cinza-600)">${escHtml(nome)}</span>`
+    : `<strong>Criar ponto</strong><br><span style="color:var(--cinza-600)">${escHtml(nome)}</span>`;
 
-  _confirmarComSenha(desc, async () => {
+  _confirmarComSenha(desc, async (confirmacao) => {
     const btn = document.getElementById('btn-salvar-ponto');
     if(btn){ btn.disabled=true; btn.textContent='Salvando…'; }
     let foto_url  = editandoId ? (pontos.find(p=>p.id===editandoId)?.foto_url ||null) : null;
@@ -2638,33 +2896,29 @@ async function salvarPonto(){
       data_implantacao: document.getElementById('f-data').value||null,
       lat, lng, foto_url, foto_nome,
       observacao: document.getElementById('f-obs').value.trim()||null,
-      status: 'ativo'
     };
-    let err, novoId = editandoId;
-    if(editandoId){
-      ({error:err} = await db.from('produto_pontos_mapa').update(payload).eq('id', editandoId));
-    } else {
-      payload.criado_por = appState.usuario?.id||null;
-      const {data:ins, error:insErr} = await db.from('produto_pontos_mapa').insert(payload).select('id').single();
-      err = insErr; if(ins) novoId = ins.id;
-    }
+    // Grava e registra no banco, numa transação (fn_mapa_ponto_salvar consome a confirmação da senha)
+    const { error: err } = await db.rpc('fn_mapa_ponto_salvar', { p_conf: confirmacao, p_id: editandoId || null, p_dados: payload });
     if(btn){ btn.disabled=false; btn.textContent='Salvar'; }
-    if(err){ alert('Erro: '+err.message); return; }
-    await _gravarLog(acao, pontoAntes, { ...payload, id: novoId, geometry_type: 'ponto' });
+    if(err){ alert('Erro: ' + _mapaErroTexto(err)); return; }
     fecharModalPonto();
     await carregarPontos();
-  });
+  }, acao);
 }
 
 async function excluirPonto(id){
   const ponto = pontos.find(p=>p.id===id) || { id };
-  const desc = `🗑️ <strong>Excluir ponto</strong><br><span style="color:var(--cinza-600)">${escHtml(ponto.nome_local||id)}</span>`;
-  _confirmarComSenha(desc, async () => {
-    const {error} = await db.from('produto_pontos_mapa').delete().eq('id', id);
-    if(error){ alert('Erro: '+error.message); return; }
-    await _gravarLog('excluir', { ...ponto, geometry_type: 'ponto' }, null);
+  const desc = `<strong>Excluir ponto</strong><br><span style="color:var(--cinza-600)">${escHtml(ponto.nome_local||id)}</span>`;
+  _confirmarComSenha(desc, async (confirmacao) => {
+    const { error: e1 } = await db.rpc('fn_mapa_ponto_excluir', { p_conf: confirmacao, p_id: id });
+    if(e1 && !_semFuncao(e1)){ alert('Erro: ' + _mapaErroTexto(e1)); return; }
+    if(e1){ // caminho antigo, até a parte B da migração ser colada no SQL Editor
+      const {error} = await db.from('produto_pontos_mapa').delete().eq('id', id);
+      if(error){ alert('Erro: '+error.message); return; }
+      await _gravarLog('excluir', { ...ponto, geometry_type: 'ponto' }, null);
+    }
     await carregarPontos();
-  });
+  }, 'excluir');
 }
 
 // ── Edição de polígonos e trilhas ─────────────────────────────────────────
@@ -2902,11 +3156,51 @@ async function salvarGeometria(){
     observacao:       _geoEditando.pts[0]?.observacao       || null,
     vertices: _geoEditando.pts.map(p=>({lat:p.lat, lng:p.lng}))
   };
-  const desc = `✏️ <strong>Editar ${tipLabel}</strong><br><span style="color:var(--cinza-600)">${escHtml(nome)}</span>`;
+  const desc = `<strong>Editar ${tipLabel}</strong><br><span style="color:var(--cinza-600)">${escHtml(nome)}</span>`;
 
-  _confirmarComSenha(desc, async () => {
+  _confirmarComSenha(desc, async (confirmacao) => {
     const btn = document.getElementById('btn-salvar-geo');
     if(btn){ btn.disabled=true; btn.textContent='Salvando…'; }
+    // 1. Fotos novas vão antes para o bucket (a função recebe só os endereços)
+    const fotosUrls = [];
+    for(let fi = 0; fi < _geoFotos.length; fi++){
+      const f = _geoFotos[fi];
+      let fotoUrl = f.url;
+      if(f.file){
+        const ext = f.file.name.split('.').pop();
+        const nomeSlug = nome.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-zA-Z0-9_-]/g,'_');
+        const path = `geometria/${nomeSlug}/${Date.now()}_${fi}.${ext}`;
+        const { error: upErr } = await db.storage.from('pontos-mapa').upload(path, f.file, { upsert: true });
+        if(upErr){ alert('Erro no envio da foto: ' + upErr.message); continue; }
+        fotoUrl = db.storage.from('pontos-mapa').getPublicUrl(path).data.publicUrl;
+        f.url = fotoUrl; f.file = null;   // não reenvia se a gravação falhar e a pessoa tentar de novo
+      }
+      if(fotoUrl) fotosUrls.push(fotoUrl);
+    }
+    const videoEl = document.getElementById('fg-video');
+    const videoUrl = geoTipo === 'trilha'
+      ? (videoEl ? (videoEl.value.trim() || null) : (trilhaMetadata[group]?.video_url || null))
+      : null;
+    // 2. Tudo numa transação: vértices, vídeo, fotos e registro (fn_mapa_geometria_salvar)
+    const { error: rpcErr } = await db.rpc('fn_mapa_geometria_salvar', {
+      p_conf: confirmacao, p_grupo: group, p_tipo: geoTipo,
+      p_dados: { nome_local: nome, apa, tipo_atividade, responsavel, data_implantacao, observacao },
+      p_vertices: _geoEditando.pts.map(p => ({ lat: p.lat, lng: p.lng, ponto_especial: p.ponto_especial || null,
+        observacao: p.observacao ?? null, foto_url: p.foto_url || null, video_url: p.video_url || null })),
+      p_video: videoUrl, p_fotos: fotosUrls,
+    });
+    if(!rpcErr){
+      if(btn){ btn.disabled=false; btn.textContent='Salvar'; }
+      fecharModalGeometria();
+      await carregarPontos();
+      return;
+    }
+    if(!_semFuncao(rpcErr)){
+      if(btn){ btn.disabled=false; btn.textContent='Salvar'; }
+      alert('Erro: ' + _mapaErroTexto(rpcErr));
+      return;
+    }
+    // Caminho antigo (até a parte B da migração ser colada no SQL Editor)
     const {error:delErr} = await db.from('produto_pontos_mapa')
       .delete().eq('geometry_group', group).eq('geometry_type', geoTipo);
     if(delErr){ alert('Erro: '+delErr.message); if(btn){btn.disabled=false;btn.textContent='Salvar';} return; }
@@ -2926,12 +3220,6 @@ async function salvarGeometria(){
 
     // Salvar vídeo da trilha
     if(geoTipo === 'trilha'){
-      const videoEl = document.getElementById('fg-video');
-      // Se o elemento não está no DOM (usuário salvou pela aba de vértices),
-      // preserva o valor já gravado em vez de sobrescrever com null
-      const videoUrl = videoEl
-        ? (videoEl.value.trim() || null)
-        : (trilhaMetadata[group]?.video_url || null);
       await db.from('trilha_metadata').upsert(
         { geometry_group: nome, video_url: videoUrl, updated_at: new Date().toISOString() },
         { onConflict: 'geometry_group' }
@@ -2950,21 +3238,7 @@ async function salvarGeometria(){
       await db.from('geometria_fotos').delete()
         .eq('geometry_group', nome).eq('geometry_type', geoTipo);
     }
-    const fotoInserts = [];
-    for(let fi = 0; fi < _geoFotos.length; fi++){
-      const f = _geoFotos[fi];
-      let fotoUrl = f.url;
-      if(f.file){
-        const ext = f.file.name.split('.').pop();
-        const nomeSlug = nome.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-zA-Z0-9_-]/g,'_');
-        const path = `geometria/${nomeSlug}/${Date.now()}_${fi}.${ext}`;
-        const { error: upErr } = await db.storage.from('pontos-mapa').upload(path, f.file, { upsert: true });
-        if(upErr){ alert('Erro no upload da foto: ' + upErr.message); continue; }
-        const { data: urlData } = db.storage.from('pontos-mapa').getPublicUrl(path);
-        fotoUrl = urlData.publicUrl;
-      }
-      if(fotoUrl) fotoInserts.push({ geometry_group: nome, geometry_type: geoTipo, foto_url: fotoUrl, ordem: fi });
-    }
+    const fotoInserts = fotosUrls.map((url, fi) => ({ geometry_group: nome, geometry_type: geoTipo, foto_url: url, ordem: fi }));
     if(fotoInserts.length > 0) await db.from('geometria_fotos').insert(fotoInserts);
 
     const dadosDepois = {
@@ -2975,7 +3249,7 @@ async function salvarGeometria(){
     await _gravarLog('editar', dadosAntes, dadosDepois);
     fecharModalGeometria();
     await carregarPontos();
-  });
+  }, 'editar');
 }
 
 async function excluirGeometria(group, tipo){
@@ -2992,13 +3266,17 @@ async function excluirGeometria(group, tipo){
     observacao: p0.observacao||null,
     vertices: pts.map(p=>({lat:p.lat, lng:p.lng}))
   };
-  const desc = `🗑️ <strong>Excluir ${tipLabel}</strong><br><span style="color:var(--cinza-600)">${escHtml(p0.nome_local||group)}</span>`;
-  _confirmarComSenha(desc, async () => {
-    await db.from('produto_pontos_mapa').delete().eq('geometry_group',group).eq('geometry_type',tipo);
-    await _gravarLog('excluir', dadosAntes, null);
+  const desc = `<strong>Excluir ${tipLabel}</strong><br><span style="color:var(--cinza-600)">${escHtml(p0.nome_local||group)}</span>`;
+  _confirmarComSenha(desc, async (confirmacao) => {
+    const { error: e1 } = await db.rpc('fn_mapa_geometria_excluir', { p_conf: confirmacao, p_grupo: group, p_tipo: tipo });
+    if(e1 && !_semFuncao(e1)){ alert('Erro: ' + _mapaErroTexto(e1)); return; }
+    if(e1){ // caminho antigo, até a parte B da migração ser colada no SQL Editor
+      await db.from('produto_pontos_mapa').delete().eq('geometry_group',group).eq('geometry_type',tipo);
+      await _gravarLog('excluir', dadosAntes, null);
+    }
     fecharModalGeometria();
     await carregarPontos();
-  });
+  }, 'excluir');
 }
 
 // ── Importar Geolocalização (3 etapas — igual a produtos) ─────────────────
@@ -3247,8 +3525,13 @@ async function _impConfirmar(){
 // ── Confirmação por senha + log de alterações ─────────────────────────────
 let _senhaCallback = null;
 
-function _confirmarComSenha(descricao, callback){
+// A senha é conferida NO SERVIDOR (Edge Function mapa-confirmar, migração 20261128_mapa_etapa1_a):
+// bloqueio por tentativas igual ao das assinaturas, e a resposta é uma confirmação de uso único
+// (5 min) que a função de gravação consome. O callback recebe essa confirmação.
+let _senhaAcao = 'editar';
+function _confirmarComSenha(descricao, callback, acao = 'editar'){
   _senhaCallback = callback;
+  _senhaAcao = acao;
   document.getElementById('modal-senha-desc').innerHTML = descricao;
   document.getElementById('modal-senha-input').value = '';
   document.getElementById('modal-senha-erro').style.display = 'none';
@@ -3261,26 +3544,57 @@ function _cancelarSenha(){
   _senhaCallback = null;
 }
 
+function _senhaErro(texto){
+  const el = document.getElementById('modal-senha-erro');
+  el.textContent = texto;
+  el.style.display = 'block';
+  const inp = document.getElementById('modal-senha-input');
+  inp.value = ''; inp.focus();
+}
+
 async function _submitSenha(){
   const senha = document.getElementById('modal-senha-input').value;
   if(!senha) return;
   const btn = document.getElementById('btn-confirmar-senha');
   btn.disabled = true; btn.textContent = 'Verificando…';
-  const { error } = await db.auth.signInWithPassword({
-    email: appState.usuario?.email || '',
-    password: senha
-  });
+  let j = {}, status = 0;
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    const res = await fetch(SUPABASE_URL + '/functions/v1/mapa-confirmar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (session?.access_token || ''), 'apikey': SUPABASE_ANON_KEY },
+      body: JSON.stringify({ acao: _senhaAcao, senha }),
+    });
+    status = res.status;
+    j = await res.json().catch(() => ({}));
+  } catch (e) { j = { erro: 'Sem conexão com o servidor. Tente de novo.' }; }
   btn.disabled = false; btn.textContent = 'Confirmar';
-  if(error){
-    document.getElementById('modal-senha-erro').style.display = 'block';
-    document.getElementById('modal-senha-input').value = '';
-    document.getElementById('modal-senha-input').focus();
-    return;
+  if(!j.ok || !j.confirmacao){
+    if(j.erro === 'SENHA_INVALIDA') return _senhaErro('Senha incorreta. Tente novamente.');
+    if(j.erro === 'SENHA_BLOQUEADA'){
+      const ate = j.bloqueado_ate ? new Date(j.bloqueado_ate).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+      return _senhaErro('Muitas tentativas erradas. Tente de novo' + (ate ? ' depois das ' + ate : ' mais tarde') + '.');
+    }
+    return _senhaErro(j.erro || ('Não foi possível confirmar (erro ' + status + ').'));
   }
   document.getElementById('modal-senha-confirm').style.display = 'none';
   const cb = _senhaCallback; _senhaCallback = null;
-  if(cb) await cb();
+  if(cb) await cb(j.confirmacao);
 }
+
+// Erro das funções do mapa em texto para a pessoa
+function _mapaErroTexto(error){
+  const m = String(error?.message || error || '');
+  if(/MAPA_SENHA_NAO_CONFIRMADA/.test(m)) return 'A confirmação da senha venceu (vale 5 minutos). Salve de novo.';
+  if(/MAPA_SEM_PERMISSAO/.test(m)) return 'Você não tem permissão para alterar este item do mapa.';
+  if(/MAPA_DADOS_INCOMPLETOS/.test(m)) return 'Preencha o nome e a APA.';
+  if(/MAPA_COORDENADA_INVALIDA/.test(m)) return 'Coordenada inválida.';
+  if(/MAPA_NOME_EM_USO/.test(m)) return 'Já existe outro desenho com este nome.';
+  if(/MAPA_VERTICES_INSUFICIENTES/.test(m)) return 'Faltam vértices: o polígono precisa de 3 e a trilha de 2.';
+  return m;
+}
+// A parte B da migração (SQL Editor) ainda não foi colada ⇒ função não existe: cai no caminho antigo.
+function _semFuncao(error){ return error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || '')); }
 
 async function _gravarLog(acao, dadosAntes, dadosDepois){
   try {
@@ -3383,6 +3697,13 @@ function _areaFeature(pt, feature){
 
 function _buildCamadaHit(camada, feature, arr, pt){
   const props = feature.properties || {};
+  // Janela configurada pelo editor ou feição com dado pessoal separado: js/mapa-camadas-config.js
+  if (typeof ccfCorpoHTML === 'function' && (camada.style_config?.popup || props._dima_pid)) {
+    const gt = feature.geometry?.type || '';
+    const area = /Polygon/.test(gt) ? _areaFeature(pt, feature).clicada : Infinity;
+    const podeVer = ['super_admin','coordenacao'].includes(appState.perfil);
+    return { area, bodyHtml: ccfCorpoHTML(camada, feature, { podeVerPessoais: podeVer }), camadaNome: camada.nome, propKey: camada.id + JSON.stringify(props) };
+  }
   const isHidro = 'LENGTH' in props || 'REGIME' in props;
   const isAPA   = 'DECRETO' in props || 'ANO_CRIACA' in props || 'AREA_UC' in props;
   const isAPP   = 'name_4' in props;
@@ -3464,7 +3785,7 @@ function _iniciarClickCamadas(getCamadas){
   });
 
   mapaL.on('click', e => {
-    if(_skipCamadaClick) return;
+    if(_skipCamadaClick || _medindo()) return;
     const pt = turf.point([e.latlng.lng, e.latlng.lat]);
 
     // ── 1. CAR tem prioridade: verifica primeiro ───────────────────────────
@@ -3524,6 +3845,7 @@ function _iniciarClickCamadas(getCamadas){
 // ── Clique no mapa ────────────────────────────────────────────────────────
 function vincularEventos(){
   mapaL.on('click', e => {
+    if(_medindo()) return;
     const fLat=document.getElementById('f-lat'), fLng=document.getElementById('f-lng');
     if(fLat&&fLng&&document.getElementById('modal-ponto').style.display!=='none'){
       fLat.value=e.latlng.lat.toFixed(6);fLng.value=e.latlng.lng.toFixed(6);
@@ -3670,10 +3992,9 @@ function _badgeClass(nome_class){
 async function _buscarDadosLocais(cod){
   if(!cod) return null;
   if(_carDadosLocais.has(cod)) return _carDadosLocais.get(cod);
-  const { data } = await db.from('car_dados_locais')
-    .select('nom_imovel,nome_compl,cpf_cnpj_mascara,num_area_i,num_modulo,nom_munici,ind_status,condicao_i,nome_class,tipo_docum,nome_docum,dat_criaca')
-    .eq('cod_imovel', cod)
-    .maybeSingle();
+  // Nome do titular só pela função do banco, que registra a consulta (migração 20261128_mapa_etapa1_a)
+  const { data, error } = await db.rpc('fn_car_dados_imovel', { p_cod: cod });
+  if(error){ console.warn('CAR — dados locais:', error.message); return null; }
   _carDadosLocais.set(cod, data || null);
   return data || null;
 }

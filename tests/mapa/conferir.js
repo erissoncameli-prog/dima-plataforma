@@ -1,0 +1,133 @@
+// Conferência da etapa 1 do Mapa Interativo (ferramentas vindas do SIGUC) com banco falso.
+// Nada toca o Supabase; mapas base e imagens são trocados por um quadrado vazio.
+// Confere: página sem erro; medir (área) e o clique da medição não abrir janela de camada;
+// minha localização; escala; legenda única; rótulo da imagem; janela configurada e cor por
+// atributo da camada; "Ver dados pessoais" para quem pode; rios do IBGE e imagem da NASA
+// (endereço com o nível da matriz); leitura de KML (tabela da descrição vira atributo).
+// uso: node tests/mapa/conferir.js   (precisa do playwright; no Windows: NODE_PATH=<pasta>/node_modules)
+'use strict'
+const { chromium } = require('playwright')
+const http = require('node:http')
+const path = require('node:path')
+const fs = require('node:fs')
+const { stub, montar, SA } = require('../relatorios/banco-falso')
+
+const RAIZ = path.resolve(__dirname, '..', '..')
+const SAIDA = path.join(__dirname, 'saida')
+const PORTA = 5800 + Math.floor(Math.random() * 90)
+const BASE = `http://127.0.0.1:${PORTA}`
+fs.mkdirSync(SAIDA, { recursive: true })
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+const C = [-67.81, -9.965]
+const quad = (dx, dy, r) => [[[C[0] + dx - r, C[1] + dy - r], [C[0] + dx + r, C[1] + dy - r], [C[0] + dx + r, C[1] + dy + r], [C[0] + dx - r, C[1] + dy + r], [C[0] + dx - r, C[1] + dy - r]]]
+
+const banco = montar({
+  matriz_itens: [{ id: 'mi1', resultado: 1, produto_codigo: '1.1', produto_titulo: 'Sistemas agroflorestais', indicador: 'x', meta_numerica: 10, unidade: 'un', visivel_no_mapa: true, ods: [15], metas_km: [], cor: '#15803d', emoji: null, ativo: true }],
+  produto_pontos_mapa: [
+    { id: 'p1', nome_local: 'SAF do Sr. Teste', apa: 'Igarapé São Francisco', tipo_atividade: 'Sistemas agroflorestais', lat: -9.95, lng: -67.80, geometry_type: 'ponto', status: 'ativo', criado_em: '2026-11-01T10:00:00Z' },
+  ],
+  trilha_metadata: [], geometria_fotos: [], car_marcados: [],
+  apa_demarcacoes: [{
+    id: 'cam-1', nome: 'Lotes de teste', apa_key: 'isf', cor: '#7c3aed', visivel: true, created_at: '2026-11-01T10:00:00Z', feature_colors: {},
+    style_config: { popup: { titulo: 'Lote', campos: [{ campo: 'Area_ha', rotulo: 'Área declarada', sufixo: ' ha', casas: 1 }, { campo: 'Uso', rotulo: 'Uso do solo' }] }, colorirPor: { campo: 'Uso', cores: {} } },
+    geojson: { type: 'FeatureCollection', features: [
+      { type: 'Feature', geometry: { type: 'Polygon', coordinates: quad(0, 0, 0.004) }, properties: { Lote: 'L-01', Area_ha: 12.345, Uso: 'Pasto', _dima_pid: 'a5a5a5a5-0000-0000-0000-000000000001' } },
+      { type: 'Feature', geometry: { type: 'Polygon', coordinates: quad(0.012, 0, 0.004) }, properties: { Lote: 'L-02', Area_ha: 8, Uso: 'Floresta' } },
+    ] },
+  }],
+  __rpc: { fn_car_dados_imovel: null },
+})
+
+const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Lotes KML</name>
+<Folder><name>Setor A</name><Placemark><name>Lote 9</name><description><![CDATA[<table><tr><td>CPF</td><td>123.456.789-09</td></tr><tr><td>Uso</td><td>Roça</td></tr></table><p>Visita em março</p>]]></description>
+<Polygon><outerBoundaryIs><LinearRing><coordinates>-67.8,-9.9,0 -67.79,-9.9,0 -67.79,-9.91,0 -67.8,-9.9,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+<GroundOverlay><name>foto</name></GroundOverlay></Folder></Document></kml>`
+
+;(async () => {
+  const TIPOS = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.geojson': 'application/json' }
+  const srv = http.createServer((req, res) => {
+    const arq = path.join(RAIZ, decodeURIComponent(req.url.split('?')[0]))
+    if (!arq.startsWith(RAIZ) || !fs.existsSync(arq) || fs.statSync(arq).isDirectory()) { res.writeHead(404); return res.end() }
+    res.writeHead(200, { 'Content-Type': TIPOS[path.extname(arq)] || 'application/octet-stream' }); fs.createReadStream(arq).pipe(res)
+  })
+  await new Promise(r => srv.listen(PORTA, '127.0.0.1', r))
+  const nav = await chromium.launch(process.env.PW_CANAL ? { channel: process.env.PW_CANAL } : {})
+  const problemas = [], ok = []
+  const confere = (cond, msg) => (cond ? ok : problemas).push(msg)
+  try {
+    const ctx = await nav.newContext({ viewport: { width: 1440, height: 900 }, geolocation: { latitude: -9.97, longitude: -67.81, accuracy: 25 }, permissions: ['geolocation'] })
+    const pg = await ctx.newPage()
+    const erros = [], tiles = []
+    pg.on('pageerror', e => erros.push(e.message))
+    await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
+    await pg.route(/fonts\.(googleapis|gstatic)\.com|cdnjs\.cloudflare\.com/, r => r.fulfill({ body: '' }))
+    await pg.route(/google\.com\/vt|arcgisonline|openstreetmap|gibs\.earthdata|geoservicos\.ibge|terrabrasilis|mapbiomas|servicodados\.ibge/, r => { tiles.push(r.request().url()); r.fulfill({ contentType: 'image/png', body: PNG }) })
+    await pg.addInitScript(() => { try { localStorage.setItem('dima_ultima_atividade', String(Date.now())); localStorage.setItem('siguc_guia_plataforma', '{"visto":true}'); localStorage.removeItem('dima_camadas_vis') } catch (e) {} })
+    await pg.goto(`${BASE}/pages/mapa.html`)
+    await pg.waitForSelector('.med-ctrl', { timeout: 20000 })
+    await pg.waitForTimeout(1200)
+
+    confere(await pg.$('.leaflet-control-scale'), 'escala métrica no mapa')
+    confere(await pg.$('.gps-ctrl .gps-btn'), 'botão Minha localização')
+    const leg = await pg.evaluate(() => { const d = document.getElementById('cart-legenda-ctrl'); return d && !d.hidden ? d.textContent : '' })
+    confere(/Sistemas agroflorestais/.test(leg), 'legenda traz o tipo de entrega visível')
+    confere(/Lotes de teste — Pasto/.test(leg) && /Floresta/.test(leg), 'legenda traz as classes da cor por atributo (' + leg.slice(0, 120) + ')')
+    const img = await pg.evaluate(() => document.getElementById('cart-img-ctrl')?.textContent || '')
+    confere(/Google/.test(img), 'rótulo da imagem do satélite Google (' + img + ')')
+
+    // ponto (em pixels da página) de uma coordenada
+    const px = (lat, lng) => pg.evaluate(([a, b]) => { const p = mapaL.latLngToContainerPoint([a, b]); const r = mapaL.getContainer().getBoundingClientRect(); return { x: r.left + p.x, y: r.top + p.y } }, [lat, lng])
+    await pg.evaluate(c => mapaL.setView([c[1], c[0]], 15, { animate: false }), C)
+    await pg.waitForTimeout(300)
+
+    // Medir área: 3 cliques + Enter; o clique não abre a janela da camada
+    await pg.click('.med-btn[data-med="area"]')
+    for (const [dy, dx] of [[0.002, -0.003], [0.002, 0.003], [-0.003, 0]]) { const p = await px(C[1] + dy, C[0] + dx); await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(120) }
+    await pg.keyboard.press('Enter'); await pg.waitForTimeout(200)
+    const painel = await pg.evaluate(() => document.querySelector('.med-painel')?.textContent || '')
+    confere(/Área medida/.test(painel) && /ha|m²/.test(painel), 'medir área mostra o resultado (' + painel.replace(/\s+/g, ' ').slice(0, 90) + ')')
+    confere(!(await pg.$('.leaflet-popup .camada-popup')), 'clique da medição não abre janela de camada')
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(150)
+    await pg.screenshot({ path: path.join(SAIDA, 'medicao.png') })
+
+    // Janela configurada da camada (fora da medição)
+    const pc = await px(C[1], C[0]); await pg.mouse.click(pc.x, pc.y); await pg.waitForTimeout(400)
+    const pop = await pg.evaluate(() => document.querySelector('.leaflet-popup .camada-popup')?.textContent || '')
+    confere(/Área declarada:\s*12,3 ha/.test(pop) && /Uso do solo/.test(pop) && /L-01/.test(pop), 'janela usa título, rótulo, sufixo e casas configurados (' + pop.replace(/\s+/g, ' ').slice(0, 120) + ')')
+    confere(/Ver dados pessoais/.test(pop), 'super_admin vê o botão "Ver dados pessoais"')
+    confere(/não são registrais/.test(pop), 'medida calculada marcada como não registral')
+    await pg.screenshot({ path: path.join(SAIDA, 'janela-camada.png') })
+    await pg.evaluate(() => mapaL.closePopup())
+
+    // Minha localização (posição simulada pelo navegador)
+    await pg.click('.gps-btn'); await pg.waitForTimeout(800)
+    const gps = await pg.evaluate(() => document.querySelector('.gps-painel')?.textContent || '')
+    confere(/UTM/.test(gps) && /Precisão/.test(gps), 'Minha localização mostra coordenada UTM e precisão (' + gps.replace(/\s+/g, ' ').slice(0, 90) + ')')
+    await pg.click('.gps-btn')
+
+    // Rios do IBGE e imagem da NASA
+    await pg.click('#mlb-btn-veg'); await pg.waitForTimeout(150)
+    await pg.check('#veg-hidro_ibge-toggle'); await pg.check('#veg-gibs-toggle'); await pg.waitForTimeout(800)
+    const leg2 = await pg.evaluate(() => document.getElementById('cart-legenda-ctrl')?.textContent || '')
+    confere(/IBGE/.test(leg2), 'legenda traz os rios do IBGE')
+    const img2 = await pg.evaluate(() => document.getElementById('cart-img-ctrl')?.textContent || '')
+    confere(/NASA/.test(img2), 'rótulo mostra a imagem da NASA e a data (' + img2 + ')')
+    confere(tiles.some(u => /gibs\.earthdata.*GoogleMapsCompatible_Level9\//.test(u)), 'NASA pedida com o nível da matriz (GoogleMapsCompatible_Level9)')
+    confere(tiles.some(u => /geoservicos\.ibge.*BC100_AC_2023/.test(u)), 'IBGE pedido com a base BC100 do Acre')
+    await pg.screenshot({ path: path.join(SAIDA, 'camadas-imagem.png') })
+
+    // KML: tabela da descrição vira atributo; imagem sobreposta é contada
+    const kml = await pg.evaluate(async t => { const r = await kmlLerArquivo(new File([t], 'lotes.kml')); return { n: r.geojson.features.length, p: r.geojson.features[0]?.properties, fora: kmlTextoIgnorados(r.ignorados), doc: r.nomeDocumento } }, KML)
+    confere(kml.n === 1 && kml.p.CPF === '123.456.789-09' && kml.p.Uso === 'Roça' && kml.p.pasta === 'Setor A', 'KML: atributos da tabela da descrição e pasta (' + JSON.stringify(kml.p) + ')')
+    confere(/imagem sobreposta/.test(kml.fora) && kml.doc === 'Lotes KML', 'KML: conta o que não entrou e lê o nome do documento')
+
+    erros.forEach(e => problemas.push('erro na página: ' + e))
+  } finally {
+    await nav.close(); srv.close()
+  }
+  ok.forEach(m => console.log('ok   ' + m))
+  problemas.forEach(m => console.log('FALHA ' + m))
+  console.log(`\n${ok.length} ok, ${problemas.length} falha(s). Imagens em tests/mapa/saida/`)
+  process.exit(problemas.length ? 1 : 0)
+})()

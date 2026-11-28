@@ -17,6 +17,11 @@ qrcode-generator ..................... MIT          js/qrcode-generator.js
   Copyright (c) 2009 Kazuhiko Arase
 jsQR 1.4.0 ........................... Apache-2.0   js/vendor/jsqr-1.4.0.js
   Copyright (c) Cosmo Wolfe e colaboradores (leitura de QR no inventário do Patrimônio)
+proj4js 2.11.0 ....................... MIT          js/vendor/proj4-2.11.0.min.js
+  Copyright (c) 2014 Mike Adair, Richard Greenwood, Didier Richard, Stephen Irons,
+  Olivier Terral, Calvin Metcalf e colaboradores (coordenada UTM no Mapa Interativo)
+@tmcw/togeojson 7.1.2 ................ BSD-2-Clause js/vendor/togeojson-7.1.2.umd.js
+  Copyright (c) 2019 Tom MacWright, Mapbox (leitura de KML/KMZ no Mapa Interativo)
 
 -------------------------------------------------------------------------------
 2. Bibliotecas carregadas de CDN (não copiadas para o repositório)
@@ -51,6 +56,8 @@ Fontes servidas pelo Google Fonts (ex.: DM Sans, Fraunces) ... SIL Open Font Lic
 - js/guia-app.js, css/guia-app.css, js/pin-baralho.js, css/pin-baralho.css:
   vindos do SIGUC-AC (repositório erissoncameli-prog/siguc-ac), sistema também
   concebido e desenvolvido por Erisson Cameli Santiago e abrangido pela LICENSE.
+- js/mapa-medicao.js, js/mapa-gps.js, js/mapa-kml.js, js/mapa-camadas-config.js:
+  vindos do Mapa das UCs do SIGUC-AC (mesmo autor), adaptados ao Mapa Interativo.
 
 -------------------------------------------------------------------------------
 5. Outros conteúdos de terceiros

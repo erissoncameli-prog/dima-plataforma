@@ -1418,6 +1418,27 @@ propostas e comentários imutáveis no banco + ida e volta do .docx; protótipo 
   wrapper), painel CAR 600, menus 1000, ajuda 1200, janelas/toast 9999, foto/vídeo 99999. `#mapa-backdrop` vai para dentro do
   wrapper enquanto dura (senão cobre o painel de filtros do celular). Esc fecha primeiro a janela aberta; sem janela, sai da
   tela cheia. Camada nova que abre por cima do mapa precisa de z-index acima de 150.
+- **Migração do Mapa das UCs do SIGUC** (inventário, decisões e etapas em `docs/mapa/inventario-siguc.md`; alertas/focos
+  serão LIDOS do SIGUC por API, sem coleta própria; sem área desenhada, brigadas, ocorrências e estações). **Etapa 1 (28/11/2026)**:
+  módulos do SIGUC adaptados (seção 4 do `NOTICE`): `js/mapa-medicao.js` (`medMontar`: coordenada graus+UTM, distância, área;
+  `_medindo()` faz os cliques do mapa ignorarem CAR/camadas), `js/mapa-gps.js` (`gpsMontar`, nada é gravado), `js/mapa-kml.js`
+  (KML/KMZ na "Nova camada"; vendor `togeojson-7.1.2`), `js/mapa-camadas-config.js` (`ccf*`: janela configurável e cor por atributo
+  em `apa_demarcacoes.style_config.popup/colorirPor`, editor na engrenagem da camada) e `js/mapa-cartografia.js` (`CART`: escala,
+  legenda única montada por `_atualizarLegendaMapa()` a cada `layeradd/layerremove`, rótulo da imagem). Camada nova ⇒ ensinar a
+  legenda. **Rios do IBGE** = `CCAR:BC100_AC_2023_*` (o `CCAR:BC250_*` do SIGUC não existe mais) e **NASA GIBS** exige
+  `GoogleMapsCompatible_Level{N}` por produto (`GIBS_CAMADAS`) — o endereço sem nível responde 400.
+- **Senha do mapa no servidor** (migração `20261128_mapa_etapa1_a` + `_b_sql_editor`): `_confirmarComSenha(desc, cb, acao)` chama a
+  Edge Function **`mapa-confirmar`** (bloqueio `fn_rem_senha_bloqueada_ate`), que emite confirmação de uso único (5 min,
+  `mapa_confirmacoes`); a gravação é por RPC que a consome e grava `mapa_pontos_log` pelo banco (`fn_mapa_log`):
+  `fn_mapa_ponto_salvar`, `fn_mapa_ponto_excluir`, `fn_mapa_geometria_salvar` (polígono/trilha numa transação, mantém
+  `produto_id/entrega_id`, vídeo e fotos) e `fn_mapa_geometria_excluir`. **Nunca** voltar a `signInWithPassword` na tela.
+  As três últimas estão no `_b_sql_editor.sql` (têm DELETE): enquanto não forem coladas, a tela cai no caminho antigo (`_semFuncao`).
+- **CAR**: o nome do titular só por **`fn_car_dados_imovel(cod)`** (módulo Mapa; cada consulta em `mapa_dados_pessoais_acessos`);
+  `car_dados_locais` só o super_admin lê direto. ROPA TRAT-010.
+- **Dado pessoal em camada enviada**: gatilho `trg_apa_demarcacoes_extrair_pessoais` tira CPF/CNPJ/ocupante/proprietário/titular/
+  telefone/e-mail (pelo nome do campo, `fn_mapa_campo_pessoal`) para `apa_demarcacoes_dados_pessoais` (sem policy) e deixa
+  `_dima_pid` na feição; leitura por `fn_mapa_camada_dados_pessoais` (super_admin/coordenação com o módulo, CPF mascarado,
+  acesso registrado). ROPA TRAT-011. Teste: `NODE_PATH=<siguc-ac>/node_modules node tests/mapa/conferir.js` (banco falso).
 - Editor do mapa = `super_admin` ou `coordenacao` (`_ehEditor`; antes procurava `'coordenador'`, que não existe, e a
   coordenação não via "Adicionar ponto"/"Importar"). No banco (migração `20261010_seg_senha_e_mapa`), gravar/alterar/apagar
   em `produto_pontos_mapa` exige `fn_mapa_pode_editar(entrega_id)`: super_admin/coordenação ativos, ou — para ponto ligado a
@@ -1863,6 +1884,8 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 | `acesso-emails` | Envia a fila `acesso_notificacoes` (aviso de inatividade, entrada suspensa, entrada liberada, resumo dos suspensos para o super_admin); cron `acesso-emails` (15 min) | ✅ |
 | `conta-acesso` | Sem login: pedido de nova senha (link de 24 h por e-mail) e de voltar a entrar (confirmação por e-mail); página do link (`info`, `definir_senha` sem repetir senha usada, `confirmar_retorno`); logado: `trocar_senha`. Resposta igual para todos nos pedidos sem login | ✅ |
 | `presenca-emails` | Lista de presença: roda `fn_presenca_rotina` e envia a fila `presenca_notificacoes` (link pessoal de cada convidado, 10 min depois do início da reunião); cron `presenca-emails` (a cada minuto, só com pendência) | ✅ |
+| `mapa-confirmar` | Mapa Interativo: reconfirma a senha (bloqueio por tentativas do remanejamento) e emite a confirmação de uso único (`fn_mapa_confirmacao_emitir`) que as gravações do mapa consomem | ✅ |
+| `prodes-proxy` | PRODES (TerraBrasilis) no retângulo do imóvel CAR: devolve `{anual, historico}` do WFS geral `prodes-amazon-nb:*` (o endereço `prodes-amazonia-nb` responde 404); só usuário logado | ✅ |
 | `api-dados` | API somente leitura de números agregados para painel HTML/BI (`/v1/resumo`, `/v1/atividades`, `/v1/matriz`, JSON ou CSV); autentica pela chave `dima_…` de `api_clientes` | ❌ |
 
 ---

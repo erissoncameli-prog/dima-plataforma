@@ -5,6 +5,16 @@
 
 ## Estado atual — 28/11/2026
 
+- **Mapa Interativo — migração do Mapa das UCs do SIGUC (28/11, noite).** Inventário validado pelo dono em
+  `docs/mapa/inventario-siguc.md` (alertas/focos lidos do SIGUC por API; sem área desenhada, brigadas, ocorrências e estações).
+  **Etapa 1 no ar**: medir, minha localização, escala, legenda única, rótulo da imagem, rios do IBGE (BC100 Acre), imagem do
+  dia da NASA, KML/KMZ, janela configurável e cor por atributo das camadas, dado pessoal das camadas separado no banco.
+  Corrigido junto: PRODES do CAR (estava sempre vazio; `prodes-proxy` v13), senha do mapa conferida no servidor (Edge Function
+  `mapa-confirmar` v1), titular do CAR só por função com registro. Migração `20261128_mapa_etapa1_a` aplicada; ROPA TRAT-010/011.
+  **Falta:** (1) colar `supabase/migrations/20261128_mapa_etapa1_b_sql_editor.sql` no SQL Editor (salvar polígono/trilha numa
+  transação, fecha gravação direta de vídeo/fotos e do registro); (2) testar com login real: salvar ponto com senha, abrir
+  PRODES de um imóvel CAR; (3) renovar a credencial do Copernicus (Sentinel-2) no painel do Copernicus — no SIGUC dá 401;
+  (4) etapa 2 (MapBiomas por ano, Wayback, comparar imagens). Defeitos do SIGUC achados (NASA e IBGE) estão no inventário.
 - **TDR — Fase 0 (fluxo de fases) NO AR (29/11/2026).** Migração `20261129_tdr_00_fluxo_fases` aplicada, Edge Function nova
   `tdr-fase` (v1) e `analisar-tdr` (v26), `corrigir-tdr` (v14), `importar-arquivo-drive` (v14) publicadas, tela `pages/tdrs.html`.
   Regras no CLAUDE.md ("TDR — fases, devolução e rastro"). 22 testes no banco (transação desfeita) passaram. 7 dos 8 TDRs em

@@ -232,6 +232,25 @@ Ela entrega:
 
 Os dados são públicos (INPE e NASA), sem dado pessoal. A chave do DIMA fica num servidor do DIMA, nunca na tela.
 
+## Andamento
+
+**Etapa 1 — feita em 28/11/2026** (falta colar a parte B no SQL Editor, ver abaixo):
+- A4 escala, A5 legenda única, A6 rótulo da imagem, A7 referência (SIRGAS 2000) — `js/mapa-cartografia.js`.
+- F1 medir e F2 minha localização — `js/mapa-medicao.js`, `js/mapa-gps.js`.
+- B3 rios do IBGE (BC100 Acre 2023) e B4 imagem do dia da NASA, na aba Cobertura Vegetal.
+- G2 KML/KMZ, G3 janela configurável, G4 cor por atributo, G5 dado pessoal separado — `js/mapa-kml.js`,
+  `js/mapa-camadas-config.js`, gatilho `trg_apa_demarcacoes_extrair_pessoais`.
+- J1 PRODES do CAR (Edge Function `prodes-proxy` v13), J2 senha no servidor (`mapa-confirmar`), J5 titular do CAR por
+  função com registro. J3/J4 (salvar polígono e trilha numa transação; gravação direta fechada) estão em
+  `supabase/migrations/20261128_mapa_etapa1_b_sql_editor.sql` — **colar no SQL Editor**; até lá a tela usa o caminho antigo.
+- Conferência: `tests/mapa/conferir.js` (17 itens, banco falso).
+
+**Defeitos do SIGUC achados no caminho** (o DIMA já saiu corrigido; falta corrigir lá):
+- NASA GIBS: o endereço sem `_Level{N}` responde 400 ("TILEMATRIXSET is invalid") e alguns produtos (VIIRS SNPP cor real,
+  anomalias térmicas, VIIRS fogo 375 m) não respondem mais em Web Mercator.
+- Hidrografia IBGE: `CCAR:BC250_Massa_Dagua_A`/`CCAR:BC250_Trecho_Drenagem_L` não existem mais ("LayerNotDefined");
+  para o Acre há `CCAR:BC100_AC_2023_*`.
+
 ## Proposta de ordem (depois da validação)
 
 1. **Ferramentas e base**: A4–A7, F1, F2, B3, B4, G2–G5, J1–J5.

@@ -1012,11 +1012,29 @@ Object.assign(AJUDA, {
         'Ligue e desligue camadas pelas abas no topo do mapa; clique num ponto para ver os detalhes.',
         'O botão "Tela cheia" ocupa a tela toda; Esc fecha a janela aberta e, sem janela, sai da tela cheia.',
         'O Relatório Ambiental resume o que há na área visível.',
+        'A legenda, no canto de baixo à esquerda, mostra só o que está ligado no mapa. Clique em "Legenda" para recolher.',
+        'Embaixo à direita aparece de onde vem a imagem de satélite exibida e a data, quando o fornecedor informa.',
+      ]},
+      { titulo: 'Medir e se localizar', itens: [
+        'Os botões abaixo do zoom medem no mapa: coordenada (em graus e UTM), distância e área. Clique para marcar os pontos; duplo clique ou Enter conclui, Backspace desfaz e Esc cancela.',
+        'Enquanto você mede, clicar no mapa não abre janelas de camadas nem do CAR.',
+        'A medida é do desenho no mapa: não substitui memorial descritivo nem o CAR. Nada é gravado.',
+        'O botão com a seta mostra a sua localização e a precisão. No computador a posição costuma vir da internet e é menos precisa; no celular, ao ar livre, ela melhora. A posição não sai do seu aparelho.',
+      ]},
+      { titulo: 'Imagens e rios', itens: [
+        'Na aba Cobertura Vegetal: "Rios e lagos (IBGE)" mostra a hidrografia do Acre (escala 1:100 mil, 2023).',
+        '"Imagem do dia (NASA)" mostra a imagem de satélite de uma data. É de baixa resolução, mas serve para ver fumaça e nuvens do dia. A NASA publica com um ou dois dias de atraso.',
       ]},
       { titulo: 'Editar', itens: [
         'Adicionar e importar pontos é da coordenação e do super_admin.',
+        'Salvar ou excluir pede a sua senha. Ela é conferida no servidor e, depois de 5 erros em 30 minutos, a confirmação fica bloqueada por 30 minutos.',
         'Pontos de uma entrega também podem ser gravados por quem avalia o contrato, pela tela de Produtos Entregues.',
-        'Os documentos do CAR aparecem mascarados (só os 2 últimos dígitos).',
+        'Os documentos do CAR aparecem mascarados (só os 2 últimos dígitos). O nome do titular do imóvel aparece a quem tem o módulo Mapa, e cada consulta fica registrada.',
+      ]},
+      { titulo: 'Camadas enviadas (super_admin)', itens: [
+        'Uma camada nova pode vir em GeoJSON, Shapefile (.zip), KML ou KMZ. Do KML entram as pastas e os dados da tabela da descrição; imagem sobreposta e link para fora não entram, e a tela avisa.',
+        'CPF, CNPJ, nome de ocupante, proprietário ou titular, telefone e e-mail que vierem no arquivo ficam guardados à parte pelo banco e não aparecem no mapa. Coordenação e super_admin veem com o botão "Ver dados pessoais"; o CPF aparece mascarado e a consulta fica registrada.',
+        'Na engrenagem da camada: "Janela ao clicar" escolhe o título e quais campos aparecem, com rótulo, sufixo (ex.: ha) e casas decimais; "Colorir por atributo" pinta por classe ou em degradê (campo numérico). Depois, clique em "Salvar estilo e janela".',
       ]},
     ]
   }},
