@@ -1071,6 +1071,17 @@ produção em transação desfeita). Catálogo e regras em `docs/tdr/modelos.md`
 - Tela: "Editar"/"Propor alteração" em cada quadro; editor por esquema (`D.ed`, caminho `data-p`, `edOp` mais/tirar/subir/descer), soma ao vivo de
   produtos e pontos, nome do lote sugerido no cronograma; proposta de dados mostra "Ver o quadro antes e depois".
 
+**Fase 2c no ar (29/11/2026) — modelo PJ de serviços**, migração `20261129_tdr_04_pj_servicos`, testes `supabase/tests/tdr/50_pj_servicos.sql` (9 passos):
+- `pj_servicos` (prefixo `pj2.`, 31 seções) = Solicitação de Proposta (RFP) da UNESCO, TR no **Anexo III** (referência: Edital UNES 2604/2026, ATER).
+  Quadro `pj2.dados` (parte `rfp`): método, **pontuação técnica máxima** (total da tabela 7.3), pontuação financeira, nota mínima, vigência,
+  validade, operação conjunta. Produtos com **parcela (%)** (coluna `pct`, tipo `percentual`), equipe mínima e habilitação técnica em tabela.
+  O que é próprio do serviço (3.1, equipe, linhas da equipe na pontuação) fica para cada TDR; anexos I, II, IV, VI, VII só com descrição.
+- TDR PJ no provisório escolhe entre `pj_bens` e `pj_servicos` na passagem.
+- Conferência PJ serviços: parcelas = 100%, prazos crescentes e ≤ vigência, produto com atividades, títulos distintos, equipe completa, matriz de riscos
+  não vazia, Σ pontos da 7.3 = pontuação técnica do quadro. Em PF e PJ serviços: faixa com mais pontos que o item.
+- `tabela_entregas`/`tabela_riscos` = **tabela genérica** (tela e normalização pelas colunas do esquema); seção nova de tabela simples usa uma delas
+  (o check de `tipo` não muda sem DROP). Tela: `TR_ANEXO` (título do TR por modelo), `temPct`/`metaPontos`/`textoSoma`, `DESTINO.pj_servicos`.
+
 ### Licitação do TDR em rodadas (⚠️ ler antes de mexer em licitação)
 - Migração `20261013_licitacao_rodadas` (+ `_b_acoes`). Cada envio é uma rodada em `tdr_licitacao_rodadas` (modalidade, processo,
   abertura, `edital_url`, fundamento/justificativa, `prazo_em` + `prazo_original`, `situacao` aberta | com_propostas | deserta |

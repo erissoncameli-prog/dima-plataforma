@@ -29,6 +29,12 @@
   Corrigido: a aba de UCs deixava de montar o painel depois de usar "Minha localização". ~33 MB de dados novos em `data/`.
   **Falta:** aparência das UCs/TIs (colorir por tipo, bloco Aparência, rosca, municípios) — de baixo valor, ficou para depois;
   próxima é a etapa 4 (CAR: por município e assentamento, Código Florestal, embargos, relatório com mapas reais).
+- **TDR — Fase 2c (modelo PJ de serviços) NO AR (29/11/2026).** O dono enviou a RFP de serviços (Edital UNES 2604/2026, ATER).
+  Migração `20261129_tdr_04_pj_servicos` aplicada: modelo `pj_servicos` (TR no Anexo III), quadro "Dados da solicitação de proposta",
+  produtos por parcela (%), equipe mínima, habilitação técnica, pontuação técnica com total do quadro (700 no modelo), matriz de riscos
+  padrão (11 riscos genéricos; o de comercialização, próprio do ATER, ficou de fora). 9 testes no banco passaram. TDR PJ escolhe entre
+  bens e serviços na passagem. **Falta:** (1) teste com login; (2) conferir com a coordenação os textos padrão que generalizei (3.1 a)–g),
+  3.2 "experiência na área do objeto", 6.1 sem o parágrafo de extensão rural); (3) Fase 3 (.docx) — precisa dos modelos em Word.
 - **TDR — Fase 2b (editores de quadros e tabelas) NO AR (29/11/2026).** Migrações `20261129_tdr_03_quadros` + `_03b_numero_inteiro`
   aplicadas. Cada quadro/tabela do modelo oficial tem "Editar" (elaboradora: revisão nova) ou "Propor alteração" (demais: vai para
   decisão); o banco valida e limpa os dados pelo esquema; proposta de quadro mostra antes e depois. **Trava**: TDR no modelo oficial

@@ -35,8 +35,18 @@
     pf_ci_produto: { objeto:'1.1 · Objeto', escopo:'1.4 · Necessidade da consultoria', formacao:'5.1.1 · Formação acadêmica',
       experiencia:'5.1.2 · Experiência profissional', area_atuacao:'Quadro de dados · Área de atuação', _sobra:'1.8 · Outras previsões (marcado para revisar)' },
     pj_bens: { objeto:'1 · Objeto', escopo:'3 · Escopo', _sobra:'3 · Escopo (marcado para revisar)' },
+    pj_servicos: { objeto:'1 · Objeto', escopo:'3 · Escopo', _sobra:'3 · Escopo (marcado para revisar)' },
   };
-  const PARTE = { quadro:'Quadro de dados (não vai para o edital publicado)', edital:'Edital', fixos:'Textos e formulários oficiais da UNESCO' };
+  const PARTE = { quadro:'Quadro de dados (não vai para o edital publicado)', edital:'Edital', fixos:'Textos e formulários oficiais da UNESCO',
+    rfp:'Dados da solicitação de proposta (RFP)' };
+  const TR_ANEXO = { pf_ci_produto:'Anexo I', pj_bens:'Anexo VI', pj_servicos:'Anexo III' };
+  const temPct = m => (m?.esquema?.colunas||[]).some(c=>c.chave==='pct');
+  // meta de pontos da tabela de critérios: PF = 100; PJ serviços = pontuação técnica máxima do quadro de dados
+  function metaPontos(m){
+    if (m?.codigo==='pf1.criterios') return 100;
+    if (m?.codigo==='pj2.criterios'){ const s = (atual()?.conteudo?.secoes||[]).find(x=>x.codigo==='pj2.dados'); const v = s?.dados?.pontuacao_tecnica; return v==null||v==='' ? null : +v; }
+    return null;
+  }
 
   // valor de um campo de quadro (auto = vem do cadastro ou da geração do arquivo)
   function valorCampo(f, d){
@@ -56,17 +66,20 @@
     switch (m.tipo){
       case 'campos': return `<dl class="td-doc-kv">${(e.campos||[]).map(f=>`<dt>${esc(f.rotulo)}${f.obrigatorio?' *':''}</dt><dd>${valorCampo(f,d)}</dd>`).join('')}</dl>`;
       case 'tabela_produtos': {
-        const L = d.linhas||[], tot = L.reduce((a,l)=>a+(+l.valor_brl||0),0);
-        return (d.intro?`<div class="td-doc-txt td-peq">${esc(d.intro)}</div>`:'') + tabela(['Produto','Atividades','Entrega (dias)','Valor'],
-          L.map(l=>`<tr><td>${esc(l.titulo||'')}</td><td>${(Array.isArray(l.atividades)?l.atividades:[l.atividades].filter(Boolean)).map(a=>esc(a)).join('<br>')}</td><td class="td-mono">${esc(String(l.prazo_dias??''))}</td><td class="td-mono">${esc(brl(l.valor_brl))}</td></tr>`),
-          L.length?`<tr><th colspan="3">Total (valor do TDR: ${esc(brl(D.doc?.tdr?.valor_brl))})</th><th class="td-mono">${esc(brl(tot))}</th></tr>`:'');
+        const L = d.linhas||[], pct = temPct(m);
+        const tot = L.reduce((a,l)=>a+(+(pct?l.pct:l.valor_brl)||0),0);
+        return (d.intro?`<div class="td-doc-txt td-peq">${esc(d.intro)}</div>`:'') + tabela(['Produto','Atividades','Entrega (dias)', pct?'Parcela':'Valor'],
+          L.map(l=>`<tr><td>${esc(l.titulo||'')}</td><td>${(Array.isArray(l.atividades)?l.atividades:[l.atividades].filter(Boolean)).map(a=>esc(a)).join('<br>')}</td><td class="td-mono">${esc(String(l.prazo_dias??''))}</td><td class="td-mono">${pct?esc(l.pct!=null?l.pct+'%':''):esc(brl(l.valor_brl))}</td></tr>`),
+          L.length?(pct?`<tr><th colspan="3">Total (precisa somar 100%)</th><th class="td-mono">${esc(String(tot))}%</th></tr>`
+                       :`<tr><th colspan="3">Total (valor do TDR: ${esc(brl(D.doc?.tdr?.valor_brl))})</th><th class="td-mono">${esc(brl(tot))}</th></tr>`):'');
       }
       case 'tabela_criterios': {
-        const L = d.linhas||[], tot = L.reduce((a,l)=>a+(+l.pontos||0),0);
+        const L = d.linhas||[], tot = L.reduce((a,l)=>a+(+l.pontos||0),0), meta = metaPontos(m);
+        const tipoRot = t => t==='obrigatorio' ? ' · obrigatório' : t==='desejavel' ? ' · desejável' : '';
         return (d.intro?`<div class="td-doc-txt td-peq">${esc(d.intro)}</div>`:'') + tabela(['Item','Descritivo','Faixas','Pontos'],
-          L.map(l=>`<tr><td class="td-mono">${esc(l.item||'')}</td><td><span class="td-peq">${esc(l.grupo||'')} · ${l.tipo==='obrigatorio'?'obrigatório':'desejável'}</span><br>${esc(l.descritivo||'')}</td>
+          L.map(l=>`<tr><td class="td-mono">${esc(l.item||'')}</td><td><span class="td-peq">${esc(l.grupo||'')}${tipoRot(l.tipo)}</span><br>${esc(l.descritivo||'')}</td>
             <td>${(l.faixas||[]).map(x=>`${esc(String(x.pontos))} pts (${esc(String(x.pct))}%) — ${esc(x.rotulo||'')}`).join('<br>')}</td><td class="td-mono">${esc(String(l.pontos??''))}</td></tr>`),
-          `<tr><th colspan="3">Total (precisa somar 100; abaixo de 70% desclassifica)</th><th class="td-mono">${esc(String(tot))}</th></tr>`);
+          `<tr><th colspan="3">Total (${meta!=null?`precisa somar ${esc(String(meta))}`:'informe a pontuação técnica máxima nos Dados da solicitação'}; abaixo de 70% desclassifica)</th><th class="td-mono">${esc(String(tot))}</th></tr>`);
       }
       case 'tabela_lotes': {
         const Ls = d.lotes||[];
@@ -74,13 +87,13 @@
         return Ls.map(lo=>`<div class="td-doc-sub"><strong>${esc(lo.nome||'Lote')}</strong>${tabela(['Descrição','Característica','Qtd.','Unidade'],
           (lo.itens||[]).map(i=>`<tr><td>${esc(i.descricao||'')}</td><td>${esc(i.caracteristica||'')}</td><td class="td-mono">${esc(String(i.qtd??''))}</td><td>${esc(i.unidade||'')}</td></tr>`))}</div>`).join('');
       }
-      case 'tabela_entregas':
-        return tabela(['Lote','Atividade principal','Prazo (dias)','Endereço de entrega'],
-          (d.linhas||[]).map(l=>`<tr><td>${esc(l.lote||'')}</td><td>${esc(l.atividade||'')}</td><td class="td-mono">${esc(String(l.prazo_dias??''))}</td><td>${esc(l.endereco||'')}</td></tr>`))
+      case 'tabela_entregas': case 'tabela_riscos': {  // tabela genérica: colunas do esquema (cronograma, riscos, equipe, habilitação)
+        const cols = e.colunas||[], num = c => ['numero','dinheiro','percentual','percentual_na'].includes(c.tipo);
+        return (d.intro?`<div class="td-doc-txt td-peq">${esc(d.intro)}</div>`:'')
+          + tabela(cols.map(c=>c.rotulo||c.chave),
+              (d.linhas||[]).map(l=>`<tr>${cols.map(c=>`<td${num(c)?' class="td-mono"':''}>${esc(Array.isArray(l[c.chave])?l[c.chave].join(', '):String(l[c.chave]??''))}</td>`).join('')}</tr>`))
           + (d.observacoes?`<div class="td-doc-txt td-peq">${esc(d.observacoes)}</div>`:'');
-      case 'tabela_riscos':
-        return tabela(['Risco','Impacto','Probabilidade','Controles','Mitigação','Responsável'],
-          (d.linhas||[]).map(l=>`<tr><td>${esc(l.risco||'')}</td><td>${esc(l.impacto||'')}</td><td>${esc(l.probabilidade||'')}</td><td>${esc(l.controles||'')}</td><td>${esc(l.acoes||'')}</td><td>${esc(l.responsavel||'')}</td></tr>`));
+      }
       case 'marcacoes':
         return `<ul class="td-doc-marc">${(e.itens||[]).map(it=>{ const v = d[it.chave]||{};
           const ps = (it.parametros||[]).map(p=>{ const x = v[p.chave]; return `${esc(p.rotulo)}: ${Array.isArray(x)?(x.length?esc(x.join(' + ')):'—'):esc(String(x??'—'))}`; }).join(' · ');
@@ -91,7 +104,7 @@
 
   // ── editor de quadro/tabela (Fase 2b): estado em D.ed, caminho de cada campo em data-p ("linhas.0.titulo") ──
   const clone = o => JSON.parse(JSON.stringify(o ?? {}));
-  const LONGO = ['descricao','caracteristica','descritivo','risco','controles','acoes','endereco','titulo'];
+  const LONGO = ['descricao','caracteristica','descritivo','risco','controles','acoes','endereco','titulo','responsabilidades','requisito'];
   function pega(o, p){ return p.split('.').reduce((a,k)=>a==null?undefined:a[/^\d+$/.test(k)?+k:k], o); }
   function poe(o, p, v){ const ks = p.split('.'); let a = o;
     ks.slice(0,-1).forEach((k,i)=>{ const kk = /^\d+$/.test(k)?+k:k; if(a[kk]==null) a[kk] = /^\d+$/.test(ks[i+1])?[]:{}; a = a[kk]; });
@@ -104,7 +117,7 @@
     else if (t==='lista' && c.opcoes) inp = `<select class="form-control" id="${id}" data-p="${p}"><option value="">—</option>${c.opcoes.map(o=>`<option value="${esc(o)}" ${o===v?'selected':''}>${esc(c.rotulos?.[o]||o)}</option>`).join('')}</select>`;
     else if (t==='lista') inp = `<textarea class="form-control" id="${id}" data-p="${p}" rows="3" placeholder="Uma por linha">${esc((Array.isArray(v)?v:[v].filter(Boolean)).join('\n'))}</textarea>`;
     else if (t==='lista_percentual') inp = `<input class="form-control" id="${id}" data-p="${p}" value="${esc((Array.isArray(v)?v:[]).join('; '))}" placeholder="ex.: 30; 70">`;
-    else if (['numero','dinheiro','percentual_na'].includes(t)) inp = `<input class="form-control" id="${id}" data-p="${p}" inputmode="decimal" value="${esc(vl(v))}"${t==='percentual_na'?' placeholder="Não se aplica"':''}>`;
+    else if (['numero','dinheiro','percentual_na','percentual'].includes(t)) inp = `<input class="form-control" id="${id}" data-p="${p}" inputmode="decimal" value="${esc(vl(v))}"${t==='percentual_na'?' placeholder="Não se aplica"':''}>`;
     else if (LONGO.includes(c.chave) || c.longo) inp = `<textarea class="form-control" id="${id}" data-p="${p}" rows="2">${esc(vl(v))}</textarea>`;
     else inp = `<input class="form-control" id="${id}" data-p="${p}" value="${esc(vl(v))}"${c.chave==='lote'?' list="de-lotes"':''}>`;
     return `<div class="td-ed-campo"><label class="form-label" for="${id}">${rot}${c.obrigatorio?' *':''}${c.sufixo?` <span class="td-peq">(${esc(c.sufixo)})</span>`:''}</label>${inp}</div>`;
@@ -132,13 +145,9 @@
       case 'campos': return `<div class="td-ed-grade">${(e.campos||[]).filter(f=>f.tipo!=='auto').map(f=>campoEd(f, f.chave, d[f.chave])).join('')}</div>`;
       case 'tabela_produtos': case 'tabela_criterios': case 'tabela_entregas': case 'tabela_riscos': {
         const extra = m.tipo==='tabela_criterios' ? [{chave:'tipo',rotulo:'Critério',tipo:'lista',opcoes:['obrigatorio','desejavel'],rotulos:{obrigatorio:'Obrigatório',desejavel:'Desejável'}}] : [];
-        let soma = '';
-        if (m.tipo==='tabela_produtos') { const t = (d.linhas||[]).reduce((a,l)=>a+(+String(l.valor_brl||0).replace(',','.')||0),0);
-          soma = `<div class="td-peq" id="de-soma">Soma: <strong>${esc(brl(t))}</strong> · valor do TDR: ${esc(brl(D.doc?.tdr?.valor_brl))}</div>`; }
-        if (m.tipo==='tabela_criterios') { const t = (d.linhas||[]).reduce((a,l)=>a+(+String(l.pontos||0).replace(',','.')||0),0);
-          soma = `<div class="td-peq" id="de-soma">Soma: <strong>${esc(String(t))}</strong> pontos (precisa ser 100)</div>`; }
+        const soma = ['tabela_produtos','tabela_criterios'].includes(m.tipo) ? `<div class="td-peq" id="de-soma">${textoSoma(m, d)}</div>` : '';
         let lotesDl = '';
-        if (m.tipo==='tabela_entregas') { const lot = (fn => fn ? (fn.dados?.lotes||[]) : [])((atual()?.conteudo?.secoes||[]).find(x=>x.codigo==='pj1.lotes'));
+        if (m.codigo==='pj1.entregas') { const lot = (fn => fn ? (fn.dados?.lotes||[]) : [])((atual()?.conteudo?.secoes||[]).find(x=>x.codigo==='pj1.lotes'));
           lotesDl = `<datalist id="de-lotes">${lot.map(x=>`<option value="${esc(x.nome||'')}">`).join('')}</datalist><div class="td-peq">Use o nome do lote igual ao do item 3.</div>`; }
         return ('intro' in d ? campoEd({chave:'intro',rotulo:'Texto antes da tabela',longo:true}, 'intro', d.intro) : '')
           + linhasEd(m, d, 'linhas', cols, extra) + soma + lotesDl
@@ -176,11 +185,18 @@
         <button class="btn btn-sm btn-primary" onclick="TdrDoc.salvarEd(this)">${tdIc('salvar')}${pode.direta?'Salvar (revisão nova)':'Enviar proposta'}</button></div></div>`;
     box.querySelectorAll('[data-p]').forEach(el=>el.addEventListener('input', somaEd));
   }
+  // soma ao vivo do editor: produtos (R$ contra o valor do TDR, ou parcelas contra 100%) e pontos (contra a meta do modelo)
+  function textoSoma(m, d){
+    const num = x => +String(x||0).replace(',','.')||0, L = d.linhas||[];
+    if (m.tipo==='tabela_produtos') return temPct(m)
+      ? `Soma das parcelas: <strong>${esc(String(L.reduce((a,l)=>a+num(l.pct),0)))}%</strong> (precisa ser 100%)`
+      : `Soma: <strong>${esc(brl(L.reduce((a,l)=>a+num(l.valor_brl),0)))}</strong> · valor do TDR: ${esc(brl(D.doc?.tdr?.valor_brl))}`;
+    const meta = metaPontos(m);
+    return `Soma: <strong>${esc(String(L.reduce((a,l)=>a+num(l.pontos),0)))}</strong> pontos ${meta!=null?`(precisa ser ${esc(String(meta))})`:'(informe a pontuação técnica máxima nos Dados da solicitação)'}`;
+  }
   function somaEd(){
     const el = document.getElementById('de-soma'); if(!el || !D.ed) return;
-    const m = secModelo(D.ed.codigo), d = lerEd(), num = x => +String(x||0).replace(',','.')||0;
-    if (m.tipo==='tabela_produtos') el.innerHTML = `Soma: <strong>${esc(brl((d.linhas||[]).reduce((a,l)=>a+num(l.valor_brl),0)))}</strong> · valor do TDR: ${esc(brl(D.doc?.tdr?.valor_brl))}`;
-    if (m.tipo==='tabela_criterios') el.innerHTML = `Soma: <strong>${esc(String((d.linhas||[]).reduce((a,l)=>a+num(l.pontos),0)))}</strong> pontos (precisa ser 100)`;
+    el.innerHTML = textoSoma(secModelo(D.ed.codigo), lerEd());
   }
 
   // texto de uma seção para comparar revisões (quadro e tabela viram linhas "chave: valor")
@@ -326,7 +342,7 @@
         ${rodSec(s.codigo)}</section>`).join('');
     } else {
       const pendSec = new Set((doc.conferencia||[]).map(c=>c.secao));
-      const trTit = doc.modelo_info.tipo_tdr==='PF' ? 'Anexo I — Termo de Referência' : 'Anexo VI — Termo de Referência';
+      const trTit = (TR_ANEXO[doc.modelo_info.codigo] || 'Anexo') + ' — Termo de Referência';
       let parteAnt = null;
       secoes = (doc.modelo||[]).map(m => {
         const s = (r?.conteudo?.secoes||[]).find(x=>x.codigo===m.codigo);
