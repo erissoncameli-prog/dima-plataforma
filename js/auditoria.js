@@ -375,7 +375,6 @@ function renderAchadoCard(a) {
   return (
     '<div class="au-ach s-' + esc(a.severidade) + '" id="card-' + esc(a.id) + '">' +
       '<button type="button" class="au-ach-h" aria-expanded="false" onclick="toggleCard(\'' + esc(a.id) + '\')">' +
-        '<span class="au-ach-st"></span>' +
         '<span style="min-width:0"><span class="au-ach-t">' + esc(a.titulo) + '</span>' +
           '<span class="au-meta">' +
             '<span class="au-pill sev">' + labelSev(a.severidade) + '</span>' +

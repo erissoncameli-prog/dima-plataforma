@@ -69,15 +69,14 @@ body.dgm .au-sel { height: 36px; border: 1px solid var(--lin-forte); border-radi
 /* ── Achado ──────────────────────────────────────────────────────────── */
 :where(.au-ach) { --c: var(--au-in); }
 .au-ach { background: var(--sup); border: 1px solid var(--lin); border-radius: 14px; overflow: hidden; }
-.au-ach-h { display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; gap: 12px; padding: 12px 14px; align-items: start; width: 100%;
+.au-ach-h { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 12px 14px; align-items: start; width: 100%;
   background: none; border: 0; text-align: left; font: inherit; color: var(--txt); cursor: pointer; }
 .au-ach-h:focus-visible { outline: 0; box-shadow: inset var(--anel); }
-.au-ach-st { align-self: stretch; border-radius: 2px; background: var(--c); min-height: 18px; }
 .au-ach-t { font-size: 13.5px; font-weight: 600; line-height: 1.35; display: block; }
 .au-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; align-items: center; }
 .au-chev { color: var(--txt-3); transition: transform .2s; margin-top: 2px; }
 .au-ach.aberto .au-chev { transform: rotate(180deg); }
-.au-ach-b { border-top: 1px solid var(--lin); padding: 12px 14px 14px 30px; display: none; flex-direction: column; gap: 10px; font-size: 13px; color: var(--txt-forte-2); line-height: 1.6; }
+.au-ach-b { border-top: 1px solid var(--lin); padding: 12px 14px 14px; display: none; flex-direction: column; gap: 10px; font-size: 13px; color: var(--txt-forte-2); line-height: 1.6; }
 .au-ach.aberto .au-ach-b { display: flex; }
 .au-rec { background: var(--sup-2); border: 1px solid var(--lin); color: var(--ok-txt); border-radius: var(--r-ctl); padding: 10px 12px; }
 .au-rec small, .au-res small { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; }

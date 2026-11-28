@@ -1631,7 +1631,7 @@ function renderAlertas(){
     alertas.sort(function(a,b){return ordem[a.n]-ordem[b.n];}).forEach(function(a){
       var n=ALERTA_NIVEL[a.n];
       var btn=a.a?(a.a.href?'<a class="vg-btn peq" href="'+a.a.href+'">'+esc(a.a.t)+'</a>':'<button type="button" class="vg-btn peq" onclick="'+a.a.js+'">'+esc(a.a.t)+'</button>'):'';
-      h+='<div class="vg-item" data-nivel="'+a.n+'"><span class="vg-faixa" style="background:var('+n[3]+')"></span>'
+      h+='<div class="vg-item" data-nivel="'+a.n+'">'
         +'<span class="vg-ico" style="background:var('+n[4]+');color:var('+n[3]+')">'+vgIc(n[2])+'</span>'
         +'<div style="min-width:0"><div class="vg-it-t">'+(a.cod?'<span class="vg-cod">'+esc(a.cod)+'</span> ':'')+esc(a.t)+'</div><div class="vg-it-s">'+esc(a.d)+'</div></div>'
         +'<div class="vg-it-a"><span class="vg-pill '+n[1]+'">'+n[0]+'</span>'+btn+'</div></div>';
@@ -1783,10 +1783,9 @@ async function renderTarefas() {
   function q(s){ return String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
   function notifClick(n){ return "clicarNotif('"+q(n.id)+"','"+q(n.link)+"','"+q(n.entidade_id)+"')"; }
   function dtHora(d){ return d ? new Date(d).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : ''; }
-  // item de lista: faixa de cor + ícone + texto + ação
+  // item de lista: ícone + texto + ação
   function item(o){
     return '<div class="vg-item'+(o.clic?' clic':'')+'"'+(o.atv!=null?' data-atv="'+esc(o.atv)+'"':'')+(o.clic?' role="button" tabindex="0" onclick="'+o.clic+'" onkeydown="if(event.key===\'Enter\')'+o.clic.replace(/"/g,'&quot;')+'"':'')+'>'
-      +'<span class="vg-faixa" style="background:var('+o.cor+')"></span>'
       +'<span class="vg-ico" style="background:var('+o.bg+');color:var('+o.cor+')">'+vgIc(o.ic)+'</span>'
       +'<div style="min-width:0"><div class="vg-it-t">'+o.t+'</div>'+(o.s?'<div class="vg-it-s">'+o.s+'</div>':'')+(o.extra||'')+(o.m?'<div class="vg-it-m">'+o.m+'</div>':'')+'</div>'
       +'<div class="vg-it-a">'+(o.a||'')+'</div></div>';
