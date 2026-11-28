@@ -96,6 +96,29 @@ async function lerDocumento(url: string, supabase?: any): Promise<string> {
   return new TextDecoder('utf-8', { fatal: false }).decode(buffer)
 }
 
+// ── HELPER: TEXTO DA REVISÃO (Fase 4, docs/tdr/plano-construcao.md) ──
+// O documento do TDR mora no banco em revisões (tdr_doc_revisoes). A análise lê a revisão vigente, na ordem do
+// modelo; quadros e tabelas viram linhas "chave: valor". Sem documento, cai no .docx como antes.
+async function textoDaRevisao(supabase: any, tdrId: string, modelo: string | null): Promise<string> {
+  const { data: rev } = await supabase.from('tdr_doc_revisoes').select('numero, conteudo')
+    .eq('tdr_id', tdrId).order('numero', { ascending: false }).limit(1).maybeSingle()
+  const secoes = rev?.conteudo?.secoes || []
+  if (!secoes.length) return ''
+  const { data: cat } = await supabase.from('tdr_doc_secoes_modelo').select('codigo, numero, titulo, ordem').eq('modelo', modelo || 'provisorio')
+  const porCod = new Map((cat || []).map((c: any) => [c.codigo, c]))
+  const plano = (v: any, p = ''): string[] => v == null ? []
+    : Array.isArray(v) ? v.flatMap((x: any, i: number) => plano(x, `${p}[${i + 1}]`))
+    : typeof v === 'object' ? Object.keys(v).sort().flatMap(k => plano(v[k], p ? `${p}.${k}` : k))
+    : [`${p}: ${v}`]
+  const ordem = (c: string) => (porCod.get(c) as any)?.ordem ?? 9999
+  return [...secoes].sort((a: any, b: any) => ordem(a.codigo) - ordem(b.codigo)).map((sec: any) => {
+    const c: any = porCod.get(sec.codigo) || {}
+    const tit = `${c.numero ? c.numero + ' ' : ''}${c.titulo || sec.titulo || sec.codigo}`
+    const corpo = sec.texto != null ? (sec.texto || '(em branco)') : (plano(sec.dados || {}).join('\n') || '(vazio)')
+    return `## ${tit}\n${corpo}`
+  }).join('\n\n') + `\n\n(Texto da revisão ${rev.numero} do documento do TDR na plataforma.)`
+}
+
 // Redige CPF/CNPJ do texto extraído do documento antes de enviá-lo à
 // Anthropic. TDRs de pessoa física frequentemente trazem o CPF do
 // consultor no corpo do arquivo — o campo não é necessário à sugestão de
@@ -190,9 +213,14 @@ Deno.serve(async (req) => {
       )
     }
 
-    // 3. Tentar ler documento (Drive ou Storage)
+    // 3. Conteúdo: a revisão vigente do documento (Fase 4); sem documento, o arquivo .docx (Drive ou Storage).
     let conteudoDoc = ''
-    if (tdr.arquivo_url) {
+    try {
+      conteudoDoc = redigirDadosPessoais(await textoDaRevisao(supabase, tdr_id, tdr.doc_modelo))
+    } catch (e) {
+      console.warn('[sugerir-correcoes-tdr] Erro ao ler a revisão do documento:', (e as Error).message)
+    }
+    if (!conteudoDoc && tdr.arquivo_url) {
       try {
         conteudoDoc = redigirDadosPessoais(await lerDocumento(tdr.arquivo_url, supabase))
       } catch (e) {

@@ -1,7 +1,7 @@
 /**
  * auditor-ia — Agente auditor multi-domínio do projeto DIMA UNESCO
  *
- * Arquitetura: 9 "agentes especialistas" (cada um responsável por um domínio)
+ * Arquitetura: 10 "agentes especialistas" (cada um responsável por um domínio)
  * executam queries SQL para detectar anomalias. O "supervisor" (Claude) recebe
  * todos os achados brutos, interpreta, prioriza e escreve o resumo executivo.
  *
@@ -48,6 +48,8 @@ Achados com título iniciado por "Orçamento:" vêm do razão orçamentário (re
 Achados com título iniciado por "Patrimônio:" vêm do módulo de bens (equipamento pago sem incorporação, termo não aceito, empréstimo vencido, ocorrência parada, bem sem inventário há 12 meses). Não mexem no saldo do orçamento; tratam de guarda e prestação de contas dos bens.
 
 Achados com título iniciado por "Acessos:" vêm do controle de acesso da plataforma (módulos liberados por pessoa, revisão dos acessos, entrada suspensa por 15 dias sem uso, pedidos de acesso). Tratam de segurança e governança das contas, não de dinheiro.
+
+Achados com título iniciado por "TDR (documento):" vêm do documento do TDR na plataforma (revisões do texto, propostas de alteração, marco do texto enviado à UNESCO, SHA-256 dos arquivos). Os de severidade "info" são registro do que veio antes da ferramenta ou lembrete de adoção do modelo oficial, não risco atual.
 
 Achados com título iniciado por "Viagem: aprovação" tratam da segregação de funções na aprovação de viagens (quem pediu ou viaja não pode aprovar). Os marcados "antes da trava" são histórico informativo — a regra passou a ser barrada no banco em 16/10/2026; não os trate como risco atual. "Aprovação fora do fluxo com senha" é sempre crítica.
 
@@ -563,6 +565,24 @@ async function auditarAcessos(db: any): Promise<Achado[]> {
   }))
 }
 
+// ── AGENTE 10: Documento do TDR (marco do envio à UNESCO, hash dos arquivos, propostas e comentários parados) ──
+// Regras em fn_auditoria_tdr_documento (só service_role; migração 20261129_tdr_06_auditor). Domínio tdr_contrato,
+// título "TDR (documento): …".
+async function auditarDocumentoTDR(db: any): Promise<Achado[]> {
+  const { data, error } = await db.rpc('fn_auditoria_tdr_documento')
+  if (error) throw error
+  return (data || []).map((r: any) => ({
+    dominio: 'tdr_contrato' as Dominio,
+    severidade: r.severidade as Severidade,
+    titulo: r.titulo,
+    descricao: r.descricao,
+    recomendacao: r.recomendacao || undefined,
+    referencia_tabela: r.referencia_tabela || undefined,
+    referencia_id: r.referencia_id || undefined,
+    referencia_label: r.referencia_label || undefined,
+  }))
+}
+
 async function executarSupervisor(
   anthropic: Anthropic,
   achados: Achado[],
@@ -676,6 +696,7 @@ Deno.serve(async (req) => {
       achadosOrcamento,
       achadosPatrimonio,
       achadosAcessos,
+      achadosDocTDR,
     ] = await Promise.all([
       auditarTDRContratos(supabase).catch(e => { console.error('Agente TDR falhou:', e); return [] as Achado[] }),
       auditarFinanceiro(supabase).catch(e => { console.error('Agente Financeiro falhou:', e); return [] as Achado[] }),
@@ -686,6 +707,7 @@ Deno.serve(async (req) => {
       auditarOrcamento(supabase).catch(e => { console.error('Agente Orçamento falhou:', e); return [] as Achado[] }),
       auditarPatrimonio(supabase).catch(e => { console.error('Agente Patrimônio falhou:', e); return [] as Achado[] }),
       auditarAcessos(supabase).catch(e => { console.error('Agente Acessos falhou:', e); return [] as Achado[] }),
+      auditarDocumentoTDR(supabase).catch(e => { console.error('Agente Documento do TDR falhou:', e); return [] as Achado[] }),
     ])
 
     // Orçamento primeiro: o supervisor só recebe os 40 primeiros achados.
@@ -694,6 +716,7 @@ Deno.serve(async (req) => {
     const todosAchados = [
       ...achadosOrcamento.filter(a => a.severidade === 'critico'),
       ...achadosTDR,
+      ...achadosDocTDR.filter(a => a.severidade !== 'info'),
       ...achadosFinanceiro,
       ...achadosOrcamento.filter(a => a.severidade !== 'critico'),
       ...achadosProdutos,
@@ -703,6 +726,7 @@ Deno.serve(async (req) => {
       ...achadosPatrimonio,
       ...achadosAcessos,
       ...achadosViagens.filter(historicoViagem),
+      ...achadosDocTDR.filter(a => a.severidade === 'info'),
     ]
 
     console.log(`[auditor-ia] ${todosAchados.length} achados brutos coletados`)
@@ -753,6 +777,7 @@ Deno.serve(async (req) => {
         orcamento: achadosOrcamento.length,
         patrimonio: achadosPatrimonio.length,
         acessos: achadosAcessos.length,
+        documento_tdr: achadosDocTDR.length,
       },
     }, { headers: CORS })
 

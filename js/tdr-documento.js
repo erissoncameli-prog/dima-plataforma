@@ -462,6 +462,7 @@
         <div class="td-peq">Modelo: <strong>${esc(doc.modelo_info?.nome||'Modelo provisório')}</strong>${doc.modelo_info?.oficial?' · versão '+esc(String(doc.modelo_info.versao)):''}</div>
         <div class="td-doc-acoes">
           <button class="btn btn-sm btn-secondary" onclick="TdrDoc.baixarWord(this)">${tdIc('baixar')}Baixar Word</button>
+          <button class="btn btn-sm btn-secondary" onclick="TdrDoc.relatorioA4()">${tdIc('documento')}Histórico (A4)</button>
           ${pode.direta||pode.propor?`<button class="btn btn-sm btn-secondary" onclick="TdrDoc.escolherWord('upload')">${tdIc('subir')}Enviar Word editado</button>`:''}
           ${pode.unesco?`<button class="btn btn-sm btn-secondary" onclick="TdrDoc.escolherWord('unesco')">${tdIc('subir')}Registrar retorno da UNESCO (Word)</button>`:''}
           <input type="file" id="dw-arq" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onchange="TdrDoc.lerWord(this)">
@@ -621,6 +622,53 @@
       if (data?.nada){ toast('Nada mudou neste quadro.','info'); this.cancelarEd(); return; }
       D.ed = null;
       await recarregar(data?.direta ? `Quadro salvo. Revisão ${data.revisao} gravada.` : 'Proposta enviada para decisão.');
+    },
+    // ── Relatório A4 "Histórico do documento" (FolhaA4, padrão único; só o que a aba já leu do banco) ──
+    relatorioA4(){
+      const doc = D.doc; if (!doc?.tem_documento || !window.FolhaA4) { toast('Relatório indisponível.','error'); return; }
+      const w = FolhaA4.janela(); if (!w) return;   // antes de qualquer await
+      const r = atual(), P = doc.propostas||[], C = doc.comentarios||[], A = doc.arquivos||[], R = doc.revisoes||[], E = doc.eventos||[];
+      const cont = st => P.filter(p => p.status === st).length;
+      const mono = h => h ? `<span class="mono">${esc(h)}</span>` : '—';
+      const det = (n, pares) => { const itens = pares.filter(([,v]) => v != null && String(v).trim() !== '');
+        return itens.length ? `<tr class="rep-det"><td colspan="${n}">${itens.map(([l, v, html]) => `<div><span class="rep-det-lbl">${esc(l)}</span>${html ? v : esc(v)}</div>`).join('')}</td></tr>` : ''; };
+      const secao = (tit, cab, linhas, vazio) => `<div class="rep-secao"><div class="rep-secao-titulo">${esc(tit)}</div>${linhas.length
+        ? `<table class="rep-tbl"><thead><tr>${cab.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead>${linhas.join('')}</table>` : `<p class="rep-sm">${esc(vazio)}</p>`}</div>`;
+      const autorP = p => p.origem === 'agente_ia' ? `Agente IA (acionado por ${p.autor || '—'})` : (p.autor || 'Sistema') + (p.autor_externo ? ` · no arquivo: ${p.autor_externo}` : '');
+      const corpo = `
+        <div class="rep-stats rep-stats-4">
+          <div class="rep-stat"><div class="rep-stat-lbl">Revisões</div><div class="rep-stat-val">${R.length}</div><div class="rep-stat-sub">vigente: ${r?.numero ?? '—'}</div></div>
+          <div class="rep-stat"><div class="rep-stat-lbl">Propostas</div><div class="rep-stat-val">${P.length}</div><div class="rep-stat-sub">${cont('aceita')} aceitas · ${cont('recusada')} recusadas · ${cont('pendente')} pendentes</div></div>
+          <div class="rep-stat"><div class="rep-stat-lbl">Comentários</div><div class="rep-stat-val">${C.length}</div><div class="rep-stat-sub">${C.filter(c => !c.pai_id && !c.resolvido_em).length} em aberto</div></div>
+          <div class="rep-stat"><div class="rep-stat-lbl">Arquivos</div><div class="rep-stat-val">${A.length}</div><div class="rep-stat-sub">baixados, enviados e do TDR</div></div>
+        </div>
+        <div class="rep-secao"><div class="rep-secao-titulo">Documento</div><table class="rep-tbl"><tbody>
+          <tr><td class="c-min">TDR</td><td>${esc(doc.tdr?.numero || '')} · ${esc(doc.tdr?.tipo || '')}</td></tr>
+          <tr><td class="c-min">Modelo</td><td>${esc(doc.modelo_info?.nome || 'Modelo provisório')}${doc.modelo_info?.oficial ? ' · versão ' + esc(String(doc.modelo_info.versao)) : ''}</td></tr>
+          <tr><td class="c-min">Revisão vigente</td><td>${r ? `${r.numero} · ${esc(r.autor || 'Sistema (carga inicial)')} · ${esc(dt(r.criado_em))}` : '—'}</td></tr>
+          <tr><td class="c-min">SHA-256</td><td>${mono(r?.sha256)}</td></tr>
+        </tbody></table>
+        <p class="rep-sm">Tudo abaixo foi gravado pelo banco com o usuário do login e a hora do servidor (Acre). Revisões, eventos e arquivos não se alteram; propostas e comentários só mudam de situação.</p></div>
+        ${secao('Revisões do texto', ['Nº','Data e hora','Quem','Origem','Fase'], [...R].reverse().map(x => `<tbody class="rep-grupo"><tr class="rep-mae">
+          <td class="mono">${x.numero}</td><td class="mono">${esc(dt(x.criado_em))}</td><td>${esc(x.autor || 'Sistema (carga inicial)')}</td>
+          <td>${esc(({inicial:'Inicial',proposta:'Proposta aceita',edicao_direta:'Edição direta',importacao:'Importação',unesco:'Retorno UNESCO'})[x.origem] || x.origem)}</td><td>${esc(FASE[x.fase] || x.fase || '')}</td></tr>
+          ${det(5, [['Resumo', x.resumo], ['SHA-256', mono(x.sha256), true]])}</tbody>`), 'Sem revisões.')}
+        ${secao('Propostas de alteração', ['Código','Seção','Origem','Autor','Proposta em','Situação','Decidida por','Decidida em'], [...P].reverse().map(p => `<tbody class="rep-grupo"><tr class="rep-mae">
+          <td class="mono">${esc(p.codigo)}</td><td>${esc(tituloSec(p.secao))}</td><td>${esc(ORIGEM[p.origem] || p.origem)}</td><td>${esc(autorP(p))}</td>
+          <td class="mono">${esc(dt(p.criado_em))}</td><td>${esc(STATUS[p.status] || p.status)}</td><td>${esc(p.decisor || (p.status === 'pendente' ? '—' : ''))}</td>
+          <td class="mono">${p.decidido_em ? esc(dt(p.decidido_em)) : '—'}</td></tr>
+          ${det(8, [['Justificativa', p.justificativa], ['Decisão', p.motivo_decisao], ['Texto anterior', p.antes], ['Texto proposto', p.depois], ['Gerou a revisão', p.revisao_gerada]])}</tbody>`), 'Nenhuma proposta.')}
+        ${secao('Comentários', ['Seção','Autor','Data e hora','Situação'], C.map(c => `<tbody class="rep-grupo"><tr class="rep-mae">
+          <td>${esc(c.secao ? tituloSec(c.secao) : 'Documento todo')}${c.pai_id ? ' · resposta' : ''}</td><td>${esc(c.autor || '')}</td><td class="mono">${esc(dt(c.criado_em))}</td>
+          <td>${c.pai_id ? '—' : c.resolvido_em ? esc(`Resolvido por ${c.resolvido_por || '—'} em ${dt(c.resolvido_em)}`) : 'Em aberto'}</td></tr>
+          ${det(4, [['Trecho', c.trecho], ['Comentário', c.texto]])}</tbody>`), 'Nenhum comentário.')}
+        ${secao('Arquivos', ['Tipo','Nome','Revisão','Quem','Data e hora'], A.map(a => `<tbody class="rep-grupo"><tr class="rep-mae">
+          <td>${esc(ARQ[a.tipo] || a.tipo)}</td><td>${esc(a.nome || a.caminho || '')}</td><td class="mono">${a.revisao ?? '—'}</td><td>${esc(a.autor || 'Sistema')}</td><td class="mono">${esc(dt(a.criado_em))}</td></tr>
+          ${det(5, [['SHA-256', a.sha256 ? mono(a.sha256) : null, true], ['ETag', a.etag ? String(a.etag).replace(/"/g, '') : null], ['Observação', a.observacao]])}</tbody>`), 'Nenhum arquivo registrado.')}
+        ${secao('Histórico do documento', ['Data e hora','Quem','O que aconteceu'], [...E].reverse().map(e => `<tbody><tr>
+          <td class="mono">${esc(dt(e.criado_em))}</td><td>${esc(e.usuario || 'Sistema')}</td><td>${evTexto(e)}</td></tr></tbody>`), 'Sem eventos.')}`;
+      FolhaA4.escrever(w, { titulo: `Histórico do documento — TDR ${doc.tdr?.numero || ''}`, selo: 'TDR', tema: 'tdrs', corpo, paisagem: true,
+        nomeArquivo: `Historico_TDR_${doc.tdr?.numero || ''}` });
     },
     // ── Word: baixar, ler o editado, prévia, gravar (js/tdr-docx.js + fn_tdr_doc_importar) ──
     async baixarWord(btn){

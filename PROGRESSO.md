@@ -38,6 +38,12 @@
   Corrigido: a aba de UCs deixava de montar o painel depois de usar "Minha localização". ~33 MB de dados novos em `data/`.
   **Falta:** aparência das UCs/TIs (colorir por tipo, bloco Aparência, rosca, municípios) — de baixo valor, ficou para depois;
   próxima é a etapa 4 (CAR: por município e assentamento, Código Florestal, embargos, relatório com mapas reais).
+- **TDR — Fase 4 (relatório, IA e auditor) NO AR (29/11/2026) — plano do TDR concluído.** Migração `20261129_tdr_06_auditor`;
+  Edge Functions `analisar-tdr` v27 e `sugerir-correcoes-tdr` v17 (leem o texto da revisão do documento) e `auditor-ia` v25 (agente
+  "TDR (documento)": UNESCO sem marco, arquivo sem SHA-256, proposta > 15 dias, comentário > 30 dias, pendência depois de submetido,
+  TDRs ainda no provisório). Botão "Histórico (A4)" na aba Documento. Hoje o auditor acha só 2 registros informativos (11 TDRs na
+  UNESCO de antes da ferramenta; 10 em elaboração no provisório). As três funções sobem (401 sem login). **Falta:** teste com login
+  (rodar a auditoria, analisar um TDR submetido no modelo oficial, gerar o Histórico A4 e imprimir); textos integrais dos anexos fixos.
 - **TDR — Fase 3 (ida e volta do Word) NO AR (29/11/2026).** Migrações `20261129_tdr_05_word` + `_05b_download` aplicadas; módulo
   `js/tdr-docx.js`. Aba Documento: "Baixar Word" (seções em caixas do Word com etiqueta), "Enviar Word editado" e "Registrar retorno da
   UNESCO" (lê as caixas, aceita as marcas de revisão, traz comentários, prévia com conflitos, grava arquivo + propostas/revisão numa

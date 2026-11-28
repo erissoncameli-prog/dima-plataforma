@@ -1098,6 +1098,19 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
 - Mudou o desenho de uma tabela no Word ⇒ mudar o gerador e o leitor juntos (`dadosWord` × `lerDados`, mesmo arquivo).
 - `_05b` corrigiu a Fase 1: `fn_tdr_doc_arquivo` com tipo `download` quebrava ("record o is not assigned yet") e o download nunca era registrado.
 
+**Fase 4 no ar (29/11/2026) — relatório, IA e auditor**, migração `20261129_tdr_06_auditor`:
+- **Histórico (A4)** na aba Documento (`TdrDoc.relatorioA4`, FolhaA4 paisagem, selo TDR): documento (modelo, revisão vigente, SHA-256), revisões, propostas
+  (autor, origem, decisão, texto anterior e proposto), comentários, arquivos (SHA-256/ETag) e a trilha de eventos — só o que a aba já leu do banco.
+  `pages/tdrs.html` passou a carregar `js/folha-a4.js`.
+- **IA lê a revisão**: `analisar-tdr` (v27) e `sugerir-correcoes-tdr` (v17) montam o conteúdo de `tdr_doc_revisoes` (`textoDaRevisao`: seções na ordem
+  do modelo, quadros/tabelas em "chave: valor"), passando por `redigirDadosPessoais`; sem documento, caem no .docx como antes.
+- **Auditor**: `fn_auditoria_tdr_documento()` (só service_role), agente 10 do `auditor-ia` (v25), domínio `tdr_contrato`, título "TDR (documento): …":
+  na UNESCO sem marco do envio (alto); TDRs na UNESCO enviados antes da ferramenta (info, uma linha); arquivo sem SHA-256 (médio); proposta pendente
+  > 15 dias (médio); comentário aberto > 30 dias (baixo); depois de submetido com pendência no modelo (médio); em elaboração ainda no provisório (info,
+  uma linha). Regra nova do documento do TDR entra na função SQL.
+- Deploy das Edge Functions pelo MCP: o `_shared/autorizacao.ts` vai **embutido** no `index.ts` (como as versões publicadas); o repositório guarda a
+  versão com `import`. Antes de publicar, conferir que a versão do repositório é a publicada (data do último commit × `updated_at`).
+
 ### Licitação do TDR em rodadas (⚠️ ler antes de mexer em licitação)
 - Migração `20261013_licitacao_rodadas` (+ `_b_acoes`). Cada envio é uma rodada em `tdr_licitacao_rodadas` (modalidade, processo,
   abertura, `edital_url`, fundamento/justificativa, `prazo_em` + `prazo_original`, `situacao` aberta | com_propostas | deserta |
@@ -1986,9 +1999,9 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 
 | Slug | Propósito | `verify_jwt` |
 |------|-----------|-------------|
-| `auditor-ia` | Auditoria automática em 6 domínios + agentes de orçamento (`fn_auditoria_orcamento`) e patrimônio (`fn_auditoria_patrimonio`) + supervisor Claude | ✅ |
+| `auditor-ia` | Auditoria automática em 6 domínios + agentes de orçamento (`fn_auditoria_orcamento`), patrimônio (`fn_auditoria_patrimonio`), acessos (`fn_auditoria_acessos`) e documento do TDR (`fn_auditoria_tdr_documento`) + supervisor Claude | ✅ |
 | `chat-auditor` | Assistente da Auditoria (v6): conversa gravada em `ia_conversas`/`ia_mensagens` e limite por pessoa; só super_admin/coordenação; Claude com ferramentas **somente leitura** pelo cliente do usuário (RLS) — achados, saldo, extrato, contrato, TDR, execução direta, remanejamentos, produtos, viagens | ✅ |
-| `analisar-tdr` | Análise IA de TDR submetido; a fase sai de `fn_tdr_fase_agente` | ❌ |
+| `analisar-tdr` | Análise IA de TDR submetido, lendo o texto da revisão vigente do documento (sem documento, o .docx); a fase sai de `fn_tdr_fase_agente` | ❌ |
 | `corrigir-tdr` | Pede correções à IA e grava como **propostas pendentes** no documento do TDR (`fn_tdr_doc_propor_agente`); nunca altera o TDR | ❌ |
 | `sugerir-correcoes-tdr` | Sugestões de melhoria de TDR | ❌ |
 | `traduzir-contrato` | Tradução de contrato PT→EN | ❌ |

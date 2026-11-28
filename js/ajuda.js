@@ -213,6 +213,7 @@ const AJUDA = {
           'Se a seção também mudou na plataforma depois que você baixou, ela aparece como conflito e só entra se você marcar.',
           'Quando a UNESCO devolve o TDR em Word, a coordenação usa "Registrar retorno da UNESCO": as mudanças viram propostas da UNESCO para decidir.',
           'O arquivo enviado fica guardado no TDR com o código SHA-256, seu nome, a data e a hora. Só funciona com o Word baixado da plataforma.',
+          'O botão "Histórico (A4)" gera o relatório do documento para imprimir ou salvar em PDF: revisões, propostas com quem propôs e quem decidiu, comentários, arquivos e a trilha completa.',
         ]},
         { titulo: 'Modelo oficial do TDR (PF e PJ)', itens: [
           'Os TDRs seguem o modelo oficial da UNESCO: PF = edital de consultor individual (Termo de Referência no Anexo I); PJ de compra de bens = convite para licitação (Termo de Referência no Anexo VI); PJ de serviços = solicitação de proposta, RFP (Termo de Referência no Anexo III, produtos pagos por parcela em % e pontuação técnica).',

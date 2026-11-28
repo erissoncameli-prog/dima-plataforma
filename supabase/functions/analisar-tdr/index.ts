@@ -7,7 +7,8 @@ function getCorsHeaders(req: Request) {
   const origin = req.headers.get('origin') || ''
   const allowed = [
     'https://fundobrasilonu-plataforma.vercel.app',
-  ]
+    Deno.env.get('DIMA_SITE_URL'),  // self-hosted
+  ].filter(Boolean) as string[]
   const allowedOrigin = allowed.includes(origin) ? origin : allowed[0]
   return {
     'Access-Control-Allow-Origin': allowedOrigin,
@@ -129,6 +130,29 @@ async function extrairTextoDocx(buffer: ArrayBuffer): Promise<string> {
     .trim()
 }
 
+// ── HELPER: TEXTO DA REVISÃO (Fase 4, docs/tdr/plano-construcao.md) ──
+// O documento do TDR mora no banco em revisões (tdr_doc_revisoes). A análise lê a revisão vigente, na ordem do
+// modelo; quadros e tabelas viram linhas "chave: valor". Sem documento, cai no .docx como antes.
+async function textoDaRevisao(supabase: any, tdrId: string, modelo: string | null): Promise<string> {
+  const { data: rev } = await supabase.from('tdr_doc_revisoes').select('numero, conteudo')
+    .eq('tdr_id', tdrId).order('numero', { ascending: false }).limit(1).maybeSingle()
+  const secoes = rev?.conteudo?.secoes || []
+  if (!secoes.length) return ''
+  const { data: cat } = await supabase.from('tdr_doc_secoes_modelo').select('codigo, numero, titulo, ordem').eq('modelo', modelo || 'provisorio')
+  const porCod = new Map((cat || []).map((c: any) => [c.codigo, c]))
+  const plano = (v: any, p = ''): string[] => v == null ? []
+    : Array.isArray(v) ? v.flatMap((x: any, i: number) => plano(x, `${p}[${i + 1}]`))
+    : typeof v === 'object' ? Object.keys(v).sort().flatMap(k => plano(v[k], p ? `${p}.${k}` : k))
+    : [`${p}: ${v}`]
+  const ordem = (c: string) => (porCod.get(c) as any)?.ordem ?? 9999
+  return [...secoes].sort((a: any, b: any) => ordem(a.codigo) - ordem(b.codigo)).map((sec: any) => {
+    const c: any = porCod.get(sec.codigo) || {}
+    const tit = `${c.numero ? c.numero + ' ' : ''}${c.titulo || sec.titulo || sec.codigo}`
+    const corpo = sec.texto != null ? (sec.texto || '(em branco)') : (plano(sec.dados || {}).join('\n') || '(vazio)')
+    return `## ${tit}\n${corpo}`
+  }).join('\n\n') + `\n\n(Texto da revisão ${rev.numero} do documento do TDR na plataforma.)`
+}
+
 // ── HELPER: MONTAR PROMPT ────────────────────────────────────────
 function montarPrompt(tdr: any, indicadores: any[], conteudoDoc: string): string {
   const campos = [
@@ -175,7 +199,7 @@ CRITÉRIOS OBRIGATÓRIOS para TDR sem indicadores:
   }
 
   const secaoDocumento = conteudoDoc
-    ? `\n── CONTEÚDO DO DOCUMENTO TDR ──\n${conteudoDoc.slice(0, 8000)}${conteudoDoc.length > 8000 ? '\n[... documento truncado ...]' : ''}`
+    ? `\n── CONTEÚDO DO DOCUMENTO TDR ──\n${conteudoDoc.slice(0, 16000)}${conteudoDoc.length > 16000 ? '\n[... documento truncado ...]' : ''}`
     : '\n── DOCUMENTO NÃO DISPONÍVEL — análise baseada apenas nos campos cadastrados ──'
 
   return `Analise o seguinte TDR e retorne o JSON de avaliação.
@@ -265,9 +289,15 @@ Deno.serve(async (req) => {
       .map((am: any) => am.matriz_itens)
       .filter(Boolean)
 
-    // 3. Tentar ler o documento
+    // 3. Conteúdo: a revisão vigente do documento (Fase 4); sem documento, o arquivo .docx como antes.
+    //    Tudo passa por redigirDadosPessoais antes de ir para a Anthropic.
     let conteudoDoc = ''
-    if (tdr.arquivo_url) {
+    try {
+      conteudoDoc = redigirDadosPessoais(await textoDaRevisao(supabase, tdr_id, tdr.doc_modelo))
+    } catch (e) {
+      console.warn('[analisar-tdr] Erro ao ler a revisão do documento:', (e as Error).message)
+    }
+    if (!conteudoDoc && tdr.arquivo_url) {
       try {
         conteudoDoc = redigirDadosPessoais(await lerDocumento(tdr.arquivo_url, supabase))
       } catch (e) {
