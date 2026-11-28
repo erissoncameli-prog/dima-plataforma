@@ -13,6 +13,17 @@ Situação no DIMA:
 
 ---
 
+## Decisões do dono (28/11/2026)
+
+- **E-1 → opção 2:** alertas DETER, focos de calor e as séries anuais (linha do tempo) são **lidos do SIGUC por API**
+  somente leitura. O DIMA não coleta nada disso. O SIGUC precisa expor essa API (ver a seção K).
+- **B-1 → investigar e fazer funcionar:** resultado na seção K.
+- **F-1 → não trazer:** F4 (área desenhada / Projetos de Análise) fica fora. O botão "Abrir Projeto de Análise"
+  da janela do alerta também sai.
+- **H-1 → confirmado:** brigadas, ocorrências e estações dos rios (H1–H3) ficam fora.
+
+---
+
 ## A. Estrutura do mapa
 
 | # | Funcionalidade | DIMA hoje | O que exige |
@@ -162,6 +173,64 @@ Não fazem parte do SIGUC, mas ficam na mesma tela. Proponho corrigir junto.
 | J6 | Nenhum dos dois mapas tem busca de lugar/UC nem coordenada do cursor | — (só anotação) |
 
 ---
+
+## K. Planet e Sentinel-2: por que não funcionam e como resolver (teste de 28/11/2026)
+
+Testei os servidores do SIGUC em produção (`siguc-ac.vercel.app/api/planet` e `/api/sentinel`).
+
+### Sentinel-2: credencial recusada, e isso tem conserto
+
+- Resposta: `token-http-401`. O próprio login do Copernicus recusa o `CDSE_CLIENT_ID`/`CDSE_CLIENT_SECRET`
+  gravados na Vercel. O código está certo, inclusive o endereço do login (o mesmo da documentação do Copernicus).
+- Causa provável: o cliente OAuth **venceu** ou foi apagado. No Copernicus, cada cliente nasce com uma data de
+  validade (ou "nunca vence"), e o vencido vai para a lista de inativos. Também pode haver espaço ou caractere
+  sobrando ao colar o segredo na Vercel.
+- **Conserto (só o dono da conta pode fazer, porque envolve senha e segredo):**
+  1. Entrar em `shapps.dataspace.copernicus.eu/dashboard/#/account/settings` › **OAuth clients**.
+  2. Ver se o cliente antigo está inativo e criar um novo, com validade longa ou "Never expire".
+  3. Copiar o ID e o segredo (o segredo aparece uma vez só) para as variáveis da Vercel e publicar de novo.
+  4. Avisar aqui: eu confiro de novo o servidor (datas e tile).
+- **Cota gratuita** (conta "Copernicus General"): **10.000 pedidos e 10.000 unidades de processamento por mês**,
+  e 300 por minuto. Cada quadradinho (tile) de imagem é um pedido, e uma tela de mapa pede de 20 a 40 tiles.
+  Por isso:
+  - **o DIMA deve ter a sua própria conta do Copernicus** e o seu próprio servidor `/api/sentinel`; dividir a
+    conta com o SIGUC dividiria a cota;
+  - o cache na Vercel (ano fechado = guardado por 30 dias) é essencial e vem junto com o código;
+  - ⚠ **os servidores do SIGUC aceitam pedidos de qualquer site** (`Access-Control-Allow-Origin: *`, sem login).
+    Qualquer pessoa pode gastar a cota do SIGUC. Recomendo restringir no SIGUC; no DIMA o servidor nasce restrito.
+
+### Planet/NICFI: o programa gratuito acabou
+
+- Resposta: `conta-sem-mosaicos`. A chave é **aceita** (senão o erro seria outro), mas a conta não enxerga
+  nenhum mosaico, e o tile devolve 404.
+- Causa: o **programa NICFI (imagens Planet grátis para florestas tropicais) terminou em 23/01/2025**. Global
+  Forest Watch e Collect Earth Online tiraram as imagens em 01/04/2025. A Planet passou a vender o mesmo produto
+  (Tropical Forest Observatory, por assinatura). O NICFI anunciou uma nova fase, mas não achei confirmação de que
+  ela começou.
+- **Não há conserto técnico**: só volta com assinatura paga ou com uma nova fase do NICFI que inclua a SEMA.
+- Proposta: trazer o código da Planet **desligado**, e ele acende sozinho quando houver chave com mosaicos (o
+  servidor já sabe dizer "conta sem mosaicos"). Para imagem frequente e de graça, ficam o **Sentinel-2** (10 m, a
+  cada ~5 dias), a **NASA GIBS** (diária, baixa resolução) e o **Esri Wayback** (alta resolução, poucas datas
+  por ano).
+
+Fontes: [NICFI — nova fase](https://www.nicfi.no/2025/01/28/nicfi-satellite-data-program-enters-new-phase/),
+[GFW — Planet não está mais disponível](https://www.globalforestwatch.org/blog/data-and-tools/planet-imagery-changes-gfw/),
+[CEO — fim do NICFI](https://www.collect.earth/planet-imagery-via-nicfi-is-no-longer-available-on-ceo/),
+[Copernicus — autenticação](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Overview/Authentication.html),
+[Copernicus — cotas](https://documentation.dataspace.copernicus.eu/Quotas.html).
+
+## L. API do SIGUC para o DIMA (decisão E-1)
+
+**O SIGUC ainda não tem API de dados** (conferido em 28/11/2026: nenhuma Edge Function nem tabela de chaves). Ela
+precisa ser criada no SIGUC, no padrão
+da API do DIMA (`docs/api/README.md`): somente leitura, chave própria guardada só como SHA-256, origem restrita.
+Ela entrega:
+- alertas DETER dos últimos 7 dias, já recortados pelo Acre, com a UC;
+- focos de calor de 1, 3 ou 7 dias (FIRMS e BDQueimadas), já recortados;
+- `focos_resumo_ano`, `prodes_resumo_ano` e os focos de um ano (linha do tempo);
+- a data da última coleta de cada fonte (no lugar do "Testar APIs").
+
+Os dados são públicos (INPE e NASA), sem dado pessoal. A chave do DIMA fica num servidor do DIMA, nunca na tela.
 
 ## Proposta de ordem (depois da validação)
 
