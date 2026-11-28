@@ -11,8 +11,7 @@
   dia da NASA, KML/KMZ, janela configurável e cor por atributo das camadas, dado pessoal das camadas separado no banco.
   Corrigido junto: PRODES do CAR (estava sempre vazio; `prodes-proxy` v13), senha do mapa conferida no servidor (Edge Function
   `mapa-confirmar` v1), titular do CAR só por função com registro. Migração `20261128_mapa_etapa1_a` aplicada; ROPA TRAT-010/011.
-  **Falta:** (1) colar `supabase/migrations/20261128_mapa_etapa1_b_sql_editor.sql` no SQL Editor (salvar polígono/trilha numa
-  transação, fecha gravação direta de vídeo/fotos e do registro); (2) testar com login real: salvar ponto com senha, abrir
+  **Falta:** (1) ~~colar o _b_sql_editor~~ aplicado (conferido 29/11); (2) testar com login real: salvar ponto com senha, abrir
   PRODES de um imóvel CAR; (3) renovar a credencial do Copernicus (Sentinel-2) no painel do Copernicus — no SIGUC dá 401;
   (4) ~~etapa 2~~ feita (abaixo). Defeitos do SIGUC achados (NASA, IBGE, MapBiomas, servidores abertos) estão no inventário.
 - **Mapa — etapa 2 (28/11, noite), na main:** MapBiomas de qualquer ano pela API da plataforma MapBiomas (o bucket público fechou
@@ -43,15 +42,13 @@
   anexos fixos, Fase 3) e conferir com a coordenação os textos padrão (1.5, 1.7, 3.1, 3.2, 5.2, 8 e a matriz de riscos).
 - **TDR — Fase 1 (documento com revisões, propostas e comentários) NO AR (29/11/2026).** Migrações `20261129_tdr_01_documento` + `_01b`
   aplicadas, `corrigir-tdr` v15 (IA só propõe), aba **Documento** em `pages/tdrs.html` (`js/tdr-documento.js`), revisão guiada gravando pelo
-  documento. 24 TDRs em construção com a revisão 1. 19 testes no banco (transação desfeita) passaram. **Falta:** (1) colar
-  `supabase/migrations/20261129_tdr_01_documento_sql_editor.sql` no SQL Editor (avisos no sino e trava de exclusão); (2) testar na tela: técnico
+  documento. 24 TDRs em construção com a revisão 1. 19 testes no banco (transação desfeita) passaram. **Falta:** (1) ~~colar o _sql_editor~~ aplicado (conferido 29/11); (2) testar na tela: técnico
   propõe, coordenação aceita/recusa, elaboradora salva direto, comentar/responder/resolver, comparar revisões; (3) TDR modelo PF/PJ (Fase 2: editor
   por seções com as seções oficiais) e Fase 3 (.docx).
 - **TDR — Fase 0 (fluxo de fases) NO AR (29/11/2026).** Migração `20261129_tdr_00_fluxo_fases` aplicada, Edge Function nova
   `tdr-fase` (v1) e `analisar-tdr` (v26), `corrigir-tdr` (v14), `importar-arquivo-drive` (v14) publicadas, tela `pages/tdrs.html`.
   Regras no CLAUDE.md ("TDR — fases, devolução e rastro"). 22 testes no banco (transação desfeita) passaram. 7 dos 8 TDRs em
-  `enviado_unesco` corrigidos para `em_revisao_unesco` (o 1.5.2-002 não tem valor e ficou). **Falta:** (1) colar
-  `supabase/migrations/20261129_tdr_00_fluxo_fases_sql_editor.sql` no SQL Editor (anexo/versão sem exclusão); (2) teste real na tela:
+  `enviado_unesco` corrigidos para `em_revisao_unesco` (o 1.5.2-002 não tem valor e ficou). **Falta:** (1) ~~colar o _sql_editor~~ aplicado (conferido 29/11); (2) teste real na tela:
   submeter, devolver com motivo, enviar à UNESCO, aprovar, contratar, retirar anexo — não deu para entrar na plataforma pelo navegador
   da sessão; (3) Fase 1 do plano (revisões e propostas no banco) e o TDR modelo PF/PJ que o dono vai enviar (trava a Fase 2).
 - **TDR — construção do documento com rastro:** especificação em `docs/tdr/plano-construcao.md`; protótipo (PF e PJ) publicado como
