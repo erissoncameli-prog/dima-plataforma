@@ -1052,6 +1052,14 @@ Object.assign(AJUDA, {
         'Meio Físico: geologia, relevo, solos, vegetação, clima, aptidão agrícola, massas d’água e bacias (IBGE, ANA, Embrapa). É mapeamento regional: serve de contexto, não substitui levantamento de campo.',
         'ZEE: Fase II (lei em vigor) ou Fase III (subsídio aprovado pelo CEMAF), nunca as duas juntas; base fundiária, quadro de áreas 2007 × 2020 e os documentos oficiais. Com o ZEE ligado, a janela de outras camadas mostra o ZEE daquele ponto.',
       ]},
+      { titulo: 'Imóveis do CAR', itens: [
+        'Na aba CAR, ligue "Exibir imóveis CAR" e escolha onde buscar: Unidade de Conservação, Município ou Assentamento. Os imóveis vêm do SICAR na hora.',
+        'Por UC e por assentamento entram os imóveis que tocam o limite da área. "Incluir o entorno" traz o retângulo inteiro em volta. Por município vale o município do cadastro no SICAR; com o entorno, entram também imóveis de municípios vizinhos que cruzam o limite.',
+        'Na janela de um assentamento, "Ver CARs deste assentamento" faz a busca direto. Lá é comum um cadastro do assentamento inteiro (AST) com os lotes (IRU) por cima: a contagem por tipo explica a sobreposição.',
+        '"Analisar e marcar os visíveis" roda o diagnóstico e o PRODES de cada imóvel visível e marca todos, três por vez. Dá para interromper; os já analisados ficam marcados.',
+        'Relatório: no imóvel aberto (botão Relatório) ou na lista de marcados. Escolha o imóvel aberto, os marcados ou os visíveis (até 150), sintético ou detalhado, com ou sem imagem de satélite e, se quiser, o responsável técnico que assina. Cada imóvel sai com mapa de verdade (grade UTM, escala, norte e localização no Acre), PRODES e ZEE Fase III.',
+        'O nome do titular só entra no relatório se você marcar a opção, e a consulta fica registrada. A análise pelo Código Florestal com autorizações de supressão e focos, e os embargos, ainda não entram.',
+      ]},
       { titulo: 'Comparar imagens', itens: [
         'O botão com dois quadros, abaixo da medição, divide o mapa em dois lados. Em cada lado você escolhe a fonte (MapBiomas, Esri Wayback, Google, Sentinel-2, PRODES) e a data.',
         'Arraste a alça do meio (ou use as setas do teclado) para comparar. Os botões ‹ e › andam uma data para trás ou para a frente.',

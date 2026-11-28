@@ -1,4 +1,4 @@
-// Conferência da etapa 1 do Mapa Interativo (ferramentas vindas do SIGUC) com banco falso.
+// Conferência das etapas 1 a 4 do Mapa Interativo (ferramentas vindas do SIGUC) com banco falso.
 // Nada toca o Supabase; mapas base e imagens são trocados por um quadrado vazio.
 // Confere: página sem erro; medir (área) e o clique da medição não abrir janela de camada;
 // minha localização; escala; legenda única; rótulo da imagem; janela configurada e cor por
@@ -39,6 +39,19 @@ const banco = montar({
   __rpc: { fn_car_dados_imovel: null },
 })
 
+// SICAR falso a partir do assentamento Vista Alegre (AC0012000): 4 imóveis no meio do polígono
+// e 1 no canto do retângulo (fora do polígono: só entra com "Incluir o entorno").
+const SICAR = (() => {
+  const pa = JSON.parse(fs.readFileSync(path.join(RAIZ, 'data', 'assentamentos_acre.geojson'), 'utf8')).features.find(f => f.properties.cd_sipra === 'AC0012000')
+  const anel = pa.geometry.type === 'Polygon' ? pa.geometry.coordinates[0] : pa.geometry.coordinates[0][0]
+  const xs = anel.map(c => c[0]), ys = anel.map(c => c[1])
+  const cx = xs.reduce((a, b) => a + b) / xs.length, cy = ys.reduce((a, b) => a + b) / ys.length
+  const q = (x, y, r) => [[[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r], [x - r, y - r]]]
+  const im = (i, x, y, tipo) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: q(x, y, 0.0015) },
+    properties: { cod_imovel: `AC-1200401-${String(i).padStart(32, 'A')}`, status_imovel: 'AT', condicao: 'Aguardando análise', area: 7.5 + i, municipio: 'Rio Branco', cod_municipio_ibge: 1200401, m_fiscal: 0.1, tipo_imovel: tipo, dat_criacao: '2015-08-06T06:46:44Z', data_atualizacao: '2025-02-17T15:42:11Z' } })
+  return [im(1, cx, cy, 'AST'), im(2, cx + 0.004, cy, 'IRU'), im(3, cx - 0.004, cy, 'IRU'), im(4, cx, cy + 0.004, 'IRU'), im(5, Math.min(...xs) + 0.0016, Math.min(...ys) + 0.0016, 'IRU')]
+})()
+
 const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Lotes KML</name>
 <Folder><name>Setor A</name><Placemark><name>Lote 9</name><description><![CDATA[<table><tr><td>CPF</td><td>123.456.789-09</td></tr><tr><td>Uso</td><td>Roça</td></tr></table><p>Visita em março</p>]]></description>
 <Polygon><outerBoundaryIs><LinearRing><coordinates>-67.8,-9.9,0 -67.79,-9.9,0 -67.79,-9.91,0 -67.8,-9.9,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
@@ -60,14 +73,23 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     const pg = await ctx.newPage()
     const erros = [], tiles = []
     pg.on('pageerror', e => erros.push(e.message))
-    await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
-    await pg.route(/fonts\.(googleapis|gstatic)\.com|cdnjs\.cloudflare\.com/, r => r.fulfill({ body: '' }))
-    await pg.route(/google\.com\/vt|arcgisonline|openstreetmap|gibs\.earthdata|geoservicos\.ibge|terrabrasilis|servicodados\.ibge|earthengine\.googleapis|wayback\.maptiles\.arcgis\.com\/arcgis\/rest\/services\/World_Imagery\/WMTS/, r => { tiles.push(r.request().url()); r.fulfill({ contentType: 'image/png', body: PNG }) })
+    await ctx.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
+    await ctx.route(/fonts\.(googleapis|gstatic)\.com|cdnjs\.cloudflare\.com/, r => r.fulfill({ body: '' }))
+    await ctx.route(/google\.com\/vt|arcgisonline|openstreetmap|gibs\.earthdata|geoservicos\.ibge|terrabrasilis|servicodados\.ibge|earthengine\.googleapis|wayback\.maptiles\.arcgis\.com\/arcgis\/rest\/services\/World_Imagery\/WMTS/, r => { tiles.push(r.request().url()); r.fulfill({ contentType: 'image/png', body: PNG }) })
     // Servidores da Vercel (não existem no servidor de teste): como em produção sem as credenciais
-    await pg.route(/\/api\/sentinel/, r => { tiles.push(r.request().url()); r.request().url().includes('bbox=')
+    await ctx.route(/\/api\/sentinel/, r => { tiles.push(r.request().url()); r.request().url().includes('bbox=')
       ? r.fulfill({ contentType: 'application/json', body: JSON.stringify({ disponivel: false, motivo: 'sem-credenciais', datas: [] }) })
       : r.fulfill({ contentType: 'image/png', body: PNG }) })
-    await pg.route(/\/api\/planet/, r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ disponivel: false, motivo: 'conta-sem-mosaicos', mosaicos: [] }) }))
+    await ctx.route(/\/api\/planet/, r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ disponivel: false, motivo: 'conta-sem-mosaicos', mosaicos: [] }) }))
+    // SICAR falso: imóveis inventados dentro e fora do assentamento de teste (o WFS de verdade recusa navegador de teste)
+    await ctx.route(/geoserver\.car\.gov\.br/, r => {
+      const u = new URL(r.request().url()), cql = u.searchParams.get('CQL_FILTER') || ''
+      let lista = SICAR
+      if (/cod_imovel IN/.test(cql)) lista = SICAR.filter(f => cql.includes(f.properties.cod_imovel))
+      else if (!cql && u.searchParams.get('BBOX')) { const [a, b, c, d] = u.searchParams.get('BBOX').split(',').map(Number); lista = SICAR.filter(f => { const [x, y] = f.geometry.coordinates[0][0]; return x >= a && x <= c && y >= b && y <= d }) }
+      const ini = Number(u.searchParams.get('startIndex') || 0), qtd = Number(u.searchParams.get('count') || 1000)
+      r.fulfill({ contentType: 'application/json', body: JSON.stringify({ type: 'FeatureCollection', numberMatched: lista.length, features: lista.slice(ini, ini + qtd) }) })
+    })
     // A API do MapBiomas e a lista do Wayback são de verdade (rede): confere a integração real
     await pg.addInitScript(() => { try { localStorage.setItem('dima_ultima_atividade', String(Date.now())); localStorage.setItem('siguc_guia_plataforma', '{"visto":true}'); localStorage.removeItem('dima_camadas_vis') } catch (e) {} })
     await pg.goto(`${BASE}/pages/mapa.html`)
@@ -167,7 +189,7 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     const pa = await pg.evaluate(() => ({ n: document.getElementById('pa-count-badge')?.textContent, res: document.getElementById('pa-resumo')?.textContent.replace(/\s+/g, ' '),
       pop: (() => { let h = ''; _paLayer.eachLayer(l => { if (!h) h = paPopupHTML(l.feature.properties) }); return h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') })() }))
     confere(pa.n === '110' && /Famílias/.test(pa.res), `assentamentos: 110 polígonos e resumo (${(pa.res || '').trim().slice(0, 80)})`)
-    confere(/Área no ato/.test(pa.pop) && /Área do desenho/.test(pa.pop) && !/Ver CARs/.test(pa.pop), 'janela do assentamento mostra as duas áreas (sem o botão do CAR, que é da etapa 4)')
+    confere(/Área no ato/.test(pa.pop) && /Área do desenho/.test(pa.pop) && /Ver CARs/.test(pa.pop), 'janela do assentamento mostra as duas áreas e o botão Ver CARs deste assentamento')
     await pg.click('#mlb-btn-uc'); await pg.check('#uc-toggle')
     await pg.waitForFunction(() => typeof _ucLayer !== 'undefined' && _ucLayer && _ucDetalhes, null, { timeout: 20000 }).catch(() => {})
     const ucPop = await pg.evaluate(() => { let h = ''; _ucLayer.eachLayer(l => { if (l.feature.properties.nome === 'Igarapé São Francisco') h = l.getPopup().getContent() }); return h })
@@ -199,6 +221,50 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     await pg.uncheck('#zee-corpo [data-zee-camada="fase2_gestao"] [data-zee-acao="ligar"]')
     await pg.click('#mlb-btn-pa'); await pg.uncheck('#pa-toggle')
 
+    // ── Etapa 4: CAR por área (SICAR de verdade), análise em lote e relatório com mapa
+    await pg.evaluate(async () => { const t = document.getElementById('pa-toggle'); t.checked = true; await togglePA(true) })
+    await pg.evaluate(() => carAbrirAssentamento('AC0012000'))
+    await pg.waitForFunction(() => !_carCarregando && _carFeatures.length > 0, null, { timeout: 90000 }).catch(() => {})
+    const ca = await pg.evaluate(() => ({ n: _carFeatures.length, modo: _carModo, st: document.getElementById('car-status-txt')?.textContent || '', tipos: document.getElementById('car-tipos')?.textContent || '',
+      todos: _carFeatures.every(f => turf.booleanIntersects(f, _carArea.feat)), sel: document.getElementById('car-sel-area')?.value }))
+    confere(ca.n > 0 && ca.modo === 'pa' && ca.todos && ca.sel === 'AC0012000', `CAR por assentamento: ${ca.n} imóveis, todos tocando o polígono (${ca.st.trim()})`)
+    confere(/IRU|AST/.test(ca.tipos), 'CAR por assentamento: contagem por tipo do cadastro (' + ca.tipos.trim().slice(0, 60) + ')')
+    await pg.check('#car-entorno')
+    await pg.waitForFunction(n => !_carCarregando && _carFeatures.length >= n && document.getElementById('car-status-txt').textContent.includes('entorno'), ca.n, { timeout: 90000 }).catch(() => {})
+    const ent = await pg.evaluate(() => _carFeatures.length)
+    confere(ent > ca.n, `incluir o entorno traz o retângulo inteiro (${ca.n} → ${ent})`)
+    await pg.uncheck('#car-entorno'); await pg.waitForFunction(n => !_carCarregando && _carFeatures.length === n, ca.n, { timeout: 30000 }).catch(() => {})
+    await pg.click('[data-car-modo="municipio"]'); await pg.waitForTimeout(400)
+    const mun = await pg.evaluate(() => document.querySelectorAll('#car-sel-area option').length)
+    confere(mun === 23, `seletor de municípios com os 22 do Acre (${mun - 1})`)
+    await pg.click('[data-car-modo="pa"]'); await pg.waitForTimeout(300)
+    // análise em lote de 3 imóveis (o PRODES cai no quadrado vazio do teste: o lote não pode parar por isso)
+    await pg.evaluate(() => { _carVisiveis = _carVisiveis.slice(0, 3); carAtualizarBotaoAnalise() })
+    const btn = await pg.evaluate(() => document.querySelector('#car-analisar-todos span').textContent)
+    await pg.click('#car-analisar-todos')
+    await pg.waitForFunction(() => !document.getElementById('car-prog') && _carMarcados.size >= 3, null, { timeout: 120000 }).catch(() => {})
+    const marc = await pg.evaluate(() => ({ n: _carMarcados.size, diag: _carVisiveis.filter(f => _carDiagCache.has(f.properties.cod_imovel)).length }))
+    confere(marc.n >= 3 && marc.diag === 3, `analisar e marcar: ${marc.n} marcados, ${marc.diag} com diagnóstico (${btn})`)
+    // relatório dos marcados, detalhado, com satélite
+    await pg.evaluate(() => carRelatorioAbrir('marcados'))
+    await pg.check('input[name="cr-modo"][value="detalhado"]')
+    // A janela nova (about:blank escrita por document.write) trava se houver interceptação ativa no Playwright:
+    // desliga antes de gerar (o banco falso já está carregado; a imagem de satélite vem da Esri de verdade).
+    await ctx.unrouteAll({ behavior: 'ignoreErrors' })
+    const [rel] = await Promise.all([ctx.waitForEvent('page', { timeout: 30000 }), pg.click('#cr-opcoes .btn-primary')])
+    await rel.waitForFunction(() => document.querySelectorAll('.fa4-pag').length > 0 && document.querySelectorAll('.carta-svg').length > 0, null, { timeout: 40000 }).catch(() => {})
+    await rel.waitForTimeout(800)
+    const r = await rel.evaluate(() => ({ pags: document.querySelectorAll('.fa4-pag').length, mapas: document.querySelectorAll('.fa4-folhas .carta-svg').length,
+      img: [...document.querySelectorAll('.fa4-folhas .carta-svg image')].filter(i => (i.getAttribute('href') || '').startsWith('data:image/jpeg')).length,
+      txt: document.querySelector('.fa4-folhas').textContent, html: document.querySelector('.fa4-folhas').innerHTML, aviso: document.querySelector('.fa4-aviso').textContent,
+      larg: Math.max(0, ...[...document.querySelectorAll('.fa4-pag')].map(p => p.scrollWidth - p.clientWidth)) }))
+    confere(r.mapas === 3 && r.img === 3, `relatório: ${r.mapas} mapas desenhados com fundo de satélite (${r.pags} páginas)`)
+    confere(r.txt.includes('Grade UTM SIRGAS 2000 / zona 19S') && r.html.includes('Escala aproximada 1:') && r.txt.includes('Zoneamento Ecológico-Econômico'), 'relatório: grade UTM, escala numérica e quadro do ZEE')
+    confere(/Página 1 de/.test(r.txt) && r.larg <= 1 && !r.aviso, `relatório: páginas numeradas e nada passa da largura da folha (${r.larg} ${r.aviso})`)
+    confere(!r.txt.includes('Titular'), 'relatório: sem o titular quando a opção não é marcada')
+    const pags = await rel.$$('.fa4-folhas .fa4-pag'); if (pags[0]) await pags[0].screenshot({ path: path.join(SAIDA, 'relatorio-car-1.png') }); if (pags[1]) await pags[1].screenshot({ path: path.join(SAIDA, 'relatorio-car-2.png') })
+    await rel.close()
+    await pg.evaluate(() => { document.getElementById('pa-toggle').checked = false; togglePA(false) })
     // KML: tabela da descrição vira atributo; imagem sobreposta é contada
     const kml = await pg.evaluate(async t => { const r = await kmlLerArquivo(new File([t], 'lotes.kml')); return { n: r.geojson.features.length, p: r.geojson.features[0]?.properties, fora: kmlTextoIgnorados(r.ignorados), doc: r.nomeDocumento } }, KML)
     confere(kml.n === 1 && kml.p.CPF === '123.456.789-09' && kml.p.Uso === 'Roça' && kml.p.pasta === 'Setor A', 'KML: atributos da tabela da descrição e pasta (' + JSON.stringify(kml.p) + ')')

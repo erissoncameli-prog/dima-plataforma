@@ -53,8 +53,11 @@
 <script src="../js/mapa-zonas.js"></script>
 <script src="../js/mapa-meio-fisico.js"></script>
 <script src="../js/mapa-zee.js"></script>
+<script src="../js/mapa-zee-imovel.js"></script>
+<script src="../js/mapa-car-carga.js"></script>
+<script src="../js/mapa-carta.js"></script>
+<script src="../js/mapa-car-relatorio.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script>
 // ── Basemap Gallery ────────────────────────────────────────────────────────
 const BASEMAP_GROUPS = [
@@ -729,14 +732,19 @@ function renderPagina(){
             Carregando imóveis…
           </div>
           <div id="car-filtros-wrap" style="display:none;flex-direction:column;gap:8px">
-            <div class="mlb-car-row">
-              <div class="mlb-car-col">
-                <label style="font-size:10px;font-weight:700;color:var(--cinza-500);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:3px">Filtrar por UC</label>
-                <select id="car-sel-uc" style="font-size:12px;padding:5px 8px;border:1px solid var(--borda);border-radius:var(--raio);font-family:inherit;width:100%" onchange="aplicarFiltrosCAR()">
-                  <option value="todas">Todas as UCs</option>
-                  <option value="fora">Fora de UCs</option>
-                </select>
+            <div class="car-area">
+              <div class="car-area-modos" role="group" aria-label="Buscar imóveis por">
+                <span class="car-area-lbl">Buscar em</span>
+                <button type="button" data-car-modo="uc" aria-pressed="true" onclick="carMudarModo('uc')">UC</button>
+                <button type="button" data-car-modo="municipio" aria-pressed="false" onclick="carMudarModo('municipio')">Município</button>
+                <button type="button" data-car-modo="pa" aria-pressed="false" onclick="carMudarModo('pa')">Assentamento</button>
               </div>
+              <select id="car-sel-area" aria-label="Área" onchange="carEscolherArea(this.value)"><option value="">Escolha uma UC…</option></select>
+              <label class="car-entorno"><input type="checkbox" id="car-entorno" onchange="carMudarEntorno(this.checked)"> <span id="car-entorno-txt">Incluir o entorno (retângulo inteiro da área, não só o que toca o limite)</span></label>
+              <div id="car-status-txt" class="car-status" role="status" style="display:none"></div>
+              <div id="car-tipos" class="car-tipos" style="display:none"></div>
+            </div>
+            <div class="mlb-car-row">
               <div class="mlb-car-col">
                 <label style="font-size:10px;font-weight:700;color:var(--cinza-500);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:3px">Filtrar por Sub-bacia</label>
                 <select id="car-sel-sub" style="font-size:12px;padding:5px 8px;border:1px solid var(--borda);border-radius:var(--raio);font-family:inherit;width:100%" onchange="aplicarFiltrosCAR()">
@@ -759,6 +767,8 @@ function renderPagina(){
               </div>
             </div>
             <div id="car-stats-bloco" style="background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);padding:8px 10px;font-size:11px"></div>
+            <button type="button" id="car-analisar-todos" class="btn btn-outline car-analisar" onclick="carAnalisarMarcarTodos()" disabled
+              title="Roda o diagnóstico e o PRODES de cada imóvel visível e marca todos, para o relatório">${mpIc('busca')}<span>Analisar e marcar os visíveis</span></button>
           </div>
         </div>
       </div>
@@ -4251,9 +4261,7 @@ function _estiloCAR(f, hover, sel){
            fillColor, fillOpacity, dashArray: marcado ? '6 4' : null };
 }
 
-// Cache: ucNome → features[] já carregadas
-const _carCacheUC = new Map();
-let _carUCAtual = null; // nome da UC atualmente carregada
+let _carUCAtual = null; // UC da carga atual (só no modo UC); a carga por área está em js/mapa-car-carga.js
 
 // ── Toggle da camada ───────────────────────────────────────────────────────
 async function toggleCamadaCAR(el){
@@ -4264,102 +4272,18 @@ async function toggleCamadaCAR(el){
     document.getElementById('car-count-badge').style.display  = 'none';
     return;
   }
-  // Garante UCs carregadas para popular o select
-  if(!_ucGeojson){
-    try{ const r = await fetch('../data/uc_acre.geojson'); _ucGeojson = await r.json(); }catch(e){}
-  }
-  _popularFiltroUC();
   document.getElementById('car-filtros-wrap').style.display = 'flex';
-  // Se já tem uma UC selecionada, carrega
-  const ucSel = document.getElementById('car-sel-uc')?.value || 'todas';
-  if(ucSel !== 'todas' && ucSel !== 'fora') await carregarDadosCAR(ucSel);
-  else _aplicarCamadaCAR(); // mostra vazio até o usuário escolher
+  await carPopularSeletor();
+  if(_carArea) carCarregarArea(_carArea.modo, _carArea.chave);
 }
 
-// ── Carregamento WFS por UC ────────────────────────────────────────────────
+// Compatibilidade: chamadas antigas por nome de UC
 async function carregarDadosCAR(ucNome){
-  if(_carCarregando) return;
-
-  // UC não específica: limpa e sai
-  if(!ucNome || ucNome === 'todas' || ucNome === 'fora'){
-    _carFeatures = [];
-    _carVisiveis = [];
-    if(_carLayer){ mapaL.removeLayer(_carLayer); _carLayer = null; }
-    _atualizarBadgeCAR();
-    return;
-  }
-
-  // Cache hit
-  if(_carCacheUC.has(ucNome)){
-    _carFeatures = _carCacheUC.get(ucNome);
-    _carUCAtual  = ucNome;
-    _carCarregado = true;
-    _computarAtributosCAR();
-    _popularFiltroSubbacia();
-    _aplicarCamadaCAR();
-    return;
-  }
-
-  _carCarregando = true;
-  const load = document.getElementById('car-loading');
-  if(load) load.style.display = 'flex';
-
-  try{
-    // Calcula bbox da UC selecionada
-    const ucFeat = (_ucGeojson?.features||[]).find(f =>
-      (f.properties?.nome || f.properties?.name || f.properties?.NOME) === ucNome
-    );
-    if(!ucFeat) throw new Error('UC não encontrada no GeoJSON: ' + ucNome);
-
-    const [minX, minY, maxX, maxY] = turf.bbox(ucFeat);
-    const bbox = `${minX},${minY},${maxX},${maxY},EPSG:4326`;
-
-    // 1ª página — descobre total
-    const url0 = `${CAR_WFS_BASE}?service=WFS&version=2.0.0&request=GetFeature`
-               + `&typeNames=sicar:sicar_imoveis_ac&outputFormat=application/json`
-               + `&BBOX=${bbox}&count=${CAR_PAGE}&startindex=0`;
-    const res0 = await fetch(url0).then(r => r.json());
-    const total = res0.numberMatched || res0.totalFeatures || (res0.features||[]).length;
-    const features = [...(res0.features || [])];
-
-    // Páginas restantes em paralelo
-    if(total > CAR_PAGE){
-      const npages = Math.ceil(total / CAR_PAGE);
-      const promises = [];
-      for(let i = 1; i < npages; i++){
-        const u = `${CAR_WFS_BASE}?service=WFS&version=2.0.0&request=GetFeature`
-                + `&typeNames=sicar:sicar_imoveis_ac&outputFormat=application/json`
-                + `&BBOX=${bbox}&count=${CAR_PAGE}&startindex=${i * CAR_PAGE}`;
-        promises.push(fetch(u).then(r => r.json()));
-      }
-      const pages = await Promise.all(promises);
-      pages.forEach(p => features.push(...(p.features || [])));
-    }
-
-    // Filtra estrito: mantém só os que o centroide cai dentro do polígono da UC
-    const dentro = features.filter(f => {
-      if(!f.geometry) return false;
-      try{ return turf.booleanPointInPolygon(turf.centroid(f), ucFeat); }catch(e){ return false; }
-    });
-
-    _carCacheUC.set(ucNome, dentro);
-    _carFeatures = dentro;
-    _carUCAtual  = ucNome;
-    _computarAtributosCAR();
-    await _carregarMarcados();
-    _carCarregado  = true;
-    _carCarregando = false;
-    if(load) load.style.display = 'none';
-    _popularFiltroSubbacia();
-    _aplicarCamadaCAR();
-    _atualizarContadorPins();
-    toast(`${dentro.length.toLocaleString('pt-BR')} imóveis CAR em ${ucNome}`, 'success');
-  } catch(err){
-    _carCarregando = false;
-    if(load) load.style.display = 'none';
-    toast('Erro ao carregar CAR: ' + err.message, 'error');
-  }
+  if(!ucNome) return;
+  if(_carModo !== 'uc') carMudarModo('uc');
+  return carCarregarArea('uc', ucNome);
 }
+
 
 // ── Pré-computa UC e sub-bacia de cada feature ────────────────────────────
 function _computarAtributosCAR(){
@@ -4368,7 +4292,7 @@ function _computarAtributosCAR(){
     terms.some(t => c.nome && c.nome.toLowerCase().includes(t.toLowerCase()))
   );
   const sbFeats  = findLayer('subbacias','Subbacias')?.geojson?.features || [];
-  const ucFeats  = (_ucGeojson?.features || []).filter(f => f.geometry);
+  const ucFeats  = ((typeof carUcsCarregadas === 'function' ? carUcsCarregadas() : _ucGeojson)?.features || []).filter(f => f.geometry);
 
   const sbNomes = new Set();
   const ucNomes = new Set();
@@ -4417,19 +4341,6 @@ function _popularFiltroSubbacia(){
     + _carSubbaciaOpts.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
 }
 
-// ── Popular select de UCs ─────────────────────────────────────────────────
-function _popularFiltroUC(){
-  const sel = document.getElementById('car-sel-uc');
-  if(!sel) return;
-  const nomes = (_ucGeojson?.features || [])
-    .map(f => f.properties?.nome || f.properties?.name || f.properties?.NOME)
-    .filter(Boolean)
-    .sort((a,b) => a.localeCompare(b, 'pt-BR'));
-  const atual = sel.value; // preserva seleção atual se já havia
-  sel.innerHTML = '<option value="todas">— Selecione uma UC —</option>'
-    + nomes.map(n => `<option value="${escHtml(n)}"${n===atual?' selected':''}>${escHtml(n)}</option>`).join('');
-}
-
 // ── Renderiza camada no mapa ──────────────────────────────────────────────
 function _aplicarCamadaCAR(){
   if(_carLayer) mapaL.removeLayer(_carLayer);
@@ -4466,16 +4377,9 @@ function _aplicarCamadaCAR(){
 
 // ── Filtros ───────────────────────────────────────────────────────────────
 function aplicarFiltrosCAR(redesenhar = true){
-  const uc     = document.getElementById('car-sel-uc')?.value   || 'todas';
   const sub    = document.getElementById('car-sel-sub')?.value  || 'todas';
   const checks = document.querySelectorAll('[data-car-status]');
   const ativos = new Set([...checks].filter(c => c.checked).map(c => c.dataset.carStatus));
-
-  // UC mudou → recarrega WFS para essa UC
-  if(uc !== _carUCAtual){
-    carregarDadosCAR(uc);
-    return;
-  }
 
   _carVisiveis = _carFeatures.filter(f => {
     const p = f.properties || {};
@@ -4487,6 +4391,7 @@ function aplicarFiltrosCAR(redesenhar = true){
 
   if(redesenhar) _aplicarCamadaCAR();
   else _atualizarBadgeCAR();
+  if(typeof carAtualizarBotaoAnalise === 'function') carAtualizarBotaoAnalise();
 }
 
 function _atualizarBadgeCAR(){
@@ -4621,7 +4526,7 @@ function _htmlCarAtributos(f){
     <div class="car-det-field"><div class="car-det-label">Tipo de Imóvel</div>
       <div class="car-det-value">${escHtml(p.tipo_imovel||'—')}</div></div>
     <div class="car-det-field"><div class="car-det-label">Unidade de Conservação</div>
-      <div class="car-det-value">${p._uc ? '🌿 ' + escHtml(p._uc) : (_carUCAtual ? '🌿 ' + escHtml(_carUCAtual) : '⚠️ Fora de UC')}</div></div>
+      <div class="car-det-value">${p._uc ? escHtml(p._uc) : (_carUCAtual ? escHtml(_carUCAtual) : 'Fora de UC')}</div></div>
     <div class="car-det-field"><div class="car-det-label">Sub-bacia</div>
       <div class="car-det-value">${escHtml(p._subbacia||'— não identificada')}</div></div>
     <div class="car-det-field"><div class="car-det-label">Módulo Fiscal</div>
@@ -5586,9 +5491,9 @@ function _htmlCarMarcados(){
   <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0 10px;border-bottom:1px solid var(--borda);margin-bottom:4px">
     <span style="font-size:12px;font-weight:600;color:var(--cinza-700)">${lista.length} marcado(s) · ${f2(areaTot)} ha</span>
     <div style="display:flex;gap:5px">
-      <button onclick="gerarRelatorioCarMarcados()" class="btn btn-primary"
+      <button onclick="carRelatorioAbrir('marcados')" class="btn btn-primary"
         style="font-size:11px;padding:3px 10px;display:flex;align-items:center;gap:4px">
-        🖨 Relatório
+        Relatório
       </button>
       <button onclick="limparTodosMarcados()" class="btn btn-outline"
         style="font-size:11px;color:var(--erro);border-color:color-mix(in srgb,var(--erro) 40%,transparent);padding:3px 10px">🗑 Limpar</button>
@@ -5742,769 +5647,7 @@ function fecharDetalhesCAR(){
   _limparProdesCarLayers();
 }
 
-// ── Relatório de CARs Marcados ────────────────────────────────────────────
-let _relCarAbortado = false;
-
-async function gerarRelatorioCarMarcados(){
-  const cods = [..._carMarcados.keys()];
-  if(!cods.length){ toast('Nenhum imóvel marcado para gerar relatório','warning'); return; }
-  // a aba do relatório abre já no clique (depois dos awaits o navegador bloquearia o pop-up)
-  const win = FolhaA4.janela(); if(!win) return;
-
-  _relCarAbortado = false;
-  const toast_id = toast(`Capturando ${cods.length} imóvel(is)… 0/${cods.length}`,'info');
-
-  // Salva estado atual do mapa
-  const viewAntes    = mapaL.getCenter();
-  const zoomAntes    = mapaL.getZoom();
-  const selAntes     = _carSelecionado;
-
-  // Garante que o painel lateral não cobre o mapa
-  document.getElementById('car-det-panel')?.classList.remove('aberto');
-
-  // Pré-carrega dados locais, diagnósticos e PRODES para todos os CARs marcados
-  toast(`Buscando dados cadastrais, diagnósticos e PRODES/INPE…`,'info');
-  const featsParaDiag = cods.map(cod => _carFeatures.find(f => f.properties?.cod_imovel === cod)).filter(Boolean);
-  await Promise.all([
-    ...cods.map(cod => _buscarDadosLocais(cod)),
-    ...featsParaDiag.map(f => _calcularDiagnosticoCAR(f).then(d => _carDiagCache.set(f.properties.cod_imovel, d))),
-    ...featsParaDiag.map(f => {
-      const cod = f.properties?.cod_imovel;
-      if(_carProdesCache.has(cod)) return Promise.resolve();
-      return _fetchProdesCAR(f).then(d => _carProdesCache.set(cod, d)).catch(()=>{});
-    }),
-  ]);
-
-  const capturas = [];
-  for(let i = 0; i < cods.length; i++){
-    if(_relCarAbortado) break;
-    const cod  = cods[i];
-    const feat = _carFeatures.find(f => f.properties?.cod_imovel === cod);
-    if(!feat) continue;
-
-    toast(`Capturando ${i+1}/${cods.length}: ${cod.slice(-8)}…`,'info');
-
-    const imgData = await _capturarMapaCAR(feat);
-    capturas.push({ feat, imgData, row: _carMarcados.get(cod) });
-  }
-
-  // Restaura estado anterior
-  mapaL.setView(viewAntes, zoomAntes);
-  if(selAntes) _carSelecionado = selAntes;
-
-  if(!capturas.length){ toast('Nenhuma captura realizada','error'); try{ win.close(); }catch(e){} return; }
-
-  // Folha A4 padrão: impressão/PDF pelo navegador (texto de verdade; nada vai para servidor externo)
-  const { css, corpo } = _conteudoRelatorioCAR(capturas);
-  FolhaA4.escrever(win, { titulo: 'Relatório de Imóveis CAR Marcados', selo: 'CAR · Mapa Interativo', tema: 'atividades', corpo, css, nomeArquivo: 'relatorio-car' });
-}
-
-function _criarLegendaMapa(f, prodesCapt){
-  const mapEl = document.getElementById('mapa');
-  if(!mapEl) return null;
-
-  // ── Itens da legenda ──────────────────────────────────────────────────
-  const itens = [];
-
-  // CAR selecionado
-  itens.push({ tipo:'poligono', cor:'#2D6A4F', brd:'#1F4E2C', label:'Imóvel CAR selecionado' });
-
-  // PRODES
-  const temP = prodesCapt && !prodesCapt.erro;
-  if(temP){
-    if((prodesCapt.anual?.totalHa||0) > 0)
-      itens.push({ tipo:'area', cor:'#dc2626', brd:'#991b1b', label:'Desmatamento PRODES 2008–hoje' });
-    if((prodesCapt.historico?.totalHa||0) > 0)
-      itens.push({ tipo:'area', cor:'#c2410c', brd:'#7c2d12', label:'Desmatamento PRODES pré-2008' });
-  }
-
-  // Camadas de delimitação ativas — identifica pelo nome
-  const fonte = camadas.filter(c => c.visivel && c.geojson?.features?.length);
-  const findC = (...terms) => fonte.find(c => terms.some(t => c.nome?.toLowerCase().includes(t.toLowerCase())));
-
-  const lDesm  = findC('desmatamento');
-  const lFlor  = findC('florestal','floresta');
-  const lAppA  = findC('antropizada','app antropiz');
-  const lAppV  = findC('app vegetação','app vegeta');
-  const lRest  = findC('restauração','restauracao');
-  const lNasc  = findC('nascentes','nascente');
-  const lHidro = findC('hidrografia','hidrograf');
-  const lSub   = findC('subbacias','sub-bacias','subbacia');
-  const lApa   = findC('igarapé são francisco','lago do amapá','apa ','demarcação');
-
-  if(lFlor)  itens.push({ tipo:'area',   cor:'#166534', brd:'#14532d', label:'Floresta remanescente' });
-  if(lDesm)  itens.push({ tipo:'area',   cor:'#b91c1c', brd:'#7f1d1d', label:'Desmatamento (camada local)' });
-  if(lAppV)  itens.push({ tipo:'area',   cor:'#15803d', brd:'#14532d', label:'APP com vegetação' });
-  if(lAppA)  itens.push({ tipo:'area',   cor:'#d97706', brd:'#92400e', label:'APP antropizada' });
-  if(lRest)  itens.push({ tipo:'area',   cor:'#0891b2', brd:'#164e63', label:'Área de restauração' });
-  if(lNasc)  itens.push({ tipo:'ponto',  cor:'#3b82f6', brd:'#1d4ed8', label:'Nascentes' });
-  if(lHidro) itens.push({ tipo:'linha',  cor:'#0ea5e9', label:'Hidrografia' });
-  if(lSub)   itens.push({ tipo:'linha',  cor:'#6366f1', label:'Sub-bacias' });
-  if(lApa)   itens.push({ tipo:'poligono', cor:'#7c3aed', brd:'#4c1d95', label:'Limites APA' });
-
-  // Camadas extras não identificadas acima
-  fonte.forEach(c => {
-    const jaTem = [lDesm,lFlor,lAppA,lAppV,lRest,lNasc,lHidro,lSub,lApa].includes(c);
-    if(!jaTem){
-      const cor = c.cor || '#6b7280';
-      itens.push({ tipo:'area', cor, brd: cor, label: c.nome });
-    }
-  });
-
-  if(!itens.length) return null;
-
-  // ── Renderiza ─────────────────────────────────────────────────────────
-  const simbolo = ({ tipo, cor, brd }) => {
-    if(tipo === 'ponto')
-      return `<div style="width:10px;height:10px;border-radius:50%;background:${cor};border:1.5px solid ${brd||cor};flex-shrink:0"></div>`;
-    if(tipo === 'linha')
-      return `<div style="width:16px;height:3px;background:${cor};border-radius:2px;flex-shrink:0;margin:3px 0"></div>`;
-    if(tipo === 'poligono')
-      return `<div style="width:14px;height:10px;background:${cor}55;border:2px solid ${brd||cor};border-radius:2px;flex-shrink:0"></div>`;
-    // area
-    return `<div style="width:14px;height:10px;background:${cor}99;border:1.5px solid ${brd||cor};border-radius:2px;flex-shrink:0"></div>`;
-  };
-
-  const rows = itens.map(i =>
-    `<div style="display:flex;align-items:center;gap:5px;padding:1px 0">
-      ${simbolo(i)}
-      <span style="font-size:9px;color:var(--cinza-800);line-height:1.2">${i.label}</span>
-    </div>`
-  ).join('');
-
-  const div = document.createElement('div');
-  div.id = 'mapa-legenda-captura';
-  div.style.cssText = [
-    'position:absolute',
-    'bottom:10px',
-    'left:10px',
-    'z-index:9999',
-    'background:rgba(255,255,255,0.93)',
-    'border:1px solid #d1d5db',
-    'border-radius:7px',
-    'padding:7px 10px',
-    'box-shadow:0 2px 8px rgba(0,0,0,.18)',
-    'max-width:190px',
-    'pointer-events:none',
-  ].join(';');
-
-  div.innerHTML = `
-    <div style="font-size:9px;font-weight:700;color:var(--verde);text-transform:uppercase;letter-spacing:.07em;margin-bottom:5px;border-bottom:1px solid var(--borda);padding-bottom:4px">
-      🗺 Legenda
-    </div>
-    ${rows}
-  `;
-
-  mapEl.style.position = 'relative';
-  mapEl.appendChild(div);
-  return div;
-}
-
-async function _capturarMapaCAR(f){
-  // 1. Calcula bounds do polígono
-  let bounds;
-  try{ bounds = turf.bbox(f); }catch(e){ bounds = [-68,-10,-67.5,-9.7]; }
-  const lBounds = [[bounds[1],bounds[0]],[bounds[3],bounds[2]]];
-
-  // 2. Destaca o CAR no mapa (cor de seleção)
-  _carLayer?.eachLayer(l => {
-    if(l.feature?.properties?.cod_imovel === f.properties?.cod_imovel){
-      if(_carSelecionado && _carSelecionado !== l)
-        _carSelecionado.setStyle(_estiloCAR(_carSelecionado.feature,false,false));
-      _carSelecionado = l;
-      l.setStyle(_estiloCAR(f,false,true));
-    }
-  });
-
-  // 3. Zoom para o polígono e aguarda tiles carregarem
-  await new Promise(resolve => {
-    const onMoveEnd = () => {
-      mapaL.off('moveend', onMoveEnd);
-      setTimeout(resolve, 1800); // aguarda tiles renderizarem
-    };
-    mapaL.on('moveend', onMoveEnd);
-    mapaL.fitBounds(lBounds, { padding:[70,70], maxZoom:17 });
-  });
-
-  // 4. Força re-render dos layers de canvas
-  try{ _carLayer?.bringToFront(); }catch(_){}
-
-  // 4b. Renderiza camadas PRODES no prodesPane (z-index 460, canvas) para a captura
-  const cod = f.properties?.cod_imovel;
-  const prodesCapt = _carProdesCache.get(cod);
-  const captLayers = [];
-  const prodesRenderer = L.canvas({ pane: 'prodesPane', padding: 0.5 });
-  if(prodesCapt && !prodesCapt.erro){
-    const estilos = [
-      { feats: prodesCapt.historico?.geojsonFeatures||[], fill:'#c2410c', stroke:'#7c2d12', opacity:0.65 },
-      { feats: prodesCapt.anual?.geojsonFeatures||[], fill:'#dc2626', stroke:'#991b1b', opacity:0.70 },
-    ];
-    estilos.forEach(({ feats, fill, stroke, opacity }) => {
-      if(!feats.length) return;
-      const lyr = L.geoJSON(
-        { type:'FeatureCollection', features: feats },
-        {
-          pane:     'prodesPane',
-          renderer: prodesRenderer,
-          style:    { fillColor:fill, fillOpacity:opacity, color:stroke, weight:2, opacity:1 },
-        }
-      ).addTo(mapaL);
-      captLayers.push(lyr);
-    });
-    // Aguarda canvas renderizar completamente
-    if(captLayers.length) await new Promise(r => setTimeout(r, 900));
-  }
-
-  // 4c. Injeta legenda HTML sobre o mapa antes da captura
-  const legendaEl = _criarLegendaMapa(f, prodesCapt);
-
-  // 5. Captura com html2canvas
-  const mapEl = document.getElementById('mapa');
-  if(!mapEl || typeof html2canvas === 'undefined'){
-    legendaEl?.remove();
-    return _svgFallbackCAR(f, bounds);
-  }
-
-  let imgResult;
-  try{
-    const canvas = await html2canvas(mapEl, {
-      useCORS:      true,
-      allowTaint:   true,
-      scale:        Math.min(window.devicePixelRatio||1, 2),
-      logging:      false,
-      imageTimeout: 8000,
-      backgroundColor: '#1a1a2e',
-    });
-    try{
-      imgResult = canvas.toDataURL('image/jpeg', 0.88);
-    } catch(_){
-      imgResult = _exportCanvasSemTaint(canvas, f, bounds);
-    }
-  } catch(err){
-    console.warn('html2canvas falhou:', err);
-    imgResult = _svgFallbackCAR(f, bounds);
-  } finally{
-    // Remove camadas PRODES temporárias e legenda da captura
-    captLayers.forEach(l => { try{ mapaL.removeLayer(l); }catch(_){} });
-    legendaEl?.remove();
-  }
-  return imgResult;
-}
-
-// Tenta exportar ignorando pixels tainted (risca apenas o CAR polygon sobre preto)
-function _exportCanvasSemTaint(mainCanvas, f, bounds){
-  try{
-    // Cria canvas limpo do mesmo tamanho
-    const c2 = document.createElement('canvas');
-    c2.width = mainCanvas.width; c2.height = mainCanvas.height;
-    const ctx = c2.getContext('2d');
-    ctx.fillStyle = '#1a2030';
-    ctx.fillRect(0,0,c2.width,c2.height);
-    // Pega o canvas do carPane (mesmo origin, não tainted)
-    const carCanvas = document.querySelector('.leaflet-pane canvas');
-    if(carCanvas) ctx.drawImage(carCanvas, 0, 0, c2.width, c2.height);
-    return c2.toDataURL('image/jpeg', 0.88);
-  }catch(_){
-    return _svgFallbackCAR(f, bounds);
-  }
-}
-
-// SVG fallback: polígono do CAR projetado em coordenadas simples
-function _svgFallbackCAR(f, bounds){
-  const [minLng,minLat,maxLng,maxLat] = bounds;
-  const W = 600, H = 380;
-  const toX = lng => ((lng-minLng)/(maxLng-minLng)) * W;
-  const toY = lat => H - ((lat-minLat)/(maxLat-minLat)) * H;
-
-  const coords = (f.geometry?.type === 'MultiPolygon'
-    ? (f.geometry.coordinates[0]||[])[0]||[]
-    : (f.geometry?.coordinates[0]||[]));
-
-  const pts = coords.map(([lng,lat]) => `${toX(lng).toFixed(1)},${toY(lat).toFixed(1)}`).join(' ');
-
-  const cx = toX((minLng+maxLng)/2).toFixed(1);
-  const cy = toY((minLat+maxLat)/2).toFixed(1);
-
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-    <rect width="${W}" height="${H}" fill="#1a2030"/>
-    <text x="12" y="22" fill="#6b7280" font-family="monospace" font-size="11">
-      lat: ${minLat.toFixed(4)}..${maxLat.toFixed(4)} | lng: ${minLng.toFixed(4)}..${maxLng.toFixed(4)}
-    </text>
-    ${pts ? `<polygon points="${pts}" fill="#7c3aed44" stroke="#7c3aed" stroke-width="2"/>` : ''}
-    <circle cx="${cx}" cy="${cy}" r="5" fill="#7c3aed"/>
-    <text x="${cx}" y="${parseFloat(cy)+18}" fill="#c4b5fd" font-family="sans-serif" font-size="10" text-anchor="middle">centroide</text>
-  </svg>`;
-
-  return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
-}
-
-// Conteúdo do relatório CAR (capa, fichas, resumo). Cabeçalho, rodapé, logos e impressão = folha A4 padrão
-// (js/folha-a4.js); o CSS abaixo é escopado em .doc-body pela FolhaA4.
-function _conteudoRelatorioCAR(capturas){
-
-  const now  = new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'long',year:'numeric'})
-             + ' — ' + new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-  const user = appState?.usuario?.nome_completo || appState?.usuario?.email || 'Sistema DIMA';
-  const perfil = {
-    super_admin:'Super Admin', coordenacao:'Coordenação', tecnico:'Técnico',
-    financeiro:'Financeiro', consultor_externo:'Consultor Externo', visualizador:'Visualizador'
-  }[appState?.perfil] || appState?.perfil || '';
-
-  const areaTot = capturas.reduce((s,{row}) => s+(parseFloat(row?.area)||0),0);
-  const f2 = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
-  const porUC={}, porCond={}, porSub={};
-  capturas.forEach(({feat}) => {
-    const p=feat.properties||{};
-    const ucKey=p._uc||'— Fora de UC'; porUC[ucKey]=(porUC[ucKey]||0)+1;
-    const k=_carStatusKey(p.condicao); porCond[k]=(porCond[k]||0)+1;
-    const sb=p._subbacia||'—'; porSub[sb]=(porSub[sb]||0)+1;
-  });
-  const dentroUC = Object.entries(porUC).filter(([k])=>k!=='— Fora de UC').reduce((s,[,v])=>s+v,0);
-  const fichas = capturas.map(({feat,imgData}) => _htmlFichaCAR(feat, imgData)).join('');
-
-  const css = `/* ── CAPA ── */
-.capa-body{padding:40px 32px;text-align:center;background:#f0f7f2;border-bottom:1px solid #c8e6d0;}
-.capa-icon{font-size:52px;margin-bottom:16px;}
-.capa-title{font-size:20px;font-weight:700;color:#1F4E2C;margin-bottom:6px;}
-.capa-sub{font-size:14px;color:#374151;margin-bottom:24px;}
-.capa-stats{display:inline-flex;gap:0;border:1px solid #c8e6d0;border-radius:10px;overflow:hidden;margin-top:12px;}
-.capa-stat{padding:14px 28px;text-align:center;background:#fff;border-right:1px solid #c8e6d0;}
-.capa-stat:last-child{border-right:none;}
-.capa-stat-val{font-size:26px;font-weight:700;color:#1F4E2C;}
-.capa-stat-lbl{font-size:10px;color:#6b7280;margin-top:3px;}
-
-/* ── FICHA POR CAR ── */
-.ficha{page-break-before:always;}
-.ficha-subhd{display:flex;align-items:center;gap:10px;padding:10px 32px;background:#f0f7f2;border-bottom:1px solid #c8e6d0;font-size:11px;font-weight:700;color:#1F4E2C;}
-.ficha-cod{font-family:monospace;font-size:10px;color:#6b7280;font-weight:400;}
-.ficha-badge{display:inline-flex;align-items:center;padding:2px 9px;border-radius:99px;font-size:9px;font-weight:700;border:1px solid;}
-.badge-isf{background:#f0fdf4;color:#16a34a;border-color:#86efac;}
-.badge-la{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;}
-.badge-fora{background:#fef9c3;color:#854d0e;border-color:#fde047;}
-
-/* ── FICHA — COLUNA ÚNICA ── */
-.card{border:1px solid #e5e7eb;border-radius:6px;padding:10px 14px;}
-.card-title{font-size:9px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid #f3f4f6;}
-/* Bloco 1: dados cadastrais em 2 colunas */
-.dados-grid{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid #e5e7eb;border-radius:6px;overflow:hidden;margin-bottom:12px;}
-.attr-row{display:flex;justify-content:space-between;padding:4px 10px;border-bottom:1px solid #f3f4f6;font-size:10.5px;}
-.attr-row:last-child{border-bottom:none;}
-.attr-lbl{color:#6b7280;}
-.attr-val{font-weight:600;color:#111827;text-align:right;max-width:58%;}
-.dados-col{border-right:1px solid #e5e7eb;}
-.dados-col:last-child{border-right:none;}
-.dados-col-title{font-size:9px;font-weight:700;color:#fff;background:#1F4E2C;text-transform:uppercase;letter-spacing:.06em;padding:4px 10px;}
-/* Bloco 2: mapa largura total */
-.mapa-img{width:100%;border-radius:6px;border:1px solid #e5e7eb;display:block;max-height:320px;object-fit:contain;background:#1a2030;}
-.mapa-wrap{position:relative;margin-bottom:12px;}
-/* Bloco 3: PRODES faixa horizontal */
-.prodes-faixa{border:1px solid #fca5a5;border-radius:6px;overflow:hidden;margin-bottom:12px;}
-.prodes-faixa-header{background:#dc2626;padding:6px 14px;display:flex;align-items:center;justify-content:space-between;}
-.prodes-kpis{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border-bottom:1px solid #fee2e2;}
-.prodes-kpi{padding:8px 14px;border-right:1px solid #fee2e2;text-align:center;}
-.prodes-kpi:last-child{border-right:none;}
-.prodes-kpi-val{font-size:20px;font-weight:700;line-height:1.1;}
-.prodes-kpi-lbl{font-size:9px;color:#6b7280;margin-top:2px;}
-.prodes-serie{padding:8px 14px;}
-.prodes-serie-title{font-size:9px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px;}
-/* Bloco 4: diagnóstico */
-.diag-cards{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-bottom:8px;}
-.diag-card{text-align:center;padding:6px 4px;background:#fff;border-radius:5px;border:1px solid #e5e7eb;}
-.diag-card-val{font-size:13px;font-weight:700;line-height:1.1;}
-.diag-card-lbl{font-size:8.5px;color:#6b7280;margin-top:2px;line-height:1.2;}
-
-/* ── ANÁLISE ── */
-.analise{border:1px solid #E5E7EB;padding:12px 16px;border-radius:6px;font-size:11.5px;color:#374151;line-height:1.8;margin-bottom:10px;}
-.analise-title{font-size:9px;font-weight:700;color:#1F4E2C;text-transform:uppercase;letter-spacing:.07em;margin-bottom:7px;}
-.links-row{display:flex;gap:8px;}
-.link-btn{display:inline-flex;align-items:center;gap:4px;font-size:10px;padding:4px 12px;border-radius:4px;border:1px solid;text-decoration:none;font-weight:600;}
-.link-sicar{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;}
-.link-sema{background:#f0fdf4;color:#16a34a;border-color:#86efac;}
-
-
-.nota{margin-top:16px;font-size:10px;color:#9ca3af;line-height:1.6;border-top:1px solid #e5e7eb;padding-top:10px;}
-.ficha .doc-body, .resumo-secao .doc-body{padding:12px 0;}
-`;
-  const corpo = `
-  <!-- ── CAPA ── -->
-  <div class="capa-body">
-    <div class="capa-icon">🌿</div>
-    <div class="capa-title">Diagnóstico Ambiental por Propriedade Rural</div>
-    <div class="capa-sub">Cadastro Ambiental Rural — SICAR · Unidades de Conservação do Acre</div>
-    <div class="capa-stats">
-      <div class="capa-stat"><div class="capa-stat-val">${capturas.length}</div><div class="capa-stat-lbl">Imóveis analisados</div></div>
-      <div class="capa-stat"><div class="capa-stat-val">${f2(areaTot)} ha</div><div class="capa-stat-lbl">Área total declarada</div></div>
-      <div class="capa-stat"><div class="capa-stat-val">${dentroUC}</div><div class="capa-stat-lbl">Dentro de UCs</div></div>
-    </div>
-
-    <!-- Detalhamento na capa -->
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:28px;text-align:left;max-width:800px;margin-left:auto;margin-right:auto">
-      <div style="background:#fff;border:1px solid #c8e6d0;border-radius:8px;padding:14px 16px">
-        <div style="font-size:9px;font-weight:700;color:#2D6A4F;text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid #c8e6d0">Por UC</div>
-        ${Object.entries(porUC).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`
-        <div style="display:flex;justify-content:space-between;font-size:11px;padding:3px 0;border-bottom:1px solid #f0f7f2">
-          <span style="color:#374151">${escHtml(k)}</span>
-          <strong style="color:#1F4E2C">${n}</strong>
-        </div>`).join('')}
-      </div>
-      <div style="background:#fff;border:1px solid #c8e6d0;border-radius:8px;padding:14px 16px">
-        <div style="font-size:9px;font-weight:700;color:#2D6A4F;text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid #c8e6d0">Por Situação CAR</div>
-        ${Object.entries(porCond).map(([k,n])=>`
-        <div style="display:flex;justify-content:space-between;font-size:11px;padding:3px 0;border-bottom:1px solid #f0f7f2">
-          <span style="color:#374151">${{ativo:'Ativo',aguardando:'Aguardando análise',analise:'Em análise',outro:'Outro'}[k]||k}</span>
-          <strong style="color:#1F4E2C">${n}</strong>
-        </div>`).join('')}
-      </div>
-      <div style="background:#fff;border:1px solid #c8e6d0;border-radius:8px;padding:14px 16px">
-        <div style="font-size:9px;font-weight:700;color:#2D6A4F;text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid #c8e6d0">Por Sub-bacia</div>
-        ${Object.entries(porSub).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([sb,n])=>`
-        <div style="display:flex;justify-content:space-between;font-size:11px;padding:3px 0;border-bottom:1px solid #f0f7f2">
-          <span style="color:#374151">${sb}</span>
-          <strong style="color:#1F4E2C">${n}</strong>
-        </div>`).join('')}
-      </div>
-    </div>
-
-    <div style="margin-top:24px;max-width:720px;margin-left:auto;margin-right:auto;font-size:11px;color:#6b7280;line-height:1.7;text-align:center">
-      Este relatório apresenta o diagnóstico socioambiental individualizado de ${capturas.length} imóvel(is) rural(is)
-      do Cadastro Ambiental Rural, com base nos dados SICAR, PRODES/INPE e camadas de delimitação das
-      APAs Igarapé São Francisco e Lago do Amapá — Projeto ${esc(FolhaA4.projeto().projeto_codigo || '')} · SEMA/AC.
-    </div>
-  </div>
-
-  <!-- ── FICHAS INDIVIDUAIS ── -->
-  ${fichas}
-
-  <!-- ── RESUMO FINAL ── -->
-  <div class="resumo-secao" style="page-break-before:always;">
-    <div class="ficha-subhd">📊 Resumo dos Imóveis Analisados</div>
-    <div class="doc-body">
-      <div class="rep-stats">
-        <div class="rep-stat"><div class="rep-stat-lbl">Total de imóveis</div><div class="rep-stat-val">${capturas.length}</div></div>
-        <div class="rep-stat"><div class="rep-stat-lbl">Área total declarada</div><div class="rep-stat-val">${f2(areaTot)} ha</div></div>
-        <div class="rep-stat"><div class="rep-stat-lbl">Área média por imóvel</div><div class="rep-stat-val">${f2(areaTot/capturas.length)} ha</div></div>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px">
-        <div>
-          <div class="rep-secao-titulo">Por UC</div>
-          <table class="rep-tbl">
-            <thead><tr><th>Unidade de Conservação</th><th style="text-align:center">Qtd</th></tr></thead>
-            <tbody>
-              ${Object.entries(porUC).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<tr><td>${escHtml(k)}</td><td style="text-align:center;font-weight:700">${n}</td></tr>`).join('')}
-            </tbody>
-          </table>
-        </div>
-        <div>
-          <div class="rep-secao-titulo">Por Situação</div>
-          <table class="rep-tbl">
-            <thead><tr><th>Situação</th><th style="text-align:center">Qtd</th></tr></thead>
-            <tbody>
-              ${Object.entries(porCond).map(([k,n])=>`<tr><td>${{ativo:'Ativo',aguardando:'Aguardando análise',analise:'Em análise',outro:'Outro'}[k]||k}</td><td style="text-align:center;font-weight:700">${n}</td></tr>`).join('')}
-            </tbody>
-          </table>
-        </div>
-        <div>
-          <div class="rep-secao-titulo">Por Sub-bacia</div>
-          <table class="rep-tbl">
-            <thead><tr><th>Sub-bacia</th><th style="text-align:center">Qtd</th></tr></thead>
-            <tbody>
-              ${Object.entries(porSub).sort((a,b)=>b[1]-a[1]).map(([sb,n])=>`<tr><td>${sb}</td><td style="text-align:center;font-weight:700">${n}</td></tr>`).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <div class="nota">
-        <strong>Fontes de dados:</strong> SICAR — Sistema Nacional de Cadastro Ambiental Rural (car.gov.br) ·
-        SeloVerde AC (seloverde.sema.ac.gov.br) · Sistema DIMA — Plataforma de Gestão UNESCO/SEMA/AC.<br>
-        <strong>Nota metodológica:</strong> As imagens de satélite foram capturadas diretamente da visualização atual do Sistema DIMA.
-        Os valores de área são os declarados pelo produtor no SICAR e podem divergir da área georreferenciada oficial.
-        Este relatório não substitui análises técnicas ou documentos oficiais emitidos pelos órgãos ambientais competentes.
-      </div>
-    </div>
-  </div><!-- /resumo-secao -->
-
-`;
-  return { css, corpo };
-}
-
-
-function _htmlFichaCAR(f, imgData){
-  const p     = f.properties || {};
-  const local = _carDadosLocais.get(p.cod_imovel) || {};
-  const f2  = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
-  const f4  = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:4});
-  const fDt = d => d ? new Date(d).toLocaleDateString('pt-BR') : '—';
-  const key = _carStatusKey(p.condicao);
-  // Prioriza dados da planilha SICAR, fallback para GeoJSON
-  const statusLabel = local.condicao_i || ({ativo:'Ativo',aguardando:'Aguardando análise',analise:'Em análise',outro:'Outro'}[key]||key);
-  const areaExib    = local.num_area_i ? f4(local.num_area_i) : f2(p.area);
-  const municExib   = local.nom_munici || p.municipio || '—';
-  const modExib     = local.num_modulo ? f4(local.num_modulo) : f2(p.m_fiscal);
-  const apaLabel = p._apa==='isf' ? '🌿 APA Igarapé São Francisco' : p._apa==='la' ? '💧 APA Lago do Amapá' : '⚠️ Fora das APAs';
-  const apaBadge = p._apa==='isf' ? 'badge-isf' : p._apa==='la' ? 'badge-la' : 'badge-fora';
-  const sicarUrl = `https://consultapublica.car.gov.br/publico/imoveis/index?idImovel=${encodeURIComponent(p.cod_imovel||'')}`;
-  const diag      = _carDiagCache.get(p.cod_imovel) || null;
-  const descricao = _gerarDescricaoCAR(f);
-
-  // Cores da classificação para o relatório impresso
-  const classCfg = {
-    'Verde':           {bg:'#f0fdf4',cor:'#16a34a',brd:'#86efac'},
-    'Amarelo':         {bg:'#fffbeb',cor:'#d97706',brd:'#fde68a'},
-    'Vermelho':        {bg:'#fef2f2',cor:'#dc2626',brd:'#fca5a5'},
-    'Não Classificado':{bg:'#f3f4f6',cor:'#6b7280',brd:'#d1d5db'},
-  };
-  const cc = local.nome_class ? (classCfg[local.nome_class]||classCfg['Não Classificado']) : null;
-
-  return `
-<div class="ficha">
-  <!-- Sub-header da ficha -->
-  <div class="ficha-subhd">
-    🏡 Ficha do Imóvel Rural — CAR
-    <span class="ficha-badge ${apaBadge}">${apaLabel}</span>
-    <span class="ficha-cod">${p.cod_imovel||'—'}</span>
-  </div>
-
-  <div class="doc-body">
-
-    <!-- BLOCO 1: Dados Cadastrais — 2 colunas compactas -->
-    <div class="dados-grid">
-      <div class="dados-col">
-        <div class="dados-col-title">📋 Dados Cadastrais (SICAR)</div>
-        ${local.nom_imovel?`<div class="attr-row"><span class="attr-lbl">Nome do imóvel</span><span class="attr-val">${escHtml(local.nom_imovel)}</span></div>`:''}
-        ${local.nome_compl?`<div class="attr-row"><span class="attr-lbl">Proprietário/Possuidor</span><span class="attr-val">${escHtml(local.nome_compl)}</span></div>`:''}
-        ${local.cpf_cnpj_mascara?`<div class="attr-row"><span class="attr-lbl">CPF / CNPJ</span><span class="attr-val" style="font-family:monospace;font-size:9.5px">${escHtml(local.cpf_cnpj_mascara)}</span></div>`:''}
-        ${cc?`<div class="attr-row"><span class="attr-lbl">Classificação SICAR</span><span class="attr-val"><span style="background:${cc.bg};color:${cc.cor};border:1px solid ${cc.brd};border-radius:99px;padding:1px 7px;font-size:9px;font-weight:700">${escHtml(local.nome_class)}</span></span></div>`:''}
-        ${local.tipo_docum?`<div class="attr-row"><span class="attr-lbl">Relação jurídica</span><span class="attr-val">${escHtml(local.tipo_docum)}</span></div>`:''}
-        ${local.nome_docum?`<div class="attr-row"><span class="attr-lbl">Documento</span><span class="attr-val" style="font-size:9.5px">${escHtml(local.nome_docum)}</span></div>`:''}
-      </div>
-      <div>
-        <div class="dados-col-title">📍 Localização e Situação</div>
-        <div class="attr-row"><span class="attr-lbl">Área declarada</span><span class="attr-val" style="color:var(--verde);font-size:12px;font-weight:700">${areaExib} ha</span></div>
-        <div class="attr-row"><span class="attr-lbl">Município</span><span class="attr-val">${escHtml(municExib)} / AC</span></div>
-        <div class="attr-row"><span class="attr-lbl">Tipo de imóvel</span><span class="attr-val">${p.tipo_imovel||'—'}</span></div>
-        <div class="attr-row"><span class="attr-lbl">Módulos fiscais</span><span class="attr-val">${modExib}</span></div>
-        <div class="attr-row"><span class="attr-lbl">Situação cadastral</span><span class="attr-val">${escHtml(statusLabel)}</span></div>
-        <div class="attr-row"><span class="attr-lbl">Data de cadastro</span><span class="attr-val">${fDt(p.dat_criacao)}</span></div>
-        <div class="attr-row"><span class="attr-lbl">Sub-bacia hidrográfica</span><span class="attr-val">${p._subbacia||'—'}</span></div>
-        <div style="padding:6px 10px;display:flex;gap:6px">
-          <a href="${sicarUrl}" target="_blank" class="link-btn link-sicar">🔗 Ver no SICAR</a>
-          <a href="https://seloverde.sema.ac.gov.br/consultar-car/" target="_blank" class="link-btn link-sema">🌿 SeloVerde AC</a>
-        </div>
-      </div>
-    </div>
-
-    <!-- BLOCO 2: Mapa largura total -->
-    <div class="mapa-wrap">
-      <img src="${imgData}" alt="Mapa do imóvel" class="mapa-img"
-        onerror="this.style.background='#f0f7f2';this.style.height='200px';this.alt='Imagem não disponível'">
-      <div style="font-size:8px;color:var(--cinza-400);margin-top:3px;text-align:center">
-        Visão de satélite com PRODES · Captura Sistema DIMA · ${new Date().toLocaleDateString('pt-BR')}
-      </div>
-    </div>
-
-    <!-- BLOCO 3: PRODES — faixa horizontal -->
-    ${(()=>{
-      const prodes = _carProdesCache.get(p.cod_imovel);
-      const temP   = prodes && !prodes.erro;
-      const area   = parseFloat(p.area) || diag?.areaCAR || 1;
-      const f2r    = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
-      const f1r    = n => Number(n||0).toFixed(1);
-      if(!temP) return `
-        <div style="border:1px dashed var(--borda-forte);border-radius:6px;padding:10px 14px;margin-bottom:12px;font-size:10px;color:var(--cinza-400);text-align:center">
-          🛰 Dados PRODES/INPE não disponíveis para este imóvel nesta sessão.
-        </div>`;
-      const total  = prodes.totalGeral;
-      const hist   = prodes.historico.totalHa;
-      const anual  = prodes.anual.totalHa;
-      const pctT   = (total/area*100);
-      const pctH   = (hist/area*100);
-      const pctA   = (anual/area*100);
-      const corT   = pctT>30?'#dc2626':pctT>10?'#d97706':'#16a34a';
-      const grau   = pctT>50?'Ext. comprometido':pctT>30?'Fort. impactado':pctT>10?'Mod. impactado':'Baixo passivo';
-      const anoMax = prodes.anosAnual[prodes.anosAnual.length-1]||'hoje';
-      const maxBar = Math.max(...Object.values(prodes.anual.porAno||{}),0.01);
-      const barras = prodes.anosAnual.map(ano=>{
-        const ha=prodes.anual.porAno[ano]; const w=(ha/maxBar*100).toFixed(1);
-        return `<tr>
-          <td style="font-size:9px;color:var(--cinza-700);padding:1px 8px 1px 0;white-space:nowrap">${ano}</td>
-          <td style="width:100%"><div style="height:9px;background:var(--erro);border-radius:2px;width:${w}%;min-width:3px"></div></td>
-          <td style="font-size:9px;font-weight:600;color:var(--cinza-700);padding:1px 0 1px 8px;white-space:nowrap;text-align:right">${f2r(ha)} ha</td>
-        </tr>`;
-      }).join('');
-      return `
-      <div class="prodes-faixa">
-        <div class="prodes-faixa-header">
-          <span style="font-size:10px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.06em">🛰 Desmatamento PRODES/INPE — Fonte Oficial</span>
-          <span style="font-size:9px;color:rgba(255,255,255,.8)">TerraBrasilis · Landsat/Sentinel-2 · Resolução 30m</span>
-        </div>
-        <div class="prodes-kpis">
-          <div class="prodes-kpi" style="background:var(--branco)">
-            <div class="prodes-kpi-val" style="color:${corT}">${f2r(total)} ha</div>
-            <div class="prodes-kpi-lbl">Total desmatado · ${f1r(pctT)}% da área · <strong>${grau}</strong></div>
-          </div>
-          <div class="prodes-kpi" style="background:var(--treino-bg)">
-            <div class="prodes-kpi-val" style="color:var(--treino)">${f2r(hist)} ha</div>
-            <div class="prodes-kpi-lbl" style="color:var(--treino)">🕰 Acumulado pré-2008 · ${f1r(pctH)}% · Passivo histórico</div>
-          </div>
-          <div class="prodes-kpi" style="background:var(--erro-bg)">
-            <div class="prodes-kpi-val" style="color:var(--erro)">${f2r(anual)} ha</div>
-            <div class="prodes-kpi-lbl" style="color:var(--erro)">📡 Anual 2008–${anoMax} · ${f1r(pctA)}% · Monitoramento satelital</div>
-          </div>
-        </div>
-        ${prodes.anosAnual.length>0?`
-        <div class="prodes-serie">
-          <div class="prodes-serie-title">Série histórica anual (2008–${anoMax})</div>
-          <table style="width:100%;border-collapse:collapse">${barras}</table>
-        </div>`:''}
-      </div>`;
-    })()}
-
-    <!-- BLOCO 4: Diagnóstico Ambiental -->
-    ${diag && !diag.erro ? `
-    <div style="border:1px solid var(--borda);border-radius:6px;overflow:hidden;margin-bottom:12px">
-      <div style="background:var(--verde-bg);padding:6px 14px;border-bottom:1px solid var(--borda);display:flex;align-items:center;justify-content:space-between">
-        <span style="font-size:9px;font-weight:700;color:var(--verde);text-transform:uppercase;letter-spacing:.06em">🔬 Diagnóstico Espacial (Turf.js · Camadas de Delimitação)</span>
-      </div>
-      <div style="padding:10px 14px">
-        <div class="diag-cards">
-          <div class="diag-card" style="border-color:color-mix(in srgb,var(--sucesso) 40%,transparent)">
-            <div class="diag-card-val" style="color:var(--sucesso)">${(diag.floresta||0).toLocaleString('pt-BR',{maximumFractionDigits:1})} ha</div>
-            <div class="diag-card-lbl">Floresta<br>${(diag.pctFloresta||0).toFixed(1)}%</div>
-          </div>
-          <div class="diag-card" style="border-color:color-mix(in srgb,var(--erro) 40%,transparent)">
-            <div class="diag-card-val" style="color:var(--aviso)">${(diag.appA||0).toLocaleString('pt-BR',{maximumFractionDigits:1})} ha</div>
-            <div class="diag-card-lbl">APP Degrad.<br>${(diag.pctAppDeg||0).toFixed(1)}%</div>
-          </div>
-          <div class="diag-card" style="border-color:color-mix(in srgb,var(--sucesso) 40%,transparent)">
-            <div class="diag-card-val" style="color:#0891b2">${(diag.appV||0).toLocaleString('pt-BR',{maximumFractionDigits:1})} ha</div>
-            <div class="diag-card-lbl">APP<br>Preservada</div>
-          </div>
-          <div class="diag-card" style="border-color:color-mix(in srgb,var(--azul-medio) 35%,transparent)">
-            <div class="diag-card-val" style="color:var(--azul-medio)">${diag.hidro?.total||0}</div>
-            <div class="diag-card-lbl">Seg.<br>Hídricos</div>
-          </div>
-          <div class="diag-card" style="border-color:color-mix(in srgb,var(--azul-medio) 35%,transparent)">
-            <div class="diag-card-val" style="color:var(--azul-medio)">${(diag.hidro?.comprimento||0).toFixed(1)} km</div>
-            <div class="diag-card-lbl">Hidrografia<br>interna</div>
-          </div>
-          <div class="diag-card" style="border-color:#bae6fd">
-            <div class="diag-card-val" style="color:#0284c7">${diag.nascentes||0}</div>
-            <div class="diag-card-lbl">Nascentes<br>identificadas</div>
-          </div>
-          <div class="diag-card" style="border-color:color-mix(in srgb,var(--aviso) 40%,transparent)">
-            <div class="diag-card-val" style="color:var(--aviso)">${(diag.restaur||0).toLocaleString('pt-BR',{maximumFractionDigits:1})} ha</div>
-            <div class="diag-card-lbl">Restauração<br>proposta</div>
-          </div>
-          <div class="diag-card" style="border-color:${diag.deficit>0?'#fca5a5':'#86efac'}">
-            <div class="diag-card-val" style="color:${diag.deficit>0?'#dc2626':'#16a34a'}">${diag.deficit>0?'+':''}${(diag.deficit||0).toLocaleString('pt-BR',{maximumFractionDigits:1})}</div>
-            <div class="diag-card-lbl">Déficit<br>restore (ha)</div>
-          </div>
-        </div>
-        ${diag.camadasAdicionais?.length ? `
-        <div style="margin-top:8px;border-top:1px solid var(--borda);padding-top:8px">
-          <div style="font-size:9px;font-weight:700;color:var(--cinza-700);text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px">🗂 Camadas Adicionais (${diag.camadasAdicionais.length})</div>
-          <table style="width:100%;border-collapse:collapse;font-size:10px">
-            <thead><tr>
-              <th style="text-align:left;padding:3px 6px;background:var(--verde-bg);border:1px solid var(--borda);font-size:9px;color:var(--cinza-700)">Camada</th>
-              <th style="text-align:left;padding:3px 6px;background:var(--verde-bg);border:1px solid var(--borda);font-size:9px;color:var(--cinza-700)">Tipo</th>
-              <th style="text-align:right;padding:3px 6px;background:var(--verde-bg);border:1px solid var(--borda);font-size:9px;color:var(--cinza-700)">Valor</th>
-              <th style="text-align:left;padding:3px 6px;background:var(--verde-bg);border:1px solid var(--borda);font-size:9px;color:var(--cinza-700)">Classes detectadas</th>
-            </tr></thead>
-            <tbody>
-              ${diag.camadasAdicionais.map(c => {
-                const f2c = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
-                const val = c.tipo==='poligono'
-                  ? `${f2c(c.areaHa)} ha (${Number(c.pctCam).toFixed(1)}%)`
-                  : c.tipo==='linha' ? `${c.contagem} seg. / ${f2c(c.comprKm)} km`
-                  : `${c.contagem} ponto(s)`;
-                const tipoLabel = c.tipo==='poligono'?'Polígono':c.tipo==='linha'?'Linha':'Ponto';
-                return `<tr>
-                  <td style="padding:3px 6px;border:1px solid var(--borda);font-weight:600">${c.nome}</td>
-                  <td style="padding:3px 6px;border:1px solid var(--borda);color:var(--cinza-500)">${tipoLabel}</td>
-                  <td style="padding:3px 6px;border:1px solid var(--borda);text-align:right;font-weight:600;color:var(--verde)">${val}</td>
-                  <td style="padding:3px 6px;border:1px solid var(--borda);color:var(--cinza-500);font-size:9px">${c.valores.join(', ')||'—'}</td>
-                </tr>`;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>` : ''}
-        <div class="analise" style="margin:8px 0 0;font-size:10.5px">
-          <div class="analise-title">📋 Análise Ambiental</div>
-          ${descricao}
-        </div>
-      </div>
-    </div>` : `
-    <div class="analise">
-      <div class="analise-title">📋 Análise Ambiental</div>
-      ${descricao}
-    </div>`}
-
-  </div>
-</div>`;
-}
-
-function _gerarDescricaoCAR(f){
-  const p     = f.properties || {};
-  const local = _carDadosLocais.get(p.cod_imovel) || {};
-  const f2 = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
-  const f1 = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:1});
-  const mf = parseFloat(p.m_fiscal)||0;
-  const area = parseFloat(p.area)||0;
-  const classe = mf < 1 ? 'minifúndio' : mf <= 4 ? 'pequena propriedade rural' : mf <= 15 ? 'média propriedade rural' : 'grande propriedade rural';
-  const sb = _relDados?.subbacias?.find(s => s.nome === p._subbacia);
-  let t = '';
-
-  // Caracterização do imóvel
-  const nomImovel  = local.nom_imovel  ? `<strong>${escHtml(local.nom_imovel)}</strong>, ` : '';
-  const nomePropr  = local.nome_compl  ? `, pertencente a <strong>${escHtml(local.nome_compl)}</strong>` : '';
-  const tipoRelacao= local.tipo_docum  ? ` sob regime de <strong>${local.tipo_docum.toLowerCase()}</strong>` : '';
-  const classLabel = local.nome_class  ? `, com classificação ambiental <strong>${local.nome_class}</strong>` : '';
-  t += `O imóvel ${nomImovel}classificado como <strong>${classe}</strong> com <strong>${f2(area)} ha</strong> declarados `;
-  t += `(${f2(mf)} módulo${mf !== 1?'s':''} fiscal${mf!==1?'is':''}), `;
-  t += `está situado no município de <strong>${p.municipio||'Rio Branco'}</strong>, estado do Acre${nomePropr}${tipoRelacao}${classLabel}. `;
-
-  // Contexto APA
-  if(p._apa === 'isf'){
-    t += `O imóvel está inserido na <strong>Área de Proteção Ambiental Igarapé São Francisco</strong> `;
-    t += `(Decreto Estadual nº 12.310, de 14 de julho de 2005), unidade de uso sustentável gerida pela SEMA/AC. `;
-  } else if(p._apa === 'la'){
-    t += `O imóvel está inserido na <strong>Área de Proteção Ambiental Lago do Amapá</strong> `;
-    t += `(Decreto Estadual nº 13.531, de 26 de dezembro de 2005), gerida pela SEMA/AC. `;
-  } else {
-    t += `O imóvel está localizado na área de influência das APAs monitoradas pelo Projeto ${esc(FolhaA4.projeto().projeto_codigo || '')}. `;
-  }
-
-  // Contexto sub-bacia
-  if(p._subbacia && sb){
-    t += `O imóvel pertence à <strong>${p._subbacia}</strong>, que possui área total de ${f2(sb.area)} ha, `;
-    t += `com <strong>${f1(sb.pctDesmat)}% de desmatamento acumulado</strong> (${f2(sb.desmat)} ha) `;
-    t += `e ${f1(sb.pctPreserv)}% de formação florestal remanescente. `;
-    if(sb.pctAppDeg > 0){
-      t += `A APP desta sub-bacia encontra-se <strong>${f1(sb.pctAppDeg)}% degradada</strong> `;
-      t += `(${f2(sb.appAntrop)} ha), configurando risco <strong>${sb.risco.toLowerCase()}</strong> de assoreamento `;
-      t += `dos cursos hídricos. `;
-    }
-    if(sb.restaur > 0){
-      t += `Foram identificadas <strong>${f2(sb.restaur)} ha</strong> como área prioritária para restauração ecológica nesta sub-bacia. `;
-    }
-    const critica = sb.pctDesmat > 15;
-    if(critica) t += `⚠️ Esta sub-bacia encontra-se em <strong>situação crítica</strong> de pressão antrópica, demandando intervenção prioritária. `;
-  } else if(p._subbacia){
-    t += `O imóvel está na ${p._subbacia}. `;
-  }
-
-  // Status CAR
-  const key = _carStatusKey(p.condicao);
-  const statusTextos = {
-    ativo:      'O cadastro ambiental do imóvel encontra-se <strong>ativo e regularizado</strong> no SICAR',
-    aguardando: 'O cadastro ambiental do imóvel <strong>aguarda análise técnica</strong> pelo órgão ambiental competente',
-    analise:    'O cadastro ambiental do imóvel <strong>encontra-se em processo de análise técnica</strong>',
-    outro:      'A situação cadastral do imóvel <strong>requer verificação</strong> no SICAR',
-  };
-  t += `${statusTextos[key]||statusTextos.outro}, com registro datado de ${new Date(p.dat_criacao||Date.now()).toLocaleDateString('pt-BR')}. `;
-  t += `Para diagnóstico socioambiental detalhado, consulte o <em>SeloVerde AC</em> e o <em>SICAR nacional</em>.`;
-  return `<p>${t}</p>`;
-}
+// ── Relatório do CAR: js/mapa-car-relatorio.js (carRelatorioAbrir) ─────────
 
 // ── Aba CAR no Relatório Analítico ────────────────────────────────────────
 function _htmlRelCAR(d){
@@ -7712,6 +6855,7 @@ function togglePainelMobile(){
       class="btn btn-outline" style="font-size:12px;flex:1;display:flex;align-items:center;justify-content:center;gap:4px">
       📌 Marcar
     </button>
+    <button type="button" onclick="carRelatorioAbrir('aberto')" class="btn btn-outline" style="font-size:12px;flex:1">Relatório</button>
     <a id="car-det-link-sicar" href="#" target="_blank" rel="noopener"
       class="btn btn-primary" style="font-size:12px;flex:1;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:4px">
       Ver no SICAR ↗

@@ -265,6 +265,21 @@ Os dados são públicos (INPE e NASA), sem dado pessoal. A chave do DIMA fica nu
   (vai com o CAR, etapa 4). Também o botão "Ver CARs deste assentamento" (depende do CAR por assentamento, D3).
 - Conferência: `tests/mapa/conferir.js` (34 itens).
 
+**Etapa 4 — feita em 28/11/2026:**
+- D1 CAR por UC passa a ser "toca o polígono" (`turf.booleanIntersects`), não mais "centro dentro da UC". D2 por município (pelo
+  município do cadastro no SICAR) e D3 por assentamento (botão "Ver CARs deste assentamento" na janela do PA, contagem AST/IRU).
+  D4 "Incluir o entorno" (retângulo inteiro). Módulo `js/mapa-car-carga.js`. O WFS do SICAR é lido direto do navegador (CORS ok).
+- D8 "Analisar e marcar os visíveis": diagnóstico + PRODES, 3 por vez, cancelável, marca todos.
+- D10 ZEE Fase III no imóvel (`js/mapa-zee-imovel.js`, cópia do `zee-imovel.js` do SIGUC).
+- D11 relatório do CAR refeito na FolhaA4 (`js/mapa-car-relatorio.js`): imóvel aberto, marcados (busca no SICAR os de outra área) ou
+  visíveis (até 150); sintético ou detalhado; com ou sem satélite; responsável técnico que assina; titular só se marcado. Mapas de
+  verdade por `js/mapa-carta.js` (satélite Esri montado no navegador + grade UTM, escala, norte, localização no Acre). A captura de tela
+  com html2canvas saiu.
+- **Ficou para a etapa 5** (dependem da API de dados do SIGUC): D7 análise pelo Código Florestal (ASV do SINAFLOR, focos) e D9
+  embargos IBAMA/IMAC. Também o laudo da UC inteira e o relatório "CAR na UC" do SIGUC.
+- **Sentinel-2 adiado** (28/11/2026): o cadastro no Copernicus travou no captcha. Sem a credencial a tela mostra "ainda não ligado".
+- Conferência: `tests/mapa/conferir.js` (43 itens; o SICAR é falso no teste porque o WFS recusa o navegador "sem tela").
+
 **Defeitos do SIGUC achados no caminho** (o DIMA já saiu corrigido; falta corrigir lá):
 - `data/uc_detalhes.json` é público no site do SIGUC e traz telefone e e-mail pessoal (Gmail) de gestores.
 - MapBiomas: o servidor `/api/geo?svc=tile` responde `cog-http-403` (bucket `mapbiomas-public` fechado). Trocar pela API da

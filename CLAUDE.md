@@ -1505,6 +1505,15 @@ produção em transação desfeita). Catálogo e regras em `docs/tdr/modelos.md`
   institucional; repetir a limpeza ao copiar). O limite do Acre lê o arquivo do site e só usa a API do IBGE de reserva.
   `ccfPopupHTML` (janela de uma camada só) existe para meio físico e ZEE. "Minha localização" usa cache próprio de UCs
   (`_ucGeoGps`): gravar em `_ucGeojson` fazia a aba de UCs pular a montagem do painel.
+  **Etapa 4 (28/11/2026)**: CAR por **UC, município ou assentamento** (`js/mapa-car-carga.js`, `car*`): WFS do SICAR lido direto do
+  navegador (responde com CORS; recusa o navegador "sem tela" dos testes, que usam um SICAR falso); UC/assentamento = retângulo +
+  `turf.booleanIntersects` (toca o limite), município = `cod_municipio_ibge` do cadastro; "Incluir o entorno" = retângulo inteiro;
+  marcados de outra área buscados por `cod_imovel IN (…)`. Cache próprio de UCs (`_carUcGeo`, mesma armadilha do GPS). "Analisar e
+  marcar os visíveis" (3 por vez, cancelável, janelas `car-ov`). **Relatório do CAR** (`js/mapa-car-relatorio.js`, `carRelatorioAbrir`):
+  FolhaA4 com mapa desenhado por **`js/mapa-carta.js`** (`Carta.mapa`: satélite Esri montado num canvas a partir dos tiles, até o nível
+  17, + SVG com grade UTM SIRGAS, escala gráfica e numérica, norte e localização no Acre; camadas recortadas na moldura) — a captura
+  com html2canvas saiu. ZEE Fase III no imóvel por `js/mapa-zee-imovel.js` (`zim*`, cópia do SIGUC). Titular só se a pessoa marcar.
+  `FolhaA4.ajustar` não mede o desenho dentro de `<svg>` (só a caixa dele). Fora (dependem da API do SIGUC): D7 Código Florestal e D9 embargos.
 - **Senha do mapa no servidor** (migração `20261128_mapa_etapa1_a` + `_b_sql_editor`): `_confirmarComSenha(desc, cb, acao)` chama a
   Edge Function **`mapa-confirmar`** (bloqueio `fn_rem_senha_bloqueada_ate`), que emite confirmação de uso único (5 min,
   `mapa_confirmacoes`); a gravação é por RPC que a consome e grava `mapa_pontos_log` pelo banco (`fn_mapa_log`):
@@ -1594,7 +1603,7 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
 ### Relatórios A4 — PADRÃO ÚNICO (⚠️ todo relatório novo, em qualquer tela, segue isto)
 - **Um molde só**: `js/folha-a4.js` (`FolhaA4`) + `css/folha-a4.css`. Usam: os 39 da aba Relatórios (`wrapDoc`), os dois A4 da
   Visão Geral (`abrirRelatorioA4Saldo`, `imprimirPainelSaldo`), os do Remanejamento (`relAbrirPedidoA4`, `relAbrirExtratoA4`) e os
-  do Mapa (relatório CAR `gerarRelatorioCarMarcados`, Relatório Analítico Ambiental `exportarRelPDF`). **Nunca** montar cabeçalho,
+  do Mapa (relatório CAR `carRelatorioAbrir` em `js/mapa-car-relatorio.js`, Relatório Analítico Ambiental `exportarRelPDF`). **Nunca** montar cabeçalho,
   rodapé, logos ou `@page` à mão, nem `<style>` de folha própria.
 - **Cabeçalho** (em toda página): logos do **topo** (Acre, SEMA) à esquerda, logo do **projeto** (Resiliência, versão de fundo claro)
   à direita, título + selo do tema + "Gerado em". **Rodapé** (em toda página): logos dos **parceiros** centralizadas + "Impresso por" +

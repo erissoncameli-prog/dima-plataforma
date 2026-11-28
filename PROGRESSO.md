@@ -5,6 +5,11 @@
 
 ## Estado atual — 28/11/2026
 
+- **Mapa — etapa 4 (CAR) (28/11, noite):** CAR por UC, município ou assentamento (com "incluir o entorno"), "Ver CARs deste
+  assentamento", analisar e marcar todos os visíveis, ZEE no imóvel e **relatório do CAR refeito** na folha A4 com mapas de verdade
+  (satélite, grade UTM, escala, localização). `tests/mapa/conferir.js`: 43 ok. **Falta:** testar com login real (PRODES no relatório,
+  titular); etapa 5 (API do SIGUC: alertas, focos, Código Florestal, embargos). **Sentinel-2 adiado**: o cadastro no Copernicus travou
+  no captcha; retomar quando der (criar conta, cliente OAuth, `CDSE_CLIENT_ID`/`CDSE_CLIENT_SECRET` na Vercel).
 - **Mapa Interativo — migração do Mapa das UCs do SIGUC (28/11, noite).** Inventário validado pelo dono em
   `docs/mapa/inventario-siguc.md` (alertas/focos lidos do SIGUC por API; sem área desenhada, brigadas, ocorrências e estações).
   **Etapa 1 no ar**: medir, minha localização, escala, legenda única, rótulo da imagem, rios do IBGE (BC100 Acre), imagem do

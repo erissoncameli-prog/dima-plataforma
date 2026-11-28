@@ -58,7 +58,8 @@ Fontes servidas pelo Google Fonts (ex.: DM Sans, Fraunces) ... SIL Open Font Lic
   concebido e desenvolvido por Erisson Cameli Santiago e abrangido pela LICENSE.
 - js/mapa-medicao.js, js/mapa-gps.js, js/mapa-kml.js, js/mapa-camadas-config.js,
   js/mapa-camadas.js, js/mapa-comparar.js, api/sentinel.js, api/planet.js,
-  js/mapa-assentamentos.js, js/mapa-zonas.js, js/mapa-meio-fisico.js, js/mapa-zee.js e os
+  js/mapa-assentamentos.js, js/mapa-zonas.js, js/mapa-meio-fisico.js, js/mapa-zee.js,
+  js/mapa-zee-imovel.js, js/mapa-car-carga.js, js/mapa-carta.js, js/mapa-car-relatorio.js e os
   arquivos de data/ preparados pelos scripts do SIGUC (assentamentos, zonas de manejo,
   meio físico, ZEE, detalhes das UCs, limite do Acre):
   vindos do Mapa das UCs do SIGUC-AC (mesmo autor), adaptados ao Mapa Interativo.

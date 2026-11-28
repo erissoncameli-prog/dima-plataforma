@@ -91,7 +91,8 @@
     const passa = () => {
       const corpo = w.querySelector('.doc-body'); if (!corpo) return false
       const lim = w.getBoundingClientRect().right - parseFloat(getComputedStyle(w).paddingRight) + 1
-      return [...corpo.querySelectorAll('*')].some(e => e.getBoundingClientRect().right > lim)
+      // dentro de um <svg> só conta a caixa do próprio svg (ele recorta o desenho na moldura)
+      return [...corpo.querySelectorAll('*')].some(e => !e.ownerSVGElement && e.getBoundingClientRect().right > lim)
     }
     w.querySelectorAll('[data-fa4-zoom]').forEach(e => { e.style.zoom = ''; e.removeAttribute('data-fa4-zoom') })
     w.classList.remove('doc-fit', 'doc-fit-max')
