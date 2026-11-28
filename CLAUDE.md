@@ -980,6 +980,13 @@ Migrações `20261006_pulso_equipe*.sql` (a `_c_perguntas` torna as perguntas pe
 - **Valor obrigatório** (migração `20261020_tdr_valor_obrigatorio`, `trg_tdr_exige_valor`): TDR não nasce sem `valor_brl`/`valor_usd` > 0,
   não apaga o valor e, sem valor, não muda de fase (só para `cancelado`) — `TDR_SEM_VALOR`. Na tela, "Valor R$" é obrigatório no novo TDR.
 - Cartão do TDR = `cardTDR(t)`; diferença negativa TDR × contratos aparece como "Contrato acima do TDR" (mesmo termo do razão).
+  **Redesenho 29/11/2026**: linha do tempo `.td-tl` com a **data em que entrou em cada fase** (`tdFasesDatas(t)`: última troca em
+  `tdr_acoes.status_novo`, embutida na lista como `fases_reg:tdr_acoes(status_novo,criado_em)`, com "N×" se entrou mais de uma vez;
+  sem registro: rascunho = `criado_em`, licitação = `dt_licitacao`, contratado = `dt_contratacao`; correção sem registro num TDR que tem
+  registros = "não houve"); "há N dias" na fase atual e dias do rascunho ao contrato. Valores numa faixa sem caixas (`.td-din`, acima do
+  TDR em texto âmbar). Contrato em uma linha (`.td-ctr`: número/fornecedor · barra de 4 px + % utilizado · situação + total; legenda
+  embaixo). Celular: linha do tempo rola de lado e abre na fase atual. Conferir: `NODE_PATH=<siguc-ac>/node_modules PW_CANAL=msedge
+  node tests/tdr-cartao/conferir.js` (banco falso; imagens em `tests/tdr-cartao/saida/`).
 - **TDR cancelado** no cartão: cartão neutro, selo `.td-selo-fase` vermelho sólido com X e texto em vermelho (`--td-canc`), sem opacidade;
   no lugar da barra de fases, data/motivo/pedido do cancelamento `efetivado` (`cancFeitos`, carregado junto com `cancVivos`); valor R$/US$
   riscado (`.td-riscado`) + "Valor liberado — não compromete mais o saldo da atividade".

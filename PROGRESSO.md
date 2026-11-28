@@ -5,6 +5,10 @@
 
 ## Estado atual — 28/11/2026
 
+- **TDRs — cartão redesenhado (29/11):** linha do tempo com a data de cada fase (de `tdr_acoes`), valores numa faixa sem caixas e
+  contrato em uma linha compacta com barra fina. Só tela (`pages/tdrs.html`, `css/tdrs.css`), nada no banco. Conferido com banco falso
+  (`tests/tdr-cartao/conferir.js`, computador/celular × claro/escuro). **Falta:** olhar com dados reais (TDRs antigos sem registro de fase
+  mostram "—").
 - **Mapa — etapa 5 (dados do SIGUC) (28/11, noite):** API somente leitura no SIGUC (`api-dados-ambientais`, migration 369, já
   aplicada e publicada) e ponte `siguc-dados` no DIMA (publicada; chave criada no banco do DIMA). Aba **Monitoramento** (alertas DETER,
   focos, filtros, resumo, atualização a cada 5 min, análise do alerta), **linha do tempo** e Código Florestal + embargos no relatório do

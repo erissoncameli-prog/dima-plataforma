@@ -572,7 +572,7 @@ function seletorTema(){
 
 async function carregar(){
   try{
-    let tdrQuery=db.from('tdrs').select(`*,atividades(id,codigo,nome_pt,responsavel_id,responsavel:usuarios!atividades_responsavel_id_fkey(id,nome_completo)),fornecedores(nome,tipo),contratos(id,numero,valor_total_brl,valor_utilizado_brl,valor_comprometido_brl,saldo_brl,status,fornecedores(nome,tipo,cpf_cnpj))`)
+    let tdrQuery=db.from('tdrs').select(`*,atividades(id,codigo,nome_pt,responsavel_id,responsavel:usuarios!atividades_responsavel_id_fkey(id,nome_completo)),fornecedores(nome,tipo),contratos(id,numero,valor_total_brl,valor_utilizado_brl,valor_comprometido_brl,saldo_brl,status,fornecedores(nome,tipo,cpf_cnpj)),fases_reg:tdr_acoes(status_novo,criado_em)`)
       .order('criado_em',{ascending:false});
 
     // Técnico: vê TDRs que criou OU cujas atividades ele é responsável OU substituto
@@ -747,6 +747,27 @@ function popularFiltroResp(){
 
 // Status antigos → fase atual da linha do tempo
 const TD_STATUS_NORM={enviado_unesco:'em_revisao_unesco',retorno_unesco:'em_revisao_unesco',revisao_interna:'submetido',ajustes:'pendente_correcao'};
+// Nome curto de cada fase na linha do tempo do cartão (o nome inteiro vai no title)
+const TD_FASE_CURTA={rascunho:'Rascunho',submetido:'Submetido',pendente_correcao:'Correção',em_avaliacao:'Avaliação',em_revisao_unesco:'UNESCO',aprovado:'Aprovado',em_licitacao:'Licitação',contratado:'Contratado'};
+// Data em que o TDR entrou em cada fase: a última troca registrada em tdr_acoes (status_novo) e quantas vezes entrou.
+// Sem registro: rascunho = criação do TDR; licitação/contratado = datas gravadas no próprio TDR.
+function tdFasesDatas(t){
+  const r={};
+  (t.fases_reg||[]).forEach(a=>{
+    if(!a.status_novo||!a.criado_em) return;
+    const f=TD_STATUS_NORM[a.status_novo]||a.status_novo;
+    if(!FASES.includes(f)) return;
+    const d=new Date(a.criado_em);
+    if(!r[f]) r[f]={data:d,vezes:1};
+    else { r[f].vezes++; if(d>r[f].data) r[f].data=d; }
+  });
+  const dia=s=>s?new Date(String(s).length===10?s+'T12:00:00':s):null;
+  if(!r.rascunho&&t.criado_em) r.rascunho={data:dia(t.criado_em),vezes:1};
+  if(!r.em_licitacao&&t.dt_licitacao) r.em_licitacao={data:dia(t.dt_licitacao),vezes:1};
+  if(!r.contratado&&t.dt_contratacao) r.contratado={data:dia(t.dt_contratacao),vezes:1};
+  return r;
+}
+function tdDataCurta(d){ return d?d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'}):'—'; }
 
 function filtrar(){
   const b=document.getElementById('busca').value.toLowerCase();
@@ -768,6 +789,9 @@ function filtrar(){
   const el=document.getElementById('lista');
   if(!f.length){el.innerHTML=`<div class="empty-state"><div class="empty-state-icon">◧</div><div class="empty-state-msg">Nenhum TDR encontrado.</div></div>`;return;}
   el.innerHTML=f.map(cardTDR).join('');
+  // celular: a linha do tempo rola de lado — abre com a fase atual à vista
+  el.querySelectorAll('.td-tl').forEach(tl=>{ if(tl.scrollWidth<=tl.clientWidth) return;
+    const a=tl.querySelector('.td-tl-p.atual'); if(a) tl.scrollLeft=a.offsetLeft-tl.clientWidth/2+a.offsetWidth/2; });
 }
 
 function cardTDR(t){
@@ -783,37 +807,61 @@ function cardTDR(t){
     :ehDrive?`<span class="td-info">${tdIc('link')}Google Drive</span>`
     :`<span class="td-ok">${tdIc('clipe')}Documento no sistema</span>`;
 
-  // Fase: "Fase N de 8 · Rótulo" + barra segmentada (cancelado: data, motivo e pedido no lugar da barra)
+  // Fase: "Fase N de 8 · Rótulo" + linha do tempo com a data em que entrou em cada fase
+  // (cancelado: data, motivo e pedido do cancelamento no lugar da linha do tempo)
   const canc=st==='cancelado';
   const ef=canc?cancFeitos[t.id]:null;
-  const fase=canc
-    ?`<div class="td-canc-info">${ef?`<b>Cancelado em ${fmtData(ef.efetivado_em)}</b> · ${esc(CAN_MOTIVOS[ef.motivo_tipo]||ef.motivo_tipo||'')} · pedido ${esc(ef.numero)}`:'<b>Cancelado</b>'}</div>`
-    :fi<0
-    ?`<div class="td-fase"><div class="td-fase-tx"><span><b>${esc(rotulo)}</b></span></div></div>`
-    :`<div class="td-fase" title="${FASES.map(x=>FASES_LABELS[x]).join(' → ')}">
-        <div class="td-fase-tx"><span>Fase <b>${fi+1} de ${FASES.length} · ${esc(rotulo)}</b></span>
-          ${fi<FASES.length-1?`<span>próxima: ${FASES_LABELS[FASES[fi+1]]}</span>`:''}</div>
-        <div class="td-seg" aria-hidden="true">${FASES.map((_,i)=>`<span class="${i<fi?'feito':i===fi?'atual':''}"></span>`).join('')}</div>
+  let fase;
+  if(canc){
+    fase=`<div class="td-canc-info">${ef?`<b>Cancelado em ${fmtData(ef.efetivado_em)}</b> · ${esc(CAN_MOTIVOS[ef.motivo_tipo]||ef.motivo_tipo||'')} · pedido ${esc(ef.numero)}`:'<b>Cancelado</b>'}</div>`;
+  }else if(fi<0){
+    fase=`<div class="td-fase"><div class="td-fase-tx"><span><b>${esc(rotulo)}</b></span></div></div>`;
+  }else{
+    const dts=tdFasesDatas(t);
+    const dAtual=dts[st]?.data;
+    const dIni=dts.rascunho?.data;
+    const dias=(a,b)=>Math.max(0,Math.round((b-a)/864e5));
+    const tempo=st==='contratado'
+      ?(dIni&&dAtual?`${dias(dIni,dAtual)} dias do rascunho ao contrato`:'')
+      :(dAtual?(()=>{const n=dias(dAtual,new Date());return n===0?'desde hoje':`há ${n} dia${n>1?'s':''}`;})():'');
+    const passos=FASES.map((f,i)=>{
+      const r=dts[f];
+      const nome=FASES_LABELS[f];
+      let cl, dt, tit;
+      if(i===fi){ cl='atual'; dt=r?tdDataCurta(r.data):'—'; tit=r?`${nome}: desde ${fmtData(r.data)}`:`${nome}: data não registrada`; }
+      else if(i<fi&&r){ cl='feito'; dt=tdDataCurta(r.data); tit=`${nome}: ${fmtData(r.data)}${r.vezes>1?` (última de ${r.vezes} vezes)`:''}`; }
+      else if(i<fi&&f==='pendente_correcao'&&(t.fases_reg||[]).some(a=>a.status_novo)){ cl='pulou'; dt='não houve'; tit='Não foi devolvido para correção'; }
+      else if(i<fi){ cl='feito'; dt='—'; tit=`${nome}: data não registrada`; }
+      else { cl=''; dt='—'; tit=`${nome}: ainda não chegou`; }
+      if(i>fi&&r){ dt=tdDataCurta(r.data); tit=`${nome}: passou em ${fmtData(r.data)} e voltou`; }
+      const vezes=r&&r.vezes>1?` <span class="td-tl-vz">${r.vezes}×</span>`:'';
+      return `<li class="td-tl-p ${cl}" title="${esc(tit)}"><span class="td-tl-d" aria-hidden="true">${cl==='feito'||(cl==='atual'&&i===FASES.length-1)?tdIc('check'):''}</span><span class="td-tl-n">${TD_FASE_CURTA[f]||nome}${vezes}</span><span class="td-tl-dt">${dt}</span><span class="sr-only">${esc(tit)}</span></li>`;
+    }).join('');
+    fase=`<div class="td-fase">
+        <div class="td-fase-tx"><span>Fase <b>${fi+1} de ${FASES.length} · ${esc(rotulo)}</b>${dAtual?(st==='contratado'?` em ${fmtData(dAtual)}`:` ${tempo}`):''}</span>
+          ${fi<FASES.length-1?`<span>próxima: ${FASES_LABELS[FASES[fi+1]]}</span>`:(tempo?`<span>${tempo}</span>`:'')}</div>
+        <ol class="td-tl" aria-label="Linha do tempo das fases">${passos}</ol>
       </div>`;
+  }
 
-  // Valores: TDR, dólar, cotação e diferença TDR × contratos
+  // Valores: TDR, dólar, cotação e diferença TDR × contratos (uma faixa, sem caixas)
   const conts=t.contratos||[];
   let dif='';
   if(conts.length){
     const totalContratos=conts.reduce((s,c)=>s+parseFloat(c.valor_total_brl||0),0);
     const delta=parseFloat(t.valor_brl||0)-totalContratos;
     dif=delta<0
-      ?`<div class="td-acima" title="Contratos somam mais que o valor do TDR — o excedente entra no razão como compromisso da atividade"><small>Contrato acima do TDR</small><b>${fmtBRL(-delta)}</b></div>`
+      ?`<div class="td-acima" title="Contratos somam mais que o valor do TDR — o excedente entra no razão como compromisso da atividade"><small>${tdIc('alerta')}Contrato acima do TDR</small><b>+ ${fmtBRL(-delta)}</b></div>`
       :`<div class="td-sobra" title="Valor do TDR menos o total dos contratos"><small>Saldo do TDR</small><b>${fmtBRL(delta)}</b></div>`;
   }
   const valores=`<div class="td-din${canc?' td-riscado':''}">
-      <div><small>Valor do TDR</small><b>${t.valor_brl?fmtBRL(t.valor_brl):'—'}</b></div>
+      <div class="td-din-pri"><small>Valor do TDR</small><b>${t.valor_brl?fmtBRL(t.valor_brl):'—'}</b></div>
       <div><small>Em dólar</small><b>${t.valor_usd?fmtUSD(t.valor_usd):'—'}</b></div>
-      ${t.cotacao_registro?`<div><small>Cotação</small><b>R$ ${parseFloat(t.cotacao_registro).toFixed(2)}</b></div>`:''}
+      ${t.cotacao_registro?`<div><small>Cotação</small><b>R$ ${parseFloat(t.cotacao_registro).toFixed(2).replace('.',',')}</b></div>`:''}
       ${dif}
     </div>${canc?'<p class="td-canc-nota">Valor liberado — não compromete mais o saldo da atividade</p>':''}`;
 
-  // Contratos vinculados
+  // Contratos vinculados: uma linha compacta por contrato (barra fina + legenda pequena)
   const ctrs=!conts.length?'':`<div class="td-ctrs" onclick="event.stopPropagation()">${conts.map(c=>{
     const total=parseFloat(c.valor_total_brl||0);
     const utilizado=parseFloat(c.valor_utilizado_brl||0);
@@ -824,17 +872,18 @@ function cardTDR(t){
     const clSaldo=saldo<0?'neg':saldo<total*0.1?'baixo':'';
     const forn=c.fornecedores;
     return `<div class="td-ctr">
-      <div class="td-ctr-cab">
-        <span><b>Contrato ${esc(c.numero)}</b>${forn?` · <span class="td-forn" title="${esc((forn.cpf_cnpj||'').toString())}">${esc(forn.nome||'')}${forn.tipo?` (${esc(forn.tipo)})`:''}</span>`:''}</span>
-        <span class="td-ctr-tot">${fmtBRL(total)} · ${esc(c.status||'')}</span>
+      <div class="td-ctr-id"><span class="td-ctr-ic">${tdIc('documento')}</span><b>Contrato ${esc(c.numero)}</b>${forn?`<span class="td-forn" title="${esc((forn.cpf_cnpj||'').toString())}"> · ${esc(forn.nome||'')}${forn.tipo?` (${esc(forn.tipo)})`:''}</span>`:''}</div>
+      <div class="td-ctr-uso">
+        <div class="td-barra" role="img" aria-label="Utilizado ${Math.round(pctUtil)}%, comprometido ${Math.round(pctComp)}% do contrato">
+          <span class="comp" style="width:${pctComp.toFixed(1)}%"></span><span class="util" style="width:${pctUtil.toFixed(1)}%"></span>
+        </div>
+        <small>${Math.round(pctUtil)}% utilizado</small>
       </div>
-      <div class="td-barra" role="img" aria-label="Utilizado ${Math.round(pctUtil)}%, comprometido ${Math.round(pctComp)}% do contrato">
-        <span class="comp" style="width:${pctComp.toFixed(1)}%"></span><span class="util" style="width:${pctUtil.toFixed(1)}%"></span>
-      </div>
+      <div class="td-ctr-tot"><span class="td-ctr-st">${esc(c.status||'')}</span><b>${fmtBRL(total)}</b></div>
       <div class="td-leg">
-        <span><i style="background:var(--ok)"></i>Utilizado <b>${fmtBRL(utilizado)}</b></span>
-        <span><i style="background:var(--alerta);opacity:.5"></i>Comprometido <b>${fmtBRL(comprometido)}</b></span>
-        <span class="${clSaldo}"><i style="background:var(--bg-2);box-shadow:inset 0 0 0 1px var(--lin-forte)"></i>Saldo <b>${fmtBRL(saldo)}</b></span>
+        <span><i class="u"></i>Utilizado <b>${fmtBRL(utilizado)}</b></span>
+        <span><i class="c"></i>Comprometido <b>${fmtBRL(comprometido)}</b></span>
+        <span class="${clSaldo}"><i class="s"></i>Saldo <b>${fmtBRL(saldo)}</b></span>
       </div>
     </div>`;
   }).join('')}</div>`;
