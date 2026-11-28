@@ -1,6 +1,6 @@
 # TDR — modelos oficiais PF e PJ · catálogo de seções (contrato da Fase 2)
 
-Status: **catálogo proposto (29/11/2026)** a partir dos dois modelos enviados pelo dono. Nada implementado ainda.
+Status: **Fase 2a em produção (29/11/2026)**: modelos, seções, conferência e passagem no banco (migração `20261129_tdr_02_modelos`); Fase 2b (editores) e 2c (PJ serviços) a fazer.
 Complementa `docs/tdr/plano-construcao.md` (abordagem A; Fases 0 e 1 em produção).
 
 Fontes:

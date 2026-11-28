@@ -1,4 +1,8 @@
-/* ── TDR · aba Documento (Fase 1 de docs/tdr/plano-construcao.md, migração 20261129_tdr_01_documento) ──
+/* ── TDR · aba Documento (Fases 1 e 2a de docs/tdr/plano-construcao.md; migrações 20261129_tdr_01_documento e _02_modelos) ──
+   Fase 2a: TDR no modelo oficial (PF = edital de consultor individual; PJ bens = convite de licitação) mostra as seções
+   numeradas do modelo — texto, quadros, tabelas, marcações e textos fixos da UNESCO (só leitura; quadros e tabelas se
+   editam na Fase 2b) — e as pendências de fn_tdr_doc_conferir. TDR no modelo provisório oferece "Passar para o modelo
+   oficial" (fn_tdr_doc_migrar), que grava uma revisão nova.
    Mostra o texto vigente (revisão numerada com SHA-256), as propostas de alteração (decidir, recusar,
    retirar), os comentários por seção (responder, resolver), as revisões (comparar duas), os arquivos e a
    trilha de eventos. Tudo vem de fn_tdr_doc_historico; toda gravação é por função do banco
@@ -20,7 +24,82 @@
     return d.toLocaleDateString('pt-BR',{timeZone:'America/Rio_Branco'})+' às '+d.toLocaleTimeString('pt-BR',{timeZone:'America/Rio_Branco',hour:'2-digit',minute:'2-digit',second:'2-digit'}); };
   const quem = n => esc(n || 'Sistema (carga inicial)');
   const curto = h => h ? `<span class="td-mono" title="${esc(h)}">${esc(h.slice(0,12))}…</span>` : '<span class="td-peq">—</span>';
-  const tituloSec = c => ((D.doc?.modelo||[]).find(m=>m.codigo===c)||{}).titulo || c || 'Documento todo';
+  const secModelo = c => (D.doc?.modelo||[]).find(m=>m.codigo===c) || null;
+  const tituloSec = c => { const m = secModelo(c); return m ? (m.numero ? m.numero+' · ' : '') + m.titulo : (c || 'Documento todo'); };
+  const brl = v => v==null||v==='' ? '—' : Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const vazio = '<span class="td-peq">—</span>';
+
+  // destino do texto antigo na passagem para o modelo oficial — igual a fn_tdr_doc_migrar (campo_cache das seções novas)
+  const DESTINO = {
+    pf_ci_produto: { objeto:'1.1 · Objeto', escopo:'1.4 · Necessidade da consultoria', formacao:'5.1.1 · Formação acadêmica',
+      experiencia:'5.1.2 · Experiência profissional', area_atuacao:'Quadro de dados · Área de atuação', _sobra:'1.8 · Outras previsões (marcado para revisar)' },
+    pj_bens: { objeto:'1 · Objeto', escopo:'3 · Escopo', _sobra:'3 · Escopo (marcado para revisar)' },
+  };
+  const PARTE = { quadro:'Quadro de dados (não vai para o edital publicado)', edital:'Edital', fixos:'Textos e formulários oficiais da UNESCO' };
+
+  // valor de um campo de quadro (auto = vem do cadastro ou da geração do arquivo)
+  function valorCampo(f, d){
+    if (f.tipo==='auto') return f.regra==='valor_tdr' ? esc(brl(D.doc?.tdr?.valor_brl)) + ' <span class="td-peq">(do cadastro)</span>'
+      : f.regra==='prazo_licitacao' ? '<span class="td-peq">Vem da rodada de licitação</span>' : '<span class="td-peq">Gerada no arquivo do edital</span>';
+    const v = d?.[f.chave];
+    if (f.tipo==='simnao') return v===true ? 'Sim' : v===false ? 'Não' : vazio;
+    if (v==null || v==='') return vazio;
+    return esc(String(v)) + (f.sufixo ? ' <span class="td-peq">'+esc(f.sufixo)+'</span>' : '');
+  }
+  const tabela = (cab, linhas, pe) => `<div class="tbl-wrap"><table class="tbl td-doc-tbl"><thead><tr>${cab.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead>
+    <tbody>${linhas.join('') || `<tr><td colspan="${cab.length}" class="td-peq">Nenhuma linha ainda.</td></tr>`}</tbody>${pe?`<tfoot>${pe}</tfoot>`:''}</table></div>`;
+
+  // corpo (só leitura) de uma seção que não é texto
+  function blocoDados(m, s){
+    const d = s?.dados || {}, e = m.esquema || {};
+    switch (m.tipo){
+      case 'campos': return `<dl class="td-doc-kv">${(e.campos||[]).map(f=>`<dt>${esc(f.rotulo)}${f.obrigatorio?' *':''}</dt><dd>${valorCampo(f,d)}</dd>`).join('')}</dl>`;
+      case 'tabela_produtos': {
+        const L = d.linhas||[], tot = L.reduce((a,l)=>a+(+l.valor_brl||0),0);
+        return (d.intro?`<div class="td-doc-txt td-peq">${esc(d.intro)}</div>`:'') + tabela(['Produto','Atividades','Entrega (dias)','Valor'],
+          L.map(l=>`<tr><td>${esc(l.titulo||'')}</td><td>${(Array.isArray(l.atividades)?l.atividades:[l.atividades].filter(Boolean)).map(a=>esc(a)).join('<br>')}</td><td class="td-mono">${esc(String(l.prazo_dias??''))}</td><td class="td-mono">${esc(brl(l.valor_brl))}</td></tr>`),
+          L.length?`<tr><th colspan="3">Total (valor do TDR: ${esc(brl(D.doc?.tdr?.valor_brl))})</th><th class="td-mono">${esc(brl(tot))}</th></tr>`:'');
+      }
+      case 'tabela_criterios': {
+        const L = d.linhas||[], tot = L.reduce((a,l)=>a+(+l.pontos||0),0);
+        return (d.intro?`<div class="td-doc-txt td-peq">${esc(d.intro)}</div>`:'') + tabela(['Item','Descritivo','Faixas','Pontos'],
+          L.map(l=>`<tr><td class="td-mono">${esc(l.item||'')}</td><td><span class="td-peq">${esc(l.grupo||'')} · ${l.tipo==='obrigatorio'?'obrigatório':'desejável'}</span><br>${esc(l.descritivo||'')}</td>
+            <td>${(l.faixas||[]).map(x=>`${esc(String(x.pontos))} pts (${esc(String(x.pct))}%) — ${esc(x.rotulo||'')}`).join('<br>')}</td><td class="td-mono">${esc(String(l.pontos??''))}</td></tr>`),
+          `<tr><th colspan="3">Total (precisa somar 100; abaixo de 70% desclassifica)</th><th class="td-mono">${esc(String(tot))}</th></tr>`);
+      }
+      case 'tabela_lotes': {
+        const Ls = d.lotes||[];
+        if (!Ls.length) return '<div class="td-peq">Nenhum lote cadastrado ainda.</div>';
+        return Ls.map(lo=>`<div class="td-doc-sub"><strong>${esc(lo.nome||'Lote')}</strong>${tabela(['Descrição','Característica','Qtd.','Unidade'],
+          (lo.itens||[]).map(i=>`<tr><td>${esc(i.descricao||'')}</td><td>${esc(i.caracteristica||'')}</td><td class="td-mono">${esc(String(i.qtd??''))}</td><td>${esc(i.unidade||'')}</td></tr>`))}</div>`).join('');
+      }
+      case 'tabela_entregas':
+        return tabela(['Lote','Atividade principal','Prazo (dias)','Endereço de entrega'],
+          (d.linhas||[]).map(l=>`<tr><td>${esc(l.lote||'')}</td><td>${esc(l.atividade||'')}</td><td class="td-mono">${esc(String(l.prazo_dias??''))}</td><td>${esc(l.endereco||'')}</td></tr>`))
+          + (d.observacoes?`<div class="td-doc-txt td-peq">${esc(d.observacoes)}</div>`:'');
+      case 'tabela_riscos':
+        return tabela(['Risco','Impacto','Probabilidade','Controles','Mitigação','Responsável'],
+          (d.linhas||[]).map(l=>`<tr><td>${esc(l.risco||'')}</td><td>${esc(l.impacto||'')}</td><td>${esc(l.probabilidade||'')}</td><td>${esc(l.controles||'')}</td><td>${esc(l.acoes||'')}</td><td>${esc(l.responsavel||'')}</td></tr>`));
+      case 'marcacoes':
+        return `<ul class="td-doc-marc">${(e.itens||[]).map(it=>{ const v = d[it.chave]||{};
+          const ps = (it.parametros||[]).map(p=>{ const x = v[p.chave]; return `${esc(p.rotulo)}: ${Array.isArray(x)?(x.length?esc(x.join(' + ')):'—'):esc(String(x??'—'))}`; }).join(' · ');
+          return `<li><span class="${v.aplicavel?'td-doc-ok':'td-doc-mudo'}">${tdIc(v.aplicavel?'check':'xcirc')}${v.aplicavel?'Aplica-se':'Não se aplica'}</span> <strong>${esc(it.rotulo)}</strong>${v.aplicavel&&ps?`<div class="td-peq">${ps}</div>`:''}</li>`; }).join('')}</ul>`;
+      default: return '';
+    }
+  }
+
+  // texto de uma seção para comparar revisões (quadro e tabela viram linhas "chave: valor")
+  function textoDe(s){
+    if (!s) return '';
+    if (s.texto != null) return s.texto;
+    const lin = [];
+    const anda = (v, p) => { if (v==null) return;
+      if (Array.isArray(v)) v.forEach((x,i)=>anda(x, p+'['+(i+1)+']'));
+      else if (typeof v==='object') Object.keys(v).forEach(k=>anda(v[k], p?p+'.'+k:k));
+      else lin.push(p+': '+v); };
+    anda(s.dados||{}, '');
+    return lin.join('\n');
+  }
 
   // diferença por palavra (LCS); texto grande cai no "antes / depois"
   function diff(a, b){
@@ -114,10 +193,10 @@
     [...(A.conteudo.secoes||[]), ...(B.conteudo.secoes||[])].forEach(s=>secs.set(s.codigo, s.titulo));
     let h = '', iguais = 0;
     secs.forEach((tit, cod) => {
-      const ta = ((A.conteudo.secoes||[]).find(s=>s.codigo===cod)||{}).texto||'';
-      const tb = ((B.conteudo.secoes||[]).find(s=>s.codigo===cod)||{}).texto||'';
+      const ta = textoDe((A.conteudo.secoes||[]).find(s=>s.codigo===cod));
+      const tb = textoDe((B.conteudo.secoes||[]).find(s=>s.codigo===cod));
       if(ta===tb){ iguais++; return; }
-      h += `<div class="td-doc-cart"><strong>${esc(tit||cod)}</strong><div class="td-doc-diff">${diff(ta, tb)}</div></div>`;
+      h += `<div class="td-doc-cart"><strong>${esc(secModelo(cod)?tituloSec(cod):(tit||cod))}</strong><div class="td-doc-diff">${diff(ta, tb)}</div></div>`;
     });
     return (h || '<div class="td-peq">As duas revisões têm o mesmo texto.</div>') + (h&&iguais?`<div class="td-peq">${iguais} seção(ões) sem mudança.</div>`:'');
   }
@@ -132,27 +211,73 @@
     const comoEdita = pode.direta ? 'Você edita o texto direto na aba de campos: cada salvamento vira uma revisão nova com seu nome, a data e a hora.'
       : pode.propor ? 'Você propõe alterações pela aba de campos; quem decide aceita ou recusa aqui.'
       : 'Nesta fase você não altera o texto.';
-    const secoes = (r?.conteudo?.secoes||[]).map(s => {
-      const nC = (doc.comentarios||[]).filter(c=>c.secao===s.codigo&&!c.pai_id&&!c.resolvido_em).length;
-      return `<section class="td-doc-sec" id="ds-${esc(s.codigo)}">
-        <div class="td-lin" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-          <h4 class="td-doc-sec-tit">${esc(s.titulo||s.codigo)}${nC?` <span class="td-doc-selo td-doc-al">${nC} comentário(s) aberto(s)</span>`:''}</h4>
-          ${pode.comentar?`<button class="btn btn-sm btn-secondary" onclick="TdrDoc.abrirComentario('${esc(s.codigo)}')">${tdIc('balao')}Comentar</button>`:''}
-        </div>
+    const oficial = !!doc.modelo_info?.oficial;
+    const cabSec = (cod, tit, nivel, extra) => {
+      const nC = (doc.comentarios||[]).filter(c=>c.secao===cod&&!c.pai_id&&!c.resolvido_em).length;
+      return `<div class="td-lin" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <h4 class="td-doc-sec-tit${nivel>1?' td-doc-n'+Math.min(nivel,3):''}">${esc(tit)}${extra||''}${nC?` <span class="td-doc-selo td-doc-al">${nC} comentário(s) aberto(s)</span>`:''}</h4>
+          ${pode.comentar?`<button class="btn btn-sm btn-secondary" onclick="TdrDoc.abrirComentario('${esc(cod)}')">${tdIc('balao')}Comentar</button>`:''}
+        </div>`;
+    };
+    const rodSec = cod => `<div id="ds-form-${esc(cod)}" hidden></div>${threads(cod)}`;
+    let secoes;
+    if (!oficial) {
+      secoes = (r?.conteudo?.secoes||[]).map(s => `<section class="td-doc-sec" id="ds-${esc(s.codigo)}">
+        ${cabSec(s.codigo, s.titulo||s.codigo, 1)}
         <div class="td-doc-txt">${s.texto?esc(s.texto):'<span class="td-peq">(em branco)</span>'}</div>
-        <div id="ds-form-${esc(s.codigo)}" hidden></div>
-        ${threads(s.codigo)}
-      </section>`;
-    }).join('');
+        ${rodSec(s.codigo)}</section>`).join('');
+    } else {
+      const pendSec = new Set((doc.conferencia||[]).map(c=>c.secao));
+      const trTit = doc.modelo_info.tipo_tdr==='PF' ? 'Anexo I — Termo de Referência' : 'Anexo VI — Termo de Referência';
+      let parteAnt = null;
+      secoes = (doc.modelo||[]).map(m => {
+        const s = (r?.conteudo?.secoes||[]).find(x=>x.codigo===m.codigo);
+        let cab = '';
+        if (m.parte !== parteAnt) { const pt = m.parte==='tr' ? trTit : PARTE[m.parte]; if (pt) cab = `<h3 class="td-doc-parte">${esc(pt)}</h3>`; parteAnt = m.parte; }
+        const tit = (m.numero ? m.numero+' · ' : '') + m.titulo;
+        if (m.tipo==='titulo') return cab + `<h4 class="td-doc-sec-tit td-doc-tit-grupo">${esc(tit)}</h4>`;
+        if (m.tipo==='fixo') return cab + `<details class="td-doc-sec td-doc-fixo" id="ds-${esc(m.codigo)}"><summary><strong>${esc(tit)}</strong>
+            <span class="td-peq">${tdIc('cadeado')} texto oficial, igual em todo TDR deste modelo</span></summary>
+            <div class="td-doc-txt td-peq">${esc(m.texto_padrao||m.orientacao||'')}</div></details>`;
+        if (m.tipo==='auto') return cab + `<section class="td-doc-sec" id="ds-${esc(m.codigo)}"><h4 class="td-doc-sec-tit${m.nivel>1?' td-doc-n2':''}">${esc(tit)}</h4>
+            <div class="td-peq">${tdIc('info')} ${esc(m.orientacao||'Gerado automaticamente.')}</div></section>`;
+        const sel = pendSec.has(m.codigo) ? ` <span class="td-doc-selo td-doc-al">${tdIc('alerta')}pendência</span>` : '';
+        const corpo = m.tipo==='texto'
+          ? `<div class="td-doc-txt">${s?.texto?esc(s.texto):'<span class="td-peq">(em branco)</span>'}</div>`
+          : blocoDados(m, s) + `<div class="td-peq">${tdIc('cadeado')} Este quadro se edita na próxima etapa (Fase 2b); por enquanto, comente o que precisa mudar.</div>`;
+        return cab + `<section class="td-doc-sec" id="ds-${esc(m.codigo)}">
+          ${cabSec(m.codigo, tit, m.nivel, sel)}
+          ${m.orientacao?`<div class="td-peq">${esc(m.orientacao)}</div>`:''}
+          ${corpo}${rodSec(m.codigo)}</section>`;
+      }).join('');
+    }
+
+    // passagem para o modelo oficial (só no provisório) e pendências do modelo
+    const destinos = doc.modelos_destino||[];
+    const blocoMigrar = !oficial && destinos.length ? `<div class="td-doc-cart" id="dmig">
+        <div class="td-lin" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <strong class="td-lin" style="gap:6px">${tdIc('info')}Modelo oficial disponível</strong>
+          ${pode.migrar?`<button class="btn btn-sm btn-primary" onclick="TdrDoc.abrirMigrar()">Passar para o modelo oficial</button>`:''}
+        </div>
+        <div class="td-peq">Este TDR ainda usa os campos antigos. O modelo oficial ${destinos.map(x=>'<strong>'+esc(x.nome)+'</strong>').join(' ou ')}
+          traz as seções numeradas, os quadros e os textos padrão da UNESCO.${pode.migrar?'':' Quem elabora o TDR ou a coordenação faz a passagem, na elaboração ou na avaliação interna.'}</div>
+        <div id="dmig-form" hidden></div></div>` : '';
+    const conf = doc.conferencia||[];
+    const blocoConf = oficial ? (conf.length ? `<details class="td-doc-det" open><summary>${tdIc('alerta')} Pendências do modelo (${conf.length})</summary>
+        <ul class="td-doc-conf">${conf.map(c=>`<li><a href="#ds-${esc(c.secao)}" onclick="document.getElementById('ds-${esc(c.secao)}')?.scrollIntoView({behavior:'smooth',block:'start'});return false">${esc(tituloSec(c.secao))}</a> — ${esc(c.msg)}</li>`).join('')}</ul>
+        <div class="td-peq">Por enquanto as pendências só avisam; a partir da Fase 2b o TDR não é submetido com pendência.</div></details>`
+      : `<div class="td-peq td-doc-ok">${tdIc('check')} Nenhuma pendência no modelo.</div>`) : '';
     const nrev = (doc.revisoes||[]).length;
     const opt = v => (doc.revisoes||[]).map(x=>`<option value="${x.numero}" ${x.numero===v?'selected':''}>Revisão ${x.numero}</option>`).join('');
     return `<div class="td-doc">
       <div class="td-doc-topo">
         <div><strong>Revisão ${r.numero}</strong> · SHA-256 ${curto(r.sha256)} · ${quem(r.autor)} · ${dt(r.criado_em)}</div>
+        <div class="td-peq">Modelo: <strong>${esc(doc.modelo_info?.nome||'Modelo provisório')}</strong>${doc.modelo_info?.oficial?' · versão '+esc(String(doc.modelo_info.versao)):''}</div>
         ${marcos.length?`<div class="td-lin" style="flex-wrap:wrap;gap:6px">${marcos.slice(0,4).map(m=>`<span class="td-doc-selo">${tdIc('check')}${esc(FASE[m.detalhes.para]||m.detalhes.para)} · rev. ${m.revisao}</span>`).join('')}</div>`:''}
         <div class="td-peq">${tdIc('info')} ${esc(comoEdita)} Nada aqui se apaga: proposta recusada, comentário resolvido e arquivo antigo continuam no histórico.</div>
       </div>
 
+      ${blocoMigrar}${blocoConf}
       <h3 class="td-doc-h">Propostas pendentes (${pend.length})</h3>
       ${pend.map(cartProposta).join('') || '<div class="td-peq">Nenhuma proposta aguardando decisão.</div>'}
 
@@ -193,7 +318,7 @@
     await abrirTDR(id);
     document.getElementById('tab-btn-documento')?.click();
   }
-  const erroTxt = e => String(e?.message||e||'Erro').replace(/^(TDR_DOC|DOCUMENTO_ALTERADO|PROPOSTAS_PENDENTES):\s*/,'');
+  const erroTxt = e => String(e?.message||e||'Erro').replace(/^(TDR_DOC|TDR_MODELO|DOCUMENTO_ALTERADO|PROPOSTAS_PENDENTES):\s*/,'');
 
   window.TdrDoc = {
     aba,
@@ -253,6 +378,40 @@
       const { error } = await db.rpc('fn_tdr_doc_resolver', { p_comentario:id });
       if(error){ toast(erroTxt(error),'error'); return; }
       await recarregar('Comentário marcado como resolvido.');
+    },
+    abrirMigrar(){
+      const box = document.getElementById('dmig-form'); if(!box) return;
+      const ds = D.doc?.modelos_destino||[];
+      box.hidden = false;
+      box.innerHTML = `<div class="td-doc-form">
+        <label class="form-label" for="dmig-mod">Modelo</label>
+        <select class="form-control" id="dmig-mod" onchange="TdrDoc.previaMigrar()">${ds.map(x=>`<option value="${esc(x.codigo)}">${esc(x.nome)} (versão ${esc(String(x.versao))})</option>`).join('')}</select>
+        <div class="td-peq" id="dmig-desc"></div>
+        <div class="td-peq"><strong>Para onde vai o texto que o TDR já tem:</strong></div>
+        <ul class="td-doc-conf" id="dmig-prev"></ul>
+        <div class="td-peq">As demais seções começam com o texto padrão do modelo ou em branco. Nada se perde: a revisão atual continua no histórico.</div>
+        <label class="form-label" for="dmig-just">Por que passar agora (pelo menos 10 caracteres)</label>
+        <textarea class="form-control" id="dmig-just" rows="2">Adequação ao modelo oficial da UNESCO.</textarea>
+        <div class="td-doc-acoes"><button class="btn btn-sm btn-secondary" onclick="document.getElementById('dmig-form').hidden=true">Cancelar</button>
+        <button class="btn btn-sm btn-primary" onclick="TdrDoc.migrar(this)">Passar e gravar a revisão</button></div></div>`;
+      this.previaMigrar();
+      document.getElementById('dmig-mod').focus();
+    },
+    previaMigrar(){
+      const cod = document.getElementById('dmig-mod')?.value; if(!cod) return;
+      const m = (D.doc?.modelos_destino||[]).find(x=>x.codigo===cod), map = DESTINO[cod]||{};
+      const secs = (atual()?.conteudo?.secoes||[]).filter(s=>(s.texto||'').trim());
+      document.getElementById('dmig-desc').textContent = m?.descricao || '';
+      document.getElementById('dmig-prev').innerHTML = secs.map(s=>`<li><strong>${esc(s.titulo||s.codigo)}</strong> → ${esc(map[s.codigo]||map._sobra||'?')}</li>`).join('')
+        || '<li class="td-peq">O TDR ainda não tem texto.</li>';
+    },
+    async migrar(btn){
+      const cod = document.getElementById('dmig-mod')?.value, just = (document.getElementById('dmig-just')?.value||'').trim();
+      if(just.length<10){ toast('Escreva por que o TDR passa para o modelo (pelo menos 10 caracteres).','error'); return; }
+      if(btn) btn.disabled = true;
+      const { data, error } = await db.rpc('fn_tdr_doc_migrar', { p_tdr:D.tdrId, p_modelo:cod, p_justificativa:just, p_base:atual()?.numero ?? null });
+      if(error){ if(btn) btn.disabled=false; toast(erroTxt(error),'error'); return; }
+      await recarregar(`TDR no modelo oficial. Revisão ${data?.revisao} gravada.${data?.sobra?' O texto sem lugar no modelo ficou em uma seção, marcado para revisar.':''}`);
     },
     erroTxt,
   };

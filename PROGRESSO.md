@@ -25,11 +25,15 @@
   Corrigido: a aba de UCs deixava de montar o painel depois de usar "Minha localização". ~33 MB de dados novos em `data/`.
   **Falta:** aparência das UCs/TIs (colorir por tipo, bloco Aparência, rosca, municípios) — de baixo valor, ficou para depois;
   próxima é a etapa 4 (CAR: por município e assentamento, Código Florestal, embargos, relatório com mapas reais).
-- **TDR — modelos oficiais (29/11/2026): catálogo pronto, nada implementado.** O dono enviou os modelos PF (edital de consultor
-  individual, .docx) e PJ bens (convite de licitação da UNESCO, PDF). Catálogo de seções, tipos, conferência automática e
-  migração em `docs/tdr/modelos.md` (decisões D6–D9: PF = edital inteiro; PJ = TR + dados da licitação; PJ serviços terá modelo
-  próprio, a enviar; editor por seções sem ProseMirror). **Próximo:** Fase 2a (modelos no banco + conferência + migração por TDR).
-  **Falta do dono:** modelo PJ de serviços e o convite PJ em .docx (para a Fase 3).
+- **TDR — Fase 2a (modelos oficiais) NO AR (29/11/2026).** Migração `20261129_tdr_02_modelos` aplicada: modelos PF (edital de
+  consultor individual) e PJ bens (convite de licitação) no banco, publicados e imutáveis; TDR PF novo nasce no modelo oficial;
+  "Passar para o modelo oficial" na aba Documento (`fn_tdr_doc_migrar`, revisão nova, nada se perde); "Pendências do modelo"
+  (`fn_tdr_doc_conferir`, só avisa); seções numeradas, quadros e tabelas só leitura. 16 testes no banco (transação desfeita)
+  passaram; tela conferida com dados simulados (claro/escuro, celular). Os 24 TDRs seguem no modelo provisório até alguém passar.
+  **Falta:** (1) testar na tela com login: passar um TDR PF e um PJ para o modelo e ver as pendências; (2) **Fase 2b** — editores
+  dos quadros e tabelas (produtos, critérios, lotes, entregas, riscos, Anexo VIII) e trava das pendências no submeter;
+  (3) Fase 2c — modelo PJ de serviços. **Falta do dono:** modelo PJ de serviços, convite PJ em .docx (textos integrais dos
+  anexos fixos, Fase 3) e conferir com a coordenação os textos padrão (1.5, 1.7, 3.1, 3.2, 5.2, 8 e a matriz de riscos).
 - **TDR — Fase 1 (documento com revisões, propostas e comentários) NO AR (29/11/2026).** Migrações `20261129_tdr_01_documento` + `_01b`
   aplicadas, `corrigir-tdr` v15 (IA só propõe), aba **Documento** em `pages/tdrs.html` (`js/tdr-documento.js`), revisão guiada gravando pelo
   documento. 24 TDRs em construção com a revisão 1. 19 testes no banco (transação desfeita) passaram. **Falta:** (1) colar

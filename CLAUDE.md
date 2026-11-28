@@ -1035,6 +1035,28 @@ propostas e comentários imutáveis no banco + ida e volta do .docx; protótipo 
 - Avisos no sino `tdr_proposta`, `tdr_proposta_decidida`, `tdr_comentario` (sem o `_sql_editor` o sino fica mudo; nada mais para).
   `tdr_versoes` ficou como histórico antigo (só TDR sem documento ainda grava lá). ROPA TRAT-012.
 
+**Fase 2a no ar (29/11/2026) — modelos oficiais**, migração `20261129_tdr_02_modelos`, testes `supabase/tests/tdr/30_modelos.sql` (16 passos,
+produção em transação desfeita). Catálogo e regras em `docs/tdr/modelos.md`:
+- `tdr_doc_modelos` (`provisorio` = campos antigos; `pf_ci_produto` = edital de consultor individual, TR no Anexo I; `pj_bens` = convite de
+  licitação, TR no Anexo VI; PJ serviços a enviar). Modelo **publicado é imutável** (`trg_tdr_doc_modelo_imutavel`): mudar seção = versão nova.
+- `tdr_doc_secoes_modelo` ganhou `modelo`, `numero` (texto exibido), `nivel`, `parte`, `tipo` (`titulo|texto|campos|tabela_*|marcacoes|fixo|auto`),
+  `esquema`, `texto_padrao`, `dados_padrao`, `campo_cache` (campo de `tdrs` que a seção alimenta; `campo_legado` ficou só no provisório,
+  porque é único) e `sobra` (seção que recebe o texto sem destino). Códigos com prefixo do modelo (`pf1.*`, `pj1.*`).
+- `tdrs.doc_modelo` só muda por função (`trg_tdr_guarda_modelo`, chave `dima.tdr_doc`). TDR PF novo nasce em `pf_ci_produto`; PJ nasce no
+  provisório. Os 24 de 29/11 ficaram no provisório até alguém passar.
+- Revisão no modelo oficial: `{modelo, secoes:[{codigo,titulo,texto}|{codigo,titulo,dados}]}` (fixo/auto/título não entram). `fn_tdr_doc_nova_revisao`
+  atualiza o cache por `coalesce(campo_cache, campo_legado)` do modelo do TDR; `fn_tdr_doc_registrar` só aceita seção `texto` do modelo do TDR
+  (quadro/tabela ⇒ erro "quadro ou tabela" até a Fase 2b); `fn_tdr_doc_com_texto` preserva as outras chaves do conteúdo.
+- **Passar para o modelo** = `fn_tdr_doc_migrar(tdr, modelo, justificativa≥10, base)`: quem edita o TDR ou coordenação, só na elaboração/avaliação,
+  sem proposta pendente; revisão nova `importacao` com o texto levado pelo `campo_cache` (PF: área de atuação → quadro); o resto vai para a seção
+  `sobra` com "[Trazido do modelo antigo — revisar]". Destino mostrado na tela = `DESTINO` em `js/tdr-documento.js` (mudou no SQL ⇒ muda lá).
+- **Conferência** = `fn_tdr_doc_conferir(tdr)` (lista de `{secao, numero, titulo, msg}`): obrigatórias, campos obrigatórios dos quadros, PF (produtos:
+  soma = valor do TDR, prazos crescentes e ≤ duração, títulos distintos; critérios = 100; demais etapas ≤ 30%), PJ (lotes com itens completos,
+  entrega para todo lote, parcelas especiais = 100%). **Só avisa** na 2a; a trava no submeter entra na 2b. Regra nova entra na função.
+- Tela: aba Documento mostra o modelo, as pendências, "Passar para o modelo oficial" (prévia + justificativa) e, no oficial, as seções na ordem do
+  modelo com partes (quadro, edital, Anexo I/VI, textos oficiais), quadros e tabelas **só leitura** e textos fixos recolhidos. A aba de campos
+  rotula cada campo com o número da seção (`rotuloDoc`) e esconde campo sem seção no modelo.
+
 ### Licitação do TDR em rodadas (⚠️ ler antes de mexer em licitação)
 - Migração `20261013_licitacao_rodadas` (+ `_b_acoes`). Cada envio é uma rodada em `tdr_licitacao_rodadas` (modalidade, processo,
   abertura, `edital_url`, fundamento/justificativa, `prazo_em` + `prazo_original`, `situacao` aberta | com_propostas | deserta |

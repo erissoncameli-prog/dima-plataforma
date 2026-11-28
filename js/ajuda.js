@@ -206,6 +206,14 @@ const AJUDA = {
           'O Agente IA também só propõe: as sugestões dele entram como propostas para alguém decidir.',
           'Com proposta pendente, o TDR não vai à UNESCO nem é aprovado.',
         ]},
+        { titulo: 'Modelo oficial do TDR (PF e PJ)', itens: [
+          'Os TDRs seguem o modelo oficial da UNESCO: PF = edital de consultor individual (Termo de Referência no Anexo I); PJ de compra de bens = convite para licitação (Termo de Referência no Anexo VI).',
+          'TDR PF novo já nasce no modelo oficial. TDR antigo ou PJ mostra o aviso "Modelo oficial disponível" na aba Documento.',
+          'Quem elabora o TDR ou a coordenação clica em "Passar para o modelo oficial", vê para onde vai cada texto e grava. Vira uma revisão nova; o texto que não tem lugar no modelo fica marcado para revisar. Nada se perde.',
+          'No modelo oficial, a aba Documento mostra as seções numeradas: textos, quadros (como o quadro de dados da consultoria), tabelas (produtos, critérios, lotes, riscos) e os textos fixos da UNESCO.',
+          'Por enquanto os quadros e tabelas só aparecem para leitura; a edição deles vem na próxima etapa. Comente o que precisa mudar.',
+          'A lista "Pendências do modelo" mostra o que falta (seção em branco, soma dos produtos diferente do valor do TDR, critérios que não somam 100, lote sem prazo de entrega). Hoje ela só avisa.',
+        ]},
       ]
     },
     en: {

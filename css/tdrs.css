@@ -469,3 +469,27 @@ body.dgm :is(.main-content, .td-ov) .td-doc-hist li { display: grid; grid-templa
   body.dgm :is(.main-content, .td-ov) .td-doc-hist li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   body.dgm :is(.main-content, .td-ov) .td-doc-com { margin-left: 0; }
 }
+
+/* Documento do TDR no modelo oficial (Fase 2a): partes, níveis, quadros e tabelas só leitura */
+body.dgm :is(.main-content, .td-ov) .td-doc-parte { margin: 18px 0 2px; padding-bottom: 6px; font-size: 13px; font-weight: 700;
+  letter-spacing: .02em; color: var(--txt-2); border-bottom: 1px solid var(--lin); }
+body.dgm :is(.main-content, .td-ov) .td-doc-tit-grupo { margin: 12px 0 0; font-size: 14px; }
+body.dgm :is(.main-content, .td-ov) .td-doc-n2 { font-size: 13px; }
+body.dgm :is(.main-content, .td-ov) .td-doc-n3 { font-size: 13px; font-weight: 600; color: var(--txt-2); }
+body.dgm :is(.main-content, .td-ov) .td-doc-fixo > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+body.dgm :is(.main-content, .td-ov) .td-doc-fixo[open] > summary { margin-bottom: 8px; }
+body.dgm :is(.main-content, .td-ov) .td-doc-kv { display: grid; grid-template-columns: minmax(160px, 34%) minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: 13.5px; }
+body.dgm :is(.main-content, .td-ov) .td-doc-kv dt { color: var(--txt-2); }
+body.dgm :is(.main-content, .td-ov) .td-doc-kv dd { margin: 0; color: var(--txt); overflow-wrap: break-word; }
+body.dgm :is(.main-content, .td-ov) .td-doc-sub { display: flex; flex-direction: column; gap: 6px; }
+body.dgm :is(.main-content, .td-ov) .td-doc-marc, body.dgm :is(.main-content, .td-ov) .td-doc-conf { margin: 0; padding-left: 18px;
+  display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+body.dgm :is(.main-content, .td-ov) .td-doc-marc { list-style: none; padding-left: 0; }
+body.dgm :is(.main-content, .td-ov) .td-doc-marc .td-doc-ok, body.dgm :is(.main-content, .td-ov) .td-doc-marc .td-doc-mudo { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
+@media (max-width: 640px) {
+  body.dgm :is(.main-content, .td-ov) .td-doc-kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  body.dgm :is(.main-content, .td-ov) .td-doc-kv dd { margin-bottom: 6px; }
+}
+/* tabela larga rola dentro do quadro (a seção é flex em coluna: sem min-width 0 a tabela alarga a página no celular) */
+body.dgm :is(.main-content, .td-ov) :is(.td-doc-sec, .td-doc-sub, .td-doc-cart) > * { min-width: 0; }
+body.dgm :is(.main-content, .td-ov) .td-doc .tbl-wrap { max-width: 100%; overflow-x: auto; }

@@ -881,6 +881,10 @@ async function abrirTDR(id){
   const podeDocCampo=docAtivo?!!(tdrDoc.pode?.direta||tdrDoc.pode?.propor):podeEd;
   const docSoPropoe=docAtivo&&!tdrDoc.pode?.direta&&!!tdrDoc.pode?.propor;
   const docPend=docAtivo?TdrDoc.pendentes(tdrDoc):0;
+  // modelo oficial: o campo do cadastro mostra o número e o nome da seção; campo sem seção no modelo some
+  const docOficial=docAtivo&&!!tdrDoc.modelo_info?.oficial;
+  const rotuloDoc=(campo,padrao)=>{ if(!docOficial) return padrao;
+    const m=(tdrDoc.modelo||[]).find(x=>x.campo===campo&&x.tipo==='texto'); return m?((m.numero?m.numero+' · ':'')+m.titulo):null; };
   const bloqueado=['submetido','em_revisao_unesco','aprovado','em_licitacao','contratado','cancelado'].includes(stFase);
   const cotacao=await obterCotacao();
   const taxaAtual=cotacao?.cotacao||5.87;
@@ -1060,10 +1064,9 @@ async function abrirTDR(id){
       <div id="alerta-mudancas" class="alert alert-warning" style="display:none">${tdIc('alerta')}<div>Você tem alterações não salvas. Clique em “Salvar nova versão” quando terminar.</div></div>
 
       ${docSoPropoe?`<div class="alert alert-info">${tdIc('info')}<div>Você <strong>propõe</strong> alterações no texto: o que mudar aqui vira proposta, e quem decide aceita ou recusa na aba Documento.</div></div>`:''}
-      ${campoEditavel('objeto_pt','Objeto / Escopo','textarea',t.objeto_pt,podeDocCampo,3)}
-      ${campoEditavel('escopo_pt','Descrição detalhada','textarea',t.escopo_pt,podeDocCampo,2)}
-      ${campoEditavel('formacao_minima_pt','Formação / Qualificação exigida','textarea',t.formacao_minima_pt,podeDocCampo,2)}
-      ${campoEditavel('experiencia_requerida_pt','Experiência requerida','textarea',t.experiencia_requerida_pt,podeDocCampo,2)}
+      ${docOficial?`<div class="alert alert-info">${tdIc('info')}<div>Este TDR está no modelo oficial <strong>${esc(tdrDoc.modelo_info.nome)}</strong>. Aqui ficam só as seções que o cadastro já tinha; as demais seções, quadros e tabelas estão na aba Documento.</div></div>`:''}
+      ${[['objeto_pt','Objeto / Escopo',3],['escopo_pt','Descrição detalhada',2],['formacao_minima_pt','Formação / Qualificação exigida',2],['experiencia_requerida_pt','Experiência requerida',2]]
+        .map(([c,r,l])=>{ const rot=rotuloDoc(c,r); return rot?campoEditavel(c,esc(rot),'textarea',t[c],podeDocCampo,l):''; }).join('')}
 
       <div class="grid-2">
         ${campoEditavel('prazo_limite','Prazo limite','date',t.prazo_limite,podeEd)}
