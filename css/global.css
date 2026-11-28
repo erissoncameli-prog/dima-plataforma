@@ -416,8 +416,8 @@ tbody tr:hover td { background: #EDF7F1 !important; }
 }
 .btn:active { transform: scale(.98); }
 .btn:focus-visible { outline: 3px solid rgba(82,183,136,.4); outline-offset: 2px; }
-.btn-primary { background: var(--verde-medio); color: #fff; border-color: var(--verde-medio); box-shadow: 0 1px 3px rgba(45,106,79,.3); }
-.btn-primary:hover { background: var(--verde); border-color: var(--verde); box-shadow: 0 2px 6px rgba(31,78,44,.35); }
+.btn-primary { background: var(--acao-700, var(--verde-medio)); color: #fff; border-color: var(--acao-700, var(--verde-medio)); box-shadow: 0 1px 3px rgba(45,106,79,.3); }
+.btn-primary:hover { background: var(--acao-900, var(--verde)); border-color: var(--acao-900, var(--verde)); box-shadow: 0 2px 6px rgba(31,78,44,.35); }
 .btn-secondary { background: var(--branco); color: var(--cinza-700); border-color: var(--borda-forte); }
 .btn-secondary:hover { background: var(--cinza-50); border-color: var(--cinza-300); }
 .btn-ghost { background: transparent; color: var(--cinza-600); border-color: transparent; }

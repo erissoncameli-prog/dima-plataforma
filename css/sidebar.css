@@ -47,6 +47,42 @@ html[data-menu-cor="grafite"]  { --menu-bg: #1A1D23; --menu-bg-2: #131519; }
 html[data-menu-cor="musgo"]    { --menu-bg: #33423A; --menu-bg-2: #28342D; }
 html[data-menu-cor="claro"]    { --menu-bg: #F6F7F5; --menu-bg-2: #EDF0EC; --menu-tx: #1F2A24; --menu-linha: rgba(16,40,24,.16); }
 
+/* Cor de destaque (botões, abas, links, seleção, foco) = acompanha a cor do menu. As telas da mesa
+   (css/diagnostico-mesa.css, --pri-*) e o painel de Tarefas (--brand) leem daqui. 700 = botão;
+   900 = botão ao passar o mouse; 600 = link/texto de destaque; 400 = destaque claro; 100/50 = fundo tingido.
+   No tema escuro o botão é um tom mais claro da mesma cor (contraste com texto branco ≥ 4,5:1).
+   Menu Claro usa o verde da marca. Cor nova do menu = bloco claro + bloco escuro aqui. */
+:root {
+  --acao-900: #0A2E35; --acao-700: #0E3A42; --acao-600: #155A66; --acao-400: #4FA3B0; --acao-100: #E0EFF1; --acao-50: #F0F7F8;
+}
+html[data-tema="escuro"] {
+  --acao-900: #0E3A42; --acao-700: #23727F; --acao-600: #5DB6C3; --acao-400: #86CBD5; --acao-100: rgba(93,182,195,.16); --acao-50: rgba(93,182,195,.09);
+}
+html:is([data-menu-cor="verde"], [data-menu-cor="claro"]) {
+  --acao-900: #123A26; --acao-700: #1D5A3C; --acao-600: #24704A; --acao-400: #52B788; --acao-100: #E3F1E8; --acao-50: #F1F8F3;
+}
+html:is([data-menu-cor="verde"], [data-menu-cor="claro"])[data-tema="escuro"] {
+  --acao-900: #123A26; --acao-700: #25774E; --acao-600: #58B584; --acao-400: #7CCBA0; --acao-100: rgba(88,181,132,.16); --acao-50: rgba(88,181,132,.09);
+}
+html[data-menu-cor="floresta"] {
+  --acao-900: #0C1A13; --acao-700: #1C3A2B; --acao-600: #2A5A42; --acao-400: #5E9C7C; --acao-100: #E4EEE8; --acao-50: #F2F7F4;
+}
+html[data-menu-cor="floresta"][data-tema="escuro"] {
+  --acao-900: #12241B; --acao-700: #2F6B4C; --acao-600: #6DB592; --acao-400: #93CBAE; --acao-100: rgba(109,181,146,.16); --acao-50: rgba(109,181,146,.09);
+}
+html[data-menu-cor="grafite"] {
+  --acao-900: #131519; --acao-700: #2A2E36; --acao-600: #454B57; --acao-400: #8A919E; --acao-100: #E9EBEE; --acao-50: #F4F5F7;
+}
+html[data-menu-cor="grafite"][data-tema="escuro"] {
+  --acao-900: #1A1D23; --acao-700: #4A505C; --acao-600: #A9B0BC; --acao-400: #C3C8D1; --acao-100: rgba(169,176,188,.16); --acao-50: rgba(169,176,188,.09);
+}
+html[data-menu-cor="musgo"] {
+  --acao-900: #28342D; --acao-700: #3F5247; --acao-600: #56705F; --acao-400: #8FA898; --acao-100: #E8EEEA; --acao-50: #F3F7F4;
+}
+html[data-menu-cor="musgo"][data-tema="escuro"] {
+  --acao-900: #33423A; --acao-700: #5A6F62; --acao-600: #9DB8A7; --acao-400: #BCD0C3; --acao-100: rgba(157,184,167,.16); --acao-50: rgba(157,184,167,.09);
+}
+
 .sidebar {
   /* Cores do menu = tokens. A cor escolhida pela pessoa vem de html[data-menu-cor] (layout.js,
      localStorage dima_menu_cor); sem escolha = Petróleo. Cor nova = um bloco de tokens abaixo. */
@@ -59,7 +95,7 @@ html[data-menu-cor="claro"]    { --menu-bg: #F6F7F5; --menu-bg-2: #EDF0EC; --men
   --sb-tx-3:   rgba(226,238,240,.55);
   --sb-forte:  #FFFFFF;
   --sb-aba:    var(--cinza-50, #F9FAFB);
-  --sb-aba-tx: #0E3A42;
+  --sb-aba-tx: var(--acao-700);
   --sb-ouro:   #F2C14E;
   background: linear-gradient(180deg, var(--sb-bg) 0%, var(--sb-bg-2) 100%);
   border-right: 0;
@@ -70,20 +106,16 @@ html[data-menu-cor="claro"]    { --menu-bg: #F6F7F5; --menu-bg-2: #EDF0EC; --men
 html[data-menu-cor="verde"] .sidebar {
   --sb-borda: rgba(255,255,255,.14); --sb-hover: rgba(255,255,255,.10);
   --sb-tx: rgba(240,247,242,.86); --sb-tx-2: #F3F8F4; --sb-tx-3: rgba(240,247,242,.55);
-  --sb-aba-tx: var(--verde, #1F4E2C);
 }
 html[data-menu-cor="floresta"] .sidebar {
   --sb-tx: rgba(214,228,219,.86); --sb-tx-2: #EDF4EF; --sb-tx-3: rgba(214,228,219,.52);
-  --sb-aba-tx: var(--verde, #1F4E2C);
 }
 html[data-menu-cor="grafite"] .sidebar {
   --sb-borda: rgba(255,255,255,.10); --sb-hover: rgba(255,255,255,.07);
   --sb-tx: rgba(222,225,231,.86); --sb-tx-2: #F1F2F5; --sb-tx-3: rgba(222,225,231,.50);
-  --sb-aba-tx: var(--verde, #1F4E2C);
 }
 html[data-menu-cor="musgo"] .sidebar {
   --sb-tx: rgba(228,235,230,.88); --sb-tx-2: #F2F6F3; --sb-tx-3: rgba(228,235,230,.56);
-  --sb-aba-tx: #2E3B33;
 }
 html[data-menu-cor="claro"] .sidebar {
   --sb-borda: rgba(16,40,24,.10); --sb-hover: rgba(16,40,24,.06);
@@ -100,7 +132,7 @@ html.sb-vidro .sidebar {
 }
 /* cor da aba = fundo da página de cada tela */
 body.dgm .sidebar { --sb-aba: var(--bg, #F3F5F3); }
-html[data-tema="escuro"] body:is(.dgm, .tk-pg) .sidebar { --sb-aba: #0B120E; --sb-aba-tx: #8FD1A3; }
+html[data-tema="escuro"] body:is(.dgm, .tk-pg) .sidebar { --sb-aba: #0B120E; --sb-aba-tx: var(--acao-600); }
 
 .sidebar-brand { background: transparent; position: relative; }
 .sidebar .lang-btn { background: var(--sb-hover); border-color: var(--sb-borda); color: var(--sb-tx); }
@@ -193,7 +225,7 @@ html.sb-trilho .sb-marca span { display: none; }
       ícones num tom só e logos do topo na versão para fundo claro (layout.js) ────────────── */
 html[data-menu-cor="claro"] .sidebar .nav-item.ativo,
 html[data-menu-cor="claro"] .sb-aba-movel {
-  background: var(--verde, #1F4E2C); color: #fff; margin-right: 8px; width: calc(100% - 16px); border-radius: 10px;
+  background: var(--acao-700); color: #fff; margin-right: 8px; width: calc(100% - 16px); border-radius: 10px;
 }
 html[data-menu-cor="claro"] .sidebar .nav-item.ativo::before,
 html[data-menu-cor="claro"] .sidebar .nav-item.ativo::after,
@@ -215,8 +247,8 @@ html[data-menu-cor="claro"] .sidebar .lang-btn.ativo { color: #fff; }
   width: 26px; height: 26px; border-radius: 50%; cursor: pointer; padding: 0;
   border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.18);
 }
-.sb-cor[aria-pressed="true"] { box-shadow: 0 0 0 2px #1F4E2C; }
-.sb-cor:focus-visible { outline: 2px solid #1F4E2C; outline-offset: 2px; }
+.sb-cor[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--acao-700); }
+.sb-cor:focus-visible { outline: 2px solid var(--acao-700); outline-offset: 2px; }
 
 /* ── Foto do usuário no topo (layout.js, #user-avatar-btn) ──────────────────
    54 px; com foto não há fundo dourado nem borda transparente por trás (o anel dourado
@@ -233,7 +265,7 @@ html[data-menu-cor="claro"] .sidebar .lang-btn.ativo { color: #fff; }
   position: absolute; inset: 0; width: 100%; height: 100%;
   object-fit: cover; object-position: 50% 30%; image-rendering: auto; border-radius: 50%;
 }
-.tb-avatar:hover { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(31,78,44,.35), 0 2px 10px rgba(0,0,0,.18); }
-.tb-avatar:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1F4E2C; }
+.tb-avatar:hover { box-shadow: 0 0 0 2px #fff, 0 0 0 4px color-mix(in srgb, var(--acao-700) 40%, transparent), 0 2px 10px rgba(0,0,0,.18); }
+.tb-avatar:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--acao-700); }
 html[data-tema="escuro"] .tb-avatar { box-shadow: 0 0 0 2px #1B2620, 0 2px 10px rgba(0,0,0,.4); }
 @media (max-width: 768px) { .tb-avatar { width: 44px; height: 44px; font-size: 13px; } }

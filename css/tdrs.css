@@ -376,9 +376,9 @@ body.dgm #agente-overlay .detetive-sep { color: var(--txt-3); }
 
 /* carregamento inicial (antes do layout existir: cores próprias, fora do escopo) */
 .td-inicio { display: flex; align-items: center; justify-content: center; gap: 12px; height: 100vh; font: 14px var(--font-sans); color: #56655C; }
-.td-inicio::before { content: ''; width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(16, 32, 24, .12); border-top-color: #24704A; animation: td-giro .7s linear infinite; }
+.td-inicio::before { content: ''; width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(16, 32, 24, .12); border-top-color: var(--pri-600, #24704A); animation: td-giro .7s linear infinite; }
 html[data-tema="escuro"] .td-inicio { color: #A3B2A9; }
-html[data-tema="escuro"] .td-inicio::before { border-color: rgba(255, 255, 255, .12); border-top-color: #58B584; }
+html[data-tema="escuro"] .td-inicio::before { border-color: rgba(255, 255, 255, .12); border-top-color: var(--acao-600, #58B584); }
 body.dgm .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Licitação em rodadas (js/tdr-licitacao.js, migração 20261013_licitacao_rodadas) */

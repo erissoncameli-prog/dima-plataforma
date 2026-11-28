@@ -1638,7 +1638,13 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
   aplicada antes do 1º desenho). Cor nova = bloco de tokens + item em `DIMA_MENU_CORES`; nunca cor solta no `.sidebar`. No `claro` o ativo vira pílula verde e as logos do topo
   usam a versão de fundo claro. O fundo de cada cor fica no html (`--menu-bg`, `--menu-bg-2`, `--menu-tx`, `--menu-linha`): a **faixa de saudação da Visão Geral**
   (`.vg-saud`, vidro translúcido com desfoque) lê dali e acompanha a cor do menu. Foto do usuário no topo = `.tb-avatar` (54 px, 44 no celular; arquivo original, sem
-  fundo dourado por trás da foto). **Todo login começa com o menu recolhido** (`irDestino` em `js/entrada.js` grava `dima_menu_trilho='1'`); depois vale a escolha da pessoa.
+  fundo dourado por trás da foto).
+- **Cor de destaque = cor do menu** (28/11/2026): `--acao-900/700/600/400/100/50` no html (`css/sidebar.css`, um bloco claro e um escuro por cor; no escuro o
+  botão é um tom mais claro; menu Claro = verde da marca). `--pri-*` da mesa (`css/diagnostico-mesa.css`), `--brand` das Tarefas, `.btn-primary` do `global.css`,
+  Aprender, interruptor Gráficos, carregadores e aba ativa do menu leem dali — botões, abas, links, seleção e foco de todas as telas internas seguem a cor
+  escolhida. Contraste conferido (texto branco no botão ≥ 5,4:1; link no fundo ≥ 4,9:1). **Não seguem** (cor com significado): perigo/erro, ok/concluído, cores
+  de dados (pago, fases do TDR, resultados, temas dos relatórios, perfis), o mapa, a folha A4, a tela de entrada, o app de campo e as páginas públicas.
+  Cor nova em tela = `var(--pri-*)` (mesa) ou `var(--acao-*)`; nunca verde fixo para destaque. **Todo login começa com o menu recolhido** (`irDestino` em `js/entrada.js` grava `dima_menu_trilho='1'`); depois vale a escolha da pessoa.
 - **Trilho** (`html.sb-trilho`, 72 px, botão `#sb-recolher`, `alternarMenuTrilho()`): escolha em `localStorage dima_menu_trilho`, aplicada
   no carregamento do `layout.js` antes do menu existir; `html.sb-sem-anim` desliga animação até o menu entrar. Item do menu leva `title`.
 - **Troca de tela**: `@view-transition` em `global.css` (menu `dima-menu` parado, aba `dima-aba` desliza). Para isso o menu da tela anterior

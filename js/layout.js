@@ -493,7 +493,7 @@ function gerarLayout(tituloPagina, paginaAtiva) {
                   onmouseover="this.style.background='#f1f3f4'"
                   onmouseout="this.style.background=''">
                   <input type="checkbox" id="um-kpi-graficos" ${_dimaGraficosLigados() ? 'checked' : ''} onchange="dimaGraficosNumeros(this.checked)"
-                    style="width:16px;height:16px;margin:0 1px;accent-color:#1F4E2C;cursor:pointer;flex:none">
+                    style="width:16px;height:16px;margin:0 1px;accent-color:var(--acao-700,#1F4E2C);cursor:pointer;flex:none">
                   Gráficos nos números do topo
                 </label>
                 <div style="display:flex;align-items:center;gap:12px;padding:10px 14px 4px;color:#3c4043;font-size:13px">

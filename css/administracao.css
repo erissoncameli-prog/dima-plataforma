@@ -34,7 +34,7 @@ body.dgm .btn-danger { background: var(--erro); border-color: var(--erro); color
 body.dgm .ad-btn-perigo { color: var(--erro); border-color: color-mix(in srgb, var(--erro) 40%, var(--lin-forte)); background: var(--sup); }
 body.dgm .ad-btn-perigo:hover { background: var(--erro-bg); }
 .ad-carrega { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60vh; color: var(--txt-2, #56655C); font-size: 13px; }
-.ad-spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid rgba(16,32,24,.12); border-top-color: #24704A; animation: ad-gira .7s linear infinite; }
+.ad-spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid rgba(16,32,24,.12); border-top-color: var(--pri-600, #24704A); animation: ad-gira .7s linear infinite; }
 @keyframes ad-gira { to { transform: rotate(360deg); } }
 
 /* ── Cabeçalho, números, filtros ─────────────────────────────────────── */
@@ -175,12 +175,12 @@ body.dgm .ad-senha .btn { height: 38px; }
 
 /* ── Meu perfil ──────────────────────────────────────────────────────── */
 .ad-perfil { max-width: 680px; display: flex; flex-direction: column; gap: 14px; }
-.ad-ident { display: flex; gap: 16px; align-items: center; padding: 18px 20px; border-radius: var(--r-card); background: linear-gradient(135deg, #24704A, #123A26); color: #fff; }
+.ad-ident { display: flex; gap: 16px; align-items: center; padding: 18px 20px; border-radius: var(--r-card); background: linear-gradient(135deg, var(--pri-600, #24704A), var(--pri-900, #123A26)); color: #fff; }
 .ad-ident .ad-av { width: 60px; height: 60px; font-size: 21px; background: rgba(255,255,255,.18); }
 .ad-ident b { font-size: 18px; display: block; }
 .ad-ident small { opacity: .85; display: block; font-size: 13px; }
 .ad-ident .ad-pill { background: rgba(255,255,255,.18); color: #fff; margin-top: 6px; }
-.ad-ident .ad-foto-btn .ad-cam { background: #fff; color: #123A26; border-color: transparent; }
+.ad-ident .ad-foto-btn .ad-cam { background: #fff; color: var(--pri-900, #123A26); border-color: transparent; }
 .ad-sec { background: var(--sup); border: 1px solid var(--lin); border-radius: var(--r-card); box-shadow: var(--sh-1); overflow: hidden; }
 .ad-sec > h3 { display: flex; gap: 8px; align-items: center; font-size: 14px; font-weight: 600; color: var(--txt); margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--lin); background: var(--sup-2); }
 .ad-sec > h3 .ad-ic { color: var(--txt-3); }

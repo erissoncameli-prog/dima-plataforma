@@ -62,7 +62,7 @@ html[data-tema="escuro"] .guia-ponto.ativo { background: var(--guia-cor); }
   display: inline-flex; align-items: center; gap: 6px;
   height: 36px; padding: 0 12px; border-radius: 99px;
   border: 1px solid var(--borda, #E5E7EB); background: var(--branco, #fff);
-  color: var(--verde, #1F4E2C); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  color: var(--acao-700, var(--verde, #1F4E2C)); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
 }
 .topbar-aprender[hidden] { display: none !important; }
 .topbar-aprender:hover { background: var(--cinza-50, #F9FAFB); }

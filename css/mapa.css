@@ -28,7 +28,7 @@ body.dgm #mapa { border-color: var(--lin); }
 
 /* Carregamento inicial */
 .mp-carrega { display: flex; align-items: center; justify-content: center; gap: 12px; height: 100vh; color: #6B7280; font-family: 'DM Sans', sans-serif; }
-.mp-spin { width: 28px; height: 28px; border: 3px solid #E5E7EB; border-top-color: #2D6A4F; border-radius: 50%; animation: mp-gira .7s linear infinite; }
+.mp-spin { width: 28px; height: 28px; border: 3px solid #E5E7EB; border-top-color: var(--acao-600, #2D6A4F); border-radius: 50%; animation: mp-gira .7s linear infinite; }
 @keyframes mp-gira { to { transform: rotate(360deg); } }
 
 /* Botões sem estilo próprio na plataforma (eram o botão padrão do navegador) */

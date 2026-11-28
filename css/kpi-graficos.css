@@ -55,7 +55,7 @@ body.dgm .kg-ctl-sw { position: relative; width: 26px; height: 14px; border-radi
   transition: background var(--dur-1, .15s) var(--ease, ease); }
 body.dgm .kg-ctl-sw i { position: absolute; top: 1px; left: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--txt-3);
   transition: transform var(--dur-1, .15s) var(--ease, ease), background var(--dur-1, .15s) var(--ease, ease); }
-body.dgm .kg-ctl-btn[aria-pressed="true"] .kg-ctl-sw { background: var(--ok); border-color: var(--ok); }
+body.dgm .kg-ctl-btn[aria-pressed="true"] .kg-ctl-sw { background: var(--pri-700); border-color: var(--pri-700); }
 body.dgm .kg-ctl-btn[aria-pressed="true"] .kg-ctl-sw i { transform: translateX(12px); background: var(--sup); }
 body.dgm .kg-ctl .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { body.dgm :is(.kg-ctl-sw, .kg-ctl-sw i) { transition: none; } }
