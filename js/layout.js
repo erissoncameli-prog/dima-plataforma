@@ -251,9 +251,9 @@ function gerarLayout(tituloPagina, paginaAtiva) {
   const navGroups = [
     { label: null,           key: null,            ids: ['dashboard','tarefas'] },
     { label: 'Planejamento', key: 'planejamento',  ids: ['atividades','tdrs','matriz','remanejamentos'] },
-    { label: 'Execução',     key: 'execucao',      ids: ['fornecedores','contratos','produtos','acervo','financeiro','patrimonio','diagnostico'] },
-    { label: 'Apoio',        key: 'apoio',         ids: ['viagens','beneficiarios','relatorios','mapa','repositorio','auditoria','pulso','ajuda','usuarios'] },
-    { label: 'Sistema',      key: 'sistema',       ids: ['configuracoes'] },
+    { label: 'Execução',     key: 'execucao',      ids: ['fornecedores','contratos','produtos','acervo','financeiro','patrimonio','viagens','beneficiarios','diagnostico'] },
+    { label: 'Apoio',        key: 'apoio',         ids: ['relatorios','mapa','repositorio','auditoria','pulso','ajuda'] },
+    { label: 'Sistema',      key: 'sistema',       ids: ['usuarios','configuracoes'] },
   ];
 
   function grupoAberto(key, ids) {
