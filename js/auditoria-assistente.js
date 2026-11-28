@@ -18,7 +18,7 @@ const CHAT_FERRAMENTAS = {
   achados_auditoria: 'achados da auditoria', saldo_atividades: 'saldo das atividades',
   extrato_orcamento_atividade: 'extrato do orçamento', consultar_contrato: 'contratos', consultar_tdr: 'TDRs',
   execucao_direta_tdr: 'execução direta', remanejamentos: 'remanejamentos', produtos_contratos: 'produtos', viagens: 'viagens',
-  pessoas: 'pessoas', tarefas: 'tarefas',
+  pessoas: 'pessoas', tarefas: 'tarefas', propor_tarefas: 'propostas de tarefa',
 }
 
 // Únicos links que a resposta pode abrir (os que as ferramentas devolvem)
@@ -216,11 +216,19 @@ async function abrirConversaChat(id) {
   _chatConversaId = id
   _chatMessages = (data || []).map(function (m) { return { role: m.papel, content: m.conteudo } })
   limparBolhasChat(!_chatMessages.length)
+  // Propostas de tarefa desta conversa, presas à resposta que as fez
+  const { data: props } = await db.from('ia_propostas_tarefa').select(PROP_COLUNAS)
+    .eq('conversa_id', id).order('criado_em')
+  const porMsg = {}
+  ;(props || []).forEach(function (p) { const k = p.mensagem_id || '_'; (porMsg[k] = porMsg[k] || []).push(p) })
   let pergunta = ''
+  let ultimo = null
   ;(data || []).forEach(function (m) {
     if (m.papel === 'user') { pergunta = m.conteudo; adicionarBolha('user', m.conteudo); return }
-    adicionarBolha('assistant', m.conteudo, m.ferramentas, { id: m.id, custo: m.custo_usd, avaliacao: m.avaliacao, pergunta: pergunta })
+    ultimo = adicionarBolha('assistant', m.conteudo, m.ferramentas, { id: m.id, custo: m.custo_usd, avaliacao: m.avaliacao, pergunta: pergunta })
+    if (porMsg[m.id]) desenharPropostas(ultimo, porMsg[m.id])
   })
+  if (porMsg._ && ultimo) desenharPropostas(ultimo, porMsg._)
   marcarConversaAtiva()
   alternarHistChat(false)
 }
@@ -421,8 +429,12 @@ async function enviarMensagemChat() {
     // Resposta oficial = a gravada no banco (substitui o que veio aos pedaços)
     vivo.remove()
     _chatMessages.push({ role: 'assistant', content: fim.resposta })
-    adicionarBolha('assistant', fim.resposta, fim.ferramentas || usadas,
+    const elResp = adicionarBolha('assistant', fim.resposta, fim.ferramentas || usadas,
       { id: fim.mensagem_id, custo: fim.custo_usd, avaliacao: null, pergunta: texto })
+    if (fim.propostas && fim.propostas.length && elResp) {
+      const { data: props } = await db.from('ia_propostas_tarefa').select(PROP_COLUNAS).in('id', fim.propostas).order('criado_em')
+      desenharPropostas(elResp, props || [])
+    }
     if (fim.conversa_id) _chatConversaId = fim.conversa_id
     carregarConversasChat(false)
     carregarUsoChat()
@@ -438,6 +450,178 @@ async function enviarMensagemChat() {
     if (sendBtn) sendBtn.disabled = false
     rolarChat()
   }
+}
+
+// ── Propostas de tarefa (Auditoria → Tarefas) ──────────────────────────
+// O assistente só GRAVA a proposta. A tarefa nasce aqui, quando a pessoa clica em
+// "Aprovar e criar": fn_ia_proposta_aprovar roda com a sessão dela (a IA não aprova).
+const PROP_COLUNAS = 'id, status, mensagem_id, titulo, descricao, prioridade, dt_prazo, atividade_id, tdr_id, responsavel_id, ' +
+  'subtarefas, tarefa_id, atividade:atividades(codigo, nome_pt), tdr:tdrs(numero), tarefa:tarefas(codigo)'
+const PRIO_NOME = { baixa: 'Baixa', media: 'Média', alta: 'Alta', urgente: 'Urgente' }
+const PROP_ERROS = {
+  'ia:sem_responsavel': 'Escolha o responsável.',
+  'ia:responsavel_inativo': 'A pessoa escolhida está com a conta inativa.',
+  'ia:prazo_no_passado': 'O prazo não pode ser uma data passada.',
+  'ia:nenhum_achado_marcado': 'Marque pelo menos um achado.',
+  'ia:proposta_ja_decidida': 'Esta proposta já foi decidida.',
+  'ia:tdr_de_outra_atividade': 'O TDR escolhido não é desta atividade.',
+  'ia:proposta_de_outra_pessoa': 'Só quem pediu a proposta pode decidir.',
+  'ia:sem_acesso': 'Seu perfil não pode criar tarefas pela Auditoria.',
+}
+function erroProposta(msg) {
+  const m = String(msg || '')
+  const ja = m.match(/ia:achado_ja_em_tarefa\s+(\S+)/)
+  if (ja) return 'Um dos achados já está sendo tratado na tarefa ' + ja[1] + '. Desmarque-o.'
+  const k = Object.keys(PROP_ERROS).find(function (c) { return m.includes(c) })
+  return k ? PROP_ERROS[k] : 'Não foi possível concluir: ' + m
+}
+
+let _propPessoas = null
+async function pessoasAtivas() {
+  if (_propPessoas) return _propPessoas
+  const { data } = await db.from('usuarios').select('id, nome_completo').eq('ativo', true).order('nome_completo')
+  _propPessoas = data || []
+  return _propPessoas
+}
+
+async function opcoesProposta(p) {
+  const [pessoas, resp, tdrs] = await Promise.all([
+    pessoasAtivas(),
+    p.atividade_id
+      ? db.from('atividade_responsaveis').select('usuario_id, papel').eq('atividade_id', p.atividade_id).eq('ativo', true)
+      : Promise.resolve({ data: [] }),
+    p.atividade_id
+      ? db.from('tdrs').select('id, numero, status').eq('atividade_id', p.atividade_id).neq('status', 'cancelado').order('numero')
+      : Promise.resolve({ data: [] }),
+  ])
+  return { pessoas: pessoas, resp: resp.data || [], tdrs: tdrs.data || [] }
+}
+
+function cartaoPropostaHtml(p, op) {
+  if (p.status === 'aprovada') {
+    const cod = (p.tarefa && p.tarefa.codigo) || 'tarefa'
+    return '<div class="ach-prop feita" data-prop="' + esc(p.id) + '">' + auIc('check', 'p') +
+      '<span>Tarefa <a class="ach-link" href="tarefas.html?tarefa=' + esc(p.tarefa_id) + '">' + esc(cod) + '</a> criada: ' + esc(p.titulo) + '</span></div>'
+  }
+  if (p.status === 'descartada') {
+    return '<div class="ach-prop fora" data-prop="' + esc(p.id) + '">' + auIc('x', 'p') + '<span>Proposta descartada: ' + esc(p.titulo) + '</span></div>'
+  }
+  const nomes = {}
+  op.pessoas.forEach(function (u) { nomes[u.id] = u.nome_completo })
+  const daAtiv = op.resp.filter(function (r) { return nomes[r.usuario_id] })
+  const idsAtiv = daAtiv.map(function (r) { return r.usuario_id })
+  const opt = function (id, rot) { return '<option value="' + esc(id) + '"' + (id === p.responsavel_id ? ' selected' : '') + '>' + esc(rot) + '</option>' }
+  const selResp = '<option value="">Escolha…</option>' +
+    (daAtiv.length ? '<optgroup label="Da atividade">' + daAtiv.map(function (r) {
+      return opt(r.usuario_id, nomes[r.usuario_id] + (r.papel === 'substituto' ? ' (substituto)' : ''))
+    }).join('') + '</optgroup>' : '') +
+    '<optgroup label="Outras pessoas">' + op.pessoas.filter(function (u) { return !idsAtiv.includes(u.id) })
+      .map(function (u) { return opt(u.id, u.nome_completo) }).join('') + '</optgroup>'
+  const selTdr = '<option value="">Sem TDR</option>' + op.tdrs.map(function (t) {
+    return '<option value="' + esc(t.id) + '"' + (t.id === p.tdr_id ? ' selected' : '') + '>' + esc(t.numero) + '</option>'
+  }).join('')
+  const ativ = p.atividade ? 'Atividade ' + p.atividade.codigo : 'Sem atividade identificada'
+  const subs = (p.subtarefas || []).map(function (s) {
+    return '<label class="ach-prop-sub"><input type="checkbox" data-reg="' + esc(s.registro_id) + '" checked><span>' + esc(s.descricao) + '</span></label>'
+  }).join('')
+  return '<div class="ach-prop" data-prop="' + esc(p.id) + '">' +
+    '<div class="ach-prop-h">' + auIc('tarefa', 'p') + '<span>Proposta de tarefa · aguardando seu ok</span>' +
+      '<span class="ach-prop-pr pr-' + esc(p.prioridade) + '">' + esc(PRIO_NOME[p.prioridade] || p.prioridade) + '</span></div>' +
+    '<div class="ach-prop-b">' +
+      '<label class="ach-prop-c"><span>Título</span><input data-f="titulo" maxlength="200" value="' + esc(p.titulo) + '"></label>' +
+      '<div class="ach-prop-g">' +
+        '<label class="ach-prop-c"><span>Responsável</span><select data-f="responsavel_id">' + selResp + '</select></label>' +
+        '<label class="ach-prop-c"><span>Prazo</span><input type="date" data-f="dt_prazo" value="' + esc(p.dt_prazo || '') + '"></label>' +
+        '<label class="ach-prop-c"><span>Prioridade</span><select data-f="prioridade">' + ['baixa', 'media', 'alta', 'urgente'].map(function (k) {
+          return '<option value="' + k + '"' + (k === p.prioridade ? ' selected' : '') + '>' + PRIO_NOME[k] + '</option>' }).join('') + '</select></label>' +
+      '</div>' +
+      '<div class="ach-prop-g">' +
+        '<div class="ach-prop-c"><span>Vínculo</span><b>' + esc(ativ) + '</b></div>' +
+        (p.atividade_id ? '<label class="ach-prop-c"><span>TDR vinculado</span><select data-f="tdr_id">' + selTdr + '</select></label>' : '') +
+      '</div>' +
+      '<details class="ach-prop-d"><summary>Descrição da tarefa</summary><textarea data-f="descricao" rows="6">' + esc(p.descricao || '') + '</textarea></details>' +
+      '<div class="ach-prop-c"><span>Subtarefas (uma por achado)</span><div class="ach-prop-subs">' + subs + '</div></div>' +
+      '<p class="ach-prop-nota">' + auIc('info', 'p') + 'Ao aprovar, a tarefa é criada em seu nome, o responsável é avisado e os achados ficam "em análise". Quando a tarefa for concluída, eles ficam resolvidos.</p>' +
+      '<p class="ach-prop-erro" role="alert" hidden></p>' +
+      '<div class="ach-prop-ac">' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-prop-acao="descartar">Descartar</button>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-prop-acao="aprovar">Aprovar e criar</button>' +
+      '</div>' +
+    '</div>' +
+  '</div>'
+}
+
+async function desenharPropostas(msgEl, lista) {
+  if (!msgEl || !lista || !lista.length) return
+  const corpo = msgEl.querySelector('.ach-corpo') || msgEl
+  let caixa = corpo.querySelector('.ach-props')
+  if (!caixa) { caixa = document.createElement('div'); caixa.className = 'ach-props'; corpo.insertBefore(caixa, corpo.querySelector('.ach-acoes')) }
+  for (const p of lista) {
+    const op = p.status === 'pendente' ? await opcoesProposta(p) : { pessoas: [], resp: [], tdrs: [] }
+    const d = document.createElement('div')
+    d.innerHTML = cartaoPropostaHtml(p, op)
+    const el = d.firstElementChild
+    el._proposta = p
+    caixa.appendChild(el)
+  }
+  rolarChat()
+}
+
+async function acaoProposta(btn) {
+  const card = btn.closest('.ach-prop')
+  if (!card || !card._proposta) return
+  const p = card._proposta
+  const erro = card.querySelector('.ach-prop-erro')
+  const mostrarErro = function (t) { erro.textContent = t; erro.hidden = !t }
+  mostrarErro('')
+
+  if (btn.dataset.propAcao === 'descartar') {
+    if (btn.dataset.confirmar !== '1') {
+      btn.dataset.confirmar = '1'; btn.textContent = 'Confirmar descarte'
+      setTimeout(function () { if (document.contains(btn)) { btn.dataset.confirmar = ''; btn.textContent = 'Descartar' } }, 4000)
+      return
+    }
+    btn.disabled = true
+    const { error } = await db.rpc('fn_ia_proposta_descartar', { p_proposta: p.id, p_motivo: null })
+    if (error) { btn.disabled = false; mostrarErro(erroProposta(error.message)); return }
+    p.status = 'descartada'
+    card.outerHTML = cartaoPropostaHtml(p, null)
+    return
+  }
+
+  // Aprovar: manda só o que a pessoa pode ter mudado; o banco confere tudo de novo
+  const val = function (f) { const e = card.querySelector('[data-f="' + f + '"]'); return e ? e.value.trim() : null }
+  const incluir = Array.from(card.querySelectorAll('input[data-reg]')).filter(function (c) { return c.checked }).map(function (c) { return c.dataset.reg })
+  if (!val('responsavel_id')) { mostrarErro('Escolha o responsável.'); return }
+  if (!val('titulo')) { mostrarErro('Escreva o título da tarefa.'); return }
+  if (!incluir.length) { mostrarErro('Marque pelo menos um achado.'); return }
+  const ajustes = {
+    titulo: val('titulo'), descricao: val('descricao') ?? '', prioridade: val('prioridade'),
+    dt_prazo: val('dt_prazo') || '', responsavel_id: val('responsavel_id'), incluir: incluir,
+  }
+  if (card.querySelector('[data-f="tdr_id"]')) ajustes.tdr_id = val('tdr_id') || ''
+  card.querySelectorAll('button').forEach(function (b) { b.disabled = true })
+  btn.textContent = 'Criando…'
+  const { data, error } = await db.rpc('fn_ia_proposta_aprovar', { p_proposta: p.id, p_ajustes: ajustes })
+  if (error) {
+    card.querySelectorAll('button').forEach(function (b) { b.disabled = false })
+    btn.textContent = 'Aprovar e criar'
+    mostrarErro(erroProposta(error.message))
+    return
+  }
+  // Aviso por e-mail ao responsável (mesma Edge Function da tela de Tarefas); falha aqui não desfaz a tarefa
+  try {
+    const { data: { session } } = await db.auth.getSession()
+    fetch(SUPABASE_URL + '/functions/v1/enviar-email-tarefa', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (session?.access_token || ''), 'apikey': SUPABASE_ANON_KEY },
+      body: JSON.stringify({ tarefa_id: data.tarefa_id, evento: 'atribuicao', autor_id: appState.usuario?.id }),
+    }).catch(function (e) { console.warn('[proposta] e-mail', e) })
+  } catch (e) { console.warn('[proposta] e-mail', e) }
+  p.status = 'aprovada'; p.tarefa_id = data.tarefa_id; p.tarefa = { codigo: data.codigo }; p.titulo = ajustes.titulo
+  card.outerHTML = cartaoPropostaHtml(p, null)
+  toast('Tarefa ' + data.codigo + ' criada', 'success')
+  if (typeof _execAtual !== 'undefined' && _execAtual && typeof carregarAchados === 'function') carregarAchados(_execAtual.id)
 }
 
 // Ações embaixo da resposta (delegação: vale para respostas novas e do histórico)
@@ -552,6 +736,8 @@ async function _cmdAuditar() {
   painel.addEventListener('click', function (e) {
     const ac = e.target.closest('.ach-ac')
     if (ac) { acaoResposta(ac); return }
+    const pa = e.target.closest('[data-prop-acao]')
+    if (pa) { acaoProposta(pa); return }
     const cv = e.target.closest('.ach-conv')
     if (cv) abrirConversaChat(cv.dataset.conv)
   })

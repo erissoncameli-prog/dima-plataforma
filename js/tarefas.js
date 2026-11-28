@@ -31,7 +31,7 @@
 
   // ── Ícones (sprite SVG em pages/tarefas.html) ─────────────────────────
   const ic = (nome, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${nome}"/></svg>`
-  const TIPO_IC = { reuniao: 'cal', diligencia: 'send', acao_administrativa: 'clip', analise: 'search', outras: 'pin' }
+  const TIPO_IC = { reuniao: 'cal', diligencia: 'send', acao_administrativa: 'clip', analise: 'search', auditoria: 'search', outras: 'pin' }
   const status = st => `<span class="status st-${ST_VAR[st] || 'todo'}">${ST_NM[st] || st}</span>`
   const prioTag = p => `<span class="tag prio prio-${p}">${ic('flag')}${PRIO_NM[p] || p}</span>`
 

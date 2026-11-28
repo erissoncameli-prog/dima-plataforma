@@ -1332,6 +1332,20 @@ Migrações `20261006_pulso_equipe*.sql` (a `_c_perguntas` torna as perguntas pe
   (`tarefas|contratos|tdrs|remanejamentos.html?…=<uuid>`), que as ferramentas devolvem no campo `link`. Custo por resposta
   gravado pelo banco (`trg_ia_mensagem_custo` → `ia_mensagens.custo_usd`); avaliação útil/não útil por `fn_ia_avaliar`
   (só a dona da conversa; migração `20261128_ia_avaliacao`).
+- **Auditoria → Tarefas** (Fase 1, migração `20261128_ia_propostas_tarefa`; `chat-auditor` v9): **o assistente só PROPÕE.**
+  Ferramenta `propor_tarefas` grava rascunho em `ia_propostas_tarefa` (sem policy de escrita; lê só quem pediu ou super_admin)
+  com atividade, TDR, responsável e substituto vindos de **`fn_ia_vinculo_achado`** (entrega/produto/contrato → contrato;
+  lançamento e viagem → os próprios `atividade_id`/`tdr_id`; indicador da Matriz → atividade só se houver uma; TDR só se for
+  da mesma atividade e não cancelado). Agrupa por atividade + responsável + TDR + tipo de problema, uma subtarefa por achado;
+  pula achado com tarefa aberta (`fn_auditoria_tarefa_aberta` pela **`auditoria_registros.chave`** = tabela:registro:título
+  sem números) ou com proposta pendente. **A tarefa só nasce por `fn_ia_proposta_aprovar`**, com a sessão de quem pediu
+  (ou super_admin; recusa sem sessão e `service_role`, então a IA não aprova): `fn_criar_tarefa` (criador = quem aprovou,
+  tipo `auditoria`, `atividade_id`, `entidade_tipo='auditoria_proposta'`) + `tarefa_tdrs` + `tarefa_checklist` +
+  `auditoria_tarefa_vinculos`; achados viram `em_analise`; o que a pessoa mudou fica em `alteracoes`. Fluxo por
+  `trg_auditoria_tarefa_fluxo`: tarefa concluída ⇒ achados `resolvido` ("Tratado na tarefa TR-…"); cancelada ⇒ `aberto`;
+  reaberta ⇒ `em_analise`. Tela: cartão no chat (`desenharPropostas`/`acaoProposta`): título, responsável (da atividade ou
+  outra pessoa), prazo, prioridade, TDR da atividade, descrição, achados marcáveis; "Aprovar e criar" chama o e-mail
+  `enviar-email-tarefa` (`atribuicao`). Prazo sugerido: crítico 3, alto 7, médio 15, baixo 30 dias corridos.
 - Janela com classe **`au-ov`** (no seletor de escopo de `diagnostico-mesa.css`): Esc fecha, Tab preso, foco volta. O painel
   do assistente (`.au-chat`, também `au-ov`) não bloqueia a página; Esc fecha. "Perguntar ao assistente" no achado preenche a
   pergunta com título e referência.
