@@ -346,7 +346,7 @@ function gerarLayout(tituloPagina, paginaAtiva) {
         style="display:flex;align-items:center;width:100%;text-align:left;background:none;border:none;
                cursor:pointer;padding:14px 14px 5px;gap:6px;font-family:inherit;
                border-top:1px solid var(--sb-borda);margin-top:4px;">
-        <span style="flex:1;font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+        <span style="flex:1;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
                      color:var(--sb-tx-3)">${group.label}</span>
         <span id="nav-group-chevron-${group.key}"
           style="font-size:9px;color:var(--sb-tx-3);transition:transform .2s;

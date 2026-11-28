@@ -90,9 +90,9 @@ html[data-menu-cor="musgo"][data-tema="escuro"] {
   --sb-bg-2:   var(--menu-bg-2);
   --sb-borda:  rgba(255,255,255,.12);
   --sb-hover:  rgba(255,255,255,.09);
-  --sb-tx:     rgba(226,238,240,.86);
+  --sb-tx:     #FFFFFF;
   --sb-tx-2:   #EEF5F6;
-  --sb-tx-3:   rgba(226,238,240,.55);
+  --sb-tx-3:   rgba(226,238,240,.78);
   --sb-forte:  #FFFFFF;
   --sb-aba:    var(--cinza-50, #F9FAFB);
   --sb-aba-tx: var(--acao-700);
@@ -105,21 +105,21 @@ html[data-menu-cor="musgo"][data-tema="escuro"] {
 }
 html[data-menu-cor="verde"] .sidebar {
   --sb-borda: rgba(255,255,255,.14); --sb-hover: rgba(255,255,255,.10);
-  --sb-tx: rgba(240,247,242,.86); --sb-tx-2: #F3F8F4; --sb-tx-3: rgba(240,247,242,.55);
+  --sb-tx: #FFFFFF; --sb-tx-2: #F3F8F4; --sb-tx-3: rgba(240,247,242,.78);
 }
 html[data-menu-cor="floresta"] .sidebar {
-  --sb-tx: rgba(214,228,219,.86); --sb-tx-2: #EDF4EF; --sb-tx-3: rgba(214,228,219,.52);
+  --sb-tx: #FFFFFF; --sb-tx-2: #EDF4EF; --sb-tx-3: rgba(214,228,219,.76);
 }
 html[data-menu-cor="grafite"] .sidebar {
   --sb-borda: rgba(255,255,255,.10); --sb-hover: rgba(255,255,255,.07);
-  --sb-tx: rgba(222,225,231,.86); --sb-tx-2: #F1F2F5; --sb-tx-3: rgba(222,225,231,.50);
+  --sb-tx: #FFFFFF; --sb-tx-2: #F1F2F5; --sb-tx-3: rgba(222,225,231,.74);
 }
 html[data-menu-cor="musgo"] .sidebar {
-  --sb-tx: rgba(228,235,230,.88); --sb-tx-2: #F2F6F3; --sb-tx-3: rgba(228,235,230,.56);
+  --sb-tx: #FFFFFF; --sb-tx-2: #F2F6F3; --sb-tx-3: rgba(228,235,230,.80);
 }
 html[data-menu-cor="claro"] .sidebar {
   --sb-borda: rgba(16,40,24,.10); --sb-hover: rgba(16,40,24,.06);
-  --sb-tx: #3B4540; --sb-tx-2: #1F2A24; --sb-tx-3: #6E7A72;
+  --sb-tx: #16201A; --sb-tx-2: #16201A; --sb-tx-3: #4F5B53;
   --sb-forte: #13261A; --sb-aba-tx: #FFFFFF; --sb-ouro: #B7850F;
   box-shadow: inset -1px 0 0 rgba(16,40,24,.10);
 }
@@ -140,7 +140,8 @@ html[data-tema="escuro"] body:is(.dgm, .tk-pg) .sidebar { --sb-aba: #0B120E; --s
 .sidebar .sidebar-lang { border-color: var(--sb-borda); }
 
 .sidebar-nav { padding: 8px 0; }
-.sidebar .nav-item { border-radius: 12px; }
+.sidebar .nav-item { border-radius: 12px; font-size: 14px; font-weight: 500; padding-top: 7px; padding-bottom: 7px; }
+.sidebar .nav-item > span:first-child svg { width: 17px; height: 17px; }
 .sidebar .nav-item:focus-visible, .sb-recolher:focus-visible { outline: 2px solid var(--sb-ouro); outline-offset: 2px; }
 .sidebar .nav-item.ativo {
   background: var(--sb-aba);
