@@ -1524,7 +1524,20 @@ produção em transação desfeita). Catálogo e regras em `docs/tdr/modelos.md`
   FolhaA4 com mapa desenhado por **`js/mapa-carta.js`** (`Carta.mapa`: satélite Esri montado num canvas a partir dos tiles, até o nível
   17, + SVG com grade UTM SIRGAS, escala gráfica e numérica, norte e localização no Acre; camadas recortadas na moldura) — a captura
   com html2canvas saiu. ZEE Fase III no imóvel por `js/mapa-zee-imovel.js` (`zim*`, cópia do SIGUC). Titular só se a pessoa marcar.
-  `FolhaA4.ajustar` não mede o desenho dentro de `<svg>` (só a caixa dele). Fora (dependem da API do SIGUC): D7 Código Florestal e D9 embargos.
+  `FolhaA4.ajustar` não mede o desenho dentro de `<svg>` (só a caixa dele).
+  **Etapa 5 (28/11/2026) — dados LIDOS DO SIGUC** (decisão E-1; o DIMA não coleta): API `api-dados-ambientais` do SIGUC (migration 369
+  de lá; chave por cliente guardada só como SHA-256) ← Edge Function **`siguc-dados`** do DIMA (JWT; só usuário com o módulo Mapa,
+  `fn_usuario_modulo`; repassa só as rotas da lista; cache de 60 s) ← tela por `monApi(rota, {params, corpo})`. A chave do DIMA nasceu
+  no banco do DIMA (`integracao_chaves.siguc_api`, migração `20261128_mapa_etapa5_siguc`, sem policy nem grant) e nunca apareceu em
+  claro: o SIGUC recebeu só o SHA-256. Trocar = nova aleatória aqui + hash novo em `api_externa_clientes` do SIGUC. Aba
+  **Monitoramento** (`js/mapa-monitoramento.js`, `mon*`): alertas DETER e focos (FIRMS/BDQueimadas), filtros, resumo, atualização a cada
+  5 min, última coleta de cada fonte, análise do alerta (PRODES pelo `prodes-proxy`, focos por ano, enquadramento orientativo);
+  `_monAlertasVisiveis`/`_monFocosVisiveis` = única definição do que está no mapa. **Linha do tempo** (`js/mapa-linha-tempo.js`, `tl*`;
+  `tlDescreverAno` = cópia do SIGUC): anos 2001→hoje (imagem NASA de agosto ou MapBiomas, PRODES do ano, focos de `vw_focos_linha_tempo`
+  do SIGUC = temporada de fogo 1º/jul–4/nov) e dias (7–30). **Relatório do CAR** ganhou o Código Florestal (`_crFlorestal`): até 2007 ×
+  2008+, ASV ligada ao imóvel (as ASV do SIGUC só têm ponto: vale o código do CAR ou o ponto dentro), RL 80% / art. 67, focos por ano,
+  embargos (sobreposição ou código do CAR). Porcentagens sobre a **área do polígono** (onde o PRODES é medido). Botão de texto com
+  `.btn-close` nas janelas `car-ov` leva também `car-btn-txt` (o `.btn-close` do mapa é um quadrado de 30 px).
 - **Senha do mapa no servidor** (migração `20261128_mapa_etapa1_a` + `_b_sql_editor`): `_confirmarComSenha(desc, cb, acao)` chama a
   Edge Function **`mapa-confirmar`** (bloqueio `fn_rem_senha_bloqueada_ate`), que emite confirmação de uso único (5 min,
   `mapa_confirmacoes`); a gravação é por RPC que a consome e grava `mapa_pontos_log` pelo banco (`fn_mapa_log`):
@@ -1983,6 +1996,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 | `conta-acesso` | Sem login: pedido de nova senha (link de 24 h por e-mail) e de voltar a entrar (confirmação por e-mail); página do link (`info`, `definir_senha` sem repetir senha usada, `confirmar_retorno`); logado: `trocar_senha`. Resposta igual para todos nos pedidos sem login | ✅ |
 | `presenca-emails` | Lista de presença: roda `fn_presenca_rotina` e envia a fila `presenca_notificacoes` (link pessoal de cada convidado, 10 min depois do início da reunião); cron `presenca-emails` (a cada minuto, só com pendência) | ✅ |
 | `mapa-confirmar` | Mapa Interativo: reconfirma a senha (bloqueio por tentativas do remanejamento) e emite a confirmação de uso único (`fn_mapa_confirmacao_emitir`) que as gravações do mapa consomem | ✅ |
+| `siguc-dados` | Mapa Interativo: ponte de leitura para a API de dados ambientais do SIGUC (alertas DETER, focos, séries anuais, embargos, ASV); só usuário com o módulo Mapa; a chave fica em `integracao_chaves` | ✅ |
 | `prodes-proxy` | PRODES (TerraBrasilis) no retângulo do imóvel CAR: devolve `{anual, historico}` do WFS geral `prodes-amazon-nb:*` (o endereço `prodes-amazonia-nb` responde 404); só usuário logado | ✅ |
 | `api-dados` | API somente leitura de números agregados para painel HTML/BI (`/v1/resumo`, `/v1/atividades`, `/v1/matriz`, JSON ou CSV); autentica pela chave `dima_…` de `api_clientes` | ❌ |
 

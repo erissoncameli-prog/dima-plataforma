@@ -280,6 +280,16 @@ Os dados são públicos (INPE e NASA), sem dado pessoal. A chave do DIMA fica nu
 - **Sentinel-2 adiado** (28/11/2026): o cadastro no Copernicus travou no captcha. Sem a credencial a tela mostra "ainda não ligado".
 - Conferência: `tests/mapa/conferir.js` (43 itens; o SICAR é falso no teste porque o WFS recusa o navegador "sem tela").
 
+**Etapa 5 — feita em 28/11/2026 (dados lidos do SIGUC):**
+- SIGUC: migration 369 (`api_externa_clientes`, `api_externa_acessos`, `fn_apix_*`) e Edge Function `api-dados-ambientais`. DIMA:
+  Edge Function `siguc-dados` e tabela `integracao_chaves` (a chave nasceu no banco do DIMA; o SIGUC guarda só o SHA-256).
+- E1 alertas DETER, E2 focos FIRMS/BDQueimadas, E3 filtros (severidade, tipo, fonte, dentro/fora de UC; o recorte pelo Acre vem do
+  SIGUC), E4 atualização a cada 5 min, E5 resumo, E6 análise do alerta (PRODES, focos, enquadramento), E7 = "última coleta de cada
+  fonte" (no lugar do "Testar APIs"). B9 linha do tempo (anos e dias). D7 Código Florestal e D9 embargos no relatório do CAR.
+- **Achado:** o último alerta DETER gravado no SIGUC é de 19/10/2026 (focos em dia). A tela avisa; conferir a coleta no SIGUC.
+- As ASV do SIGUC não têm polígono (só ponto; 10 de 46 com o código do CAR): a área autorizada é a declarada na ASV.
+- Conferência: `tests/mapa/conferir.js` (58 itens; SIGUC e PRODES falsos no teste).
+
 **Defeitos do SIGUC achados no caminho** (o DIMA já saiu corrigido; falta corrigir lá):
 - `data/uc_detalhes.json` é público no site do SIGUC e traz telefone e e-mail pessoal (Gmail) de gestores.
 - MapBiomas: o servidor `/api/geo?svc=tile` responde `cog-http-403` (bucket `mapbiomas-public` fechado). Trocar pela API da

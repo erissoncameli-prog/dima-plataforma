@@ -477,3 +477,79 @@ body.dgm :is(.btn-close, .mlb-close, .usc-collapse-btn) { display: inline-grid; 
 .car-prog-barra>div{height:100%;width:0;background:var(--acao-700,var(--verde-escuro));transition:width .2s}
 .car-prog-rod{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
 .car-prog-txt{font-size:12px;font-weight:600}
+
+/* ── Monitoramento (etapa 5, js/mapa-monitoramento.js) ────────────────── */
+.mon-sec{display:flex;flex-direction:column;gap:5px;padding-bottom:8px;border-bottom:1px solid var(--borda)}
+.mon-liga{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--cinza-800);cursor:pointer}
+.mon-liga input{accent-color:var(--acao-700,var(--verde-escuro))}
+.mon-lin{font-size:11px;color:var(--cinza-600,var(--cinza-500))}
+.mon-lin select{font:inherit;font-size:11px;padding:2px 4px;border:1px solid var(--borda);border-radius:var(--raio);background:var(--branco);color:var(--cinza-800)}
+.mon-filtros{display:flex;flex-wrap:wrap;gap:3px 10px}
+.mon-chk{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--cinza-700);cursor:pointer}
+.mon-chk input{margin:0;accent-color:var(--acao-700,var(--verde-escuro))}
+.mon-pt{width:9px;height:9px;border-radius:50%;display:inline-block;flex-shrink:0}
+.mon-rot{font-size:10px;font-weight:700;color:var(--cinza-500);text-transform:uppercase;letter-spacing:.05em}
+.mon-resumo{display:flex;flex-direction:column;gap:6px}
+.mon-nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.mon-num{display:flex;flex-direction:column;padding:6px 8px;border:1px solid var(--borda);border-radius:var(--raio);background:var(--cinza-50)}
+.mon-num b{font-size:16px;color:var(--cinza-800);font-variant-numeric:tabular-nums}
+.mon-num span{font-size:10.5px;color:var(--cinza-500)}
+.mon-lista{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:11px;color:var(--cinza-700)}
+.mon-top{margin:0;padding-left:18px;font-size:11px;color:var(--cinza-700)}
+.mon-top li{display:flex;justify-content:space-between;gap:8px;padding:1px 0}
+.mon-vazio{font-size:11px;color:var(--cinza-500);margin:0}
+.mon-rod{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mon-status{flex:1;min-width:140px;font-size:10.5px;color:var(--cinza-500)}
+.mon-erro,.mon-velho{color:var(--erro)}
+.mon-btn{font-size:11px;padding:3px 9px}
+.mon-coletas{font-size:11px;color:var(--cinza-700)}
+.mon-coletas summary{cursor:pointer;color:var(--cinza-500)}
+.mon-coletas ul{margin:4px 0;padding:0;list-style:none}
+.mon-coletas li{display:flex;justify-content:space-between;gap:8px;padding:1px 0}
+.mon-coletas p{margin:4px 0 0;font-size:10.5px;line-height:1.4}
+.mon-pop-btn{width:100%;margin-top:8px;font-size:11px;padding:5px 0}
+.mon-an{width:520px}
+.mon-an-cab{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mon-abas{display:flex;gap:4px;border-bottom:1px solid var(--borda);margin-bottom:8px}
+.mon-abas button{font:inherit;font-size:12px;padding:6px 10px;border:0;border-bottom:2px solid transparent;background:none;color:var(--cinza-500);cursor:pointer}
+.mon-abas button[aria-selected="true"]{color:var(--cinza-800);border-bottom-color:var(--acao-700,var(--verde-escuro));font-weight:600}
+.mon-an-corpo{font-size:12px;color:var(--cinza-700);max-height:52vh;overflow:auto;line-height:1.5}
+.mon-an-corpo p{margin:0 0 8px}
+.mon-tab{width:100%;border-collapse:collapse;font-size:11px}
+.mon-tab td{padding:2px 4px;white-space:nowrap}
+.mon-tab td:nth-child(2){width:100%}
+.mon-tab td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.mon-barra{display:block;height:9px;border-radius:2px;background:var(--erro);min-width:2px}
+.mon-barra-fogo{background:#ea580c}
+.mon-item{padding:6px 0;border-bottom:1px solid var(--borda)}
+.mon-item p{margin:2px 0 0;font-size:11.5px}
+.mon-nota{font-size:10.5px;color:var(--cinza-500)}
+
+/* ── Linha do tempo (etapa 5, js/mapa-linha-tempo.js) ────────────────── */
+.tl-barra{position:absolute;left:12px;right:12px;bottom:34px;z-index:1000;background:var(--branco);color:var(--cinza-800);
+  border:1px solid var(--borda);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.22);padding:10px 12px;display:flex;flex-direction:column;gap:8px;max-width:980px;margin:0 auto}
+.tl-topo{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tl-grupo{display:inline-flex;border:1px solid var(--borda);border-radius:99px;overflow:hidden}
+.tl-grupo button{font:inherit;font-size:11.5px;padding:4px 10px;border:0;background:var(--branco);color:var(--cinza-700);cursor:pointer}
+.tl-grupo button+button{border-left:1px solid var(--borda)}
+.tl-grupo button[aria-pressed="true"]{background:var(--acao-700,var(--verde-escuro));color:#fff}
+.tl-sel{font-size:11px;color:var(--cinza-500);display:inline-flex;align-items:center;gap:4px}
+.tl-sel select{font:inherit;font-size:11px;padding:2px 4px;border:1px solid var(--borda);border-radius:var(--raio);background:var(--branco);color:var(--cinza-800)}
+.tl-fechar{margin-left:auto;font:inherit;font-size:11.5px;padding:4px 10px;border:1px solid var(--borda);border-radius:var(--raio);background:var(--branco);color:var(--cinza-700);cursor:pointer}
+.tl-meio{display:flex;align-items:center;gap:10px}
+.tl-play{width:34px;height:34px;border-radius:50%;border:0;background:var(--acao-700,var(--verde-escuro));color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+.tl-play svg{fill:currentColor}
+.tl-reg{flex:1;min-width:0}
+.tl-reg input{width:100%;accent-color:var(--acao-700,var(--verde-escuro))}
+.tl-ticks{display:flex;justify-content:space-between;font-size:10px;color:var(--cinza-500)}
+.tl-val{font-size:18px;font-weight:700;min-width:96px;text-align:center;font-variant-numeric:tabular-nums}
+.tl-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tl-num{display:flex;flex-direction:column;padding:4px 8px;border:1px solid var(--borda);border-radius:var(--raio)}
+.tl-num b{font-size:18px;font-variant-numeric:tabular-nums}
+.tl-num span{font-size:10.5px;color:var(--cinza-500)}
+.tl-num.tl-off{opacity:.45}
+.tl-stat{margin:0;font-size:10.5px;color:var(--cinza-500);line-height:1.4}
+@media (max-width:760px){.tl-barra{left:6px;right:6px;bottom:10px;padding:8px}.tl-val{min-width:70px;font-size:15px}.tl-nums b{font-size:15px}}
+/* botão de fechar/cancelar com texto (as janelas car-ov): o .btn-close do mapa é um quadrado de 30 px */
+body.dgm .btn-close.car-btn-txt{width:auto;height:auto;padding:6px 12px;font-size:12px;color:var(--cinza-700)}
+.tl-sel[hidden]{display:none}

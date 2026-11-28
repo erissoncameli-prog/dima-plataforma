@@ -5,8 +5,9 @@
 // Fundo: imagem de satélite ou sem fundo. Responsável técnico que assina (opcional).
 // Nome do titular: só se a pessoa escolher; vem de fn_car_dados_imovel, que
 // registra cada consulta (mapa_dados_pessoais_acessos).
-// Fora por enquanto (dependem da API de dados do SIGUC): análise pelo Código
-// Florestal com ASV/focos (D7) e embargos IBAMA/IMAC (D9).
+// Código Florestal (D7) e embargos (D9) com dados LIDOS DO SIGUC (monApi →
+// Edge Function siguc-dados): ASV do SINAFLOR (sem CPF/CNPJ nem detentor),
+// embargos IBAMA/IMAC e focos de calor por ano dentro do imóvel. Ver _crFlorestal.
 
 const CR_MAX = 150
 const CR_COR = {
@@ -65,7 +66,7 @@ function carRelatorioAbrir(escopo) {
       <input type="text" id="cr-resp-reg" placeholder="Cargo e registro (ex.: Analista Ambiental · CREA-AC 0000)">
     </fieldset>
     <div class="car-prog-rod" style="justify-content:flex-end;gap:8px">
-      <button type="button" class="btn btn-outline btn-close" onclick="document.getElementById('cr-opcoes').remove()">Cancelar</button>
+      <button type="button" class="btn btn-outline btn-close car-btn-txt" onclick="document.getElementById('cr-opcoes').remove()">Cancelar</button>
       <button type="button" class="btn btn-primary" onclick="carRelatorioGerar()">Gerar relatório</button>
     </div></div>`
   document.body.appendChild(el)
@@ -153,6 +154,7 @@ async function _crMontar(f, o, zeePrep, zeeFalha) {
   try { diag = _carDiagCache.get(cod) || await _calcularDiagnosticoCAR(f); if (diag && !diag.erro) _carDiagCache.set(cod, diag) } catch (e) {}
   try { prodes = _carProdesCache.get(cod) || await _fetchProdesCAR(f); if (prodes && !prodes.erro) _carProdesCache.set(cod, prodes) } catch (e) {}
   const zee = zeeFalha ? { lista: [], falhou: zeeFalha } : { lista: zimDoImovel(f, zeePrep), falhou: null }
+  const siguc = await _crSiguc(f, cod)
 
   const sat = o.fundo !== 'sem'
   const camadas = []
@@ -172,7 +174,9 @@ async function _crMontar(f, o, zeePrep, zeeFalha) {
 
   let mapa = null
   try { mapa = await Carta.mapa({ bbox: turf.bbox(f), larguraMm: 190, alturaMm: o.modo === 'detalhado' ? 115 : 125, fundo: o.fundo, camadas, titulo: 'Mapa do imóvel ' + cod }) } catch (e) { console.warn('carta', e) }
-  return { f, p, cod, area, local, diag, prodes, zee, mapa, leg }
+  const d = { f, p, cod, area, local, diag, prodes, zee, mapa, leg, siguc }
+  d.florestal = _crFlorestal(d)
+  return d
 }
 
 // ── Capa / resumo ────────────────────────────────────────────────────────
@@ -236,6 +240,7 @@ function _crFicha(d, o, k, total) {
     ${mapa}
     <div class="cr-2col">${dados}<div>${_crProdesResumo(d)}${o.modo !== 'detalhado' ? _crZeeHTML(d.zee, true) : ''}</div></div>
     ${o.modo === 'detalhado' ? _crZeeHTML(d.zee, false) : ''}
+    ${_crFlorestalHTML(d, o.modo === 'detalhado')}
     ${o.modo === 'detalhado' ? _crDetalhes(d) : ''}
     <div class="rep-secao-titulo">Leitura</div>
     <p class="cr-texto">${_crTexto(d)}</p>
@@ -246,7 +251,7 @@ function _crProdesResumo(d) {
   const pr = d.prodes
   const tit = '<div class="rep-secao-titulo">Desmatamento (PRODES/INPE)</div>'
   if (!pr || pr.erro) return `${tit}<p class="cr-aviso">PRODES não consultado${pr?.erro ? ': ' + _crEsc(pr.erro) : ''}. A falta do dado não significa ausência de desmatamento.</p>`
-  const ref = parseFloat(d.p.area) || d.area
+  const ref = d.area   // o PRODES é medido no polígono: a porcentagem é do polígono, não da área declarada
   const ultimo = pr.anosAnual[pr.anosAnual.length - 1]
   return `${tit}<table class="rep-tbl"><tbody>
     <tr><th>Total no imóvel</th><td class="mono" style="text-align:right">${_crN(pr.totalGeral)} ha · ${_crPct(pr.totalGeral, ref)}</td></tr>
@@ -307,11 +312,12 @@ function _crTexto(d) {
   const pr = d.prodes
   if (pr && !pr.erro) {
     partes.push(pr.totalGeral > 0
-      ? `O PRODES registra ${_crN(pr.totalGeral)} ha desmatados no polígono (${_crPct(pr.totalGeral, area)}): ${_crN(pr.historico.totalHa)} ha até 2007 e ${_crN(pr.anual.totalHa)} ha de 2008 em diante${pr.anosAnual.length ? ` (último registro em ${pr.anosAnual[pr.anosAnual.length - 1]})` : ''}.`
+      ? `O PRODES registra ${_crN(pr.totalGeral)} ha desmatados no polígono (${_crPct(pr.totalGeral, d.area)} do polígono): ${_crN(pr.historico.totalHa)} ha até 2007 e ${_crN(pr.anual.totalHa)} ha de 2008 em diante${pr.anosAnual.length ? ` (último registro em ${pr.anosAnual[pr.anosAnual.length - 1]})` : ''}.`
       : 'O PRODES não registra desmatamento no polígono.')
   }
   if (d.zee.lista.length) partes.push(`No ZEE Fase III, a maior parte está em ${_crEsc(zimRotulo(d.zee.lista[0]))} (${_crN(d.zee.lista[0].pct || 0, 1)}%).`)
-  partes.push('Referência: Lei 12.651/2012 — Reserva Legal de 80% em área de floresta na Amazônia Legal (art. 12, I, a); imóveis com até 4 módulos fiscais podem usar o regime do art. 67. A análise pelo Código Florestal com autorizações de supressão e focos de calor ainda não entra neste relatório.')
+  if (d.florestal?.texto) partes.push(d.florestal.texto)
+  partes.push('Análise automática e orientativa, feita com o perímetro declarado no CAR e bases públicas; não substitui a análise do órgão ambiental nem vistoria.')
   return partes.join(' ')
 }
 
@@ -323,6 +329,106 @@ function _crAssinatura(o) {
     ${o.respReg ? `<div>${_crEsc(o.respReg)}</div>` : ''}
     <div>Responsável técnico · ${new Date().toLocaleDateString('pt-BR')}</div>
   </div>`
+}
+
+// ── Dados do SIGUC para o imóvel (ASV, embargos, focos por ano) ──────────
+async function _crSiguc(f, cod) {
+  if (typeof monApi !== 'function') return { falhou: 'integração com o SIGUC indisponível nesta tela' }
+  const bb = turf.bbox(f).map((v, i) => v + (i < 2 ? -0.005 : 0.005))
+  const bbox = bb.map(v => v.toFixed(5)).join(',')
+  const [asv, emb, fo] = await Promise.allSettled([
+    monApi('/v1/asv', { params: { bbox, car: cod } }),
+    monApi('/v1/embargos', { params: { bbox } }),
+    monApi('/v1/focos-poligono', { corpo: { geojson: f.geometry } }),
+  ])
+  const ok = r => (r.status === 'fulfilled' ? r.value : null), erro = r => (r.status === 'rejected' ? (r.reason?.message || 'falha') : null)
+  // ASV: ligada pelo código do CAR ou com o ponto dentro do imóvel (as ASV do SIGUC não têm polígono)
+  const asvs = (ok(asv) || []).filter(a => {
+    if (String(a.cod_imovel || '').toUpperCase() === String(cod).toUpperCase()) return (a._vinculo = 'código do CAR', true)
+    try { if (a.lon != null && turf.booleanPointInPolygon([a.lon, a.lat], f)) return (a._vinculo = 'ponto dentro do imóvel', true) } catch (e) {}
+    return false
+  })
+  // Embargo: sobreposição com o perímetro ou o mesmo código do CAR
+  const embs = (ok(emb) || []).map(e => {
+    const peloCar = String(e.cod_car || '').toUpperCase() === String(cod).toUpperCase()
+    let ha = null, sobre = false
+    try {
+      if (e.geojson?.type === 'Point') sobre = turf.booleanPointInPolygon(e.geojson.coordinates, f)
+      else if (e.geojson) { const i = turf.intersect(f, { type: 'Feature', properties: {}, geometry: e.geojson }); ha = i ? turf.area(i) / 10000 : 0; sobre = ha >= 0.01 }
+    } catch (x) {}
+    return { ...e, geojson: undefined, ha: sobre ? ha : null, vinculo: peloCar && sobre ? 'código do CAR e sobreposição' : peloCar ? 'código do CAR' : sobre ? 'sobreposição' : null }
+  }).filter(e => e.vinculo)
+  embs.sort((x, y) => (x.situacao === 'vigente' ? 0 : 1) - (y.situacao === 'vigente' ? 0 : 1) || String(y.data_embargo || '').localeCompare(String(x.data_embargo || '')))
+  return { asv: asvs, asvFalhou: erro(asv), embargos: embs, embFalhou: erro(emb), focos: ok(fo) || [], focosFalhou: erro(fo) }
+}
+
+// Leitura pelo Código Florestal (Lei 12.651/2012). Números do PRODES no polígono do CAR.
+function _crFlorestal(d) {
+  const pr = d.prodes, s = d.siguc || {}
+  const area = d.area   // base = área do polígono (onde o PRODES foi medido)
+  const mf = parseFloat(d.p.m_fiscal)
+  const pequena = mf > 0 && mf <= 4
+  const temPr = pr && !pr.erro
+  const consolidado = temPr ? pr.historico.totalHa : null
+  const pos2008 = temPr ? pr.anual.totalHa : null
+  const autorizado = (s.asv || []).reduce((t, a) => t + (Number(a.area_ha) || 0), 0)
+  const aVerificar = temPr ? Math.max(0, pos2008 - autorizado) : null
+  const remanescente = temPr ? Math.max(0, area - pr.totalGeral) : null
+  const exigRL = pequena ? null : area * 0.8
+  const deficit = temPr && !pequena ? Math.max(0, exigRL - remanescente) : null
+  const focos = s.focos || []
+  const focosTot = focos.reduce((t, x) => t + Number(x.focos || 0), 0)
+  const anosPr = temPr ? new Set(pr.anosAnual.filter(a => pr.anual.porAno[a] > 0).map(Number)) : new Set()
+  const correl = focos.filter(x => anosPr.has(Number(x.ano))).map(x => x.ano)
+  const vigentes = (s.embargos || []).filter(e => e.situacao === 'vigente').length
+  const t = []
+  if (temPr) {
+    t.push(pr.totalGeral > 0
+      ? `Do desmatamento registrado (${_crN(pr.totalGeral)} ha), ${_crN(consolidado)} ha são de até 2007 (área rural consolidada se a ocupação for anterior a 22/07/2008, art. 3º, IV) e ${_crN(pos2008)} ha de 2008 em diante.`
+      : 'O PRODES não registra desmatamento no perímetro.')
+    if (pos2008 > 0) t.push(s.asvFalhou ? `As autorizações de supressão (SINAFLOR) não foram consultadas (${_crEsc(s.asvFalhou)}).`
+      : autorizado > 0 ? `Há ${s.asv.length} autorização(ões) de supressão ligada(s) ao imóvel, somando ${_crN(autorizado)} ha; ${_crN(aVerificar)} ha de 2008 em diante ficam sem autorização localizada (art. 26).`
+      : `Nenhuma autorização de supressão (SINAFLOR) foi localizada para o imóvel: os ${_crN(pos2008)} ha de 2008 em diante devem ser verificados (art. 26).`)
+    t.push(pequena
+      ? 'Com até 4 módulos fiscais, a Reserva Legal é a vegetação nativa existente em 22/07/2008, sem exigência de recompor até 80% (art. 67).'
+      : deficit > 0 ? `Reserva Legal exigida de 80% (${_crN(exigRL)} ha, art. 12, I, a): a vegetação remanescente estimada (${_crN(remanescente)} ha) deixa um déficit de ${_crN(deficit)} ha, sujeito a recomposição (art. 66).`
+      : `A vegetação remanescente estimada (${_crN(remanescente)} ha) atende aos 80% de Reserva Legal (art. 12, I, a).`)
+  }
+  if (!s.focosFalhou) t.push(focosTot ? `Há ${_crN(focosTot, 0)} foco(s) de calor no imóvel na série das temporadas de fogo${correl.length ? `, ${correl.length} ano(s) com foco e desmatamento juntos (${correl.join(', ')})` : ''}.` : 'Não há focos de calor no imóvel na série das temporadas de fogo.')
+  if (!s.embFalhou) t.push(s.embargos.length ? `Há ${s.embargos.length} embargo(s) ligado(s) ao imóvel, ${vigentes} vigente(s).` : 'Nenhum embargo IBAMA/IMAC ligado ao imóvel.')
+  let rec = ''
+  if (vigentes) rec = 'Há embargo vigente: conferir o cumprimento antes de qualquer autorização ou crédito.'
+  else if (aVerificar > 0 && correl.length) rec = 'Priorizar a verificação no SINAFLOR e a fiscalização: desmatamento de 2008 em diante sem autorização localizada, com focos nos mesmos anos.'
+  else if (aVerificar > 0) rec = 'Verificar no SINAFLOR se há autorização para o desmatamento de 2008 em diante; sem ela, avaliar a adesão ao PRA (art. 59).'
+  else if (deficit > 0) rec = 'Recompor a Reserva Legal (art. 66) ou compensar; orientar a adesão ao PRA.'
+  else if (temPr) rec = 'Sem pendência identificada nas bases consultadas: manter o monitoramento.'
+  return { pequena, consolidado, pos2008, autorizado, aVerificar, remanescente, exigRL, deficit, focosTot, correl, vigentes, rec,
+    texto: t.join(' ') + (rec ? ' Recomendação: ' + rec : '') }
+}
+
+function _crFlorestalHTML(d, det) {
+  const fl = d.florestal, s = d.siguc || {}
+  const tit = '<div class="rep-secao-titulo">Código Florestal, autorizações e embargos</div>'
+  if (s.falhou) return `${tit}<p class="cr-aviso">${_crEsc(s.falhou)}.</p>`
+  const v = x => (x == null ? '—' : _crN(x) + ' ha')
+  let h = `${tit}<table class="rep-tbl"><tbody>
+    <tr><th>Desmatado até 2007</th><td class="mono" style="text-align:right">${v(fl.consolidado)}</td><th>De 2008 em diante</th><td class="mono" style="text-align:right">${v(fl.pos2008)}</td></tr>
+    <tr><th>Com autorização (ASV)</th><td class="mono" style="text-align:right">${s.asvFalhou ? 'não consultado' : v(fl.autorizado)}</td><th>Sem autorização localizada</th><td class="mono" style="text-align:right">${v(fl.aVerificar)}</td></tr>
+    <tr><th>Reserva Legal</th><td colspan="3">${fl.pequena ? 'Até 4 módulos fiscais: vegetação existente em 22/07/2008 (art. 67)' : fl.exigRL == null ? '—' : `Exigência de 80% = ${v(fl.exigRL)}; remanescente estimado ${v(fl.remanescente)}${fl.deficit > 0 ? `; déficit ${v(fl.deficit)}` : ''}`}</td></tr>
+    <tr><th>Focos de calor no imóvel</th><td class="mono" style="text-align:right">${s.focosFalhou ? 'não consultado' : _crN(fl.focosTot, 0)}</td><th>Embargos (vigentes)</th><td class="mono" style="text-align:right">${s.embFalhou ? 'não consultado' : `${s.embargos.length} (${fl.vigentes})`}</td></tr>
+  </tbody></table>`
+  if (fl.rec) h += `<p class="cr-texto"><b>Recomendação:</b> ${_crEsc(fl.rec)}</p>`
+  if (det && s.embargos?.length) h += `<div class="rep-secao-titulo">Embargos ligados ao imóvel</div><table class="rep-tbl"><thead><tr><th class="c-min">Órgão</th><th>Termo / auto</th><th class="c-min">Data</th><th class="c-min">Situação</th><th class="c-min" style="text-align:right">Área no imóvel</th><th>Vínculo</th></tr></thead><tbody>
+    ${s.embargos.map(e => `<tr><td>${_crEsc(String(e.fonte || '').toUpperCase())}</td><td>${_crEsc([e.num_termo, e.num_auto].filter(Boolean).join(' · ') || '—')}</td><td class="mono">${_crData(e.data_embargo)}</td><td>${_crEsc(e.situacao || '—')}</td><td class="mono" style="text-align:right">${e.ha != null ? _crN(e.ha) + ' ha' : '—'}</td><td>${_crEsc(e.vinculo)}</td></tr>`).join('')}</tbody></table>`
+  if (det && s.asv?.length) h += `<div class="rep-secao-titulo">Autorizações de supressão (SINAFLOR)</div><table class="rep-tbl"><thead><tr><th>Número</th><th class="c-min">Emissão</th><th class="c-min">Validade</th><th class="c-min" style="text-align:right">Área</th><th>Situação</th><th>Vínculo</th></tr></thead><tbody>
+    ${s.asv.map(a => `<tr><td>${_crEsc(a.numero || '—')}</td><td class="mono">${_crData(a.data_emissao)}</td><td class="mono">${_crData(a.data_validade)}</td><td class="mono" style="text-align:right">${a.area_ha != null ? _crN(a.area_ha) + ' ha' : '—'}</td><td>${_crEsc(a.situacao || '—')}</td><td>${_crEsc(a._vinculo)}</td></tr>`).join('')}</tbody></table>`
+  if (det && (s.focos || []).length) {
+    const mx = Math.max(...s.focos.map(x => x.focos), 1)
+    h += `<div class="rep-secao-titulo">Focos de calor por ano no imóvel (temporada de fogo, 1º/jul a 4/nov)</div><table class="rep-tbl"><thead><tr><th class="c-min">Ano</th><th class="c-min" style="text-align:right">Focos</th><th>Proporção</th></tr></thead><tbody>
+      ${s.focos.map(x => `<tr><td class="mono">${x.ano}</td><td class="mono" style="text-align:right">${x.focos}</td><td><div class="rep-barra"><div class="rep-barra-fill warn" style="width:${(x.focos / mx * 100).toFixed(1)}%"></div></div></td></tr>`).join('')}</tbody></table>`
+  }
+  h += '<p class="cr-nota">Bases: PRODES/INPE no perímetro do CAR; ASV do SINAFLOR, embargos IBAMA/IMAC e focos (MODIS + VIIRS) lidos do SIGUC. As ASV não têm polígono: conta a área declarada na autorização ligada ao imóvel pelo código do CAR ou pelo ponto. Lei 12.651/2012 (Código Florestal).</p>'
+  return h
 }
 
 const _crCss = `.cr-ficha{break-before:page}

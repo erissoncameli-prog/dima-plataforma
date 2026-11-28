@@ -1,4 +1,4 @@
-// Conferência das etapas 1 a 4 do Mapa Interativo (ferramentas vindas do SIGUC) com banco falso.
+// Conferência das etapas 1 a 5 do Mapa Interativo (ferramentas vindas do SIGUC) com banco falso.
 // Nada toca o Supabase; mapas base e imagens são trocados por um quadrado vazio.
 // Confere: página sem erro; medir (área) e o clique da medição não abrir janela de camada;
 // minha localização; escala; legenda única; rótulo da imagem; janela configurada e cor por
@@ -52,6 +52,35 @@ const SICAR = (() => {
   return [im(1, cx, cy, 'AST'), im(2, cx + 0.004, cy, 'IRU'), im(3, cx - 0.004, cy, 'IRU'), im(4, cx, cy + 0.004, 'IRU'), im(5, Math.min(...xs) + 0.0016, Math.min(...ys) + 0.0016, 'IRU')]
 })()
 
+// SIGUC falso para a etapa 5 (monitoramento, linha do tempo e Código Florestal do relatório)
+const HOJE = new Date()
+const diasAtras = n => new Date(HOJE.getTime() - n * 86400000)
+const isoDia = d => d.toLocaleDateString('sv-SE', { timeZone: 'America/Rio_Branco' })
+const sq = (x, y, r) => ({ type: 'Polygon', coordinates: [[[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r], [x - r, y - r]]] })
+const SIGUC_FALSO = (rota, q, corpo) => {
+  if (rota === '/v1/alertas') return [
+    { id: 'a1', tipo: 'desmatamento', severidade: 'critica', fonte: 'DETER', uc_nome: 'APA Igarapé São Francisco', municipio: 'Rio Branco', area_ha: 12.5, data_referencia: isoDia(diasAtras(2)), data_deteccao: diasAtras(1).toISOString(), lat: -9.955, lng: -67.81, poligono: sq(-67.81, -9.955, 0.004) },
+    { id: 'a2', tipo: 'degradacao', severidade: 'alta', fonte: 'DETER', uc_nome: 'APA Igarapé São Francisco', municipio: 'Rio Branco', area_ha: 4, data_referencia: isoDia(diasAtras(3)), data_deteccao: diasAtras(2).toISOString(), lat: -9.97, lng: -67.83, poligono: null },
+    { id: 'a3', tipo: 'desmatamento', severidade: 'media', fonte: 'DETER', uc_nome: null, municipio: 'Bujari', area_ha: 30, data_referencia: isoDia(diasAtras(4)), data_deteccao: diasAtras(3).toISOString(), lat: -9.80, lng: -67.95, poligono: sq(-67.95, -9.80, 0.006) },
+  ]
+  if (rota === '/v1/focos') return [
+    { id: 1, lat: -9.956, lon: -67.811, data_hora: diasAtras(0.5).toISOString(), satelite: 'N', fonte: 'FIRMS', frp: 12.3, confianca: 'n', municipio: 'Rio Branco', uc_nome: 'APA Igarapé São Francisco' },
+    { id: 2, lat: -9.90, lon: -67.70, data_hora: diasAtras(0.6).toISOString(), satelite: 'AQUA_M-T', fonte: 'BDQUEIMADAS', frp: 40, confianca: null, municipio: 'Rio Branco', uc_nome: null },
+    { id: 3, lat: -9.85, lon: -67.60, data_hora: diasAtras(1.2).toISOString(), satelite: 'N', fonte: 'FIRMS', frp: 5, confianca: 'l', municipio: 'Senador Guiomard', uc_nome: null },
+    { id: 4, lat: -9.99, lon: -67.84, data_hora: diasAtras(1.5).toISOString(), satelite: 'NPP-375', fonte: 'BDQUEIMADAS', frp: 8, confianca: null, municipio: 'Rio Branco', uc_nome: 'APA Lago do Amapá' },
+  ]
+  if (rota === '/v1/coletas') return { alertas: { DETER: diasAtras(40).toISOString() }, focos: { FIRMS: diasAtras(0.4).toISOString(), BDQUEIMADAS: diasAtras(0.3).toISOString() }, embargos: {}, agora: HOJE.toISOString() }
+  if (rota === '/v1/resumo-anual') return {
+    focos: [{ ano: 2024, focos: 47805, origem: 'serie_historica', periodo_ini: '2024-07-01', periodo_fim: '2024-11-04' }, { ano: HOJE.getFullYear(), focos: 1200, origem: 'firms_diario', periodo_ini: `${HOJE.getFullYear()}-07-01`, periodo_fim: `${HOJE.getFullYear()}-11-04` }],
+    prodes: [{ ano: 2024, poligonos: 1234, area_ha: 31000.4 }], prodes_taxa: [],
+  }
+  if (rota === '/v1/focos-ano') return Array.from({ length: 12 }, (_, i) => ({ lat: -9.9 - i * 0.01, lon: -67.8 + i * 0.01, source: i % 2 ? 'VIIRS_SNPP' : 'MODIS', frp: 10, data: `${q.get('ano')}-08-1${i % 9}` }))
+  if (rota === '/v1/focos-poligono') return [{ ano: 2019, focos: 2 }, { ano: 2021, focos: 3 }]
+  if (rota === '/v1/asv') return SICAR.slice(1, 2).map(f => ({ id: 9, numero: 'ASV-TESTE-01', cod_imovel: f.properties.cod_imovel, municipio: 'Rio Branco', area_ha: 1.5, data_emissao: '2021-03-01', data_validade: '2023-03-01', situacao: 'Emitida', lat: null, lon: null }))
+  if (rota === '/v1/embargos') return SICAR.slice(0, 1).map(f => ({ id: 7, fonte: 'ibama', num_termo: 'TE-123', num_auto: 'AI-456', data_embargo: '2022-05-10', situacao: 'vigente', area_ha: 3, municipio: 'Rio Branco', cod_car: null, geojson: f.geometry }))
+  return null
+}
+
 const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Lotes KML</name>
 <Folder><name>Setor A</name><Placemark><name>Lote 9</name><description><![CDATA[<table><tr><td>CPF</td><td>123.456.789-09</td></tr><tr><td>Uso</td><td>Roça</td></tr></table><p>Visita em março</p>]]></description>
 <Polygon><outerBoundaryIs><LinearRing><coordinates>-67.8,-9.9,0 -67.79,-9.9,0 -67.79,-9.91,0 -67.8,-9.9,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
@@ -81,6 +110,17 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
       ? r.fulfill({ contentType: 'application/json', body: JSON.stringify({ disponivel: false, motivo: 'sem-credenciais', datas: [] }) })
       : r.fulfill({ contentType: 'image/png', body: PNG }) })
     await ctx.route(/\/api\/planet/, r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ disponivel: false, motivo: 'conta-sem-mosaicos', mosaicos: [] }) }))
+    // SIGUC falso (Edge Function siguc-dados do DIMA) e PRODES falso (prodes-proxy): nada sai para a produção
+    await ctx.route(/\/functions\/v1\/siguc-dados\//, r => {
+      const u = new URL(r.request().url()), rota = u.pathname.replace(/^.*\/siguc-dados/, '')
+      r.fulfill({ contentType: 'application/json', body: JSON.stringify({ dados: SIGUC_FALSO(rota, u.searchParams, r.request().postData()) }) })
+    })
+    await ctx.route(/\/functions\/v1\/prodes-proxy/, r => {
+      const b = JSON.parse(r.request().postData() || '{}').bbox || [-67.82, -9.97, -67.80, -9.95]
+      const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, w = (b[2] - b[0]) / 6
+      const q = (x, y, ano) => ({ type: 'Feature', properties: { year: ano }, geometry: { type: 'Polygon', coordinates: [[[x - w, y - w], [x + w, y - w], [x + w, y + w], [x - w, y + w], [x - w, y - w]]] } })
+      r.fulfill({ contentType: 'application/json', body: JSON.stringify({ anual: { type: 'FeatureCollection', features: [q(cx, cy, 2021)] }, historico: { type: 'FeatureCollection', features: [q(cx + w * 2.2, cy, 2005)] } }) })
+    })
     // SICAR falso: imóveis inventados dentro e fora do assentamento de teste (o WFS de verdade recusa navegador de teste)
     await ctx.route(/geoserver\.car\.gov\.br/, r => {
       const u = new URL(r.request().url()), cql = u.searchParams.get('CQL_FILTER') || ''
@@ -221,6 +261,56 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     await pg.uncheck('#zee-corpo [data-zee-camada="fase2_gestao"] [data-zee-acao="ligar"]')
     await pg.click('#mlb-btn-pa'); await pg.uncheck('#pa-toggle')
 
+
+    // ── Etapa 5: monitoramento e linha do tempo (SIGUC falso)
+    await pg.click('#mlb-btn-mon'); await pg.waitForSelector('#mon-al')
+    await pg.check('#mon-al'); await pg.check('#mon-fo')
+    await pg.waitForFunction(() => _mon.layerAl && _mon.layerFo && !_mon.carregando, null, { timeout: 20000 }).catch(() => {})
+    const mon = await pg.evaluate(() => ({ al: _monAlertasVisiveis().length, fo: _monFocosVisiveis().length, badge: document.getElementById('mon-count-badge').textContent,
+      res: document.getElementById('mon-resumo').textContent.replace(/\s+/g, ' '), st: document.getElementById('mon-status').textContent, col: document.getElementById('mon-coletas').textContent,
+      leg: document.getElementById('cart-legenda-ctrl')?.textContent || '' }))
+    confere(mon.al === 3 && mon.fo === 4 && mon.badge === '7', `monitoramento: 3 alertas e 4 focos no mapa (selo ${mon.badge})`)
+    confere(/dentro de UC/.test(mon.res) && /APA Igarapé São Francisco/.test(mon.res) && /46,5 ha/.test(mon.res), 'monitoramento: resumo com área, dentro × fora de UC e UCs mais atingidas')
+    confere(/Atualizado agora/.test(mon.st) && /atualiza sozinho a cada 5 min/.test(mon.st), 'monitoramento: "atualizado agora" e atualização automática')
+    confere(/Nenhum alerta DETER novo desde/.test(mon.col) && /há 40 dias/.test(mon.col), 'monitoramento: avisa que o DETER está sem coleta nova há 40 dias')
+    confere(/Alerta DETER/.test(mon.leg) && /Foco de calor/.test(mon.leg), 'monitoramento: alertas e focos entram na legenda única')
+    await pg.check('input[name="mon-loc"][value="dentro"]')
+    const dentro = await pg.evaluate(() => ({ al: _monAlertasVisiveis().length, fo: _monFocosVisiveis().length }))
+    confere(dentro.al === 2 && dentro.fo === 2, `filtro "só dentro de UC" vale para alertas e focos (${dentro.al} + ${dentro.fo})`)
+    await pg.check('input[name="mon-loc"][value="todos"]')
+    await pg.uncheck('[data-mon-sev="critica"]')
+    confere(await pg.evaluate(() => _monAlertasVisiveis().length) === 2, 'filtro de severidade tira o alerta crítico do mapa')
+    await pg.check('[data-mon-sev="critica"]')
+    // análise do alerta
+    await pg.evaluate(() => monAnalisar('a1'))
+    await pg.waitForFunction(() => /ha desmatados|não registra/.test(document.getElementById('mon-an-corpo')?.textContent || ''), null, { timeout: 30000 }).catch(() => {})
+    const an1 = await pg.evaluate(() => document.getElementById('mon-an-corpo').textContent)
+    await pg.click('[data-mon-aba="focos"]'); const an2 = await pg.evaluate(() => document.getElementById('mon-an-corpo').textContent)
+    await pg.click('[data-mon-aba="legal"]'); const an3 = await pg.evaluate(() => document.getElementById('mon-an-corpo').textContent)
+    confere(/ha desmatados/.test(an1) && /2021/.test(an1), 'análise do alerta: PRODES no entorno com a série por ano')
+    confere(/foco\(s\) de calor/.test(an2) && /2019/.test(an2), 'análise do alerta: focos recentes e focos por ano na área')
+    confere(/Lei 9\.985\/2000, art\. 28/.test(an3) && /orientativa/.test(an3), 'análise do alerta: enquadramento (dentro de UC) com o aviso de que é orientativo')
+    await pg.screenshot({ path: path.join(SAIDA, 'monitoramento.png') })
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(200)
+    await pg.evaluate(() => document.getElementById('mon-analise')?.remove())
+    // linha do tempo
+    await pg.evaluate(() => tlAbrir())
+    await pg.waitForFunction(() => /parciais|Focos de/.test(document.getElementById('tl-stat')?.textContent || ''), null, { timeout: 20000 }).catch(() => {})
+    const tl1 = await pg.evaluate(() => ({ val: document.getElementById('tl-val').textContent, focos: document.getElementById('tl-n-focos').textContent, st: document.getElementById('tl-stat').textContent,
+      noMapa: !!_tl.lFocos && !_mon.layerAl, img: document.querySelector('.cart-img-data, #cart-img-data')?.textContent || '' }))
+    confere(tl1.val === String(new Date().getFullYear()) && tl1.focos === '1.200' && /parciais/.test(tl1.st) && tl1.noMapa, `linha do tempo: abre no ano corrente com totais do SIGUC e esconde os alertas ao vivo (${tl1.st.slice(0, 60)})`)
+    await pg.evaluate(() => { const s = document.getElementById('tl-slider'); s.value = 2024 - TL_ANO_MIN; tlSlide() })
+    await pg.waitForFunction(() => document.getElementById('tl-n-desmat').textContent === '1.234', null, { timeout: 10000 }).catch(() => {})
+    const tl2 = await pg.evaluate(() => ({ f: document.getElementById('tl-n-focos').textContent, d: document.getElementById('tl-n-desmat').textContent, a: document.getElementById('tl-n-area').textContent, prodes: !!_tl.lProdes }))
+    confere(tl2.f === '47.805' && tl2.d === '1.234' && tl2.a === '31.000' && tl2.prodes, `linha do tempo 2024: focos, PRODES e área (${tl2.f} · ${tl2.d} · ${tl2.a} ha)`)
+    await pg.click('[data-tl-modo="dias"]')
+    await pg.waitForFunction(() => /foco\(s\) e/.test(document.getElementById('tl-stat')?.textContent || ''), null, { timeout: 10000 }).catch(() => {})
+    confere(/imagem NASA do dia/.test(await pg.evaluate(() => document.getElementById('tl-stat').textContent)), 'linha do tempo: modo por dias com a imagem NASA do dia')
+    await pg.screenshot({ path: path.join(SAIDA, 'linha-tempo.png') })
+    await pg.evaluate(() => tlFechar())
+    confere(await pg.evaluate(() => !document.getElementById('tl-barra') && !!_mon.layerAl), 'fechar a linha do tempo devolve os alertas ao vivo')
+    await pg.evaluate(async () => { document.getElementById('mon-al').checked = false; document.getElementById('mon-fo').checked = false; await monLigar('al', false); await monLigar('fo', false); fecharLayerBar('mon') })
+
     // ── Etapa 4: CAR por área (SICAR de verdade), análise em lote e relatório com mapa
     await pg.evaluate(async () => { const t = document.getElementById('pa-toggle'); t.checked = true; await togglePA(true) })
     await pg.evaluate(() => carAbrirAssentamento('AC0012000'))
@@ -250,6 +340,7 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     await pg.check('input[name="cr-modo"][value="detalhado"]')
     // A janela nova (about:blank escrita por document.write) trava se houver interceptação ativa no Playwright:
     // desliga antes de gerar (o banco falso já está carregado; a imagem de satélite vem da Esri de verdade).
+    await pg.evaluate(f => { monApi = async rota => f[rota] }, { '/v1/asv': SIGUC_FALSO('/v1/asv'), '/v1/embargos': SIGUC_FALSO('/v1/embargos'), '/v1/focos-poligono': SIGUC_FALSO('/v1/focos-poligono') })
     await ctx.unrouteAll({ behavior: 'ignoreErrors' })
     const [rel] = await Promise.all([ctx.waitForEvent('page', { timeout: 30000 }), pg.click('#cr-opcoes .btn-primary')])
     await rel.waitForFunction(() => document.querySelectorAll('.fa4-pag').length > 0 && document.querySelectorAll('.carta-svg').length > 0, null, { timeout: 40000 }).catch(() => {})
@@ -262,6 +353,7 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     confere(r.txt.includes('Grade UTM SIRGAS 2000 / zona 19S') && r.html.includes('Escala aproximada 1:') && r.txt.includes('Zoneamento Ecológico-Econômico'), 'relatório: grade UTM, escala numérica e quadro do ZEE')
     confere(/Página 1 de/.test(r.txt) && r.larg <= 1 && !r.aviso, `relatório: páginas numeradas e nada passa da largura da folha (${r.larg} ${r.aviso})`)
     confere(!r.txt.includes('Titular'), 'relatório: sem o titular quando a opção não é marcada')
+    confere(r.txt.includes('Código Florestal, autorizações e embargos') && r.txt.includes('TE-123') && r.txt.includes('ASV-TESTE-01') && /Recomendação:/.test(r.txt), 'relatório: Código Florestal com embargo vigente e ASV lidos do SIGUC')
     const pags = await rel.$$('.fa4-folhas .fa4-pag'); if (pags[0]) await pags[0].screenshot({ path: path.join(SAIDA, 'relatorio-car-1.png') }); if (pags[1]) await pags[1].screenshot({ path: path.join(SAIDA, 'relatorio-car-2.png') })
     await rel.close()
     await pg.evaluate(() => { document.getElementById('pa-toggle').checked = false; togglePA(false) })

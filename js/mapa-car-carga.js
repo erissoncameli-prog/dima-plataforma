@@ -328,7 +328,7 @@ function _carProgressoAbrir(total) {
     <p>Diagnóstico e PRODES de cada imóvel. Os analisados ficam marcados.</p>
     <div class="car-prog-barra" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="0"><div></div></div>
     <div class="car-prog-rod"><span class="car-prog-txt">0 de ${total}</span>
-      <button type="button" class="btn btn-outline btn-close" onclick="_carAnaliseCancelar=true;this.disabled=true;this.textContent='Interrompendo…'">Interromper</button></div>
+      <button type="button" class="btn btn-outline btn-close car-btn-txt" onclick="_carAnaliseCancelar=true;this.disabled=true;this.textContent='Interrompendo…'">Interromper</button></div>
   </div>`
   document.body.appendChild(el)
   return el
@@ -350,7 +350,7 @@ function _carConfirmar(titulo, texto) {
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true')
     el.innerHTML = `<div class="car-prog-caixa"><h3>${_carEsc(titulo)}</h3><p>${_carEsc(texto)}</p>
       <div class="car-prog-rod" style="justify-content:flex-end;gap:8px">
-        <button type="button" class="btn btn-outline btn-close" data-r="0">Cancelar</button>
+        <button type="button" class="btn btn-outline btn-close car-btn-txt" data-r="0">Cancelar</button>
         <button type="button" class="btn btn-primary" data-r="1">Continuar</button></div></div>`
     el.addEventListener('click', e => {
       const b = e.target.closest('[data-r]'); if (!b) return

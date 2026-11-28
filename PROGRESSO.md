@@ -5,6 +5,11 @@
 
 ## Estado atual — 28/11/2026
 
+- **Mapa — etapa 5 (dados do SIGUC) (28/11, noite):** API somente leitura no SIGUC (`api-dados-ambientais`, migration 369, já
+  aplicada e publicada) e ponte `siguc-dados` no DIMA (publicada; chave criada no banco do DIMA). Aba **Monitoramento** (alertas DETER,
+  focos, filtros, resumo, atualização a cada 5 min, análise do alerta), **linha do tempo** e Código Florestal + embargos no relatório do
+  CAR. `tests/mapa/conferir.js`: 58 ok. **Falta:** testar com login real; **o DETER no SIGUC está sem alerta novo desde 19/10/2026**
+  (conferir a função `monitorar-alertas` de lá). Próximas (etapa 6): impressão e conta (F3, A9, A1, A8).
 - **Mapa — etapa 4 (CAR) (28/11, noite):** CAR por UC, município ou assentamento (com "incluir o entorno"), "Ver CARs deste
   assentamento", analisar e marcar todos os visíveis, ZEE no imóvel e **relatório do CAR refeito** na folha A4 com mapas de verdade
   (satélite, grade UTM, escala, localização). `tests/mapa/conferir.js`: 43 ok. **Falta:** testar com login real (PRODES no relatório,

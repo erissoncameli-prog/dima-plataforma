@@ -55,6 +55,8 @@
 <script src="../js/mapa-zee.js"></script>
 <script src="../js/mapa-zee-imovel.js"></script>
 <script src="../js/mapa-car-carga.js"></script>
+<script src="../js/mapa-monitoramento.js"></script>
+<script src="../js/mapa-linha-tempo.js"></script>
 <script src="../js/mapa-carta.js"></script>
 <script src="../js/mapa-car-relatorio.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
@@ -372,6 +374,7 @@ const MP_IC = {
   camadas: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
   grade: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
   sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  fogo: '<path d="M12 22c4.4 0 7-2.9 7-6.6 0-3.1-2.1-5.6-3.6-7.4-.3 1.8-1.3 3-2.4 3.6.2-2.6-.8-5.6-3.5-7.6-.2 3-1.6 4.7-3 6.3C5.1 11.9 5 13.3 5 15.4 5 19.1 7.6 22 12 22z"/>',
   lua: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
 };
 function mpIc(n) { return '<svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true">' + (MP_IC[n] || '') + '</svg>'; }
@@ -532,10 +535,23 @@ function renderPagina(){
           ${mpIc('camadas')}Meio Físico
           <span class="mlb-badge" id="mf-count-badge" style="display:none">0</span>
         </button>
+        <button class="mlb-tab" id="mlb-btn-mon" onclick="toggleLayerBar('mon')">
+          ${mpIc('fogo')}Monitoramento
+          <span class="mlb-badge" id="mon-count-badge" style="display:none">0</span>
+        </button>
         <button class="mlb-tab" id="mlb-btn-zee" onclick="toggleLayerBar('zee')">
           ${mpIc('grade')}ZEE
           <span class="mlb-badge" id="zee-count-badge" style="display:none">0</span>
         </button>
+      </div>
+
+      <!-- Painel: Monitoramento (js/mapa-monitoramento.js) — dados lidos do SIGUC, montado na 1ª abertura -->
+      <div class="mlb-dropdown" id="mlb-panel-mon" style="display:none;min-width:400px;max-width:480px">
+        <div class="mlb-dropdown-header">
+          <span class="mlb-dropdown-title">${mpIc('fogo')}Monitoramento — alertas e focos</span>
+          <button class="mlb-close" onclick="fecharLayerBar('mon')" aria-label="Fechar">${mpIc('x')}</button>
+        </div>
+        <div class="mlb-dropdown-body mlb-rolavel" id="mon-corpo" style="gap:8px"></div>
       </div>
 
       <!-- Painel: Assentamentos (js/mapa-assentamentos.js) -->
@@ -1412,6 +1428,7 @@ function _atualizarLegendaMapa(){
   }
   // Áreas territoriais da etapa 3 (cada módulo diz o que está ligado)
   [typeof paItensLegenda === 'function' && paItensLegenda(), typeof zonasItensLegenda === 'function' && zonasItensLegenda(),
+   typeof monItensLegenda === 'function' && monItensLegenda(), typeof tlItensLegenda === 'function' && tlItensLegenda(),
    typeof zeeItensLegenda === 'function' && zeeItensLegenda(), typeof mfItensLegenda === 'function' && mfItensLegenda()]
     .forEach(lst => { if (Array.isArray(lst)) lst.filter(Boolean).forEach(x => it.push(x)); });
   if (typeof _munLayer !== 'undefined' && noMapa(_munLayer)) it.push({ simbolo: 'line', cor: _munCor, label: 'Limites municipais', dash: true });
@@ -2217,6 +2234,11 @@ function toggleLayerBar(id){
     if(id === 'mf' && typeof mfPainelHTML === 'function'){
       const el = document.getElementById('mf-corpo');
       el.innerHTML = mfPainelHTML(); mfLigarPainel(el);
+    }
+    if(id === 'mon' && typeof monPainelHTML === 'function'){
+      const el = document.getElementById('mon-corpo');
+      if(!el.childElementCount) el.innerHTML = monPainelHTML();   // uma vez: os filtros ficam na tela
+      monLigarPainel();
     }
     if(id === 'zee' && typeof zeePainelHTML === 'function'){
       const el = document.getElementById('zee-corpo');

@@ -1058,7 +1058,19 @@ Object.assign(AJUDA, {
         'Na janela de um assentamento, "Ver CARs deste assentamento" faz a busca direto. Lá é comum um cadastro do assentamento inteiro (AST) com os lotes (IRU) por cima: a contagem por tipo explica a sobreposição.',
         '"Analisar e marcar os visíveis" roda o diagnóstico e o PRODES de cada imóvel visível e marca todos, três por vez. Dá para interromper; os já analisados ficam marcados.',
         'Relatório: no imóvel aberto (botão Relatório) ou na lista de marcados. Escolha o imóvel aberto, os marcados ou os visíveis (até 150), sintético ou detalhado, com ou sem imagem de satélite e, se quiser, o responsável técnico que assina. Cada imóvel sai com mapa de verdade (grade UTM, escala, norte e localização no Acre), PRODES e ZEE Fase III.',
-        'O nome do titular só entra no relatório se você marcar a opção, e a consulta fica registrada. A análise pelo Código Florestal com autorizações de supressão e focos, e os embargos, ainda não entram.',
+        'O nome do titular só entra no relatório se você marcar a opção, e a consulta fica registrada.',
+        'O relatório traz também a leitura pelo Código Florestal: desmatamento até 2007 e de 2008 em diante, autorizações de supressão (SINAFLOR) ligadas ao imóvel, Reserva Legal (80%, ou a regra das pequenas propriedades), focos de calor por ano e embargos do IBAMA e do IMAC. Esses dados vêm do SIGUC. É uma análise orientativa.',
+      ]},
+      { titulo: 'Monitoramento: alertas e focos', itens: [
+        'Na aba Monitoramento, ligue os alertas de desmatamento (DETER, do INPE) e os focos de calor (FIRMS, da NASA, e BDQueimadas, do INPE). Os dados vêm do SIGUC, que coleta todo dia para o Acre inteiro; o DIMA só lê.',
+        'Escolha o período (alertas: 7 a 90 dias; focos: 1, 3 ou 7 dias), a severidade, o tipo, a fonte e onde (todo o Acre, só dentro ou só fora de UC). O resumo conta exatamente o que está no mapa.',
+        'Com a camada ligada, o mapa se atualiza sozinho a cada 5 minutos. Em "Última coleta de cada fonte" você vê quando o SIGUC recebeu dado novo de cada uma; se o DETER estiver parado há muitos dias, a tela avisa.',
+        'Clique num alerta e em "Analisar o alerta" para ver o PRODES no entorno (polígono do alerta e 1 km), os focos de calor na área (recentes e por ano) e o enquadramento legal, que é só orientativo.',
+      ]},
+      { titulo: 'Linha do tempo', itens: [
+        'O botão "Linha do tempo" (na aba Monitoramento) abre uma régua de 2001 até hoje. Em cada ano aparecem a imagem (NASA de agosto ou a cobertura do MapBiomas), o desmatamento do PRODES daquele ano e os focos de calor, com os totais do Acre.',
+        'A contagem de focos é da temporada de fogo (1º de julho a 4 de novembro), igual em todos os anos para dar para comparar. O ano corrente aparece como parcial.',
+        'No modo "Dias" (últimos 7, 15 ou 30 dias) aparecem a imagem da NASA do dia, os focos e os alertas DETER daquele dia. O botão de tocar anima ano a ano ou dia a dia.',
       ]},
       { titulo: 'Comparar imagens', itens: [
         'O botão com dois quadros, abaixo da medição, divide o mapa em dois lados. Em cada lado você escolhe a fonte (MapBiomas, Esri Wayback, Google, Sentinel-2, PRODES) e a data.',
