@@ -110,7 +110,7 @@
     </div>
     <div class="modal-body">
       <div class="alert alert-warning"><i data-ic="alerta"></i><div>
-        O TDR volta ao elaborador com o motivo indicado. O responsável é notificado.
+        O TDR volta para correção com o motivo indicado (pelo menos 20 caracteres). O motivo fica no histórico e a equipe do TDR é avisada no sino.
       </div></div>
       <div class="form-group">
         <label class="form-label" for="devolver-motivo">Motivo da devolução <span class="obrig">*</span></label>
@@ -121,6 +121,25 @@
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="fecharModal('modal-devolver')">Cancelar</button>
       <button class="btn td-btn-perigo" onclick="executarDevolucao()"><i data-ic="desfazer"></i>Confirmar devolução</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay td-ov" id="modal-anexo-remover" role="dialog" aria-modal="true" aria-labelledby="anexo-remover-tit">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <h2 class="modal-title" id="anexo-remover-tit" style="margin:0">Retirar anexo da lista</h2>
+      <button class="modal-close" type="button" aria-label="Fechar" onclick="fecharModal('modal-anexo-remover')"><i data-ic="fechar"></i></button>
+    </div>
+    <div class="modal-body">
+      <p class="td-peq" style="margin:0 0 12px">O anexo <strong id="anexo-remover-nome"></strong> sai da lista do TDR. O arquivo continua guardado e a retirada fica no histórico, com seu nome, a data e o motivo.</p>
+      <div class="form-group">
+        <label class="form-label" for="anexo-remover-motivo">Motivo <span class="obrig">*</span></label>
+        <textarea class="form-control" id="anexo-remover-motivo" rows="3" placeholder="Ex.: versão errada, substituída pelo arquivo de 28/11."></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="fecharModal('modal-anexo-remover')">Cancelar</button>
+      <button class="btn td-btn-perigo" onclick="confirmarRemoverAnexo()">Retirar da lista</button>
     </div>
   </div>
 </div>
@@ -368,6 +387,8 @@ let todosTDRs=[], atividades=[], tdrAtual=null;
 let cancVivos={}, cancFeitos={}, cancTDR={pedidos:[],tentativas:[]}, cancEdit=null;
 let dadosOriginais={}, dadosEditados={}, arquivoSelecionado=null;
 let senhaTDRCallback=null, tdrAcoes={}, camposModificados={};
+// Fase do TDR (20261129_tdr_00_fluxo_fases): a senha vai ao servidor (Edge Function tdr-fase)
+let senhaTDRServidor=null, senhaTDRDepois=null, tdrPodeEditar=false;
 
 const FASES=['rascunho','submetido','pendente_correcao','em_avaliacao','em_revisao_unesco','aprovado','em_licitacao','contratado'];
 const FASES_LABELS={rascunho:'Rascunho',submetido:'Submetido',pendente_correcao:'Pendente Correção',em_avaliacao:'Em Avaliação',em_revisao_unesco:'Em Revisão UNESCO',aprovado:'Aprovado',em_licitacao:'Em Licitação',contratado:'Contratado',cancelado:'Cancelado'};
@@ -847,7 +868,9 @@ async function abrirTDR(id){
   const t=tdrAtual;
   const stFase=TD_STATUS_NORM[t.status]||t.status;
   const fi=FASES.indexOf(stFase);
-  const podeEd=podeEditarFase(stFase);
+  // Quem edita = regra do banco (fn_tdr_pode_editar: criador, elaborador, responsável/substituto da atividade, coordenação)
+  try{ const {data:pe}=await db.rpc('fn_tdr_pode_editar',{p_tdr:id}); tdrPodeEditar=!!pe; }catch(_){ tdrPodeEditar=false; }
+  const podeEd=podeEditarFase(stFase)&&tdrPodeEditar;
   const bloqueado=['submetido','em_revisao_unesco','aprovado','em_licitacao','contratado','cancelado'].includes(stFase);
   const cotacao=await obterCotacao();
   const taxaAtual=cotacao?.cotacao||5.87;
@@ -862,7 +885,7 @@ async function abrirTDR(id){
     t.atividades?.id
       ? db.from('atividade_matriz').select('matriz_itens(id,produto_codigo,produto_titulo,indicador,meta_numerica,unidade,meta_descricao)').eq('atividade_id',t.atividades.id)
       : Promise.resolve({data:[]}),
-    db.from('tdr_anexos').select('*,usuarios:enviado_por(nome_completo)').eq('tdr_id',id).order('criado_em',{ascending:true}),
+    db.from('tdr_anexos').select('*,usuarios:enviado_por(nome_completo)').eq('tdr_id',id).eq('ativo',true).order('criado_em',{ascending:true}),
     db.from('contrato_encerramentos').select('*,autorizou:usuarios!contrato_encerramentos_autorizado_por_fkey(nome_completo),reverteu:usuarios!contrato_encerramentos_revertido_por_fkey(nome_completo)').eq('tdr_id',id).eq('tipo','economia_contratacao').order('criado_em',{ascending:true})
   ]);
   const [{data:cPed},{data:cTent}]=await Promise.all([
@@ -1112,15 +1135,18 @@ async function abrirTDR(id){
 
   const acoesFase={
     rascunho:{
-      avancar: eTecnicoModal?{s:'submetido',l:'Submeter para análise do agente'}:null,
+      avancar: tdrPodeEditar?{s:'submetido',l:'Submeter para análise do agente'}:null,
       devolver: null,
     },
     submetido:{
-      avancar: null, // agente processa automaticamente
-      devolver: null,
+      // o agente analisa logo após a submissão; se a análise falhar, o TDR fica aqui:
+      // quem elabora tenta de novo, a coordenação abre a avaliação sem o agente ou devolve
+      avancar: eCoordenadorModal?{s:'em_avaliacao',l:'Abrir avaliação sem o agente'}:null,
+      devolver: eCoordenadorModal,
+      reanalisar: eTecnicoModal,
     },
     pendente_correcao:{
-      avancar: eTecnicoModal?{s:'submetido',l:'Submeter de novo após correções'}:null,
+      avancar: tdrPodeEditar?{s:'submetido',l:'Submeter de novo após correções'}:null,
       devolver: null,
     },
     em_avaliacao:{
@@ -1160,7 +1186,7 @@ async function abrirTDR(id){
     ${podePedirCanc?`<button class="btn td-btn-perigo" onclick="abrirCancelamento()">${tdIc('xcirc')}Pedir cancelamento</button>`:''}
     <div class="td-lin" style="margin-left:auto">
       ${FASES_POS_APROVACAO.includes(t.status)?`<button class="btn btn-secondary" onclick="gerarPDF()">${tdIc('documento')}PDF</button>`:''}
-      ${podeAbrirEditorModal?`<a href="revisar-tdr.html?id=${t.id}" class="btn btn-secondary" style="text-decoration:none">${tdIc('editar')}Editor</a>`:''}
+      ${fa.reanalisar?`<button class="btn btn-secondary" onclick="rodarAgente('${t.id}')">${tdIc('seta')}Analisar de novo</button>`:''}
       ${fa.devolver?`<button class="btn td-btn-perigo" onclick="abrirDevolver()">${tdIc('desfazer')}Devolver</button>`:''}
       ${fa.avancar?`<button class="btn btn-primary" id="btn-avancar-fase" data-status="${fa.avancar.s}" data-label="${esc(fa.avancar.l)}">${tdIc(fa.avancar.s==='aprovado'?'check':'seta')}${esc(fa.avancar.l)}</button>`:''}
       ${fa.licitacao?`<button class="btn td-btn-cor td-c-em_licitacao" id="btn-licitacao-fase">${tdIc('seta')}Enviar para licitação</button>`:''}
@@ -1177,8 +1203,7 @@ async function abrirTDR(id){
   const btnAvancar = document.getElementById('btn-avancar-fase');
   if(btnAvancar){
     btnAvancar.addEventListener('click', ()=>{
-      pedirSenhaTDR(btnAvancar.dataset.label,'Confirmar — ação registrada no log',
-        ()=>avancarFase(btnAvancar.dataset.status));
+      faseTDR(btnAvancar.dataset.status,{titulo:btnAvancar.dataset.label});
     });
   }
   const btnLicitacao = document.getElementById('btn-licitacao-fase');
@@ -1334,9 +1359,11 @@ async function _executarSalvar(){
       tdr_id:tdrAtual.id,
       numero_versao:(tdrAtual.versao_atual||1)+1,
       fase:tdrAtual.status,
-      snapshot_dados:{...tdrAtual,...updates},
+      // só os campos do próprio TDR (sem contratos, fornecedores e atividade embutidos)
+      snapshot_dados:Object.fromEntries(Object.entries({...tdrAtual,...updates}).filter(([,v])=>v===null||typeof v!=='object')),
       campos_alterados:diff,
       comentario,
+      usuario_id:appState.usuario.id,
       autor_nome:appState.usuario.nome_completo,
     });
 
@@ -1736,32 +1763,55 @@ function _atualizarProgressoAgente(etapa, pct){
   }
 }
 
-async function submeterParaAgente(){
+// ── FASE DO TDR (20261129_tdr_00_fluxo_fases) ──────────────────
+// A fase muda só no servidor: a Edge Function tdr-fase confere a senha e chama
+// fn_tdr_mudar_fase, que valida quem pode, grava tdr_acoes e avisa a equipe no sino.
+function tdrErroTexto(erro){
+  const m=String(erro||'Erro ao mudar a fase.');
+  return m.replace(/^(TDR_FASE|TDR_MOTIVO|TDR_SEM_CONTRATO|TDR_SEM_VALOR|DOCUMENTO_ALTERADO|TDR_CANCELAMENTO|TDR_EM_CANCELAMENTO|LICITACAO):\s*/,'');
+}
+async function faseTDR(para,op={}){
   if(!tdrAtual)return;
-  const tdrId=tdrAtual.id;
+  const tdrId=tdrAtual.id, numero=tdrAtual.numero;
+  const {data:hash,error:eH}=await db.rpc('fn_tdr_hash',{p_tdr:tdrId});
+  if(eH||!hash){toast('Não foi possível conferir o TDR: '+(eH?.message||'sem acesso'),'error');return;}
+  pedirSenhaServidor(op.titulo||('Mudar para '+(FASES_LABELS[para]||para)),
+    op.sub||`TDR ${numero} → ${FASES_LABELS[para]||para}`,
+    async senha=>{
+      const {data:{session}}=await db.auth.getSession();
+      const res=await fetch(`${SUPABASE_URL}/functions/v1/tdr-fase`,{
+        method:'POST',
+        headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+(session?.access_token||'')},
+        body:JSON.stringify({tdr_id:tdrId,para,motivo:op.motivo||null,dt:op.dt||null,hash,senha}),
+      });
+      return await res.json().catch(()=>({ok:false,erro:'Resposta inválida do servidor.'}));
+    },
+    async ()=>{
+      const extra={status:para};
+      if(para==='pendente_correcao'&&op.motivo)extra.motivo_recusa=op.motivo;
+      if(para==='contratado'&&op.dt)extra.dt_contratacao=op.dt;
+      const idx=todosTDRs.findIndex(x=>x.id===tdrId);
+      if(idx>=0)Object.assign(todosTDRs[idx],extra);
+      if(tdrAtual&&tdrAtual.id===tdrId)Object.assign(tdrAtual,extra);
+      renderStats();filtrar();
+      if(para==='submetido'){await rodarAgente(tdrId);return;}
+      fecharModal('modal-tdr');
+      toast(op.ok||`TDR ${numero}: ${FASES_LABELS[para]||para}. Registrado em seu nome, com data e hora.`,'success');
+    });
+}
 
+// Análise do agente logo depois da submissão (ou "Analisar de novo"): a fase sai do servidor
+async function rodarAgente(tdrId){
   _mostrarProgressoAgente();
   _atualizarProgressoAgente(0,8);
-
-  // Avança barra simulando etapas enquanto aguarda a IA
   const timerEtapa1=setTimeout(()=>_atualizarProgressoAgente(1,28),800);
   const timerEtapa2=setTimeout(()=>_atualizarProgressoAgente(2,52),2200);
   const timerEtapa3=setTimeout(()=>_atualizarProgressoAgente(2,78),6000);
-
   try{
-    // 1. Marcar como submetido
-    const {error}=await db.from('tdrs').update({status:'submetido'}).eq('id',tdrId);
-    if(error)throw new Error(error.message);
-
-    // 2. Chamar Edge Function (usa session token, não anon key, para o gateway aceitar)
     const {data:{session}}=await db.auth.getSession();
     const res=await fetch(`${SUPABASE_URL}/functions/v1/analisar-tdr`,{
       method:'POST',
-      headers:{
-        'Content-Type':'application/json',
-        'apikey':SUPABASE_ANON_KEY,
-        'Authorization':'Bearer '+(session?.access_token||''),
-      },
+      headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+(session?.access_token||'')},
       body:JSON.stringify({tdr_id:tdrId}),
     });
     const resultado=await res.json();
@@ -1772,77 +1822,24 @@ async function submeterParaAgente(){
     await new Promise(r=>setTimeout(r,600));
     _atualizarProgressoAgente(3,100);
     await new Promise(r=>setTimeout(r,500));
-
-    // Remover overlay
     document.getElementById('agente-overlay')?.remove();
 
-    // 3. Atualizar estado local
     const idx=todosTDRs.findIndex(t=>t.id===tdrId);
     if(idx>=0)todosTDRs[idx].status=resultado.novo_status_tdr;
-    if(tdrAtual)tdrAtual.status=resultado.novo_status_tdr;
+    if(tdrAtual&&tdrAtual.id===tdrId)tdrAtual.status=resultado.novo_status_tdr;
     renderStats();filtrar();
 
-    // 4. Ir direto para aba Análise do Agente e carregar resultado
     _iaFeito=false;
+    await abrirTDR(tdrId);
     const tabBtn=document.getElementById('tab-btn-ia');
     if(tabBtn){tabBtn.click();}else{aba('ia',null);analisarComIA(true);}
-
   }catch(e){
     clearTimeout(timerEtapa1);clearTimeout(timerEtapa2);clearTimeout(timerEtapa3);
     document.getElementById('agente-overlay')?.remove();
     console.error('[AGENTE]',e);
-    try{ await db.from('tdrs').update({status:'rascunho'}).eq('id',tdrId); }catch(_){}
-    toast('Erro ao acionar o agente: '+(e.message||'tente novamente'),'error');
-  }
-}
-
-async function avancarFase(novoStatus){
-  if(!tdrAtual)return;
-  try{
-    // Submissão ao agente: fluxo especial
-    if(novoStatus==='submetido'){
-      await submeterParaAgente();
-      return;
-    }
-
-    // Atualizar status diretamente (abordagem direta e confiável)
-    const {error:updErr}=await db.from('tdrs').update({status:novoStatus}).eq('id',tdrAtual.id);
-    if(updErr){
-      console.error('[AVANÇAR] update erro:',updErr);
-      throw new Error(updErr.message||'Erro ao atualizar status no banco de dados.');
-    }
-
-    // Registrar ação no log (tentativa, não bloqueia se falhar)
-    const acaoMap={
-      submetido:'submetido', pendente_correcao:'devolvido_ajuste',
-      em_avaliacao:'em_avaliacao', em_revisao_unesco:'enviado_unesco',
-      aprovado:'aprovado_final', cancelado:'cancelado',
-    };
-    let usuarioId=appState?.usuario?.id;
-    if(!usuarioId){
-      const {data:{user}}=await db.auth.getUser();
-      usuarioId=user?.id;
-    }
-    if(usuarioId){
-      try{
-        await db.rpc('fn_registrar_acao_tdr',{
-          p_tdr_id:tdrAtual.id, p_usuario_id:usuarioId,
-          p_acao:acaoMap[novoStatus]||'editado', p_comentario:null, p_ip:null
-        });
-      }catch(e){console.warn('[AVANÇAR] RPC log falhou (não crítico):',e.message);}
-    }
-
-    const statusAnterior=tdrAtual.status;
-    tdrAtual.status=novoStatus;
-    const idx=todosTDRs.findIndex(t=>t.id===tdrAtual.id);
-    if(idx>=0)todosTDRs[idx].status=novoStatus;
-
-    fecharModal('modal-tdr');
-    renderStats();filtrar();
-    toast(`Fase avançada para "${FASES_LABELS[novoStatus]}".`,'success');
-  }catch(e){
-    console.error('[AVANÇAR] Erro:',e);
-    toast('Erro ao avançar fase: '+(e.message||JSON.stringify(e)),'error');
+    // o TDR continua "Submetido" (a submissão já foi registrada)
+    toast('A análise do agente não terminou ('+(e.message||'erro')+'). O TDR ficou "Submetido": tente "Analisar de novo" ou peça à coordenação para abrir a avaliação.','error');
+    if(tdrAtual&&tdrAtual.id===tdrId)await abrirTDR(tdrId);
   }
 }
 
@@ -1904,33 +1901,12 @@ async function confirmarContratado(){
   }
 
   fecharModal('modal-contratado');
-  pedirSenhaTDR('Registrar contratação',`TDR ${tdrAtual.numero} → Contratado`,async()=>{
-    try{
-      // Vincular contrato selecionado ao TDR (caso ainda não vinculado)
-      if(contratoId){
-        const {error:cErr}=await db.from('contratos').update({tdr_id:tdrAtual.id}).eq('id',contratoId);
-        if(cErr)throw new Error('Falha ao vincular contrato: '+cErr.message);
-      }
-      const {error:updErr}=await db.from('tdrs').update({status:'contratado',dt_contratacao:dtContratacao}).eq('id',tdrAtual.id);
-      if(updErr)throw new Error(updErr.message);
-
-      let usuarioId=appState?.usuario?.id;
-      if(usuarioId){
-        try{ await db.rpc('fn_registrar_acao_tdr',{p_tdr_id:tdrAtual.id,p_usuario_id:usuarioId,p_acao:'contratado',p_comentario:null,p_ip:null}); }catch(e){console.warn('[CONTRATADO] RPC log falhou:',e.message);}
-      }
-
-      tdrAtual.status='contratado'; tdrAtual.dt_contratacao=dtContratacao;
-      const idx=todosTDRs.findIndex(t=>t.id===tdrAtual.id);
-      if(idx>=0)Object.assign(todosTDRs[idx],{status:'contratado',dt_contratacao:dtContratacao});
-
-      fecharModal('modal-tdr');
-      renderStats();filtrar();
-      toast('Contratação registrada.','success');
-    }catch(e){
-      console.error('[CONTRATADO] Erro:',e);
-      toast('Erro ao registrar contratação: '+(e.message||JSON.stringify(e)),'error');
-    }
-  });
+  // Vincular o contrato escolhido ao TDR (fica no histórico do contrato); a fase muda no servidor, com a senha
+  if(contratoId){
+    const {error:cErr}=await db.from('contratos').update({tdr_id:tdrAtual.id}).eq('id',contratoId);
+    if(cErr){toast('Falha ao vincular o contrato: '+cErr.message,'error');return;}
+  }
+  faseTDR('contratado',{dt:dtContratacao,titulo:'Registrar contratação',ok:'Contratação registrada.'});
 }
 
 // ── PAINEL DE ECONOMIA / LIBERAÇÃO DE SALDO ──────────────────
@@ -2071,48 +2047,13 @@ function abrirDevolver(){
 
 async function executarDevolucao(){
   const motivo=document.getElementById('devolver-motivo').value.trim();
-  if(!motivo){toast('O motivo da devolução é obrigatório.','error');return;}
+  if(motivo.length<20){toast('Escreva o motivo da devolução (pelo menos 20 caracteres).','error');return;}
   if(!tdrAtual)return;
 
   fecharModal('modal-devolver');
-  pedirSenhaTDR('Confirmar devolução',`TDR ${tdrAtual.numero} — motivo registrado`,async()=>{
-    try{
-      // Atualizar status no banco
-      const {error:updErr}=await db.from('tdrs').update({status:'pendente_correcao',motivo_recusa:motivo}).eq('id',tdrAtual.id);
-      if(updErr)throw new Error(updErr.message);
-
-      // Registrar ação no log (não crítico)
-      try{
-        await db.rpc('fn_registrar_acao_tdr',{
-          p_tdr_id:tdrAtual.id,
-          p_usuario_id:appState.usuario.id,
-          p_acao:'devolvido_ajuste',
-          p_comentario:motivo,
-          p_ip:null
-        });
-      }catch(_){}
-
-      tdrAtual.status='pendente_correcao';
-      const idx=todosTDRs.findIndex(t=>t.id===tdrAtual.id);
-      if(idx>=0)todosTDRs[idx].status='pendente_correcao';
-
-      if(!tdrAcoes[tdrAtual.id])tdrAcoes[tdrAtual.id]=[];
-      tdrAcoes[tdrAtual.id].unshift({
-        acao:'devolvido_ajuste',
-        status_anterior:tdrAtual.status,
-        status_novo:'pendente_correcao',
-        comentario:motivo,
-        usuarios:{nome_completo:appState.usuario.nome_completo},
-        criado_em:new Date().toISOString()
-      });
-
-      fecharModal('modal-tdr');
-      renderStats();filtrar();
-      toast('TDR devolvido para ajustes. O responsável foi notificado.','success');
-    }catch(e){toast('Erro: '+(e.message||''),'error');}
-  });
+  faseTDR('pendente_correcao',{motivo,titulo:'Confirmar devolução',sub:`TDR ${tdrAtual.numero} volta para correção`,
+    ok:'TDR devolvido para correção. A equipe do TDR foi avisada.'});
 }
-
 // ── SISTEMA DE SENHA PARA TDRs ───────────────────────────────
 function pedirSenhaTDR(titulo,subtitulo,callback){
   document.getElementById('senha-tdr-titulo').textContent=titulo;
@@ -2123,11 +2064,37 @@ function pedirSenhaTDR(titulo,subtitulo,callback){
   document.getElementById('modal-senha-tdr').classList.add('aberto');
 }
 
+// Senha conferida NO SERVIDOR (fase do TDR): enviar(senha) devolve a resposta da Edge Function;
+// senha errada mantém a janela aberta; deu certo ⇒ fecha e chama depois(resposta).
+function pedirSenhaServidor(titulo,subtitulo,enviar,depois){
+  pedirSenhaTDR(titulo,subtitulo,null);
+  senhaTDRServidor=enviar; senhaTDRDepois=depois;
+}
 async function confirmarSenhaTDR(){
   const senha=document.getElementById('senha-tdr-input').value;
   if(!senha){toast('Digite sua senha.','error');return;}
   const btn=document.getElementById('senha-tdr-btn');
   btn.textContent='Verificando...';btn.disabled=true;
+  if(senhaTDRServidor){
+    const enviar=senhaTDRServidor, depois=senhaTDRDepois;
+    let r;
+    try{ r=await enviar(senha); }catch(e){ r={ok:false,erro:e.message}; }
+    if(r&&r.erro==='SENHA_INVALIDA'){
+      document.getElementById('senha-tdr-erro').style.display='flex';
+      document.getElementById('senha-tdr-input').value='';
+      document.getElementById('senha-tdr-input').focus();
+      btn.textContent='Confirmar';btn.disabled=false;
+      return;
+    }
+    fecharSenhaTDR();
+    if(r&&r.erro==='SENHA_BLOQUEADA'){
+      const ate=r.bloqueado_ate?new Date(r.bloqueado_ate).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'alguns minutos';
+      toast('Muitas tentativas com a senha errada. Tente de novo depois de '+ate+'.','error');return;
+    }
+    if(!r||!r.ok){toast(tdrErroTexto(r&&r.erro),'error');return;}
+    if(depois){ try{ await depois(r); }catch(e){ toast('Erro: '+(e.message||e),'error'); } }
+    return;
+  }
   try{
     // Pegar e-mail direto da sessão Auth (não depende da tabela usuarios)
     const {data:{session}}=await db.auth.getSession();
@@ -2177,7 +2144,7 @@ function fecharSenhaTDR(){
   document.getElementById('senha-tdr-erro').style.display='none';
   const btn=document.getElementById('senha-tdr-btn');
   if(btn){btn.textContent='Confirmar';btn.disabled=false;}
-  senhaTDRCallback=null;
+  senhaTDRCallback=null; senhaTDRServidor=null; senhaTDRDepois=null;
 }
 
 // ── APAGAR TDR ────────────────────────────────────────────────
@@ -2259,7 +2226,7 @@ window.uploadArquivoTDR = async function(tdrId, file) {
   try {
     const ext = file.name.split('.').pop().toLowerCase();
     const path = `tdr-${tdrId}/v-upload-${Date.now()}.${ext}`;
-    const { error: upErr } = await db.storage.from('tdrs-arquivos').upload(path, file, { upsert: true });
+    const { error: upErr } = await db.storage.from('tdrs-arquivos').upload(path, file, { upsert: false }); // nunca por cima
     if (upErr) throw upErr;
     const { data: urlData } = db.storage.from('tdrs-arquivos').getPublicUrl(path);
     const { error: dbErr } = await db.from('tdrs').update({ arquivo_url: urlData.publicUrl, arquivo_nome: file.name }).eq('id', tdrId);
@@ -2320,23 +2287,27 @@ window.uploadAnexos = async function(tdrId, fileList){
 window.abrirAnexo = async function(url){
   await abrirDoc(url);
 };
-window.removerAnexo = async function(id, url, nome){
-  if(!confirm(`Excluir o anexo "${nome}"? Esta ação não pode ser desfeita.`))return;
+// Anexo sai da lista com o motivo (fn_tdr_anexo_remover): a linha e o arquivo ficam guardados
+let anexoRemoverId=null;
+window.removerAnexo = function(id, url, nome){
+  anexoRemoverId=id;
+  document.getElementById('anexo-remover-nome').textContent=nome||'';
+  document.getElementById('anexo-remover-motivo').value='';
+  document.getElementById('modal-anexo-remover').classList.add('aberto');
+};
+async function confirmarRemoverAnexo(){
+  const motivo=document.getElementById('anexo-remover-motivo').value.trim();
+  if(motivo.length<5){toast('Diga por que o anexo sai da lista.','error');return;}
   try{
-    const {error:dbErr}=await db.from('tdr_anexos').delete().eq('id',id);
-    if(dbErr)throw dbErr;
-    // Remover o arquivo do storage (best-effort)
-    try{
-      const u=new URL(url);
-      const m=u.pathname.match(/\/object\/public\/tdrs-arquivos\/(.+)/);
-      if(m)await db.storage.from('tdrs-arquivos').remove([decodeURIComponent(m[1])]);
-    }catch(_){}
-    toast('Anexo excluído.','success');
+    const {error}=await db.rpc('fn_tdr_anexo_remover',{p_anexo:anexoRemoverId,p_motivo:motivo});
+    if(error)throw error;
+    fecharModal('modal-anexo-remover');
+    toast('Anexo retirado da lista. O arquivo continua guardado e a retirada fica no histórico.','success');
     if(tdrAtual)await abrirTDR(tdrAtual.id);
   }catch(e){
-    toast('Erro ao excluir: '+(e.message||e),'error');
+    toast('Erro ao retirar: '+String(e.message||e).replace(/^TDR_ANEXO:\s*/,''),'error');
   }
-};
+}
 
 // ── NOVO TDR ─────────────────────────────────────────────────
 function abrirNovo(){

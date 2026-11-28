@@ -1,5 +1,5 @@
 ﻿// ── DIMA UNESCO · Importar Arquivo do Google Drive ───────────────────────────
-import { exigirAcessoTdr, exigirSuperAdmin, SemAcesso } from '../_shared/autorizacao.ts'
+import { exigirAcessoTdr, clienteDoUsuario, SemAcesso } from '../_shared/autorizacao.ts'
 // Baixa um arquivo do Google Drive no servidor e salva no Supabase Storage.
 // Evita CORS e a necessidade de download manual pelo usuário.
 
@@ -118,16 +118,18 @@ Deno.serve(async (req) => {
 
     const { error: upError } = await supabase.storage
       .from('tdrs-arquivos')
-      .upload(storagePath, new Uint8Array(fileBuffer), { upsert: true, contentType: finalContentType })
+      .upload(storagePath, new Uint8Array(fileBuffer), { upsert: false, contentType: finalContentType })
 
     if (upError) throw upError
 
     const { data: urlData } = supabase.storage.from('tdrs-arquivos').getPublicUrl(storagePath)
 
-    await supabase.from('tdrs').update({
+    // Com a sessão da pessoa: RLS de tdrs e o rastro da troca do arquivo (tdr_acoes) em nome dela
+    const { error: eUpd } = await clienteDoUsuario(req).from('tdrs').update({
       arquivo_url: urlData.publicUrl,
       arquivo_nome: nomeArquivo,
     }).eq('id', tdr_id)
+    if (eUpd) throw eUpd
 
     return new Response(JSON.stringify({
       ok: true,

@@ -1,9 +1,9 @@
 ﻿import { createClient } from 'npm:@supabase/supabase-js@2'
-import { exigirAcessoTdr, exigirSuperAdmin, SemAcesso } from '../_shared/autorizacao.ts'
+import { exigirAcessoTdr, clienteDoUsuario, SemAcesso } from '../_shared/autorizacao.ts'
 import Anthropic from 'npm:@anthropic-ai/sdk'
 
 const CORS = {
-  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Origin': 'https://fundobrasilonu-plataforma.vercel.app',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
@@ -53,7 +53,12 @@ Deno.serve(async (req) => {
     )
 
     // Só quem está logado e enxerga o TDR (a chave pública do site não basta)
-    await exigirAcessoTdr(req, supabase, tdr_id)
+    const usuario = await exigirAcessoTdr(req, supabase, tdr_id)
+    // Só na elaboração/correção e só para quem pode editar o TDR (20261129_tdr_00_fluxo_fases);
+    // a gravação vai com a sessão da pessoa (RLS de tdrs, autor da versão = ela).
+    const doUsuario = clienteDoUsuario(req)
+    const { data: podeEditar } = await doUsuario.rpc('fn_tdr_pode_editar', { p_tdr: tdr_id })
+    if (!podeEditar) throw new SemAcesso('A correção pela IA só vale para quem edita o TDR, na elaboração ou na correção.', 403)
 
     // 1. Buscar TDR com atividade e indicadores
     const { data: tdr, error: tdrErr } = await supabase
@@ -74,6 +79,9 @@ Deno.serve(async (req) => {
 
     if (tdrErr || !tdr) {
       throw new Error('TDR não encontrado: ' + (tdrErr?.message || 'id inválido'))
+    }
+    if (!['rascunho', 'pendente_correcao', 'ajustes'].includes(tdr.status)) {
+      return Response.json({ error: 'A correção pela IA só vale na elaboração ou na correção do TDR.' }, { status: 422, headers: CORS })
     }
 
     // 2. Buscar última análise do agente para este TDR
@@ -187,19 +195,22 @@ Gere o JSON com os campos corrigidos.`
       snapshotAntes[campo] = (tdr as any)[campo] || ''
     }
 
-    await supabase.from('tdr_versoes').insert({
+    const { data: nomeU } = await supabase.from('usuarios').select('nome_completo').eq('id', usuario.id).maybeSingle()
+    const { error: eVer } = await doUsuario.from('tdr_versoes').insert({
       tdr_id,
       numero_versao: proximaVersao,
-      usuario_id: null,
+      usuario_id: usuario.id,
       fase: tdr.status,
       snapshot_dados: { ...snapshotAntes, ...camposCorrigidos },
       campos_alterados: camposAlterados,
       comentario: `Correção automática por Agente IA — ${correcao.justificativa || analise.resumo}`,
-      autor_nome: 'Agente IA',
+      autor_nome: 'Agente IA (acionado por ' + (nomeU?.nome_completo || 'usuário') + ')',
     })
+    if (eVer) throw new Error('Versão não gravada: ' + eVer.message)
 
-    // 8. Atualizar TDR com os campos corrigidos
-    await supabase.from('tdrs').update(camposCorrigidos).eq('id', tdr_id)
+    // 8. Atualizar TDR com os campos corrigidos (sessão da pessoa: RLS de tdrs)
+    const { error: eUpd } = await doUsuario.from('tdrs').update(camposCorrigidos).eq('id', tdr_id)
+    if (eUpd) throw new Error('TDR não atualizado: ' + eUpd.message)
 
     return Response.json(
       {

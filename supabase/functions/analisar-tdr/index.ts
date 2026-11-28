@@ -1,5 +1,5 @@
 ﻿import { createClient } from 'npm:@supabase/supabase-js@2'
-import { exigirAcessoTdr, exigirSuperAdmin, SemAcesso } from '../_shared/autorizacao.ts'
+import { exigirAcessoTdr, SemAcesso } from '../_shared/autorizacao.ts'
 import Anthropic from 'npm:@anthropic-ai/sdk'
 import JSZip from 'npm:jszip'
 
@@ -230,7 +230,7 @@ Deno.serve(async (req) => {
     )
 
     // Só quem está logado e enxerga o TDR (a chave pública do site não basta)
-    await exigirAcessoTdr(req, supabase, tdr_id)
+    const usuario = await exigirAcessoTdr(req, supabase, tdr_id)
 
     // 1. Buscar TDR com atividade e indicadores vinculados
     const { data: tdr, error: tdrErr } = await supabase
@@ -305,27 +305,12 @@ Deno.serve(async (req) => {
       tokens_usados: response.usage.input_tokens + response.usage.output_tokens,
     })
 
-    // 6. Atualizar status do TDR
-    // reprovado → pendente_correcao | aprovado/alerta → em_avaliacao
-    const novoStatus = analise.status === 'reprovado' ? 'pendente_correcao' : 'em_avaliacao'
-
-    await supabase.from('tdrs').update({ status: novoStatus }).eq('id', tdr_id)
-
-    // 7. Registrar na timeline do TDR
-    try {
-      await supabase
-        .from('tdr_acoes')
-        .insert({
-          tdr_id,
-          usuario_id: null,
-          acao: 'analise_agente',
-          status_anterior: 'submetido',
-          status_novo: novoStatus,
-          comentario: analise.resumo,
-        })
-    } catch (e) {
-      console.warn('[analisar-tdr] tdr_acoes falhou (não crítico):', (e as Error).message)
-    }
+    // 6. Fase do TDR pelo banco (20261129_tdr_00_fluxo_fases): reprovado → pendente_correcao,
+    //    aprovado/alerta → em_avaliacao; grava tdr_acoes em nome de quem pediu a análise e avisa a equipe.
+    const { data: novoStatus, error: eFase } = await supabase.rpc('fn_tdr_fase_agente', {
+      p_usuario: usuario.id, p_tdr: tdr_id, p_resultado: analise.status, p_resumo: analise.resumo,
+    })
+    if (eFase) throw new Error(eFase.message)
 
     return Response.json(
       {

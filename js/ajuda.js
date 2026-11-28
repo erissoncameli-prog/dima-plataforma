@@ -159,14 +159,15 @@ const AJUDA = {
       titulo: 'TDRs',
       intro: 'O TDR (Termo de Referência) é o documento que define o escopo, perfil profissional e condições de contratação de um consultor (PF) ou empresa (PJ). Todo contrato deve ter um TDR aprovado associado.',
       secoes: [
-        { titulo: 'Fluxo de Status', itens: [
-          'Rascunho: documento em preparação interna.',
-          'Revisão Interna: aguardando análise da coordenação.',
-          'Ajustes: devolvido para correção.',
-          'Enviado UNESCO: submetido para análise da UNESCO.',
-          'Retorno UNESCO: recebeu comentários e precisa de revisão.',
-          'Aprovado: autorizado para contratação. Único status que habilita vínculo com contrato.',
-          'Cancelado: TDR descartado por pedido de cancelamento aprovado. Não volta a nenhuma fase.',
+        { titulo: 'Fases do TDR', itens: [
+          'Rascunho: quem elabora escreve o TDR. Editam a coordenação e o técnico que criou o TDR, que é o elaborador ou que é responsável ou substituto da atividade.',
+          'Submetido: quem elabora submete, com a senha. O agente analisa logo em seguida. Se a análise falhar, o TDR fica aqui: use "Analisar de novo", ou a coordenação abre a avaliação sem o agente.',
+          'Pendente de correção: o agente reprovou ou a coordenação devolveu. A devolução exige um motivo de pelo menos 20 caracteres, que fica no histórico. Quem elabora corrige e submete de novo.',
+          'Em avaliação: a coordenação revisa e envia à UNESCO ou devolve.',
+          'Em revisão UNESCO: a coordenação registra a aprovação ou devolve para correção com o retorno da UNESCO.',
+          'Aprovado, Em licitação e Contratado: depois da aprovação. Registrar a contratação exige a data e o contrato ligado ao TDR.',
+          'Cancelado: só por pedido de cancelamento aprovado. Não volta a nenhuma fase.',
+          'Toda mudança de fase pede a sua senha, conferida no servidor, e fica no histórico do TDR com seu nome, a data e a hora. A equipe do TDR é avisada no sino. A fase não muda de outro jeito: o banco recusa.',
         ]},
         { titulo: 'Licitação em rodadas', itens: [
           'Quem opera: coordenação, super admin e o responsável ou substituto da atividade. Enviar e registrar o resultado pedem a senha.',
@@ -189,11 +190,11 @@ const AJUDA = {
           'PJ (Pessoa Jurídica): para contratação de empresas via CNPJ.',
           'O tipo define os campos obrigatórios do cadastro do fornecedor vinculado.',
         ]},
-        { titulo: 'Arquivo e Submissão', itens: [
-          'O TDR deve ser enviado em formato PDF.',
-          'Após o upload, o status avança automaticamente para "Enviado UNESCO".',
-          'Use a análise IA disponível na tela para verificar conformidade antes do envio.',
-          'O histórico de versões fica registrado para rastreabilidade.',
+        { titulo: 'Arquivo, anexos e histórico', itens: [
+          'Trocar o arquivo do TDR não apaga o anterior: o arquivo novo é guardado à parte e a troca fica no histórico, com o nome do arquivo antigo.',
+          'Anexo não se exclui: ele sai da lista com um motivo, o arquivo continua guardado e a retirada fica no histórico.',
+          'Cada salvamento dos campos vira uma versão, com o seu nome, a data e a hora.',
+          'Use a análise do agente na tela para conferir o TDR antes de submeter.',
         ]},
       ]
     },

@@ -984,6 +984,35 @@ Migrações `20261006_pulso_equipe*.sql` (a `_c_perguntas` torna as perguntas pe
   no lugar da barra de fases, data/motivo/pedido do cancelamento `efetivado` (`cancFeitos`, carregado junto com `cancVivos`); valor R$/US$
   riscado (`.td-riscado`) + "Valor liberado — não compromete mais o saldo da atividade".
 
+### TDR — fases, devolução e rastro (⚠️ ler antes de mexer na fase do TDR)
+Plano completo da construção do documento em `docs/tdr/plano-construcao.md` (abordagem A: editor por seções + revisões,
+propostas e comentários imutáveis no banco + ida e volta do .docx; protótipo publicado como artifact "Construção do TDR").
+**Fase 0 no ar (29/11/2026)**, migração `20261129_tdr_00_fluxo_fases` (+ `_sql_editor`), testes `supabase/tests/tdr/10_fluxo_fases.sql`
+(rodados em produção dentro de transação desfeita):
+- **`tdrs.status` só muda por função** (`trg_tdr_guarda_fase`, chave `dima.tdr_fase='rpc'`; as chaves `dima.licitacao` e
+  `dima.tdr_cancelamento` continuam valendo). UPDATE direto da fase dá `TDR_FASE`. Nunca voltar a gravar a fase pela tela.
+- **Mudar de fase = Edge Function `tdr-fase`** (senha conferida no servidor, mesmo bloqueio `fn_rem_senha_bloqueada_ate`) →
+  `fn_tdr_mudar_fase(usuario, tdr, para, motivo, hash, dt)` (só service_role). Matriz: rascunho/correção → submetido (quem edita);
+  submetido → em_avaliacao (coordenação, "sem o agente"); submetido/em_avaliacao/em_revisao_unesco → pendente_correcao (coordenação,
+  **motivo ≥ 20**, `TDR_MOTIVO`; da UNESCO grava `retorno_unesco`); em_avaliacao → em_revisao_unesco; em_revisao_unesco → aprovado;
+  em_licitacao → contratado (data + contrato não cancelado ligado, `TDR_SEM_CONTRATO`). Hash `fn_tdr_hash` (o que a pessoa viu;
+  mudou ⇒ `DOCUMENTO_ALTERADO`). Nomes antigos (`ajustes`, `enviado_unesco`, `retorno_unesco`, `revisao_interna`) contam como os atuais.
+- Análise do agente: `analisar-tdr` chama `fn_tdr_fase_agente` (só service_role; reprovado → pendente_correcao, senão em_avaliacao;
+  `tdr_acoes` em nome de quem submeteu, porque o agente não tem conta). Se a análise falha, o TDR **fica em submetido** (botões
+  "Analisar de novo" e, para a coordenação, "Abrir avaliação sem o agente" / "Devolver").
+- `fn_registrar_acao_tdr` **não muda mais a fase** (recusa ação de fase); só registra ação que não é de fase.
+- **Quem edita** = `fn_tdr_pode_editar` (policy `tdrs_update`): coordenação/super_admin com o módulo; técnico que é criador,
+  elaborador, responsável do TDR ou responsável/substituto da atividade, só em rascunho e pendente_correcao. Quem vê = `fn_tdr_pode_ver`
+  (= `tdrs_select`). A tela pergunta `fn_tdr_pode_editar` para mostrar os botões (`tdrPodeEditar`).
+- **Avisos**: `fn_tdr_avisar` → equipe do TDR (`fn_tdr_equipe`: criador, elaborador, responsável, responsável/substituto da atividade,
+  `tdr_responsaveis`) + coordenação na submissão; link `tdrs.html?tdr=<id>`.
+- **Rastro**: troca do arquivo do TDR gera `tdr_acoes` 'editado' com o caminho antigo (`trg_tdr_arquivo_rastro`; o arquivo nunca é
+  enviado por cima — `upsert: false`); anexo sai com `ativo=false` + motivo por `fn_tdr_anexo_remover` (a tela filtra `ativo`);
+  `tdr_versoes` lida só por quem vê o TDR, autor = login (`trg_tdr_versao_autor`), sem contratos/fornecedores/atividade no retrato.
+- `corrigir-tdr` só na elaboração/correção, para quem edita, gravando com a sessão da pessoa; `importar-arquivo-drive` grava o TDR com
+  a sessão da pessoa. Editor antigo `pages/revisar-tdr.html` desligado (redireciona para `tdrs.html?tdr=`).
+- TDR 1.5.2-002 ficou em `enviado_unesco` (sem valor: `trg_tdr_exige_valor` impediu a correção do nome); a função já o trata como em revisão.
+
 ### Licitação do TDR em rodadas (⚠️ ler antes de mexer em licitação)
 - Migração `20261013_licitacao_rodadas` (+ `_b_acoes`). Cada envio é uma rodada em `tdr_licitacao_rodadas` (modalidade, processo,
   abertura, `edital_url`, fundamento/justificativa, `prazo_em` + `prazo_original`, `situacao` aberta | com_propostas | deserta |
@@ -1829,6 +1858,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 | `assinar-remanejamento` | Reconfirma a senha e assina a cadeia de remanejamento (`fn_rem_assinar`), a do cancelamento de TDR (`acao:'assinar_cancelamento'` → `fn_tcan_assinar`) e a decisão do pedido de encerramento de contrato (`acao:'decidir_encerramento'` → `fn_encp_decidir`) e a decisão do protocolo de viagem (`acao:'decidir_viagem'` → `fn_viagem_decidir`) e a do pedido de acesso à API (`acao:'decidir_api'` → `fn_api_pedido_decidir`, só super_admin) e a confirmação da devolução de viagem não realizada (`acao:'confirmar_devolucao_viagem'` → `fn_viagem_devolucao_confirmar`, financeiro); envia/reenvia os e-mails das cadeias e os avisos de contrato travado/liberado (`{acao:'drenar'}` pelo cron) | ✅ |
 | `publico-capa` | Capa (JPEG do bucket privado `acervo-capas`) de produto marcado como público no Acervo, para a Galeria do site público; só entrega o que `fn_publico_capa_caminho` libera (service_role), 404 no resto. O site chama com a chave anon no cabeçalho (`fetch` → blob) | ✅ |
 | `publico-produto` | Documento (PDF do bucket privado de entregas) de produto marcado como público no Acervo, para o visualizador da Galeria do site público; só entrega o que `fn_publico_arquivo_caminho` libera (service_role), 404 no resto; `Content-Disposition` com nome genérico. Chamada com a chave anon no cabeçalho | ✅ |
+| `tdr-fase` | Reconfirma a senha e muda a fase do TDR (`fn_tdr_mudar_fase`, só service_role): submeter, abrir avaliação, devolver (motivo ≥ 20), enviar à UNESCO, aprovar, registrar contratação; mesmo bloqueio por tentativas do remanejamento | ✅ |
 | `patrimonio-termo` | Reconfirma a senha e aceita/recusa o termo de responsabilidade ou empréstimo do Patrimônio (`fn_pat_termo_decidir`) e aprova/devolve o pedido de baixa (`acao:'decidir_baixa'` → `fn_pat_baixa_decidir`) e assina o inventário pela comissão (`acao:'assinar_inventario'` → `fn_pat_inv_assinar`), todos só service_role; mesmo bloqueio por tentativas do remanejamento | ✅ |
 | `acesso-emails` | Envia a fila `acesso_notificacoes` (aviso de inatividade, entrada suspensa, entrada liberada, resumo dos suspensos para o super_admin); cron `acesso-emails` (15 min) | ✅ |
 | `conta-acesso` | Sem login: pedido de nova senha (link de 24 h por e-mail) e de voltar a entrar (confirmação por e-mail); página do link (`info`, `definir_senha` sem repetir senha usada, `confirmar_retorno`); logado: `trocar_senha`. Resposta igual para todos nos pedidos sem login | ✅ |

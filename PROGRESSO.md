@@ -5,10 +5,15 @@
 
 ## Estado atual — 28/11/2026
 
-- **TDR — construção do documento com rastro (28/11, noite): só planejado.** Especificação em `docs/tdr/plano-construcao.md`
-  (abordagem A: editor por seções na plataforma + revisões/propostas/comentários imutáveis no banco + ida e volta do .docx).
-  Decisões D1–D5 tomadas pelo dono. **Falta:** o dono enviar um TDR modelo (trava a Fase 2); começar pela Fase 0 (saneamento do
-  fluxo de fases — 8 TDRs com status legado `enviado_unesco`, devolução sem motivo no banco, arquivo sobrescrito sem rastro).
+- **TDR — Fase 0 (fluxo de fases) NO AR (29/11/2026).** Migração `20261129_tdr_00_fluxo_fases` aplicada, Edge Function nova
+  `tdr-fase` (v1) e `analisar-tdr` (v26), `corrigir-tdr` (v14), `importar-arquivo-drive` (v14) publicadas, tela `pages/tdrs.html`.
+  Regras no CLAUDE.md ("TDR — fases, devolução e rastro"). 22 testes no banco (transação desfeita) passaram. 7 dos 8 TDRs em
+  `enviado_unesco` corrigidos para `em_revisao_unesco` (o 1.5.2-002 não tem valor e ficou). **Falta:** (1) colar
+  `supabase/migrations/20261129_tdr_00_fluxo_fases_sql_editor.sql` no SQL Editor (anexo/versão sem exclusão); (2) teste real na tela:
+  submeter, devolver com motivo, enviar à UNESCO, aprovar, contratar, retirar anexo — não deu para entrar na plataforma pelo navegador
+  da sessão; (3) Fase 1 do plano (revisões e propostas no banco) e o TDR modelo PF/PJ que o dono vai enviar (trava a Fase 2).
+- **TDR — construção do documento com rastro:** especificação em `docs/tdr/plano-construcao.md`; protótipo (PF e PJ) publicado como
+  artifact "Construção do TDR". Decisões D1–D5 do dono.
 
 - **Mini gráficos nos números do topo (28/11, noite), na main:** fases 1–3 em 15 telas, cada quadro com gráfico + frase de leitura
   (`js/kpi-graficos.js`; regras no CLAUDE.md). Desligar tudo: botão **"Gráficos"** acima dos números de cada tela ou a caixa
