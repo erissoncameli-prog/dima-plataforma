@@ -5,6 +5,15 @@
 
 ## Estado atual — 28/11/2026
 
+- **Produtos — conferência da coordenação antes do pagamento (28/11):** aprovar a entrega leva a "Em conferência"; Luciana confere a
+  Matriz e Larisse o gênero (marcador 0–3 + pessoas por sexo), nunca quem aprovou; as duas concluídas ⇒ lançamento a pagar + e-mail à
+  UNESCO. Devolver à avaliação técnica, "Completar histórico" (97 aprovadas antes, conferência retroativa) e "Quem confere" (super_admin).
+  Migração `20261130_produto_conferencia` (+ `_sql_editor`) com 12 testes no banco (transação desfeita) e tela conferida com banco falso
+  (`tests/produtos-conferencia/conferir.js`). Protótipo aprovado: artifact "Conferência do produto". **Falta:** (1) teste com login real
+  (aprovar um produto, Luciana e Larisse conferirem); (2) escolher as reservas em "Quem confere"; (3) **sugestão por IA** (Edge Function
+  que lê a entrega e sugere indicadores/marcador; colunas `ia_sugestao`/`ia_uso` já existem); (4) relatórios de gênero e regras do Auditor
+  (pago sem conferência, conferência parada); (5) recorte de jovens nos indicadores que pedem (decisão do dono).
+
 - **TDRs — cartão redesenhado (29/11):** linha do tempo com a data de cada fase (de `tdr_acoes`), valores numa faixa sem caixas e
   contrato em uma linha compacta com barra fina. Só tela (`pages/tdrs.html`, `css/tdrs.css`), nada no banco. Conferido com banco falso
   (`tests/tdr-cartao/conferir.js`, computador/celular × claro/escuro). **Falta:** olhar com dados reais (TDRs antigos sem registro de fase

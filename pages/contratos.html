@@ -136,10 +136,10 @@ document.querySelectorAll('i[data-ic]').forEach(function(e){e.outerHTML=ctIc(e.d
 var ST_PILL={vigente:['ct-p-ok','check'],encerrado:['ct-p-ne','check'],rescindido:['ct-p-se','x'],suspenso:['ct-p-al','pausa'],aguardando_cobertura:['ct-p-er','cadeado'],cancelado:['ct-p-riscado','x']};
 function pillStatus(s){var p=ST_PILL[s]||['ct-p-ne','check'];return '<span class="ct-pill '+p[0]+'">'+ctIc(p[1],'p')+esc(SL[s]||s||'—')+'</span>';}
 // situação do produto: selo + cor da borda do cartão (tokens)
-var PROD_SIT={pendente:['Pendente','ct-p-al','--alerta'],em_analise:['Em análise','ct-p-in','--info'],aprovado:['Aprovado','ct-p-ok','--ok'],pago:['Pago','ct-p-ok','--ok'],
+var PROD_SIT={pendente:['Pendente','ct-p-al','--alerta'],em_analise:['Em análise','ct-p-in','--info'],em_conferencia:['Em conferência','ct-p-in','--info'],aprovado:['Aprovado','ct-p-ok','--ok'],pago:['Pago','ct-p-ok','--ok'],
   cancelado:['Cancelado','ct-p-ne','--txt-3'],entrega_parcial:['Parcial','ct-p-se','--ct-serio'],devolvido:['Devolvido','ct-p-er','--erro']};
 function pillProd(s){var p=PROD_SIT[s]||[s||'—','ct-p-ne'];return '<span class="ct-pill '+p[1]+'">'+esc(p[0])+'</span>';}
-var ENT_SIT={pendente:['Pendente','ct-p-al'],em_analise:['Em análise','ct-p-in'],aprovada:['Aprovada','ct-p-ok'],devolvida:['Devolvida','ct-p-er']};
+var ENT_SIT={pendente:['Pendente','ct-p-al'],em_analise:['Em análise','ct-p-in'],em_conferencia:['Em conferência','ct-p-in'],aprovada:['Aprovada','ct-p-ok'],devolvida:['Devolvida','ct-p-er']};
 function brlc(v){v=parseFloat(v||0);var a=Math.abs(v);if(a>=1e6)return 'R$ '+(v/1e6).toLocaleString('pt-BR',{maximumFractionDigits:2})+' mi';if(a>=1e3)return 'R$ '+Math.round(v/1e3)+' mil';return fmtBRL(v);}
 function diasAte(d){if(!d)return null;var h=new Date();h.setHours(0,0,0,0);return Math.round((new Date(d+'T00:00:00')-h)/86400000);}
 
@@ -1487,18 +1487,19 @@ function escHtml(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').re
 function renderLinhasProd(){
   var container=document.getElementById('prod-linhas');
   if(!container)return;
-  // registrar entrega/aprovar é do responsável da atividade (o banco recusa os demais: trg_cp_guarda_situacao)
-  var SIT0=podeAvaliarProd?['pendente','em_analise','aprovado','cancelado']:['pendente','cancelado'];
-  var SLBL={pendente:'Pendente',em_analise:'Em análise',aprovado:'Aprovado',pago:'Pago',cancelado:'Cancelado',devolvido:'Devolvido',entrega_parcial:'Entrega parcial'};
+  // registrar entrega é do responsável da atividade (o banco recusa os demais: trg_cp_guarda_situacao).
+  // Aprovado/parcial/em conferência vêm da entrega (avaliação + conferência em Produtos Entregues), nunca daqui.
+  var SIT0=podeAvaliarProd?['pendente','em_analise','cancelado']:['pendente','cancelado'];
+  var SLBL={pendente:'Pendente',em_analise:'Em análise',em_conferencia:'Em conferência',aprovado:'Aprovado',pago:'Pago',cancelado:'Cancelado',devolvido:'Devolvido',entrega_parcial:'Entrega parcial'};
 
   container.innerHTML=linhasProd.map(function(p,i){
     var isPago    = p.sit==='pago';
-    var isAprovado= p.sit==='aprovado';
+    var isAprovado= p.sit==='aprovado'||p.sit==='em_conferencia';
     if(isPago||isAprovado){
       return '<div class="ct-prod-ed travado">'
         +'<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap">'
         +'<span class="ct-cod">Produto '+esc(p.num)+'</span>'
-        +(isPago?'<span class="ct-pill ct-p-ok">'+ctIc('cadeado','p')+'Pago · bloqueado para edição</span>':'<span class="ct-pill ct-p-ok">'+ctIc('check','p')+'Aprovado · aguardando pagamento no Financeiro</span>')
+        +(isPago?'<span class="ct-pill ct-p-ok">'+ctIc('cadeado','p')+'Pago · bloqueado para edição</span>':(p.sit==='em_conferencia'?'<span class="ct-pill ct-p-in">'+ctIc('check','p')+'Aprovado tecnicamente · em conferência da coordenação</span>':'<span class="ct-pill ct-p-ok">'+ctIc('check','p')+'Aprovado · aguardando pagamento no Financeiro</span>'))
         +'</div>'
         +'<div class="ct-prod-trav">'
         +'<div class="d">'+escHtml(p.desc)+'</div>'
@@ -1549,7 +1550,7 @@ function calcSoma(){
 window.salvarProdutos=async function(){
   if(!contratoModalProdId)return;
   // Filtrar apenas os editáveis (excluir pago e aprovado)
-  var editaveis=linhasProd.filter(function(p){return p.sit!=='pago'&&p.sit!=='aprovado';});
+  var editaveis=linhasProd.filter(function(p){return p.sit!=='pago'&&p.sit!=='aprovado'&&p.sit!=='em_conferencia';});
   var invalidos=editaveis.filter(function(p){return !p.desc.trim()||!p.val;});
   if(invalidos.length){toast('Preencha descrição e valor em todos os produtos.','error');return;}
   toast('Salvando produtos...','info');
@@ -1557,7 +1558,7 @@ window.salvarProdutos=async function(){
     for(var i=0;i<linhasProd.length;i++){
       var p=linhasProd[i];
       // Pular produtos travados — não enviar update para o banco
-      if(p.sit==='pago'||p.sit==='aprovado') continue;
+      if(p.sit==='pago'||p.sit==='aprovado'||p.sit==='em_conferencia') continue;
       var dados={contrato_id:contratoModalProdId,numero_produto:parseInt(p.num)||i+1,descricao:p.desc.trim(),valor_brl:parseFloat(p.val)||0,dt_vencimento:p.venc||null,dt_entrega:p.entrega||null,situacao:p.sit,observacoes:p.obs.trim()||null,criado_por:appState.usuario.id};
       if(p.id){var upd=await db.from('contratos_produtos').update(dados).eq('id',p.id);if(upd.error)throw upd.error;}
       else{var ins=await db.from('contratos_produtos').insert(dados).select('id').single();if(ins.error)throw ins.error;linhasProd[i].id=ins.data.id;}

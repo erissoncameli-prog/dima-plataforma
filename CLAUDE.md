@@ -1260,6 +1260,24 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   recebeu**: `unescoRecebeu()` (igual na função e em `js/produtos.js`) lê os logs da entrega — log com `detalhes` conta cada
   caixa UNESCO `ok`; log antigo sem `detalhes` conta todas só se a aprovação não teve falha. Todas receberam ⇒ botão
   desativado ("UNESCO já recebeu") e a função recusa (409, `ja_recebido`, sem linha no histórico); uma recebeu ⇒ vai só à outra.
+- **Conferência da coordenação antes do pagamento** (migração `20261130_produto_conferencia` + `_sql_editor`, testes
+  `supabase/tests/produtos/10_conferencia.sql` (12 passos, produção em transação desfeita) e `tests/produtos-conferencia/conferir.js`):
+  a avaliação técnica (nota técnica + senha, como antes) leva a entrega a **`em_conferencia`** (situação nova da entrega e do produto),
+  **não** mais a `aprovada`. Duas conferências independentes, em qualquer ordem: **Matriz** (confirmar/ajustar/rejeitar/incluir vínculo
+  de `produto_matriz_contribuicao`, ou "não contribui" com justificativa) e **gênero** (marcador 0–3 + justificativa + pessoas por sexo;
+  havendo indicador de unidade `pessoas` ligado, a soma tem de bater com o valor dele — `fn_conf_valores_pessoas`). As duas concluídas
+  ⇒ `fn_conf_concluir` põe a entrega em `aprovada` (chave `dima.conferencia='concluir'`) ⇒ `trg_gerar_lancamento_entrega` cria o a pagar
+  de sempre e a tela manda o e-mail de aprovação (UNESCO). **`aprovada` só nasce assim** (`trg_entrega_conf_guarda`, `CONFERENCIA_OBRIGATORIA`);
+  produto `aprovado/entrega_parcial/em_conferencia` só pelo sistema (`trg_cp_guarda_situacao`, `PRODUTO_SITUACAO_SISTEMA`); durante a
+  conferência a decisão técnica não muda. Quem confere = `produto_conferentes` (parte matriz|genero, titular/reserva; designa só super_admin
+  por `fn_conf_designar`; 28/11/2026: Luciana = Matriz, Larisse = gênero), **nunca quem fez a avaliação técnica** (`despachado_por`) nem o
+  fornecedor (`fn_conf_bloqueio`). Tarefas `entidade_tipo='entrega_conferencia'` (titular livre → reserva → super_admins), fechadas pelo
+  sistema. `fn_conf_devolver` (motivo ≥ 20) volta a entrega a `em_analise` e avisa quem avaliou. Matriz mudou o nº de pessoas ⇒ gênero
+  reabre. Registro em `entrega_conferencias` (só inclusão; refazer = linha nova, a anterior `ativo=false`; sem leitura direta — `fn_conf_fila`,
+  `fn_conf_detalhe`, `fn_conf_resumo`). Entregas aprovadas antes: **conferência retroativa** (mesma função; não muda situação nem pagamento),
+  fila "Completar histórico". Contrato com produto em conferência não encerra. Tela: `js/produtos-conferencia.js` (`ConfProd`, carregado
+  **antes** de `js/produtos.js`), janelas `#modal-conf`, `#modal-conf-hist`, `#modal-conf-quem`; token `--pr-conf`. Campos `ia_sugestao`/
+  `ia_uso` reservados para a sugestão por IA (fase seguinte). Situação nova em outra tela ⇒ rótulo "Em conferência".
 - A **Matriz** é aberta a todos e não lê a entrega direto: `vw_matriz_progresso` testa "entrega aprovada" por `fn_entrega_aprovada()`
   (SECURITY DEFINER) e Matriz/Visão Geral leem a contribuição por `vw_matriz_contribuicoes` (dono postgres, só SELECT; expõe só
   nº, data, situação e tipo da entrega). Nunca embutir `contratos_produtos_entregas(...)` em consulta de tela aberta a todos.

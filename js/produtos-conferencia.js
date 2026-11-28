@@ -1,0 +1,460 @@
+// ════════════════════════════════════════════════════════════════════════════
+// Conferência da coordenação antes do pagamento (Produtos Entregues)
+// Migração 20261130_produto_conferencia. A avaliação técnica leva a entrega a 'em_conferencia';
+// duas conferências independentes (Matriz → Luciana, gênero → Larisse, designadas em
+// "Quem confere") levam a 'aprovada' ⇒ lançamento a pagar + e-mail à UNESCO.
+// A tela não decide nada: quem pode, o que falta e a conta das pessoas vêm do banco
+// (fn_conf_fila, fn_conf_detalhe, fn_conf_concluir, fn_conf_devolver, fn_conf_designar).
+// Depende de js/produtos.js (prIc, prAbrir, prFechar, enviarEmailProduto, renderStats…).
+// ════════════════════════════════════════════════════════════════════════════
+var ConfProd=(function(){
+  var resumo=null, mapa={}, conferentes=[], det=null, parteAtual='', estado=null, enviando=false;
+  var NOME={matriz:'Matriz de Resultados',genero:'gênero'};
+  var MARC=[
+    [0,'Não se aplica','O produto não trata de igualdade de gênero.'],
+    [1,'Limitado','Considera gênero de forma pontual.'],
+    [2,'Significativo','Igualdade de gênero é um objetivo importante, mas não o principal.'],
+    [3,'Principal','Igualdade de gênero é o objetivo do produto.']];
+
+  function erroTxt(e){var m=(e&&e.message)||String(e||'');return m.replace(/^[A-Z_]+:\s*/,'');}
+  function $(id){return document.getElementById(id);}
+  function dt(d){return d?new Date(d).toLocaleDateString('pt-BR'):'—';}
+  function podeVer(){return !!(resumo&&Object.keys(resumo).length);}
+
+  // ── carga ────────────────────────────────────────────────────────────────
+  async function iniciar(){
+    var r=await db.rpc('fn_conf_resumo');
+    resumo=(r&&!r.error&&r.data)||{};
+    if(!podeVer()){renderBarra();return;}
+    await carregarFila();
+    renderBarra();
+  }
+  async function carregarFila(){
+    mapa={};
+    var r=await db.rpc('fn_conf_fila',{p_modo:'atual'});
+    ((r&&r.data)||[]).forEach(function(x){mapa[x.entrega_id]=x;});
+  }
+  async function recarregar(){
+    var r=await db.rpc('fn_conf_resumo');
+    resumo=(r&&!r.error&&r.data)||{};
+    if(podeVer())await carregarFila();
+    renderBarra();
+  }
+
+  // partes que a pessoa pode conferir e ainda faltam
+  function minhasPartes(x){
+    if(!x)return [];
+    return ['matriz','genero'].filter(function(pt){return !(x.partes&&x.partes[pt])&&x.bloqueio&&x.bloqueio[pt]===null;});
+  }
+  function minhasNoTopo(){
+    var n=0;Object.keys(mapa).forEach(function(k){if(minhasPartes(mapa[k]).length)n++;});
+    return n?(n+' com você'):'';
+  }
+  function entregaConf(p){
+    return (p.contratos_produtos_entregas||[]).find(function(e){return e.situacao==='em_conferencia';});
+  }
+  function possoNoProduto(p){var e=entregaConf(p);return !!(e&&minhasPartes(mapa[e.id]).length);}
+
+  function chipParte(x,pt){
+    var f=x.partes&&x.partes[pt];
+    var ic=pt==='matriz'?'alvo':'pessoas';
+    if(f)return '<span class="pr-pill pr-p-ok">'+prIc('check','p')+(pt==='matriz'?'Matriz':'Gênero')+' conferid'+(pt==='matriz'?'a':'o')+'</span>';
+    var quem=(x.bloqueio&&x.bloqueio[pt]===null)?' · com você':'';
+    return '<span class="pr-pill pr-p-al">'+prIc(ic,'p')+(pt==='matriz'?'Matriz':'Gênero')+' pendente'+quem+'</span>';
+  }
+  function chipsProduto(p){
+    var e=entregaConf(p);var x=e&&mapa[e.id];
+    if(!x)return '<div class="pr-conf-chips"><span class="pr-pill pr-p-cf">'+prIc('escudo','p')+'Aguardando a conferência da coordenação</span></div>';
+    return '<div class="pr-conf-chips">'+chipParte(x,'matriz')+chipParte(x,'genero')+'</div>';
+  }
+
+  // ── barra (conferentes, super_admin e coordenação) ─────────────────────────
+  function renderBarra(){
+    var el=$('pr-conf-barra');if(!el)return;
+    if(!podeVer()){el.hidden=true;return;}
+    var apr=resumo.aprovadas||0, comp=resumo.aprovadas_completas||0;
+    var partes=(resumo.minhas_partes||[]).map(function(p){return NOME[p];});
+    el.hidden=false;
+    el.innerHTML='<div class="pr-conf-barra-t">'+prIc('escudo','p')+'<span><b>Conferência da coordenação</b>'
+      +(partes.length?' · você confere '+esc(partes.join(' e ')):'')+'</span></div>'
+      +'<div class="pr-conf-barra-ac">'
+      +'<button type="button" class="pr-btn peq" onclick="ConfProd.abrirHistorico()">'+prIc('relogio','p')+'Completar histórico <span class="mono">'+comp+' de '+apr+'</span></button>'
+      +(appState.perfil==='super_admin'?'<button type="button" class="pr-btn peq" onclick="ConfProd.abrirQuem()">'+prIc('pessoas','p')+'Quem confere</button>':'')
+      +'</div>';
+  }
+
+  // ── quadro dentro da janela do produto ────────────────────────────────────
+  async function blocoProduto(el,entregaId){
+    el.className='pr-conf-bloco';
+    el.innerHTML='<div class="pr-conf-cab">'+prIc('escudo','p')+'<b>Conferência da coordenação</b></div><div class="pr-vazio"><div class="pr-spin"></div></div>';
+    var r=await db.rpc('fn_conf_detalhe',{p_entrega:entregaId});
+    if(r.error){
+      // quem não confere nem coordena (responsável que avaliou, fornecedor): só o aviso, e só se ainda está em conferência
+      if(el.dataset.sit!=='em_conferencia'){el.remove();return;}
+      el.innerHTML='<div class="pr-conf-cab">'+prIc('escudo','p')+'<b>Conferência da coordenação</b></div>'
+        +'<p class="pr-conf-txt">O produto foi aprovado tecnicamente e aguarda a conferência da coordenação (Matriz de Resultados e gênero). '
+        +'O lançamento no Financeiro e o e-mail à UNESCO saem depois dela.</p>';
+      return;
+    }
+    var d=r.data, e=d.entrega, ativos={};
+    (d.conferencias||[]).forEach(function(k){if(k.ativo&&k.decisao==='concluida'&&!ativos[k.parte])ativos[k.parte]=k;});
+    var emConf=e.situacao==='em_conferencia';
+    if(!emConf&&!ativos.matriz&&!ativos.genero&&d.bloqueio.matriz&&d.bloqueio.genero){el.remove();return;}
+    var linhas=['matriz','genero'].map(function(pt){
+      var k=ativos[pt], pode=d.bloqueio[pt]===null;
+      var info=k?('Conferida por '+esc(k.por)+' em '+dt(k.em)+(k.retroativa?' (retroativa)':'')
+                  +(pt==='genero'&&k.marcador!==null?' · marcador '+k.marcador+' — '+esc(MARC[k.marcador][1]):'')
+                  +(pt==='matriz'&&k.sem_contribuicao?' · não contribui para a Matriz':''))
+               :(emConf?'Pendente':'Não conferida (entrega anterior à conferência)');
+      var bt=pode?'<button type="button" class="btn btn-sm '+(k?'btn-secondary':'btn-primary')+'" onclick="ConfProd.abrir(\''+e.id+'\',\''+pt+'\')">'
+                  +prIc(k?'olho':'escudo','p')+(k?'Rever / refazer':'Conferir')+'</button>'
+              :'<span class="pr-conf-motivo">'+esc(d.bloqueio[pt]||'')+'</span>';
+      return '<div class="pr-conf-linha"><span class="pr-conf-pt">'+prIc(pt==='matriz'?'alvo':'pessoas','p')+(pt==='matriz'?'Matriz de Resultados':'Gênero')+'</span>'
+        +'<span class="pr-conf-info '+(k?'ok':'al')+'">'+info+'</span>'+bt+'</div>';
+    }).join('');
+    el.innerHTML='<div class="pr-conf-cab">'+prIc('escudo','p')+'<b>Conferência da coordenação</b>'
+      +(emConf?'<span class="pr-pill pr-p-cf">'+prIc('relogio','p')+'Antes do pagamento</span>':'')+'</div>'
+      +(emConf?'<p class="pr-conf-txt">Aprovado tecnicamente por '+esc(e.despachado_por||'—')+'. O lançamento no Financeiro e o e-mail à UNESCO saem quando as duas conferências terminarem.</p>':'')
+      +linhas;
+  }
+
+  // ── janela de conferência ─────────────────────────────────────────────────
+  async function abrir(entregaId,parte){
+    parteAtual=parte;
+    var r=await db.rpc('fn_conf_detalhe',{p_entrega:entregaId});
+    if(r.error){toast(erroTxt(r.error),'error',7000);return;}
+    det=r.data;
+    var ultimo=(det.conferencias||[]).find(function(k){return k.ativo&&k.decisao==='concluida'&&k.parte===parte;});
+    estado={itens:[],sem:!!(ultimo&&ultimo.sem_contribuicao),just:ultimo?(ultimo.justificativa||''):'',obs:'',
+      marc:ultimo?ultimo.marcador:null,alcanca:null,pes:{m:'',h:'',o:'',n:''},devolver:false,motivo:''};
+    if(parte==='matriz'){
+      estado.itens=(det.contribuicoes||[]).filter(function(c){return c.status!=='cancelado';}).map(function(c){
+        return {contrib_id:c.id,matriz_item_id:c.matriz_item_id,valor:c.valor,status:c.status==='pendente'?'':c.status,
+                indicador:c.indicador,unidade:c.unidade,origem:'Indicado por '+(c.criado_por||'—')+(c.status!=='pendente'?' · '+c.status:'')};
+      });
+    } else {
+      if(ultimo&&ultimo.mulheres!==null&&ultimo.mulheres!==undefined){
+        estado.pes={m:ultimo.mulheres,h:ultimo.homens,o:ultimo.outro||0,n:ultimo.nao_informado||0};estado.alcanca=true;
+      }
+      if((det.valores_pessoas||[]).length)estado.alcanca=true;
+    }
+    desenhar();
+    prAbrir('modal-conf');
+  }
+
+  function codigo(id){
+    var i=(det.indicadores||[]).find(function(x){return x.id===id;});
+    return i?(i.produto_codigo+'·'+i.posicao):'';
+  }
+  function docsHtml(){
+    var e=det.entrega, l=[];
+    if(e.arquivo_url)l.push('<a href="#" class="pr-link" data-arquivo="'+esc(e.arquivo_url)+'">'+prIc('clipe','p')+esc(e.arquivo_nome||'Arquivo da entrega')+'</a>');
+    (det.documentos||[]).forEach(function(d){if(d.url)l.push('<a href="#" class="pr-link" data-arquivo="'+esc(d.url)+'">'+prIc('clipe','p')+esc(d.tipo||d.nome||'Documento')+'</a>');});
+    if(e.nota_tecnica_url)l.push('<a href="#" class="pr-link ok" data-arquivo="'+esc(e.nota_tecnica_url)+'">'+prIc('doc','p')+esc(e.nota_tecnica_nome||'Nota técnica')+'</a>');
+    return l.length?'<div class="pr-links">'+l.join('')+'</div>':'<span class="pr-conf-motivo">Sem arquivos anexados.</span>';
+  }
+
+  function desenhar(){
+    var e=det.entrega, p=det.produto||{}, c=det.contrato||{};
+    var bloq=det.bloqueio[parteAtual], retro=e.situacao==='aprovada', soLer=!!bloq;
+    $('cf-titulo').innerHTML=prIc(parteAtual==='matriz'?'alvo':'pessoas')+'Conferência '+(parteAtual==='matriz'?'da Matriz de Resultados':'de gênero');
+    $('cf-sub').textContent='Produto '+(p.numero_produto||'')+' — '+(p.descricao||'')+(c.numero?' · Contrato '+c.numero:'')+(c.atividade?' · '+c.atividade:'');
+    var h='';
+    h+='<div class="pr-cf-resumo">'
+      +'<div><span>Avaliação técnica</span><b>'+esc(e.despachado_por||'—')+'</b><small>'+dt(e.despachado_em)+(e.despacho_numero?' · '+esc(e.despacho_numero):'')+'</small></div>'
+      +'<div><span>Decisão</span><b>'+(e.tipo_decisao==='aprovacao_parcial'?'Parcial · '+Number(e.pct_entregue||0)+'%':'Aprovação total')+'</b><small class="mono">'+fmtBRL(parseFloat(e.valor_entregue||0))+'</small></div>'
+      +'<div><span>Fornecedor</span><b>'+esc(c.fornecedor||'—')+'</b><small>'+esc(c.atividade||'')+'</small></div>'
+      +'</div>';
+    if(retro)h+='<p class="pr-cf-aviso">'+prIc('relogio','p')+'<span><b>Conferência retroativa.</b> Este produto já foi aprovado antes da conferência existir. Registrar aqui completa a Matriz e o gênero; não muda a situação nem o pagamento.</span></p>';
+    if(soLer)h+='<p class="pr-cf-aviso er">'+prIc('cadeado','p')+'<span>'+esc(bloq)+' Você pode ver, mas não registrar.</span></p>';
+    h+='<div class="pr-cf-sec"><h3>Arquivos da entrega</h3>'+docsHtml()+'</div>';
+    h+=parteAtual==='matriz'?htmlMatriz(soLer):htmlGenero(soLer);
+    h+=htmlHistorico();
+    $('cf-body').innerHTML=h;
+    atualizarRodape(soLer,retro);
+    validar();
+  }
+
+  function htmlMatriz(soLer){
+    var dis=soLer?' disabled':'';
+    var linhas=estado.itens.map(function(it,i){
+      var stOk=it.status==='confirmado', stRej=it.status==='rejeitado';
+      return '<div class="pr-cf-ind'+(stRej?' rej':'')+'">'
+        +'<div class="pr-cf-ind-t"><span class="pr-cf-cod">'+esc(codigo(it.matriz_item_id))+'</span> '+esc(it.indicador||'')
+        +'<small>'+esc(it.origem||'')+(it.unidade?' · unidade: '+esc(it.unidade):'')+'</small></div>'
+        +'<label class="pr-cf-val"><span class="sr">Valor</span><input type="number" min="0" step="any" value="'+esc(it.valor===null||it.valor===undefined?'':it.valor)+'"'+dis
+        +' oninput="ConfProd.mItem('+i+',\'valor\',this.value)" aria-label="Valor de '+esc(it.indicador||'indicador')+'"></label>'
+        +'<div class="pr-cf-dec" role="group" aria-label="Decisão">'
+        +'<button type="button" class="pr-btn peq'+(stOk?' sel-ok':'')+'"'+dis+' aria-pressed="'+stOk+'" onclick="ConfProd.mItem('+i+',\'status\',\'confirmado\')">'+prIc('check','p')+'Confirmar</button>'
+        +'<button type="button" class="pr-btn peq'+(stRej?' sel-er':'')+'"'+dis+' aria-pressed="'+stRej+'" onclick="ConfProd.mItem('+i+',\'status\',\'rejeitado\')">'+prIc('x','p')+'Rejeitar</button>'
+        +(it.novo&&!soLer?'<button type="button" class="pr-btn peq" onclick="ConfProd.mTirar('+i+')" aria-label="Tirar indicador incluído">'+prIc('x','p')+'</button>':'')
+        +'</div></div>';
+    }).join('');
+    var opts='<option value="">Escolha o indicador…</option>'+(det.indicadores||[]).map(function(i){
+      return '<option value="'+esc(i.id)+'">R'+esc(i.resultado)+' · '+esc(i.produto_codigo+'·'+i.posicao)+' — '+esc((i.indicador||'').substring(0,110))+(i.unidade?' ('+esc(i.unidade)+')':'')+'</option>';
+    }).join('');
+    return '<div class="pr-cf-sec"><h3>Indicadores ligados a esta entrega</h3>'
+      +(linhas||'<p class="pr-conf-motivo">Nenhum indicador foi ligado na entrega.</p>')
+      +(soLer?'':'<div class="pr-cf-add"><select id="cf-add-ind" aria-label="Indicador a incluir">'+opts+'</select>'
+        +'<input type="number" id="cf-add-val" min="0" step="any" placeholder="Valor" aria-label="Valor do indicador">'
+        +'<button type="button" class="btn btn-sm btn-secondary" onclick="ConfProd.mIncluir()">'+prIc('mais','p')+'Incluir indicador</button></div>')
+      +'</div>'
+      +'<div class="pr-cf-sec"><label class="pr-cf-chk"><input type="checkbox" id="cf-sem"'+(estado.sem?' checked':'')+dis+' onchange="ConfProd.mSem(this.checked)">'
+      +'<span><b>Este produto não contribui para nenhum indicador.</b> Exige justificativa.</span></label>'
+      +'<div id="cf-sem-just"'+(estado.sem?'':' hidden')+'><label class="campo" for="cf-just">Justificativa</label>'
+      +'<textarea id="cf-just"'+dis+' oninput="ConfProd.campo(\'just\',this.value)" placeholder="Por que o produto não contribui para a Matriz?">'+esc(estado.just)+'</textarea></div></div>'
+      +'<div class="pr-cf-sec"><label class="campo" for="cf-obs">Observação da conferência (opcional)</label>'
+      +'<textarea id="cf-obs"'+dis+' oninput="ConfProd.campo(\'obs\',this.value)" placeholder="Ex.: valor ajustado para 38, conforme a lista de presença.">'+esc(estado.obs)+'</textarea></div>';
+  }
+
+  function htmlGenero(soLer){
+    var dis=soLer?' disabled':'';
+    var vals=det.valores_pessoas||[];
+    var marc='<div class="pr-cf-marc" role="radiogroup" aria-label="Marcador de gênero">'+MARC.map(function(m){
+      return '<label><input type="radio" name="cf-marc" value="'+m[0]+'"'+(estado.marc===m[0]?' checked':'')+dis+' onchange="ConfProd.campo(\'marc\','+m[0]+')">'
+        +'<span><span class="n">'+m[0]+'</span> '+m[1]+'<small>'+m[2]+'</small></span></label>';
+    }).join('')+'</div>';
+    var pes;
+    if(vals.length){
+      pes='<p class="pr-conf-txt">A Matriz tem indicador de pessoas nesta entrega: <b class="mono">'+vals.map(function(v){return Number(v);}).join(', ')+'</b>. A soma por sexo precisa bater com '+(vals.length>1?'um deles':'esse número')+'.</p>';
+    } else {
+      pes='<label class="pr-cf-chk"><input type="checkbox" id="cf-alcanca"'+(estado.alcanca?' checked':'')+dis+' onchange="ConfProd.campo(\'alcanca\',this.checked)">'
+        +'<span>O produto alcança pessoas diretamente (capacitação, oficina, evento…)</span></label>';
+    }
+    var mostrar=vals.length||estado.alcanca;
+    pes+='<div id="cf-pes"'+(mostrar?'':' hidden')+'><div class="pr-cf-pes">'
+      +[['m','Mulheres'],['h','Homens'],['o','Outro'],['n','Não informado']].map(function(x){
+        return '<label><span>'+x[1]+'</span><input type="number" min="0" step="1" value="'+esc(estado.pes[x[0]])+'"'+dis
+          +' oninput="ConfProd.pes(\''+x[0]+'\',this.value)"></label>';
+      }).join('')
+      +'<div class="pr-cf-tot"><span>Total</span><b class="mono" id="cf-tot">0</b><span id="cf-tot-st"></span></div></div></div>';
+    return '<div class="pr-cf-sec"><h3>Marcador de gênero do produto</h3>'+marc
+      +'<label class="campo" for="cf-just">Justificativa (obrigatória)</label>'
+      +'<textarea id="cf-just"'+dis+' oninput="ConfProd.campo(\'just\',this.value)" placeholder="Por que este marcador?">'+esc(estado.just)+'</textarea></div>'
+      +'<div class="pr-cf-sec"><h3>Pessoas alcançadas por sexo</h3>'+pes+'</div>'
+      +'<div class="pr-cf-sec"><label class="campo" for="cf-obs">Observação (opcional)</label>'
+      +'<textarea id="cf-obs"'+dis+' oninput="ConfProd.campo(\'obs\',this.value)">'+esc(estado.obs)+'</textarea></div>';
+  }
+
+  function htmlHistorico(){
+    var ks=(det.conferencias||[]);
+    if(!ks.length)return '';
+    return '<details class="pr-cf-sec pr-cf-hist"><summary>Histórico da conferência <span class="n">'+ks.length+'</span></summary><ul>'
+      +ks.map(function(k){
+        var o=k.decisao==='devolvida'?'Devolveu à avaliação técnica':(k.ativo?'Conferiu':'Conferiu (substituída)');
+        return '<li><b>'+(k.parte==='matriz'?'Matriz':'Gênero')+'</b> · '+o+' · '+esc(k.por)+' · '+fmtDT(k.em)+(k.retroativa?' · retroativa':'')
+          +(k.justificativa?'<div class="pr-conf-txt">'+esc(k.justificativa)+'</div>':'')
+          +(!k.ativo&&k.motivo_inativa&&k.decisao!=='devolvida'?'<div class="pr-conf-motivo">'+esc(k.motivo_inativa)+'</div>':'')+'</li>';
+      }).join('')+'</ul></details>';
+  }
+
+  function atualizarRodape(soLer,retro){
+    var emConf=det.entrega.situacao==='em_conferencia';
+    var h='<button type="button" class="btn btn-secondary" onclick="prFechar(\'modal-conf\')">Fechar</button>';
+    if(!soLer){
+      if(emConf)h+='<button type="button" class="btn btn-secondary" id="cf-btn-dev" onclick="ConfProd.devolverAbrir()">'+prIc('volta','p')+'Devolver à avaliação técnica</button>';
+      h+='<span class="pr-cf-falta" id="cf-falta" aria-live="polite"></span>'
+        +'<button type="button" class="btn btn-primary" id="cf-btn-ok" onclick="ConfProd.concluir()">'+prIc('check','p')
+        +(retro?'Registrar conferência':'Concluir conferência '+(parteAtual==='matriz'?'da Matriz':'de gênero'))+'</button>';
+    }
+    $('cf-footer').innerHTML=h;
+  }
+
+  // ── estado (chamado pelos campos) ─────────────────────────────────────────
+  function mItem(i,campo,v){
+    var it=estado.itens[i];if(!it)return;
+    if(campo==='status'){it.status=(it.status===v?'':v);if(v==='confirmado')estado.sem=false;desenharMantendo();return;}
+    it[campo]=v;validar();
+  }
+  function mTirar(i){estado.itens.splice(i,1);desenharMantendo();}
+  function mIncluir(){
+    var sel=$('cf-add-ind'),val=$('cf-add-val');
+    if(!sel.value){toast('Escolha o indicador.','warning');return;}
+    if(estado.itens.some(function(x){return x.matriz_item_id===sel.value&&x.status!=='rejeitado';})){toast('Este indicador já está na lista.','warning');return;}
+    var ind=(det.indicadores||[]).find(function(x){return x.id===sel.value;})||{};
+    estado.itens.push({matriz_item_id:sel.value,valor:val.value,status:'confirmado',novo:true,indicador:ind.indicador,unidade:ind.unidade,origem:'Incluído na conferência'});
+    estado.sem=false;desenharMantendo();
+  }
+  function mSem(v){estado.sem=v;if(v)estado.itens=estado.itens.filter(function(it){return !it.novo;});desenharMantendo();}
+  function campo(k,v){
+    estado[k]=v;
+    if(k==='alcanca'){var el=$('cf-pes');if(el)el.hidden=!v;}
+    validar();
+  }
+  function pes(k,v){estado.pes[k]=v;validar();}
+  function desenharMantendo(){var y=$('cf-body')?$('cf-body').scrollTop:0;desenhar();if($('cf-body'))$('cf-body').scrollTop=y;}
+
+  function totalPessoas(){
+    var p=estado.pes;
+    if(p.m===''&&p.h===''&&p.o===''&&p.n==='')return null;
+    return ['m','h','o','n'].reduce(function(s,k){return s+(parseInt(p[k],10)||0);},0);
+  }
+
+  // Mesmas regras de fn_conf_concluir (o banco confere de novo)
+  function falta(){
+    if(parteAtual==='matriz'){
+      var vivos=estado.itens;
+      if(vivos.some(function(it){return !it.status;}))return 'Decida cada indicador (confirmar ou rejeitar).';
+      if(vivos.some(function(it){return it.status==='confirmado'&&!(parseFloat(it.valor)>0);}))return 'Informe o valor de cada indicador confirmado.';
+      var conf=vivos.filter(function(it){return it.status==='confirmado';}).length;
+      if(estado.sem&&conf)return 'Há indicador confirmado: desmarque "não contribui".';
+      if(!estado.sem&&!conf)return 'Confirme ao menos um indicador ou marque que o produto não contribui.';
+      if(estado.sem&&String(estado.just||'').trim().length<10)return 'Explique por que não contribui (10 letras ou mais).';
+      return '';
+    }
+    if(estado.marc===null||estado.marc===undefined)return 'Escolha o marcador de gênero.';
+    if(String(estado.just||'').trim().length<10)return 'Escreva a justificativa (10 letras ou mais).';
+    var vals=(det.valores_pessoas||[]).map(Number), tot=totalPessoas();
+    if(vals.length||estado.alcanca){
+      if(estado.pes.m===''||estado.pes.h==='')return 'Informe quantas mulheres e quantos homens (0 se ninguém).';
+      if(vals.length&&vals.indexOf(tot)<0)return 'A soma por sexo ('+tot+') precisa ser '+vals.join(' ou ')+'.';
+    }
+    return '';
+  }
+  function validar(){
+    if(parteAtual==='genero'){
+      var t=totalPessoas(), el=$('cf-tot'), st=$('cf-tot-st'), vals=(det.valores_pessoas||[]).map(Number);
+      if(el)el.textContent=t===null?0:t;
+      if(st){
+        if(!vals.length){st.textContent='';st.className='';}
+        else{var ok=vals.indexOf(t)>=0;st.textContent=ok?'bate com a Matriz':'não bate com a Matriz';st.className='pr-pill '+(ok?'pr-p-ok':'pr-p-al');}
+      }
+    }
+    var f=falta(), b=$('cf-btn-ok'), ft=$('cf-falta');
+    if(ft)ft.textContent=f||'Pronto para concluir';
+    if(b)b.disabled=!!f;
+  }
+
+  // ── gravar ────────────────────────────────────────────────────────────────
+  async function concluir(){
+    if(enviando)return;
+    var f=falta();if(f){toast(f,'warning');return;}
+    var dados;
+    if(parteAtual==='matriz'){
+      dados={itens:estado.itens.filter(function(it){return it.contrib_id||it.status==='confirmado';}).map(function(it){
+          return {contrib_id:it.contrib_id||null,matriz_item_id:it.matriz_item_id,valor:it.valor===''?null:Number(it.valor),status:it.status};}),
+        sem_contribuicao:!!estado.sem,justificativa:estado.sem?estado.just:null,observacao:estado.obs||null,ia_uso:'sem_ia'};
+    } else {
+      var vals=det.valores_pessoas||[], comPes=vals.length||estado.alcanca;
+      dados={marcador:estado.marc,justificativa:estado.just,observacao:estado.obs||null,ia_uso:'sem_ia',
+        pessoas:comPes?{mulheres:estado.pes.m===''?null:Number(estado.pes.m),homens:estado.pes.h===''?null:Number(estado.pes.h),
+                        outro:Number(estado.pes.o||0),nao_informado:Number(estado.pes.n||0)}:null};
+    }
+    enviando=true;var b=$('cf-btn-ok');if(b){b.disabled=true;b.textContent='Gravando…';}
+    try{
+      var r=await db.rpc('fn_conf_concluir',{p_entrega:det.entrega.id,p_parte:parteAtual,p_dados:dados});
+      if(r.error){toast(erroTxt(r.error),'error',9000);validar();if(b)b.innerHTML=prIc('check','p')+'Concluir conferência';return;}
+      var res=r.data||{};
+      if(res.aprovada){
+        toast('Conferência concluída. Produto aprovado: lançamento a pagar criado no Financeiro. Enviando o e-mail à UNESCO…','success',9000);
+        if(typeof enviarEmailProduto==='function')enviarEmailProduto(res.produto_id,res.entrega_id,res.evento);
+      } else if(res.retroativa){
+        toast('Conferência retroativa registrada.','success');
+      } else {
+        toast('Conferência de '+NOME[parteAtual]+' concluída. O produto segue para pagamento quando a outra conferência terminar.','success',8000);
+      }
+      prFechar('modal-conf');
+      await depoisDeGravar();
+    } finally {enviando=false;}
+  }
+
+  function devolverAbrir(){
+    var area=$('cf-dev');
+    if(!area){
+      var d=document.createElement('div');d.id='cf-dev';d.className='pr-cf-sec pr-cf-dev';
+      d.innerHTML='<h3>Devolver à avaliação técnica</h3><p class="pr-conf-txt">O produto volta para o responsável da atividade avaliar de novo. As duas conferências recomeçam depois.</p>'
+        +'<label class="campo" for="cf-motivo">Motivo (20 letras ou mais)</label><textarea id="cf-motivo"></textarea>'
+        +'<div class="acoes"><button type="button" class="btn btn-sm btn-secondary" onclick="document.getElementById(\'cf-dev\').remove()">Cancelar</button>'
+        +'<button type="button" class="btn btn-sm btn-danger" id="cf-dev-ok" onclick="ConfProd.devolver()">'+prIc('volta','p')+'Confirmar devolução</button></div>';
+      $('cf-body').appendChild(d);area=d;
+    }
+    area.scrollIntoView({block:'center',behavior:'smooth'});
+    var t=$('cf-motivo');if(t)t.focus();
+  }
+  async function devolver(){
+    var m=($('cf-motivo')||{}).value||'';
+    if(m.trim().length<20){toast('Explique o motivo (20 letras ou mais).','warning');return;}
+    var b=$('cf-dev-ok');if(b)b.disabled=true;
+    var r=await db.rpc('fn_conf_devolver',{p_entrega:det.entrega.id,p_parte:parteAtual,p_motivo:m.trim()});
+    if(r.error){toast(erroTxt(r.error),'error',8000);if(b)b.disabled=false;return;}
+    toast('Produto devolvido à avaliação técnica. O responsável da atividade foi avisado.','success',8000);
+    prFechar('modal-conf');
+    await depoisDeGravar();
+  }
+
+  async function depoisDeGravar(){
+    if($('modal-prod')&&$('modal-prod').classList.contains('aberto'))fecharModal();
+    if($('modal-conf-hist')&&$('modal-conf-hist').classList.contains('aberto'))await abrirHistorico(true);
+    await recarregar();
+    if(typeof renderStats==='function')await renderStats();
+    if(filtroStatus){var s=filtroStatus;filtroStatus=null;await setFiltroStatus(s);}
+    else if(filtCont)await selecionarCont(filtCont);
+    else if(!filtAtiv&&!filtForn)await carregarFila();
+  }
+
+  // ── completar histórico (entregas aprovadas antes da conferência) ─────────
+  async function abrirHistorico(soAtualizar){
+    var body=$('cfh-body');
+    body.innerHTML=prSpin();
+    if(!soAtualizar)prAbrir('modal-conf-hist');
+    var r=await db.rpc('fn_conf_fila',{p_modo:'historico'});
+    var l=(r&&r.data)||[];
+    $('cfh-sub').textContent=(resumo.aprovadas_completas||0)+' de '+(resumo.aprovadas||0)+' entregas aprovadas já têm as duas conferências · faltam '+l.length;
+    if(!l.length){body.innerHTML='<div class="pr-vazio">'+prIc('check')+'<span>Todas as entregas aprovadas têm Matriz e gênero conferidos.</span></div>';return;}
+    body.innerHTML='<p class="pr-conf-txt">Produtos aprovados antes de a conferência existir. Registrar aqui completa a Matriz e o gênero, sem mudar a situação nem o pagamento.</p>'
+      +'<div class="pr-cfh-lista">'+l.map(function(x){
+        var bts=['matriz','genero'].map(function(pt){
+          if(x.partes&&x.partes[pt])return '<span class="pr-pill pr-p-ok">'+prIc('check','p')+(pt==='matriz'?'Matriz':'Gênero')+'</span>';
+          if(x.bloqueio&&x.bloqueio[pt]===null)return '<button type="button" class="pr-btn peq" onclick="ConfProd.abrir(\''+x.entrega_id+'\',\''+pt+'\')">'+prIc(pt==='matriz'?'alvo':'pessoas','p')+'Conferir '+(pt==='matriz'?'Matriz':'gênero')+'</button>';
+          return '<span class="pr-pill pr-p-al" title="'+esc(x.bloqueio&&x.bloqueio[pt]||'')+'">'+(pt==='matriz'?'Matriz':'Gênero')+' pendente</span>';
+        }).join('');
+        return '<div class="pr-cfh-item"><div class="min0"><b>Produto '+esc(x.numero_produto)+' — '+esc(x.descricao||'')+'</b>'
+          +'<small>Contrato '+esc(x.contrato_numero||'')+' · '+esc(x.atividade_codigo||'')+' · entrega '+esc(x.numero_entrega)+' · aprovada em '+dt(x.despachado_em)+'</small></div>'
+          +'<div class="pr-cfh-ac">'+bts+'</div></div>';
+      }).join('')+'</div>';
+  }
+
+  // ── quem confere (super_admin) ────────────────────────────────────────────
+  var usuariosAtivos=[];
+  async function abrirQuem(){
+    prAbrir('modal-conf-quem');
+    $('cfq-body').innerHTML=prSpin();
+    var a=await Promise.all([db.rpc('fn_conf_conferentes'),db.from('usuarios').select('id,nome_completo,perfil').eq('ativo',true).order('nome_completo')]);
+    conferentes=(a[0]&&a[0].data)||[];usuariosAtivos=(a[1]&&a[1].data)||[];
+    desenharQuem();
+  }
+  function desenharQuem(){
+    var h='';
+    ['matriz','genero'].forEach(function(pt){
+      var l=conferentes.filter(function(c){return c.parte===pt;});
+      h+='<div class="pr-cf-sec"><h3>'+prIc(pt==='matriz'?'alvo':'pessoas','p')+'Conferência '+(pt==='matriz'?'da Matriz de Resultados':'de gênero')+'</h3>'
+        +(l.length?l.map(function(c){
+          return '<div class="pr-cfq-item"><span class="pr-pill '+(c.papel==='titular'?'pr-p-cf':'pr-p-ne')+'">'+(c.papel==='titular'?'Titular':'Reserva')+'</span>'
+            +'<b>'+esc(c.nome)+'</b><small>desde '+dt(c.designado_em)+'</small>'
+            +'<button type="button" class="pr-btn peq" onclick="ConfProd.designar(\''+pt+'\',\''+c.usuario_id+'\',\''+c.papel+'\',false)">'+prIc('x','p')+'Tirar</button></div>';
+        }).join(''):'<p class="pr-conf-motivo">Ninguém designado. Sem conferente, a tarefa vai para o super_admin.</p>')
+        +'</div>';
+    });
+    h+='<div class="pr-cf-sec"><h3>Designar</h3><div class="pr-cf-add">'
+      +'<select id="cfq-parte" aria-label="Conferência"><option value="matriz">Matriz de Resultados</option><option value="genero">Gênero</option></select>'
+      +'<select id="cfq-pessoa" aria-label="Pessoa"><option value="">Escolha a pessoa…</option>'
+      +usuariosAtivos.map(function(u){return '<option value="'+esc(u.id)+'">'+esc(u.nome_completo)+'</option>';}).join('')+'</select>'
+      +'<select id="cfq-papel" aria-label="Papel"><option value="reserva">Reserva</option><option value="titular">Titular</option></select>'
+      +'<button type="button" class="btn btn-sm btn-primary" onclick="ConfProd.designar()">Designar</button></div>'
+      +'<p class="pr-conf-motivo">A tarefa vai para a titular. Se ela fez a avaliação técnica do produto, vai para a reserva. Titular nova: a anterior vira reserva.</p></div>';
+    $('cfq-body').innerHTML=h;
+  }
+  async function designar(parte,uid,papel,ativo){
+    if(!parte){parte=$('cfq-parte').value;uid=$('cfq-pessoa').value;papel=$('cfq-papel').value;ativo=true;}
+    if(!uid){toast('Escolha a pessoa.','warning');return;}
+    var r=await db.rpc('fn_conf_designar',{p_parte:parte,p_usuario:uid,p_papel:papel,p_ativo:ativo!==false});
+    if(r.error){toast(erroTxt(r.error),'error',7000);return;}
+    conferentes=r.data||[];desenharQuem();
+    toast(ativo===false?'Designação retirada.':'Designação gravada.','success');
+    await recarregar();
+  }
+
+  return {iniciar:iniciar,recarregar:recarregar,minhasNoTopo:minhasNoTopo,possoNoProduto:possoNoProduto,chipsProduto:chipsProduto,
+    blocoProduto:blocoProduto,abrir:abrir,mItem:mItem,mTirar:mTirar,mIncluir:mIncluir,mSem:mSem,campo:campo,pes:pes,
+    concluir:concluir,devolverAbrir:devolverAbrir,devolver:devolver,abrirHistorico:abrirHistorico,abrirQuem:abrirQuem,designar:designar};
+})();

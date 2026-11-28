@@ -3130,7 +3130,7 @@ const A5_FASE = { A_INICIAR:['A iniciar','rb-cinza'], ELABORACAO:['Elaboração'
 const A5_LIC = { aberta:'aberta', com_propostas:'com propostas', deserta:'deserta', fracassada:'fracassada', sem_proposta:'sem proposta', cancelada:'cancelada' };
 const A5_TK_ABERTAS = ['a_fazer','em_andamento','em_revisao','bloqueada'];
 // Produto do contrato: pago / a pagar vêm da SITUAÇÃO do produto (aprovado ou entrega parcial = a pagar)
-const A5_PROD_ST = { pendente:['Pendente','rb-cinza'], em_analise:['Em análise','rb-ouro'], devolvido:['Devolvido','rb-vermelho'],
+const A5_PROD_ST = { pendente:['Pendente','rb-cinza'], em_analise:['Em análise','rb-ouro'], em_conferencia:['Em conferência','rb-ouro'], devolvido:['Devolvido','rb-vermelho'],
   entrega_parcial:['Entrega parcial — a pagar','rb-azul'], aprovado:['Aprovado — a pagar','rb-azul'], pago:['Pago','rb-verde'], cancelado:['Cancelado','rb-cinza'] };
 const a5ProdEstado = p => p.situacao==='pago' ? 'pago' : ['aprovado','entrega_parcial'].includes(p.situacao) ? 'a_pagar' : p.situacao==='cancelado' ? 'cancelado' : 'aberto';
 // valor que conta: o aprovado (entrega parcial) quando houver, senão o valor do produto
@@ -4705,10 +4705,10 @@ const rotuloCodigo = v => { const t = String(v||'').replace(/_/g,' ').trim(); re
 const seloCont = s => `<span class="rep-badge ${COR_CONT[s]||'rb-cinza'}">${esc(SIT_CONT[s]||rotuloCodigo(s))}</span>`;
 const seloProd = s => `<span class="rep-badge ${COR_PROD[s]||'rb-cinza'}">${esc(SIT_PROD[s]||rotuloCodigo(s))}</span>`;
 const tipoCont = t => t ? esc(TIPO_CONT[t]||t) : '—';
-const SIT_PROD = {pendente:'Pendente',em_analise:'Em Análise',aprovado:'Aprovado',pago:'Pago',cancelado:'Cancelado',entrega_parcial:'Parcial',devolvido:'Devolvido'};
-const COR_PROD = {pendente:'rb-ouro',em_analise:'rb-azul',aprovado:'rb-verde',pago:'rb-teal',cancelado:'rb-cinza',entrega_parcial:'rb-ouro',devolvido:'rb-vermelho'};
-const SIT_ENT  = {pendente:'Pendente',em_analise:'Em Análise',aprovada:'Aprovada',devolvida:'Devolvida'};
-const COR_ENT  = {pendente:'rb-ouro',em_analise:'rb-azul',aprovada:'rb-verde',devolvida:'rb-vermelho'};
+const SIT_PROD = {pendente:'Pendente',em_analise:'Em Análise',em_conferencia:'Em conferência',aprovado:'Aprovado',pago:'Pago',cancelado:'Cancelado',entrega_parcial:'Parcial',devolvido:'Devolvido'};
+const COR_PROD = {pendente:'rb-ouro',em_analise:'rb-azul',em_conferencia:'rb-azul',aprovado:'rb-verde',pago:'rb-teal',cancelado:'rb-cinza',entrega_parcial:'rb-ouro',devolvido:'rb-vermelho'};
+const SIT_ENT  = {pendente:'Pendente',em_analise:'Em Análise',em_conferencia:'Em conferência',aprovada:'Aprovada',devolvida:'Devolvida'};
+const COR_ENT  = {pendente:'rb-ouro',em_analise:'rb-azul',em_conferencia:'rb-azul',aprovada:'rb-verde',devolvida:'rb-vermelho'};
 
 async function _buscarEntregas(pIds, sitEntFil, dtIni, dtFim){
   if(!pIds.length) return [];

@@ -123,7 +123,7 @@ const PAGINAS = [['tdrs', '#stats'], ['contratos', '#stats'], ['financeiro', '#s
   ['remanejamentos', '#rm-kpis'], ['acervo', '.acv-kpis'], ['patrimonio', '.pt-kpis'], ['auditoria', '#au-kpis'], ['pulso', '.pu-kpis'],
   ['integracoes', '.ad-kpis'], ['repositorio', '#stats']]
 // Quadros que ficam sem gráfico de propósito (dado não dá leitura melhor que o número)
-const SEM_GRAFICO = { remanejamentos: [4], pulso: [1, 3], integracoes: [1, 2, 3], repositorio: [1, 2] }
+const SEM_GRAFICO = { produtos: [3], remanejamentos: [4], pulso: [1, 3], integracoes: [1, 2, 3], repositorio: [1, 2] }
 const SO = (process.env.SO || '').split(',').filter(Boolean)
 const VISTAS = [['computador', { width: 1600, height: 900 }], ['notebook', { width: 1280, height: 800 }], ['celular', { width: 390, height: 844 }]]
 

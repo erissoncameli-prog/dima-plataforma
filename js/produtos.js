@@ -156,11 +156,14 @@ var PR_IC={
   upload:'<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
   sol:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   lua:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
-  cadeado:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
+  cadeado:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  escudo:'<path d="M12 3.5l7 2.8v5.2c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6.3z"/><path d="m9 12 2 2 4-4"/>',
+  pessoas:'<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><path d="M16 5.6a3 3 0 0 1 0 5.8M17.5 14.2c1.8.6 3 2.2 3.5 4.8"/>'
 };
 function prIc(n,cls){return '<svg class="pr-ic'+(cls?' '+cls:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+(PR_IC[n]||'')+'</svg>';}
 // situação do produto: rótulo, classe do selo, cor do cartão (token) e ícone
 var PR_SIT={pendente:['Pendente','pr-p-al','--alerta','relogio'],em_analise:['Em avaliação','pr-p-in','--info','busca'],
+  em_conferencia:['Em conferência','pr-p-cf','--pr-conf','escudo'],
   entrega_parcial:['Parcial','pr-p-ia','--ia','parcial'],aprovado:['Aprovado','pr-p-ok','--ok','check'],pago:['Pago','pr-p-ok','--ok','moeda'],
   cancelado:['Cancelado','pr-p-ne','--txt-3','x'],devolvido:['Devolvido','pr-p-er','--erro','volta']};
 function pillSit(s){var p=PR_SIT[s]||[s||'—','pr-p-ne','--txt-3','info'];return '<span class="pr-pill '+p[1]+'">'+prIc(p[3],'p')+esc(p[0])+'</span>';}
@@ -170,7 +173,7 @@ function prSpin(){return '<div class="pr-vazio" role="status"><div class="pr-spi
 // demais = atividades em que é responsável ou substituto, ou dos contratos do fornecedor vinculado a ela). Toda consulta de produto passa por esta lista.
 function idsVisiveis(){return contratos.map(function(c){return c.id;});}
 function contratoVisivel(id){return contratos.some(function(c){return c.id===id;});}
-var SEL_PROD='*,contratos(id,numero,objeto_pt,atividade_id,fornecedores(id,nome),atividades(id,codigo,nome_pt)),contratos_produtos_entregas(nota_tecnica_url,nota_tecnica_nome,documentos:entrega_documentos(arquivo_url,arquivo_nome,tipo_documento))';
+var SEL_PROD='*,contratos(id,numero,objeto_pt,atividade_id,fornecedores(id,nome),atividades(id,codigo,nome_pt)),contratos_produtos_entregas(id,situacao,nota_tecnica_url,nota_tecnica_nome,documentos:entrega_documentos(arquivo_url,arquivo_nome,tipo_documento))';
 
 (async function(){
   var u=await carregarUsuario();
@@ -185,6 +188,7 @@ var SEL_PROD='*,contratos(id,numero,objeto_pt,atividade_id,fornecedores(id,nome)
   document.getElementById('app').innerHTML=gerarLayout('Produtos Entregues','produtos')
     +'<div class="fade-in pr-pagina">'
     +'<div class="pr-kpis" id="stats"></div>'
+    +'<div class="pr-conf-barra" id="pr-conf-barra" hidden></div>'
     +'<div class="pr-filtros" role="group" aria-label="Filtros">'
     +'<select id="sel-ativ" onchange="selecionarAtiv(this.value)" aria-label="Atividade">'
     +'<option value="">Todas as atividades</option>'
@@ -244,6 +248,7 @@ async function carregar(){
   });
   document.getElementById('sel-cont').disabled=!contratos.length;
   atualizarDropdownContrato(true);
+  if(window.ConfProd)await ConfProd.iniciar();
   await renderStats();
   await carregarFila();
 }
@@ -255,14 +260,14 @@ async function carregarFila(){
   if(!ids.length){renderVazio('Nenhum contrato das suas atividades. Os produtos aparecem para quem é responsável ou substituto da atividade e para o fornecedor do contrato.');return;}
   cont.innerHTML=prSpin();
   var r=await db.from('contratos_produtos').select(SEL_PROD)
-    .in('contrato_id',ids).in('situacao',['em_analise','devolvido'])
+    .in('contrato_id',ids).in('situacao',['em_analise','em_conferencia','devolvido'])
     .order('numero_produto',{ascending:true});
   // filtros mudaram enquanto carregava
   if(filtAtiv||filtForn||filtCont||filtroStatus)return;
   todosProdutos=r.data||[];
   if(!todosProdutos.length){
     contarLista('Nada aguardando ação');
-    renderVazio('Nenhum produto em avaliação ou devolvido. Use os números do topo ou os filtros para ver os demais.','check');
+    renderVazio('Nenhum produto em avaliação, em conferência ou devolvido. Use os números do topo ou os filtros para ver os demais.','check');
     return;
   }
   renderLista(true);
@@ -293,7 +298,7 @@ async function renderStats(){
   var r=contIds.length?await db.from('contratos_produtos').select('situacao,valor_brl,valor_aprovado,dt_vencimento,contratos_produtos_entregas(situacao,numero_entrega,dt_entrega,despachado_em)').in('contrato_id',contIds):{data:[]};
   var t=r.data||[];
   function n(s){return t.filter(function(p){return p.situacao===s;}).length;}
-  statsCounts={total:t.length,pend:n('pendente')+n('entrega_parcial'),anal:n('em_analise'),aprov:n('aprovado'),pago:n('pago'),dev:n('devolvido')};
+  statsCounts={total:t.length,pend:n('pendente')+n('entrega_parcial'),anal:n('em_analise'),conf:n('em_conferencia'),aprov:n('aprovado'),pago:n('pago'),dev:n('devolvido')};
   statsGraf=window.KpiG?prGraficos(t):{};
   renderStatsHTML();
 }
@@ -360,6 +365,7 @@ function renderStatsHTML(){
   document.getElementById('stats').innerHTML=
      card('pendente','Pendentes',c.pend,'relogio','','aguardando entrega')
     +card('em_analise','Em avaliação',c.anal,'busca','in','aguardando parecer')
+    +card('em_conferencia','Em conferência',c.conf,'escudo','cf',(window.ConfProd&&ConfProd.minhasNoTopo())||'Matriz e gênero')
     +card('devolvido','Devolvidos',c.dev,'volta','er','para correção',true)
     +card('aprovado','Aprovados',c.aprov,'check','','aguardando pagamento')
     +card('pago','Pagos',c.pago,'moeda','ok','de '+c.total+' produto'+(c.total!==1?'s':''));
@@ -490,7 +496,7 @@ async function selecionarCont(id){
   renderLista();
 }
 
-function sitLbl(s){return{pendente:'Pendente',em_analise:'Em avaliação',entrega_parcial:'Parcial',aprovado:'Aprovado',pago:'Pago',cancelado:'Cancelado',devolvido:'Devolvido p/ correção'}[s]||s;}
+function sitLbl(s){return{pendente:'Pendente',em_analise:'Em avaliação',em_conferencia:'Em conferência',entrega_parcial:'Parcial',aprovado:'Aprovado',pago:'Pago',cancelado:'Cancelado',devolvido:'Devolvido p/ correção'}[s]||s;}
 
 function contarLista(txt){var el=document.getElementById('pr-cont');if(el)el.textContent=txt||'';}
 
@@ -511,6 +517,7 @@ function renderCard(p){
   var pct=parseFloat(p.pct_aprovado||0);
   var sit=PR_SIT[p.situacao]||PR_SIT.pendente;
   var ACAO={pendente:['entrada','Registrar entrega'],em_analise:['busca','Avaliar'],entrega_parcial:['entrada','Nova entrega'],
+    em_conferencia:(window.ConfProd&&ConfProd.possoNoProduto(p))?['escudo','Conferir']:['olho','Ver conferência'],
     aprovado:['olho','Ver histórico'],pago:['olho','Ver histórico'],devolvido:['volta','Reenviar entrega'],cancelado:['olho','Ver histórico']}[p.situacao]||['olho','Abrir'];
   var links=[];
   if((p.situacao==='aprovado'||p.situacao==='pago')&&p.contratos_produtos_entregas&&p.contratos_produtos_entregas.length){
@@ -537,6 +544,7 @@ function renderCard(p){
     +'<div class="v">'+fmtBRL(parseFloat(p.valor_brl||0))+'</div>'
     +(pct>0&&pct<100?'<div class="pr-prog"><div class="pr-meter"><i style="width:'+pct+'%"></i></div><span>'+pct+'% aprovado</span></div>':'')
     +(ctx.length?'<div class="ctx">'+ctx.join(' · ')+'</div>':'')
+    +(p.situacao==='em_conferencia'&&window.ConfProd?ConfProd.chipsProduto(p):'')
     +(links.length?'<div class="pr-links">'+links.join('')+'</div>':'')
     +'</div>'
     +'<div class="ft"><span>'+(p.dt_entrega?'Entregue '+fmtData(p.dt_entrega):'Sem entrega')+'</span>'
@@ -562,6 +570,7 @@ function renderLista(fila){
     var n=todosProdutos.filter(function(p){return p.situacao!=='cancelado';}).length;
     contarLista(fila?(n+' produto'+(n!==1?'s':'')+' precisa'+(n!==1?'m':'')+' de ação'):(n+' produto'+(n!==1?'s':'')));
     html+=secao(de('em_analise'),'busca','--info','Em avaliação')
+      +secao(de('em_conferencia'),'escudo','--pr-conf','Em conferência da coordenação · Matriz e gênero')
       +secao(de('devolvido'),'volta','--erro','Devolvidos para correção')
       +secao(de('entrega_parcial'),'parcial','--ia','Entrega parcial')
       +secao(de('pendente'),'relogio','--alerta','Pendentes')
@@ -672,9 +681,9 @@ async function abrirModal(prodId){
       +'<span style="font-size:10px;color:var(--cinza-400);font-weight:400">clique para '+(histAberto?' ocultar':'expandir')+'</span></summary>'
       +'<div style="padding:12px 14px">';
     entregas.forEach(function(e){
-      var cSit={aprovada:'var(--ok)',em_analise:'var(--info)',devolvida:'var(--erro)'};
-      var nSit={aprovada:'Aprovada',em_analise:'Em avaliação',devolvida:'Devolvida'};
-      var bgSit=e.situacao==='aprovada'?'var(--ok-bg)':e.situacao==='devolvida'?'var(--erro-bg)':'var(--info-bg)';
+      var cSit={aprovada:'var(--ok)',em_analise:'var(--info)',em_conferencia:'var(--pr-conf)',devolvida:'var(--erro)'};
+      var nSit={aprovada:'Aprovada',em_analise:'Em avaliação',em_conferencia:'Em conferência',devolvida:'Devolvida'};
+      var bgSit=e.situacao==='aprovada'?'var(--ok-bg)':e.situacao==='devolvida'?'var(--erro-bg)':e.situacao==='em_conferencia'?'var(--pr-conf-bg)':'var(--info-bg)';
       // linha compacta: tudo em uma linha + despacho texto em sub-linha se houver
       html+='<div style="display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px solid var(--cinza-100)">'
         +'<div class="edot '+e.situacao+'" style="margin-top:4px;flex-shrink:0"></div>'
@@ -1001,6 +1010,7 @@ async function abrirModal(prodId){
     var valorRestF=fmtBRL(valorRest);
     html+='<div style="margin-bottom:10px">'
       +'<div style="font-size:10px;font-weight:700;color:var(--cinza-500);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">Decisão de avaliação</div>'
+      +'<p class="pr-conf-nota">'+prIc('escudo','p')+' Ao aprovar, o produto vai para a <b>conferência da coordenação</b> (Matriz de Resultados e gênero). O lançamento no Financeiro e o e-mail à UNESCO saem só depois dela.</p>'
       +'<div class="decisao-opts">'
       +'<label class="decisao-opt" id="opt-total" onclick="selecionarDecisao(\'aprovacao_total\')" title="'+pctRestF+'% aprovado · '+valorRestF+'">'
       +'<input type="radio" name="decisao" value="aprovacao_total">'
@@ -1058,9 +1068,13 @@ async function abrirModal(prodId){
       '<button class="btn btn-secondary" onclick="fecharModal()">Fechar</button>'
       +'<button id="btn-devolver" class="btn-devolver" style="display:none" onclick="emitirDespacho(\'devolucao\')">'+prIc('volta','p')+' Devolver</button>'
       +'<button id="btn-parcial" class="btn-parcial" style="display:none" onclick="emitirDespacho(\'aprovacao_parcial\')">'+prIc('parcial','p')+' Aprovar parcialmente</button>'
-      +'<button id="btn-aprovar" class="btn-aprovar" style="display:none" onclick="emitirDespacho(\'aprovacao_total\')">'+prIc('check','p')+' Aprovar e liberar pagamento</button>';
+      +'<button id="btn-aprovar" class="btn-aprovar" style="display:none" onclick="emitirDespacho(\'aprovacao_total\')">'+prIc('check','p')+' Aprovar e enviar à conferência</button>';
 
   } else if(!isPend&&!isAnalise){
+    // conferência da coordenação (Matriz e gênero): quadro preenchido por js/produtos-conferencia.js
+    var entConf=entregas.filter(function(e){return e.situacao==='em_conferencia'||e.situacao==='aprovada';})
+      .sort(function(a,b){return b.numero_entrega-a.numero_entrega;})[0];
+    if(entConf&&window.ConfProd)html+='<div id="pr-conf-bloco" data-entrega="'+esc(entConf.id)+'" data-sit="'+esc(entConf.situacao)+'"></div>';
     html+=await renderLinhaTempo(p);
     document.getElementById('mp-footer').innerHTML='<button class="btn btn-secondary" onclick="fecharModal()">Fechar</button>';
   } else {
@@ -1070,6 +1084,8 @@ async function abrirModal(prodId){
   html+=await renderHistoricoEmails(prodId,p.contrato_id,p.situacao);
   document.getElementById('mp-body').innerHTML=html;
   if(entregaAtual&&document.getElementById('nt-conf'))ntCarregarEstado();
+  var blocoConf=document.getElementById('pr-conf-bloco');
+  if(blocoConf&&window.ConfProd)ConfProd.blocoProduto(blocoConf,blocoConf.dataset.entrega);
   assinarImagens(document.getElementById('mp-body'));
   prAbrir('modal-prod');
 }
@@ -1080,8 +1096,8 @@ async function renderLinhaTempo(p){
     .eq('produto_id',p.id).order('numero_entrega');
   var entregas=r.data||[];
 
-  var SIT_COR={pendente:'var(--txt-3)',em_analise:'var(--info)',aprovada:'var(--ok)',devolvida:'var(--erro)',pago:'var(--ok-txt)'};
-  var SIT_ICON={pendente:''+prIc('relogio','p')+'',em_analise:''+prIc('busca','p')+'',aprovada:''+prIc('check','p')+'',devolvida:''+prIc('volta','p')+'',pago:''+prIc('moeda','p')+''};
+  var SIT_COR={pendente:'var(--txt-3)',em_analise:'var(--info)',em_conferencia:'var(--pr-conf)',aprovada:'var(--ok)',devolvida:'var(--erro)',pago:'var(--ok-txt)'};
+  var SIT_ICON={pendente:''+prIc('relogio','p')+'',em_analise:''+prIc('busca','p')+'',em_conferencia:prIc('escudo','p'),aprovada:''+prIc('check','p')+'',devolvida:''+prIc('volta','p')+'',pago:''+prIc('moeda','p')+''};
   var DEC_LABEL={aprovacao_total:'Aprovação total',aprovacao_parcial:'Aprovação parcial',devolucao:'Devolução para ajustes'};
 
   function tlItem(icon,bg,content,line){
@@ -1810,7 +1826,8 @@ async function emitirDespacho(tipoBtn){
   if(dSeqR.data){dSeq=parseInt(dSeqR.data.ultimo||0)+1;await db.from('despachos_seq').update({ultimo:dSeq}).eq('ano',anoAtual);}
   else{await db.from('despachos_seq').insert({ano:anoAtual,ultimo:1});}
   var numDesp='DESP-'+anoAtual+'-'+String(dSeq).padStart(3,'0');
-  var novaSit=tipo==='devolucao'?'devolvida':tipo==='aprovacao_parcial'?'aprovada':'aprovada';
+  // aprovar (total ou parcial) leva à conferência da coordenação; só ela deixa a entrega 'aprovada'
+  var novaSit=tipo==='devolucao'?'devolvida':'em_conferencia';
 
   // Nota técnica: o arquivo já foi enviado e conferido em selNotaTecnica (ntConf)
   var ntUrl=entregaAtual.nota_tecnica_url||null,ntNome=entregaAtual.nota_tecnica_nome||null;
@@ -1824,7 +1841,7 @@ async function emitirDespacho(tipoBtn){
     nota_tecnica_url:ntUrl,nota_tecnica_nome:ntNome,
     atualizado_em:new Date().toISOString()
   }).eq('id',entregaAtual.id);
-  if(updR.error){var em=updR.error.message||'';toast(/(NOTA_TECNICA|SENHA)_/.test(em)?em.replace(/^(NOTA_TECNICA|SENHA)_\w+:\s*/,''):'Erro: '+em,'error',8000);return;}
+  if(updR.error){var em=updR.error.message||'';toast(/(NOTA_TECNICA|SENHA|CONFERENCIA)_/.test(em)?em.replace(/^(NOTA_TECNICA|SENHA|CONFERENCIA)_\w+:\s*/,''):'Erro: '+em,'error',8000);return;}
   notaTecnicaFile=null;ntConf=null;
 
   if(tipo==='devolucao'){
@@ -1835,19 +1852,18 @@ async function emitirDespacho(tipoBtn){
     ]);
   }
 
-  if(tipo!=='devolucao'){
-    var novoPct=Math.min(100,parseFloat(produtoAtual.pct_aprovado||0)+pctAprov);
-    var novoVal=parseFloat(produtoAtual.valor_brl||0)*novoPct/100;
-    var novaSitProd=novoPct>=100?'aprovado':'entrega_parcial';
-    await db.from('contratos_produtos').update({pct_aprovado:novoPct,valor_aprovado:novoVal,situacao:novaSitProd,atualizado_em:new Date().toISOString()}).eq('id',produtoAtual.id);
-  } else {
+  // A situação do produto (em conferência / aprovado / parcial) vem da entrega, pelo banco.
+  // Só a devolução é gravada aqui.
+  if(tipo==='devolucao'){
     await db.from('contratos_produtos').update({situacao:'devolvido',atualizado_em:new Date().toISOString()}).eq('id',produtoAtual.id);
   }
 
-  var msgs={aprovacao_total:'Despacho '+numDesp+' emitido. Lançamento gerado no Financeiro.',aprovacao_parcial:'Despacho '+numDesp+' emitido. Lançamento parcial gerado.',devolucao:'Despacho '+numDesp+' emitido. Produto devolvido para correção.'};
-  toast(msgs[tipo]||'Despacho emitido.','success',7000);
-  var emailEvt=tipo==='devolucao'?'devolvido':tipo==='aprovacao_parcial'?'aprovado_parcial':'aprovado';
-  enviarEmailProduto(produtoAtual.id,entregaAtual.id,emailEvt);
+  var msgs={aprovacao_total:'Despacho '+numDesp+' emitido. Produto aprovado tecnicamente: segue para a conferência da coordenação (Matriz e gênero). O lançamento no Financeiro e o e-mail à UNESCO saem depois dela.',
+    aprovacao_parcial:'Despacho '+numDesp+' emitido. Aprovação parcial segue para a conferência da coordenação (Matriz e gênero) antes do pagamento.',
+    devolucao:'Despacho '+numDesp+' emitido. Produto devolvido para correção.'};
+  toast(msgs[tipo]||'Despacho emitido.','success',9000);
+  // e-mail de aprovação (com a UNESCO) sai na conclusão da conferência (js/produtos-conferencia.js)
+  if(tipo==='devolucao')enviarEmailProduto(produtoAtual.id,entregaAtual.id,'devolvido');
 
   if(notifPendenteId){
     await db.from('notificacoes').update({lida:true,lida_em:new Date().toISOString()}).eq('id',notifPendenteId);
@@ -1860,7 +1876,9 @@ async function emitirDespacho(tipoBtn){
     if(typeof carregarNotificacoes==='function')await carregarNotificacoes();
   }
   window.history.replaceState({},'',window.location.pathname);
-  fecharModal();await selecionarCont(filtCont);await renderStats();
+  fecharModal();
+  if(window.ConfProd)await ConfProd.recarregar();
+  await selecionarCont(filtCont);await renderStats();
   }finally{_emitindoDespacho=false;}
 }
 

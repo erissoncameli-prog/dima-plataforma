@@ -554,6 +554,15 @@ const AJUDA = {
           'Aprovar exige confirmar com a sua senha de login, conferida no servidor. Depois de 5 senhas erradas, a aprovação fica bloqueada por 30 minutos. Devolver não pede senha.',
           'A leitura é feita no servidor do projeto, sem inteligência artificial e sem custo; o conteúdo da nota não é enviado a nenhum serviço externo.',
         ]},
+        { titulo: 'Conferência da coordenação (antes do pagamento)', itens: [
+          'Aprovar a entrega não manda mais direto para o pagamento. O produto fica "Em conferência" e passa por duas conferências da coordenação, que podem acontecer em qualquer ordem.',
+          'Conferência da Matriz de Resultados: confirmar, ajustar o valor ou rejeitar cada indicador ligado à entrega, incluir o indicador que faltou, ou marcar que o produto não contribui para a Matriz (com justificativa).',
+          'Conferência de gênero: marcador de gênero do produto (0 não se aplica, 1 limitado, 2 significativo, 3 principal) com justificativa e, quando o produto alcança pessoas, quantas mulheres, homens, outro e não informado. Se a Matriz tem indicador de pessoas, a soma por sexo precisa bater com ele.',
+          'Quando as duas terminam, o produto fica Aprovado: nasce o lançamento a pagar no Financeiro e sai o e-mail de aprovação à UNESCO.',
+          'Quem confere é designado pelo super_admin (botão "Quem confere"): uma titular e reservas para cada conferência. Quem fez a avaliação técnica nunca confere o mesmo produto; nesse caso a tarefa vai para a reserva.',
+          'A conferente recebe uma tarefa e pode devolver o produto à avaliação técnica, escrevendo o motivo. O responsável da atividade é avisado e avalia de novo.',
+          'Produtos aprovados antes da conferência existir não ficam presos. O botão "Completar histórico" lista os que ainda não têm Matriz e gênero conferidos, para preencher sem mudar a situação nem o pagamento.',
+        ]},
         { titulo: 'Quem registra e quem avalia', itens: [
           'Registrar a entrega: o fornecedor do contrato (quando tem acesso à plataforma), o responsável ou substituto da atividade, ou o super_admin.',
           'Avaliar (aprovar, aprovar em parte ou devolver): só o responsável ou substituto da atividade, ou o super_admin. Nunca o fornecedor do contrato, nem se ele também for responsável pela atividade ou super_admin.',

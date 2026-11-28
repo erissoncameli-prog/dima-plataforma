@@ -168,6 +168,51 @@
   </div>
 </div>
 
+<!-- Conferência da coordenação: Matriz ou gênero (js/produtos-conferencia.js) -->
+<div class="modal-overlay pr-ov pr-sobre" id="modal-conf" role="dialog" aria-modal="true" aria-labelledby="cf-titulo">
+  <div class="modal pr-cf-modal">
+    <div class="modal-header">
+      <div class="min0">
+        <div class="modal-title" id="cf-titulo">Conferência</div>
+        <div class="modal-sub" id="cf-sub"></div>
+      </div>
+      <button type="button" class="modal-close" onclick="prFechar('modal-conf')" aria-label="Fechar"><i data-ic="x"></i></button>
+    </div>
+    <div class="modal-body" id="cf-body"></div>
+    <div class="modal-footer pr-cf-footer" id="cf-footer"></div>
+  </div>
+</div>
+
+<!-- Completar histórico: entregas aprovadas antes da conferência -->
+<div class="modal-overlay pr-ov" id="modal-conf-hist" role="dialog" aria-modal="true" aria-labelledby="cfh-titulo">
+  <div class="modal" style="max-width:900px">
+    <div class="modal-header">
+      <div class="min0">
+        <div class="modal-title" id="cfh-titulo"><i data-ic="relogio"></i>Completar histórico</div>
+        <div class="modal-sub" id="cfh-sub"></div>
+      </div>
+      <button type="button" class="modal-close" onclick="prFechar('modal-conf-hist')" aria-label="Fechar"><i data-ic="x"></i></button>
+    </div>
+    <div class="modal-body" id="cfh-body"></div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="prFechar('modal-conf-hist')">Fechar</button></div>
+  </div>
+</div>
+
+<!-- Quem confere (super_admin) -->
+<div class="modal-overlay pr-ov" id="modal-conf-quem" role="dialog" aria-modal="true" aria-labelledby="cfq-titulo">
+  <div class="modal" style="max-width:680px">
+    <div class="modal-header">
+      <div class="min0">
+        <div class="modal-title" id="cfq-titulo"><i data-ic="pessoas"></i>Quem confere</div>
+        <div class="modal-sub">Titular e reservas de cada conferência. Quem fez a avaliação técnica nunca confere o mesmo produto.</div>
+      </div>
+      <button type="button" class="modal-close" onclick="prFechar('modal-conf-quem')" aria-label="Fechar"><i data-ic="x"></i></button>
+    </div>
+    <div class="modal-body" id="cfq-body"></div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="prFechar('modal-conf-quem')">Fechar</button></div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="../js/config.js"></script>
@@ -179,6 +224,7 @@
 <script src="../js/ajuda.js"></script>
 <script src="../js/diag-tema.js"></script>
 <script src="../js/kpi-graficos.js"></script>
+<script src="../js/produtos-conferencia.js"></script>
 <script src="../js/produtos.js"></script>
 <script>document.querySelectorAll('i[data-ic]').forEach(function(e){e.outerHTML=prIc(e.dataset.ic);});</script>
 </body>

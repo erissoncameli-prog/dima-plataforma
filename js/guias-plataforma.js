@@ -141,7 +141,7 @@
       ],
     },
     {
-      slug: 'avaliar-entrega', pagina: 'produtos', versao: 3, icone: 'entrega',
+      slug: 'avaliar-entrega', pagina: 'produtos', versao: 4, icone: 'entrega',
       perfis: ['super_admin', 'coordenacao', 'tecnico'],
       titulo: 'Avaliar uma entrega', resumo: 'Conferir o que o fornecedor entregou e dizer se está bom',
       passos: [
@@ -164,9 +164,10 @@
           texto: 'Para aprovar, anexe a **Nota Técnica** do SEI em PDF. O sistema confere sozinho.',
           nota: 'Não sabe fazer a nota? Clique em **Ver o modelo da nota** e baixe o modelo pronto. Anexou a nota errada? Antes de aprovar, clique em **Retirar nota**, escreva o motivo e anexe a certa.' },
         { titulo: 'Passo 5: confirme com a senha', icone: 'cadeado',
-          texto: 'Escreva o despacho (o texto da sua decisão). Depois clique em **Aprovar e liberar pagamento** e digite **a sua senha** do sistema.' },
+          texto: 'Escreva o despacho (o texto da sua decisão). Depois clique em **Aprovar e enviar à conferência** e digite **a sua senha** do sistema.' },
         { titulo: 'Pronto!', icone: 'pagar',
-          texto: 'Aprovou? O pagamento vai para o **Financeiro**. Você não precisa fazer mais nada.' },
+          texto: 'Aprovou? O produto fica **Em conferência**: a coordenação confere a Matriz de Resultados e o gênero. Depois disso o pagamento vai para o **Financeiro**. Você não precisa fazer mais nada.',
+          nota: 'Se a conferência achar um problema, ela devolve o produto para você avaliar de novo, com o motivo.' },
       ],
     },
     {

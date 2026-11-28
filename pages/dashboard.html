@@ -1899,7 +1899,7 @@ async function renderTarefas() {
     h += vgVazio('Nenhum vencimento próximo');
   } else {
     h += '<div>';
-    var sitNm = {pendente:['Pendente','vg-p-al'],em_analise:['Em avaliação','vg-p-in'],entrega_parcial:['Parcial','vg-p-ia']};
+    var sitNm = {pendente:['Pendente','vg-p-al'],em_analise:['Em avaliação','vg-p-in'],em_conferencia:['Em conferência','vg-p-in'],entrega_parcial:['Parcial','vg-p-ia']};
     vencendo.forEach(function(v) {
       var dias = parseInt(v.dias_restantes);
       var vencido = dias < 0;
