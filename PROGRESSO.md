@@ -6,7 +6,8 @@
 ## Estado atual — 28/11/2026
 
 - **Mini gráficos nos números do topo (28/11, noite), na main:** fases 1–3 em 15 telas, cada quadro com gráfico + frase de leitura
-  (`js/kpi-graficos.js`; regras no CLAUDE.md), e a caixa **"Gráficos nos números do topo"** no menu do usuário para desligar tudo.
+  (`js/kpi-graficos.js`; regras no CLAUDE.md). Desligar tudo: botão **"Gráficos"** acima dos números de cada tela ou a caixa
+  "Gráficos nos números do topo" no menu do usuário (os dois sincronizados).
   Conferido com banco falso (`tests/kpi-graficos/conferir.js`, Edge): 15 telas × 3 larguras × 2 temas + a caixa. Ficaram sem gráfico
   de propósito: Usuários, ROPA, Presença e Diagnóstico. **Falta:** conferir com dados reais. Mudança de contagem: TDR em licitação saiu
   de "Em andamento"; "Atrasados" não conta cancelado. Corrigido junto: a Auditoria parava se o banco respondesse antes de

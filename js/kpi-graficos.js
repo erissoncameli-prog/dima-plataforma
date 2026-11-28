@@ -34,7 +34,52 @@
   KpiG.definir = function (on) {
     try { localStorage.setItem(CHAVE, on ? '1' : '0'); } catch (e) {}
     redes.forEach(f => { try { f(); } catch (e) { console.warn('KpiG: redesenho', e); } });
+    sincronizar();
   };
+
+  /* Botão "Gráficos" logo acima da linha de números de cada tela (acesso rápido; o mesmo do menu do
+     usuário). Colocado sozinho: um observador acha as linhas de números conhecidas e põe o botão
+     antes delas — inclusive quando a tela redesenha a linha. Linha escondida = botão escondido. */
+  const LINHAS = ['.td-kpis', '.ct-kpis', '.fi-kpis', '.pr-kpis', '.vi-kpis', '#stats-row', '.fo-kpis', '#rm-kpis',
+    '.acv-kpis', '.pt-kpis', '#au-kpis', '.pu-kpis', '.ad-kpis', '.rp-kpis', '#stats'];
+  function botao(on) {
+    return '<button type="button" class="kg-ctl-btn" aria-pressed="' + on + '" title="'
+      + (on ? 'Esconder os gráficos dos números (vale para todas as telas, neste aparelho)' : 'Mostrar os gráficos ao lado dos números')
+      + '"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>'
+      + 'Gráficos<span class="kg-ctl-sw" aria-hidden="true"><i></i></span><span class="sr-only">' + (on ? ' ligados' : ' desligados') + '</span></button>';
+  }
+  function sincronizar() {
+    const on = KpiG.ligado();
+    document.querySelectorAll('.kg-ctl').forEach(c => { c.innerHTML = botao(on); });
+    const cx = document.getElementById('um-kpi-graficos'); if (cx) cx.checked = on;
+  }
+  let agendado = false;
+  function colocar() {
+    agendado = false;
+    const vistos = new Set();
+    LINHAS.forEach(sel => document.querySelectorAll(sel).forEach(l => {
+      if (vistos.has(l) || l.closest('.kg-ctl') || !l.children.length) return;
+      // só linhas de números (quadros), não outra coisa com o mesmo id
+      if (sel === '#stats' && !l.querySelector('[class*="kpi"]')) return;
+      vistos.add(l);
+      let c = l.previousElementSibling;
+      if (!c || !c.classList.contains('kg-ctl')) {
+        c = document.createElement('div'); c.className = 'kg-ctl'; c.innerHTML = botao(KpiG.ligado());
+        l.parentNode.insertBefore(c, l);
+      }
+      const esc = l.hidden || getComputedStyle(l).display === 'none';
+      if (c.hidden !== esc) c.hidden = esc;
+    }));
+  }
+  function agendar() { if (!agendado) { agendado = true; requestAnimationFrame(colocar); } }
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.kg-ctl-btn'); if (!b) return;
+    const on = !KpiG.ligado();
+    if (typeof window.dimaGraficosNumeros === 'function') window.dimaGraficosNumeros(on); else KpiG.definir(on);
+    const nb = document.querySelector('.kg-ctl-btn'); if (nb) nb.focus();
+  });
+  function iniciar() { agendar(); new MutationObserver(agendar).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] }); }
+  if (document.body) iniciar(); else document.addEventListener('DOMContentLoaded', iniciar);
 
   /* R$ curto: 950 · 14 mil · 2,3 mi */
   KpiG.brl = function (v) {

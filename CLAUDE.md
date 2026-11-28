@@ -939,6 +939,9 @@ Migrações `20261006_pulso_equipe*.sql` (a `_c_perguntas` torna as perguntas pe
   preferência só do aparelho (`localStorage dima_kpi_graficos`, `'0'` = desligado, padrão ligado). Desligado, `KpiG.bloco` devolve '' e
   cada tela volta ao quadro simples (as barras antigas reaparecem); `kg-in`/`kg-esq` sem `kg-tem` são `display: contents`. Toda tela
   com gráfico registra o redesenho com `KpiG.redesenho(fn)` — trocar a caixa redesenha na hora, sem recarregar. Tela nova: registrar.
+- **Botão "Gráficos" na própria tela** (interruptor pequeno, à direita, logo acima dos números): mesma preferência da caixa do menu,
+  os dois sempre iguais. Posto sozinho por `js/kpi-graficos.js` (observador acha as linhas da lista `LINHAS` — `.td-kpis`, `#rm-kpis`, … — e
+  põe `.kg-ctl` antes; linha escondida = botão escondido). Linha de números nova: acrescentar o seletor em `LINHAS`.
 - Cada quadro de número ganha, ao lado, um gráfico pequeno + uma **frase de leitura** (o que decidir). Peça única
   `js/kpi-graficos.js` (`KpiG.barras/colunas/faixa/anel/bala/dispersao/bloco`, `KpiG.brl`, `KpiG.diasDesde`) + `css/kpi-graficos.css`
   (prefixo `kg-`, carregar **depois** do CSS da página). SVG próprio, sem biblioteca; cor só `var(--token)`; o SVG é `aria-hidden` e a

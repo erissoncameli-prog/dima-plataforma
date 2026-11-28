@@ -169,16 +169,27 @@ const VISTAS = [['computador', { width: 1600, height: 900 }], ['notebook', { wid
         if (tema === 'claro' && vista === 'computador') console.log(pag + ': ' + r.map(c => c.texto.trim()).join(' | '))
         const el = await pg.$(sel)
         if (el) await el.screenshot({ path: path.join(SAIDA, nome + '.png'), timeout: 4000 }).catch(() => problemas.push(nome + ': linha de números não está visível'))
-        // Caixa do menu do usuário: desligar tira todos os gráficos, religar devolve (sem recarregar)
+        // Botão "Gráficos" acima dos números: existe uma vez, desligar tira todos os gráficos, religar devolve
+        // (sem recarregar), e a caixa do menu do usuário acompanha
         if (tema === 'claro' && vista === 'computador') {
           const tem = () => pg.evaluate(s => document.querySelectorAll(s + ' .kg-tem').length, sel)
-          const antes = await tem()
-          await pg.evaluate(() => dimaGraficosNumeros(false)); await pg.waitForTimeout(400)
-          const desl = await tem()
-          if (el) await (await pg.$(sel))?.screenshot({ path: path.join(SAIDA, pag + '-desligado.png'), timeout: 4000 }).catch(() => {})
-          await pg.evaluate(() => dimaGraficosNumeros(true)); await pg.waitForTimeout(400)
-          const relig = await tem()
-          if (desl !== 0 || relig !== antes) problemas.push(`${pag}: caixa liga/desliga — antes ${antes}, desligado ${desl}, religado ${relig}`)
+          const ctl = () => pg.evaluate(s => { const l = document.querySelector(s), c = l && l.previousElementSibling
+            return { n: document.querySelectorAll('.kg-ctl:not([hidden])').length, antes: !!(c && c.classList.contains('kg-ctl')),
+              on: c && c.querySelector('.kg-ctl-btn') ? c.querySelector('.kg-ctl-btn').getAttribute('aria-pressed') : null,
+              menu: (document.getElementById('um-kpi-graficos') || {}).checked } }, sel)
+          const antes = await tem(), c0 = await ctl()
+          if (c0.n !== 1 || !c0.antes || c0.on !== 'true') problemas.push(`${pag}: botão Gráficos — visíveis ${c0.n}, antes da linha ${c0.antes}, ligado ${c0.on}`)
+          await pg.click('.kg-ctl:not([hidden]) .kg-ctl-btn'); await pg.waitForTimeout(400)
+          const desl = await tem(), c1 = await ctl()
+          if (c1.on !== 'false' || c1.menu !== false) problemas.push(`${pag}: botão desligado não sincronizou (botão ${c1.on}, menu ${c1.menu})`)
+          const caixa = await pg.evaluate(s => { const l = document.querySelector(s), c = l.previousElementSibling, a = c.getBoundingClientRect(), b = l.getBoundingClientRect()
+            return { x: Math.max(0, b.left - 4), y: Math.max(0, a.top + scrollY - 4), width: b.width + 8, height: b.bottom - a.top + 8 } }, sel)
+          await pg.screenshot({ path: path.join(SAIDA, pag + '-desligado.png'), clip: caixa, fullPage: true }).catch(() => {})
+          await pg.click('.kg-ctl:not([hidden]) .kg-ctl-btn'); await pg.waitForTimeout(400)
+          const relig = await tem(), c2 = await ctl()
+          await pg.screenshot({ path: path.join(SAIDA, pag + '-ligado-botao.png'), clip: caixa, fullPage: true }).catch(() => {})
+          if (desl !== 0 || relig !== antes) problemas.push(`${pag}: liga/desliga — antes ${antes}, desligado ${desl}, religado ${relig}`)
+          if (c2.on !== 'true' || c2.menu !== true) problemas.push(`${pag}: botão religado não sincronizou (botão ${c2.on}, menu ${c2.menu})`)
           const pref = await pg.evaluate(() => localStorage.getItem('dima_kpi_graficos'))
           if (pref !== '1') problemas.push(`${pag}: preferência não gravada (${pref})`)
         }

@@ -42,4 +42,22 @@ body.dgm .kg-diag { stroke: var(--txt-3); stroke-width: 1; stroke-dasharray: 2 2
   body.dgm .kg-ler { text-align: left; }
 }
 
-@media print { body.dgm .kg-dir { display: none; } }
+/* botão "Gráficos" acima da linha de números (colocado por js/kpi-graficos.js) */
+body.dgm .kg-ctl { display: flex; justify-content: flex-end; margin: 0 0 8px; }
+body.dgm .kg-ctl[hidden] { display: none; }
+body.dgm .kg-ctl-btn { appearance: none; font: 500 12px/1 var(--font-sans, inherit); color: var(--txt-2); background: var(--sup);
+  border: 1px solid var(--lin); border-radius: var(--r-pill, 999px); padding: 5px 8px 5px 10px; display: inline-flex; align-items: center;
+  gap: 7px; cursor: pointer; transition: border-color var(--dur-1, .15s) var(--ease, ease), color var(--dur-1, .15s) var(--ease, ease); }
+body.dgm .kg-ctl-btn:hover { border-color: var(--lin-forte); color: var(--txt); }
+body.dgm .kg-ctl-btn:focus-visible { outline: none; box-shadow: var(--anel); }
+body.dgm .kg-ctl-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+body.dgm .kg-ctl-sw { position: relative; width: 26px; height: 14px; border-radius: 7px; background: var(--bg-2); border: 1px solid var(--lin-forte);
+  transition: background var(--dur-1, .15s) var(--ease, ease); }
+body.dgm .kg-ctl-sw i { position: absolute; top: 1px; left: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--txt-3);
+  transition: transform var(--dur-1, .15s) var(--ease, ease), background var(--dur-1, .15s) var(--ease, ease); }
+body.dgm .kg-ctl-btn[aria-pressed="true"] .kg-ctl-sw { background: var(--ok); border-color: var(--ok); }
+body.dgm .kg-ctl-btn[aria-pressed="true"] .kg-ctl-sw i { transform: translateX(12px); background: var(--sup); }
+body.dgm .kg-ctl .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { body.dgm :is(.kg-ctl-sw, .kg-ctl-sw i) { transition: none; } }
+
+@media print { body.dgm :is(.kg-dir, .kg-ctl) { display: none; } }
