@@ -103,7 +103,6 @@
 
   function rodapeMenu() {
     return `<div class="aut-menu">
-      <div class="aut-menu-sis">${marca(18)}<span>${esc(dados.sistema)}</span></div>
       <div class="aut-menu-papel">${esc(t('papel'))}</div>
       <div class="aut-menu-autor">${esc(dados.autor)}</div>
       <button type="button" class="aut-menu-btn" onclick="DimaAutoria.abrirSobre(this)">${ICONE}<span>${esc(t('sobre'))}</span></button>

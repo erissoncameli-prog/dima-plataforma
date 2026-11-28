@@ -39,8 +39,7 @@ html[data-tema="escuro"] {
   color: var(--sb-tx-3, #6B7280);
   text-align: center;
 }
-.aut-menu-sis { font-weight: 600; color: var(--sb-tx, #4B5563); }
-.aut-menu-papel { margin-top: 4px; text-transform: uppercase; letter-spacing: .06em; font-size: 9px; }
+.aut-menu-papel { text-transform: uppercase; letter-spacing: .06em; font-size: 9px; }
 .aut-menu-autor { font-weight: 700; color: var(--sb-tx-2, #374151); }
 .aut-menu-btn {
   display: inline-flex; align-items: center; gap: 5px;
@@ -106,5 +105,5 @@ footer.aut-credito, .aut-credito.aut-bloco { display: block; text-align: center;
 
 /* Ícone da marca ao lado do nome do sistema */
 .aut-marca { display: inline-block; vertical-align: middle; flex: none; margin-right: 6px; border-radius: 22%; }
-.aut-menu-sis, .aut-titulo { display: flex; align-items: center; }
+.aut-titulo { display: flex; align-items: center; }
 .aut-credito .aut-marca { margin-top: -2px; }
