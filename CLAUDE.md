@@ -1633,6 +1633,10 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
 ### Menu lateral de vidro (24/11/2026) — `css/sidebar.css` + `js/layout.js`
 - Verde da marca com desfoque só em `html.sb-vidro` (aparelho com ≤ 4 núcleos/4 GB, economia de dados ou menos transparência = verde sólido).
 - Item ativo = aba na cor do fundo da página (`--sb-aba`; `body.dgm` usa `--bg`, escuro `#0B120E`), colada na borda direita.
+- **Cor do menu** (28/11/2026): tokens `--sb-*` em `css/sidebar.css`, um bloco por cor em `html[data-menu-cor]`: `petroleo` (padrão, sem atributo), `verde`, `floresta`,
+  `grafite`, `musgo`, `claro`. A pessoa escolhe em "Cor do menu lateral" no menu do usuário (`DIMA_MENU_CORES`/`dimaMenuCor()` em `js/layout.js`, `localStorage dima_menu_cor`,
+  aplicada antes do 1º desenho). Cor nova = bloco de tokens + item em `DIMA_MENU_CORES`; nunca cor solta no `.sidebar`. No `claro` o ativo vira pílula verde e as logos do topo
+  usam a versão de fundo claro. **Todo login começa com o menu recolhido** (`irDestino` em `js/entrada.js` grava `dima_menu_trilho='1'`); depois vale a escolha da pessoa.
 - **Trilho** (`html.sb-trilho`, 72 px, botão `#sb-recolher`, `alternarMenuTrilho()`): escolha em `localStorage dima_menu_trilho`, aplicada
   no carregamento do `layout.js` antes do menu existir; `html.sb-sem-anim` desliga animação até o menu entrar. Item do menu leva `title`.
 - **Troca de tela**: `@view-transition` em `global.css` (menu `dima-menu` parado, aba `dima-aba` desliza). Para isso o menu da tela anterior

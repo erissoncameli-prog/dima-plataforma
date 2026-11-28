@@ -39,30 +39,58 @@ body.dima-saindo .main-content {
    - Troca de tela: View Transitions (global.css); a aba e o menu ficam no lugar e só a
      aba desliza. Sem suporte, a aba desliza na própria página antes de sair.          */
 .sidebar {
-  --sb-bg:     #1F4E2C;
-  --sb-borda:  rgba(255,255,255,.14);
-  --sb-hover:  rgba(255,255,255,.10);
-  --sb-tx:     rgba(240,247,242,.86);
-  --sb-tx-2:   #F3F8F4;
-  --sb-tx-3:   rgba(240,247,242,.55);
+  /* Cores do menu = tokens. A cor escolhida pela pessoa vem de html[data-menu-cor] (layout.js,
+     localStorage dima_menu_cor); sem escolha = Petróleo. Cor nova = um bloco de tokens abaixo. */
+  --sb-bg:     #0E3A42;
+  --sb-bg-2:   #0A2E35;
+  --sb-borda:  rgba(255,255,255,.12);
+  --sb-hover:  rgba(255,255,255,.09);
+  --sb-tx:     rgba(226,238,240,.86);
+  --sb-tx-2:   #EEF5F6;
+  --sb-tx-3:   rgba(226,238,240,.55);
   --sb-forte:  #FFFFFF;
   --sb-aba:    var(--cinza-50, #F9FAFB);
-  --sb-aba-tx: var(--verde, #1F4E2C);
+  --sb-aba-tx: #0E3A42;
   --sb-ouro:   #F2C14E;
-  background:
-    radial-gradient(120% 40% at 100% 0%, rgba(120,190,140,.22), transparent 60%),
-    radial-gradient(90% 35% at 0% 100%, rgba(242,193,78,.12), transparent 60%),
-    linear-gradient(175deg, #2A6139 0%, #1F4E2C 45%, #163A21 100%);
+  background: linear-gradient(180deg, var(--sb-bg) 0%, var(--sb-bg-2) 100%);
   border-right: 0;
   box-shadow: inset -1px 0 0 rgba(255,255,255,.06);
   view-transition-name: dima-menu;
   transition: width .3s cubic-bezier(.2,.8,.2,1);
 }
+html[data-menu-cor="verde"] .sidebar {
+  --sb-bg: #2A6139; --sb-bg-2: #163A21;
+  --sb-borda: rgba(255,255,255,.14); --sb-hover: rgba(255,255,255,.10);
+  --sb-tx: rgba(240,247,242,.86); --sb-tx-2: #F3F8F4; --sb-tx-3: rgba(240,247,242,.55);
+  --sb-aba-tx: var(--verde, #1F4E2C);
+}
+html[data-menu-cor="floresta"] .sidebar {
+  --sb-bg: #12241B; --sb-bg-2: #0C1A13;
+  --sb-tx: rgba(214,228,219,.86); --sb-tx-2: #EDF4EF; --sb-tx-3: rgba(214,228,219,.52);
+  --sb-aba-tx: var(--verde, #1F4E2C);
+}
+html[data-menu-cor="grafite"] .sidebar {
+  --sb-bg: #1A1D23; --sb-bg-2: #131519;
+  --sb-borda: rgba(255,255,255,.10); --sb-hover: rgba(255,255,255,.07);
+  --sb-tx: rgba(222,225,231,.86); --sb-tx-2: #F1F2F5; --sb-tx-3: rgba(222,225,231,.50);
+  --sb-aba-tx: var(--verde, #1F4E2C);
+}
+html[data-menu-cor="musgo"] .sidebar {
+  --sb-bg: #33423A; --sb-bg-2: #28342D;
+  --sb-tx: rgba(228,235,230,.88); --sb-tx-2: #F2F6F3; --sb-tx-3: rgba(228,235,230,.56);
+  --sb-aba-tx: #2E3B33;
+}
+html[data-menu-cor="claro"] .sidebar {
+  --sb-bg: #F6F7F5; --sb-bg-2: #F1F3F0;
+  --sb-borda: rgba(16,40,24,.10); --sb-hover: rgba(16,40,24,.06);
+  --sb-tx: #3B4540; --sb-tx-2: #1F2A24; --sb-tx-3: #6E7A72;
+  --sb-forte: #13261A; --sb-aba-tx: #FFFFFF; --sb-ouro: #B7850F;
+  box-shadow: inset -1px 0 0 rgba(16,40,24,.10);
+}
 html.sb-vidro .sidebar {
-  background:
-    radial-gradient(120% 40% at 100% 0%, rgba(120,190,140,.22), transparent 60%),
-    radial-gradient(90% 35% at 0% 100%, rgba(242,193,78,.12), transparent 60%),
-    linear-gradient(175deg, rgba(42,97,57,.86) 0%, rgba(31,78,44,.88) 45%, rgba(22,58,33,.92) 100%);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--sb-bg) 88%, transparent) 0%,
+    color-mix(in srgb, var(--sb-bg-2) 92%, transparent) 100%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
   backdrop-filter: blur(16px) saturate(140%);
 }
@@ -71,7 +99,7 @@ body.dgm .sidebar { --sb-aba: var(--bg, #F3F5F3); }
 html[data-tema="escuro"] body:is(.dgm, .tk-pg) .sidebar { --sb-aba: #0B120E; --sb-aba-tx: #8FD1A3; }
 
 .sidebar-brand { background: transparent; position: relative; }
-.sidebar .lang-btn { background: rgba(255,255,255,.06); border-color: var(--sb-borda); color: var(--sb-tx); }
+.sidebar .lang-btn { background: var(--sb-hover); border-color: var(--sb-borda); color: var(--sb-tx); }
 .sidebar .lang-btn.ativo { background: var(--sb-ouro); border-color: var(--sb-ouro); color: #3A2A00; }
 .sidebar .sidebar-lang { border-color: var(--sb-borda); }
 
@@ -108,9 +136,9 @@ html[data-tema="escuro"] body:is(.dgm, .tk-pg) .sidebar { --sb-aba: #0B120E; --s
 .sb-recolher {
   position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%;
   display: grid; place-items: center; cursor: pointer;
-  border: 1px solid var(--sb-borda); background: rgba(255,255,255,.08); color: var(--sb-tx-2);
+  border: 1px solid var(--sb-borda); background: var(--sb-hover); color: var(--sb-tx-2);
 }
-.sb-recolher:hover { background: rgba(255,255,255,.18); }
+.sb-recolher:hover { background: var(--sb-borda); }
 .sb-recolher svg { width: 14px; height: 14px; transition: transform .3s; }
 html.sb-trilho .sb-recolher svg { transform: rotate(180deg); }
 
@@ -149,10 +177,39 @@ html.sb-sem-anim .sidebar, html.sb-sem-anim .main-content, html.sb-sem-anim .sb-
 }
 
 /* Marca da plataforma (ícone gestão + inteligência) */
-.sb-marca { display: flex; align-items: center; gap: 9px; margin: 2px 0 8px; color: #fff; }
+.sb-marca { display: flex; align-items: center; gap: 9px; margin: 2px 0 8px; color: var(--sb-forte); }
 .sb-marca img { width: 30px; height: 30px; flex: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,.3)); }
 .sb-marca span { font-size: 12.5px; font-weight: 600; line-height: 1.2; }
-.sb-marca small { display: block; font-size: 11px; font-weight: 400; color: rgba(255,255,255,.6); }
+.sb-marca small { display: block; font-size: 11px; font-weight: 400; color: var(--sb-tx-3); }
 html.sb-trilho .sb-marca { justify-content: center; }
 html.sb-trilho .sb-marca span { display: none; }
 .topbar-marca { width: 22px; height: 22px; flex: none; margin-right: 10px; border-radius: 5px; }
+
+/* ── Menu claro: o item ativo vira pílula verde (a aba na cor da página sumiria no fundo claro);
+      ícones num tom só e logos do topo na versão para fundo claro (layout.js) ────────────── */
+html[data-menu-cor="claro"] .sidebar .nav-item.ativo,
+html[data-menu-cor="claro"] .sb-aba-movel {
+  background: var(--verde, #1F4E2C); color: #fff; margin-right: 8px; width: calc(100% - 16px); border-radius: 10px;
+}
+html[data-menu-cor="claro"] .sidebar .nav-item.ativo::before,
+html[data-menu-cor="claro"] .sidebar .nav-item.ativo::after,
+html[data-menu-cor="claro"] .sb-aba-movel::before,
+html[data-menu-cor="claro"] .sb-aba-movel::after { display: none; }
+html[data-menu-cor="claro"] .sb-aba-movel { left: 8px; right: 8px; width: auto; }
+html[data-menu-cor="claro"] .sidebar .nav-item > span:first-child { background: rgba(31,78,44,.08) !important; }
+html[data-menu-cor="claro"] .sidebar .nav-item > span:first-child svg { stroke: #2B5E3A; }
+html[data-menu-cor="claro"] .sidebar .nav-item.ativo > span:first-child { background: rgba(255,255,255,.18) !important; }
+html[data-menu-cor="claro"] .sidebar .nav-item.ativo > span:first-child svg { stroke: #fff; }
+html[data-menu-cor="claro"] .sidebar .lang-btn.ativo { color: #fff; }
+@media (min-width: 769px) {
+  html[data-menu-cor="claro"].sb-trilho .sidebar .nav-item.ativo { margin: 2px 8px; width: calc(100% - 16px); padding-right: 0 !important; }
+}
+
+/* ── Escolha da cor do menu (menu do usuário) ───────────────── */
+.sb-cores { display: flex; gap: 8px; flex-wrap: wrap; padding: 4px 14px 10px 44px; }
+.sb-cor {
+  width: 26px; height: 26px; border-radius: 50%; cursor: pointer; padding: 0;
+  border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.18);
+}
+.sb-cor[aria-pressed="true"] { box-shadow: 0 0 0 2px #1F4E2C; }
+.sb-cor:focus-visible { outline: 2px solid #1F4E2C; outline-offset: 2px; }

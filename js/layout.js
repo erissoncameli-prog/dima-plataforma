@@ -26,6 +26,27 @@
   window._dimaBar = bar;
 })();
 
+// Cores do menu lateral (tokens em css/sidebar.css, html[data-menu-cor]); escolha só do aparelho.
+const DIMA_MENU_CORES = [
+  { id: 'petroleo', nome: 'Petróleo (padrão)', amostra: '#0E3A42' },
+  { id: 'verde',    nome: 'Verde da marca',    amostra: '#1F4E2C' },
+  { id: 'floresta', nome: 'Floresta noturna',  amostra: '#12241B' },
+  { id: 'grafite',  nome: 'Grafite',           amostra: '#1A1D23' },
+  { id: 'musgo',    nome: 'Musgo',             amostra: '#33423A' },
+  { id: 'claro',    nome: 'Claro',             amostra: '#F6F7F5' },
+]
+function _dimaMenuCor() { return document.documentElement.getAttribute('data-menu-cor') || 'petroleo' }
+function dimaMenuCor(id) {
+  if (!DIMA_MENU_CORES.some(c => c.id === id)) return
+  const h = document.documentElement
+  if (id === 'petroleo') h.removeAttribute('data-menu-cor'); else h.setAttribute('data-menu-cor', id)
+  try { localStorage.setItem('dima_menu_cor', id) } catch (e) {}
+  try { sessionStorage.removeItem('dima_menu_previa') } catch (e) {}
+  document.querySelectorAll('.sb-cor').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cor === id)))
+  const wrap = document.getElementById('sidebar-logos-topo')
+  if (wrap && window.DimaLogos) wrap.innerHTML = _dimaLogosSidebar(DimaLogos.agora().topo)
+}
+
 // ── Menu de vidro: estado aplicado ANTES do 1º desenho (css/sidebar.css) ───────
 // sb-trilho = menu recolhido (escolha guardada no aparelho); sb-vidro = desfoque só onde o
 // aparelho aguenta; sb-sem-anim = nada anima até o menu aparecer (sem "pulo" ao abrir).
@@ -34,6 +55,9 @@
   let trilho = false
   try { trilho = localStorage.getItem('dima_menu_trilho') === '1' } catch (e) {}
   h.classList.toggle('sb-trilho', trilho)
+  let cor = null
+  try { cor = localStorage.getItem('dima_menu_cor') } catch (e) {}
+  if (cor && DIMA_MENU_CORES.some(c => c.id === cor) && cor !== 'petroleo') h.setAttribute('data-menu-cor', cor)
   h.classList.add('sb-sem-anim')
   const temBlur = window.CSS && (CSS.supports('backdrop-filter', 'blur(1px)') || CSS.supports('-webkit-backdrop-filter', 'blur(1px)'))
   const fraco = (navigator.deviceMemory && navigator.deviceMemory <= 4) ||
@@ -345,7 +369,7 @@ function gerarLayout(tituloPagina, paginaAtiva) {
         </button>
         <div id="sidebar-logos-topo" style="display:flex;align-items:center;justify-content:center;gap:10px;min-height:40px;margin-bottom:10px;flex-wrap:wrap">${_dimaLogosSidebar(window.DimaLogos ? DimaLogos.agora().topo : [])}</div>
         <div class="sb-marca" title="Plataforma Inteligente de Gestão de Projetos"><img src="../assets/marca/icone.svg" alt="" width="30" height="30"><span>Plataforma Inteligente<small>de Gestão de Projetos</small></span></div>
-        <div class="sidebar-brand-sub" id="sidebar-brand-sub" style="color:rgba(255,255,255,.45);">UNESCO · DIMA · 218BRA2001</div>
+        <div class="sidebar-brand-sub" id="sidebar-brand-sub" style="color:var(--sb-tx-3);">UNESCO · DIMA · 218BRA2001</div>
       </div>
 
       <div class="sidebar-lang">
@@ -480,6 +504,16 @@ function gerarLayout(tituloPagina, paginaAtiva) {
                     style="width:16px;height:16px;margin:0 1px;accent-color:#1F4E2C;cursor:pointer;flex:none">
                   Gráficos nos números do topo
                 </label>
+                <div style="display:flex;align-items:center;gap:12px;padding:10px 14px 4px;color:#3c4043;font-size:13px">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#5f6368" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>
+                  </svg>
+                  <span id="um-menu-cor-rot">Cor do menu lateral</span>
+                </div>
+                <div class="sb-cores" role="group" aria-labelledby="um-menu-cor-rot">
+                  ${DIMA_MENU_CORES.map(c => `<button type="button" class="sb-cor" data-cor="${c.id}" title="${c.nome}" aria-label="${c.nome}"
+                    aria-pressed="${_dimaMenuCor() === c.id}" style="background:${c.amostra}" onclick="dimaMenuCor('${c.id}')"></button>`).join('')}
+                </div>
               </div>
               <div style="border-top:1px solid #efefef"></div>
               <div style="padding:6px 8px">
@@ -525,11 +559,11 @@ async function trocarIdioma(lang) {
   location.reload();
 }
 
-// Logos do topo (Dados do sistema) sobre o verde do menu: versão para fundo escuro (js/logos.js).
+// Logos do topo (Dados do sistema) sobre o menu: versão para fundo escuro, ou clara no menu Claro (js/logos.js).
 function _dimaLogosSidebar(topo) {
   if (!window.DimaLogos || !topo || !topo.length) return '';
-  const sep = '<div style="width:1px;height:26px;background:rgba(255,255,255,.25);flex-shrink:0"></div>';
-  return DimaLogos.lista(topo, 'escuro', { altura: 30, estilo: 'max-width:120px' }).join(sep);
+  const sep = '<div style="width:1px;height:26px;background:var(--sb-borda);flex-shrink:0"></div>';
+  return DimaLogos.lista(topo, _dimaMenuCor() === 'claro' ? 'claro' : 'escuro', { altura: 30, estilo: 'max-width:120px' }).join(sep);
 }
 
 async function carregarLogosSidebar() {

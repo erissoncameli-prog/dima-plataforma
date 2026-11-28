@@ -242,6 +242,7 @@
     btn.innerHTML = sim ? `<span class="en-giro" aria-hidden="true"></span><span>${t(chave)}</span>` : `<span data-t="${btn.id === 'en-entrar' ? 'btn' : 'ped_btn'}">${t(btn.id === 'en-entrar' ? 'btn' : 'ped_btn')}</span>`
   }
   function irDestino(deveTrocar) {
+    ls.gravar('dima_menu_trilho', '1') // todo login começa com o menu lateral recolhido (a pessoa expande se quiser)
     const destino = deveTrocar ? 'pages/trocar-senha.html' : (ls.ler('dima_redirect') || 'pages/dashboard.html')
     try { localStorage.removeItem('dima_redirect') } catch (e) {}
     window.location.replace(destino)
