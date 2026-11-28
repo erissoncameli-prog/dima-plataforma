@@ -561,6 +561,7 @@ const AJUDA = {
           'Quando as duas terminam, o produto fica Aprovado: nasce o lançamento a pagar no Financeiro e sai o e-mail de aprovação à UNESCO.',
           'Quem confere é designado pelo super_admin (botão "Quem confere"): uma titular e reservas para cada conferência. Quem fez a avaliação técnica nunca confere o mesmo produto; nesse caso a tarefa vai para a reserva.',
           'A conferente recebe uma tarefa e pode devolver o produto à avaliação técnica, escrevendo o motivo. O responsável da atividade é avisado e avalia de novo.',
+          'Na janela da conferência, "Pedir sugestão à IA" lê o relatório, os documentos e a nota técnica e sugere os indicadores e valores (Matriz) ou o marcador e a contagem por sexo (gênero), mostrando o trecho do arquivo que sustenta cada sugestão. "Usar a sugestão" só preenche os campos: você revisa e conclui. A IA não deduz o sexo pelo nome; sem contagem escrita no documento, você informa. CPF, CNPJ, e-mail e telefone são tirados antes do envio ao Claude (Anthropic). Arquivo escaneado (imagem) não é lido: a janela avisa.',
           'Produtos aprovados antes da conferência existir não ficam presos. O botão "Completar histórico" lista os que ainda não têm Matriz e gênero conferidos, para preencher sem mudar a situação nem o pagamento.',
         ]},
         { titulo: 'Quem registra e quem avalia', itens: [

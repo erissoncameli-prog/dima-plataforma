@@ -1,0 +1,25 @@
+-- ROPA: conferência da coordenação dos produtos + sugestão por IA (Edge Function sugerir-conferencia)
+insert into public.lgpd_tratamentos (codigo, nome, modulo, finalidade, controlador, operadores, base_legal, base_legal_detalhe,
+  categorias_titulares, categorias_dados, dado_sensivel, dado_de_menor, tabelas, compartilhamento, transferencia_internacional,
+  retencao_prazo, retencao_criterio, medidas_seguranca, ativo)
+select 'TRAT-013',
+  'Conferência da coordenação dos produtos (Matriz e gênero) com sugestão por IA',
+  'produtos',
+  'Conferir, antes do pagamento, a contribuição de cada produto entregue para a Matriz de Resultados e o marcador de gênero, com o número de pessoas alcançadas por sexo, para a prestação de contas do projeto. A IA lê os arquivos da entrega e sugere; a conferente decide.',
+  'SEMA/AC',
+  'Supabase (banco, armazenamento e funções); Anthropic (lê o texto dos arquivos da entrega para a sugestão, sem guardar para treino); Vercel (hospedagem)',
+  'art7_iii_politica_publica',
+  'Art. 7º, III (execução de políticas públicas — monitoramento dos resultados do Projeto 218BRA2001) e art. 46 (segurança). Não usa consentimento.',
+  array['servidores da coordenação que conferem os produtos', 'participantes de oficinas e eventos citados nos arquivos da entrega'],
+  array['identificação de quem conferiu (por id), data e hora', 'número de pessoas alcançadas por sexo (só totais, sem identificar ninguém)',
+        'texto dos arquivos da entrega enviado à IA (pode conter nomes de participantes de listas de presença)',
+        'sugestão da IA e se foi usada'],
+  false, false,
+  array['produto_conferentes', 'entrega_conferencias'],
+  'Anthropic recebe o texto dos arquivos da entrega com CPF, CNPJ, e-mail e telefone retirados antes do envio; nomes de participantes podem seguir no texto. A IA é instruída a nunca deduzir o sexo pelo nome. O registro da conferência fica no banco, visível à coordenação e às conferentes.',
+  'Supabase/Vercel/Anthropic (art. 33) — pendência geral do DIMA',
+  null,
+  'Guardado com o processo do contrato até o encerramento do projeto e a prestação de contas; revisar prazo com o Encarregado. O texto dos arquivos não é guardado pela plataforma depois da sugestão.',
+  'Escrita só por funções do banco (sem policy nem grant de escrita); só quem foi designado e não fez a avaliação técnica confere ou pede a sugestão; registro só de inclusão; redação de CPF/CNPJ/e-mail/telefone antes do envio à IA.',
+  true
+where not exists (select 1 from public.lgpd_tratamentos where codigo = 'TRAT-013');

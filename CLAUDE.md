@@ -1276,8 +1276,13 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   reabre. Registro em `entrega_conferencias` (só inclusão; refazer = linha nova, a anterior `ativo=false`; sem leitura direta — `fn_conf_fila`,
   `fn_conf_detalhe`, `fn_conf_resumo`). Entregas aprovadas antes: **conferência retroativa** (mesma função; não muda situação nem pagamento),
   fila "Completar histórico". Contrato com produto em conferência não encerra. Tela: `js/produtos-conferencia.js` (`ConfProd`, carregado
-  **antes** de `js/produtos.js`), janelas `#modal-conf`, `#modal-conf-hist`, `#modal-conf-quem`; token `--pr-conf`. Campos `ia_sugestao`/
-  `ia_uso` reservados para a sugestão por IA (fase seguinte). Situação nova em outra tela ⇒ rótulo "Em conferência".
+  **antes** de `js/produtos.js`), janelas `#modal-conf`, `#modal-conf-hist`, `#modal-conf-quem`; token `--pr-conf`. Situação nova em outra tela ⇒ rótulo "Em conferência".
+  **Sugestão por IA** (Edge Function `sugerir-conferencia`, `claude-opus-5-5`, structured output + `fallbacks: 'default'`; ROPA TRAT-013):
+  só quem pode conferir a parte pede (`fn_conf_detalhe` com o cliente da pessoa); lê relatório, documentos e nota técnica (PDF por unpdf,
+  .docx, .xlsx, texto; até 60 mil caracteres por arquivo, 160 mil no total — o que não leu ou cortou volta em `nao_lidos`/`lidos.cortado`
+  e a tela mostra), tira CPF/CNPJ/e-mail/telefone, e devolve indicadores (só ids da Matriz, com trecho e arquivo) ou marcador + pessoas por
+  sexo. **Nunca deduz sexo pelo nome** (só contagem escrita ou coluna de sexo). A IA não grava nada: "Usar a sugestão" preenche os campos,
+  a conferente revisa; a conclusão guarda `ia_sugestao` (sem o texto dos arquivos) e `ia_uso` (`aceita`|`alterada`|`descartada`|`sem_ia`).
 - A **Matriz** é aberta a todos e não lê a entrega direto: `vw_matriz_progresso` testa "entrega aprovada" por `fn_entrega_aprovada()`
   (SECURITY DEFINER) e Matriz/Visão Geral leem a contribuição por `vw_matriz_contribuicoes` (dono postgres, só SELECT; expõe só
   nº, data, situação e tipo da entrega). Nunca embutir `contratos_produtos_entregas(...)` em consulta de tela aberta a todos.
@@ -2049,6 +2054,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 | `analisar-tdr` | Análise IA de TDR submetido, lendo o texto da revisão vigente do documento (sem documento, o .docx); a fase sai de `fn_tdr_fase_agente` | ❌ |
 | `corrigir-tdr` | Pede correções à IA e grava como **propostas pendentes** no documento do TDR (`fn_tdr_doc_propor_agente`); nunca altera o TDR | ❌ |
 | `sugerir-correcoes-tdr` | Sugestões de melhoria de TDR | ❌ |
+| `sugerir-conferencia` | Conferência da coordenação dos produtos: lê os arquivos da entrega (sem CPF/CNPJ/e-mail/telefone) e sugere indicadores da Matriz ou marcador de gênero + pessoas por sexo; só sugere, nada grava; só quem pode conferir a parte | ✅ |
 | `traduzir-contrato` | Tradução de contrato PT→EN | ❌ |
 | `enviar-email-tarefa` | E-mails do Painel de Tarefas (atribuição, prazo, comentário, subtarefa, revisão, reunião .ics, edital) chamados pela tela; `{acao:'drenar'}` (cron `tarefas-emails`) envia a fila `tarefa_email_fila` das tarefas criadas pelo sistema | ✅ |
 | `enviar-email-viagem` | Notificação de viagem aprovada | ✅ |

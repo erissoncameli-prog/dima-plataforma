@@ -126,7 +126,8 @@ var ConfProd=(function(){
     det=r.data;
     var ultimo=(det.conferencias||[]).find(function(k){return k.ativo&&k.decisao==='concluida'&&k.parte===parte;});
     estado={itens:[],sem:!!(ultimo&&ultimo.sem_contribuicao),just:ultimo?(ultimo.justificativa||''):'',obs:'',
-      marc:ultimo?ultimo.marcador:null,alcanca:null,pes:{m:'',h:'',o:'',n:''},devolver:false,motivo:''};
+      marc:ultimo?ultimo.marcador:null,alcanca:null,pes:{m:'',h:'',o:'',n:''},devolver:false,motivo:'',
+      ia:null,iaErro:'',iaCarregando:false,iaSnap:null,iaFechada:false};
     if(parte==='matriz'){
       estado.itens=(det.contribuicoes||[]).filter(function(c){return c.status!=='cancelado';}).map(function(c){
         return {contrib_id:c.id,matriz_item_id:c.matriz_item_id,valor:c.valor,status:c.status==='pendente'?'':c.status,
@@ -167,6 +168,7 @@ var ConfProd=(function(){
       +'</div>';
     if(retro)h+='<p class="pr-cf-aviso">'+prIc('relogio','p')+'<span><b>Conferência retroativa.</b> Este produto já foi aprovado antes da conferência existir. Registrar aqui completa a Matriz e o gênero; não muda a situação nem o pagamento.</span></p>';
     if(soLer)h+='<p class="pr-cf-aviso er">'+prIc('cadeado','p')+'<span>'+esc(bloq)+' Você pode ver, mas não registrar.</span></p>';
+    if(!soLer&&!estado.iaFechada)h+=htmlIA();
     h+='<div class="pr-cf-sec"><h3>Arquivos da entrega</h3>'+docsHtml()+'</div>';
     h+=parteAtual==='matriz'?htmlMatriz(soLer):htmlGenero(soLer);
     h+=htmlHistorico();
@@ -234,6 +236,102 @@ var ConfProd=(function(){
       +'<div class="pr-cf-sec"><h3>Pessoas alcançadas por sexo</h3>'+pes+'</div>'
       +'<div class="pr-cf-sec"><label class="campo" for="cf-obs">Observação (opcional)</label>'
       +'<textarea id="cf-obs"'+dis+' oninput="ConfProd.campo(\'obs\',this.value)">'+esc(estado.obs)+'</textarea></div>';
+  }
+
+  // ── sugestão por IA (Edge Function sugerir-conferencia) ───────────────────
+  // A IA só sugere: "Usar a sugestão" preenche os campos, a conferente revisa e conclui.
+  var CONF_NOME={alta:'confiança alta',media:'confiança média',baixa:'confiança baixa'};
+  function htmlIA(){
+    var cab='<div class="pr-ia-cab"><span class="pr-pill pr-p-ia">'+prIc('ia','p')+'Sugestão da IA</span>';
+    if(estado.iaCarregando)return '<div class="pr-ia" aria-live="polite">'+cab+'</div><p class="pr-conf-txt"><span class="pr-spin pr-spin-in"></span> A IA está lendo os arquivos da entrega. Isso leva até um minuto.</p></div>';
+    if(!estado.ia){
+      return '<div class="pr-ia">'+cab+'<button type="button" class="btn btn-sm btn-secondary" onclick="ConfProd.pedirIA()">'+prIc('ia','p')+'Pedir sugestão à IA</button></div>'
+        +(estado.iaErro?'<p class="pr-cf-aviso er">'+prIc('alerta','p')+'<span>'+esc(estado.iaErro)+'</span></p>':'')
+        +'<p class="pr-conf-motivo">A IA lê o relatório, os documentos e a nota técnica e sugere '
+        +(parteAtual==='matriz'?'os indicadores e os valores':'o marcador e a contagem por sexo')
+        +'. Você revisa e decide. CPF, CNPJ, e-mail e telefone são tirados antes do envio ao Claude (Anthropic).</p></div>';
+    }
+    var s=estado.ia.sugestao||{}, h='<div class="pr-ia" aria-live="polite">'+cab
+      +'<span class="pr-conf-motivo">'+(estado.iaSnap?'Sugestão aplicada nos campos abaixo':'Leu '+estado.ia.lidos.length+' arquivo(s)')+'</span></div>';
+    if(parteAtual==='matriz'){
+      if(s.nao_contribui)h+='<p class="pr-conf-txt"><b>Não contribui para a Matriz.</b> '+esc(s.justificativa_nao_contribui||'')+'</p>';
+      h+=(s.indicadores||[]).map(function(x){
+        return '<div class="pr-ia-item"><div class="min0"><span class="pr-cf-cod">'+esc(codigo(x.matriz_item_id))+'</span> '+esc(indTexto(x.matriz_item_id))
+          +' — <b class="mono">'+esc(String(x.valor))+'</b> <span class="pr-ia-conf c-'+esc(x.confianca)+'">'+esc(CONF_NOME[x.confianca]||'')+'</span>'
+          +(x.evidencia?'<q>'+esc(x.evidencia)+'</q>':'')+(x.arquivo?'<small>'+esc(x.arquivo)+'</small>':'')+'</div></div>';
+      }).join('');
+    } else {
+      var m=MARC[s.marcador]||['?','—'];
+      h+='<div class="pr-ia-item"><div class="min0">Marcador <b>'+esc(String(s.marcador))+' — '+esc(m[1])+'</b>. '+esc(s.justificativa||'')
+        +(s.evidencia?'<q>'+esc(s.evidencia)+'</q>':'')+'</div></div>';
+      h+='<div class="pr-ia-item"><div class="min0">'+(s.pessoas
+        ?'Pessoas: <b class="mono">'+s.pessoas.mulheres+'</b> mulheres, <b class="mono">'+s.pessoas.homens+'</b> homens'
+          +(s.pessoas.outro?', <b class="mono">'+s.pessoas.outro+'</b> outro':'')+(s.pessoas.nao_informado?', <b class="mono">'+s.pessoas.nao_informado+'</b> não informado':'')
+          +(s.pessoas.fonte?'<small>'+esc(s.pessoas.fonte)+'</small>':'')
+        :'Pessoas por sexo: a IA não encontrou a contagem escrita nos arquivos.')
+        +(s.observacao_pessoas?'<small>'+esc(s.observacao_pessoas)+'</small>':'')+'</div></div>';
+    }
+    if(s.resumo)h+='<p class="pr-conf-txt">'+esc(s.resumo)+'</p>';
+    var nl=estado.ia.nao_lidos||[], cort=(estado.ia.lidos||[]).filter(function(l){return l.cortado;});
+    if(nl.length)h+='<p class="pr-conf-motivo">Não lidos: '+nl.map(function(x){return esc(x.nome)+' ('+esc(x.motivo)+')';}).join('; ')+'. Confira esses arquivos você mesma(o).</p>';
+    if(cort.length)h+='<p class="pr-conf-motivo">Lido só o começo de: '+cort.map(function(x){return esc(x.nome);}).join(', ')+' (arquivo muito longo).</p>';
+    if(!estado.iaSnap)h+='<div class="pr-ia-ac"><button type="button" class="btn btn-sm btn-primary" onclick="ConfProd.usarIA()">'+prIc('check','p')+'Usar a sugestão</button>'
+      +'<button type="button" class="btn btn-sm btn-secondary" onclick="ConfProd.descartarIA()">Descartar</button></div>';
+    return h+'</div>';
+  }
+  function indTexto(id){var i=(det.indicadores||[]).find(function(x){return x.id===id;});return i?i.indicador:'(indicador)';}
+
+  async function pedirIA(){
+    estado.iaCarregando=true;estado.iaErro='';desenharMantendo();
+    try{
+      var s=await db.auth.getSession(), tk=s&&s.data&&s.data.session&&s.data.session.access_token||'';
+      var r=await fetch(SUPABASE_URL+'/functions/v1/sugerir-conferencia',{method:'POST',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk,'apikey':SUPABASE_ANON_KEY},
+        body:JSON.stringify({entrega_id:det.entrega.id,parte:parteAtual})});
+      var j=await r.json().catch(function(){return {};});
+      if(!r.ok||!j.ok){estado.iaErro=(j&&j.erro)||'Não foi possível gerar a sugestão agora.';}
+      else estado.ia=j;
+    }catch(e){estado.iaErro='Sem conexão com o servidor. Tente de novo.';}
+    estado.iaCarregando=false;
+    if($('modal-conf')&&$('modal-conf').classList.contains('aberto'))desenharMantendo();
+  }
+
+  function usarIA(){
+    var s=estado.ia&&estado.ia.sugestao;if(!s)return;
+    if(parteAtual==='matriz'){
+      var sugIds={};(s.indicadores||[]).forEach(function(x){sugIds[x.matriz_item_id]=x;});
+      // os já ligados: confirma com o valor sugerido ou rejeita o que a IA não sustentou
+      estado.itens.forEach(function(it){
+        var x=sugIds[it.matriz_item_id];
+        if(x){it.status='confirmado';it.valor=x.valor;delete sugIds[it.matriz_item_id];}
+        else if(!it.novo)it.status='rejeitado';
+      });
+      Object.keys(sugIds).forEach(function(id){
+        var x=sugIds[id], ind=(det.indicadores||[]).find(function(i){return i.id===id;})||{};
+        estado.itens.push({matriz_item_id:id,valor:x.valor,status:'confirmado',novo:true,indicador:ind.indicador,unidade:ind.unidade,origem:'Sugerido pela IA'});
+      });
+      estado.sem=!!s.nao_contribui&&!(s.indicadores||[]).length;
+      if(estado.sem)estado.just=s.justificativa_nao_contribui||'';
+    } else {
+      estado.marc=s.marcador;estado.just=s.justificativa||'';
+      if(s.pessoas){estado.alcanca=true;estado.pes={m:s.pessoas.mulheres,h:s.pessoas.homens,o:s.pessoas.outro||0,n:s.pessoas.nao_informado||0};}
+    }
+    estado.iaSnap=retrato();
+    desenharMantendo();
+    toast('Sugestão aplicada. Revise antes de concluir.','info');
+  }
+  function descartarIA(){estado.iaFechada=true;desenharMantendo();}
+
+  // O que a conferente decidiu, para saber se aceitou a sugestão como veio ou mudou
+  function retrato(){
+    if(parteAtual==='matriz')return JSON.stringify({sem:!!estado.sem,itens:estado.itens.map(function(it){
+      return [it.matriz_item_id,it.status,it.status==='confirmado'?Number(it.valor):null];}).sort()});
+    return JSON.stringify({m:Number(estado.marc),p:['m','h','o','n'].map(function(k){return String(estado.pes[k]);})});
+  }
+  function iaUso(){
+    if(!estado.ia)return 'sem_ia';
+    if(!estado.iaSnap)return 'descartada';
+    return retrato()===estado.iaSnap?'aceita':'alterada';
   }
 
   function htmlHistorico(){
@@ -333,13 +431,17 @@ var ConfProd=(function(){
     if(parteAtual==='matriz'){
       dados={itens:estado.itens.filter(function(it){return it.contrib_id||it.status==='confirmado';}).map(function(it){
           return {contrib_id:it.contrib_id||null,matriz_item_id:it.matriz_item_id,valor:it.valor===''?null:Number(it.valor),status:it.status};}),
-        sem_contribuicao:!!estado.sem,justificativa:estado.sem?estado.just:null,observacao:estado.obs||null,ia_uso:'sem_ia'};
+        sem_contribuicao:!!estado.sem,justificativa:estado.sem?estado.just:null,observacao:estado.obs||null};
     } else {
       var vals=det.valores_pessoas||[], comPes=vals.length||estado.alcanca;
-      dados={marcador:estado.marc,justificativa:estado.just,observacao:estado.obs||null,ia_uso:'sem_ia',
+      dados={marcador:estado.marc,justificativa:estado.just,observacao:estado.obs||null,
         pessoas:comPes?{mulheres:estado.pes.m===''?null:Number(estado.pes.m),homens:estado.pes.h===''?null:Number(estado.pes.h),
                         outro:Number(estado.pes.o||0),nao_informado:Number(estado.pes.n||0)}:null};
     }
+    // sugestão da IA guardada com a conferência (sem o texto dos arquivos): o que sugeriu e se foi usada
+    dados.ia_uso=iaUso();
+    dados.ia_sugestao=estado.ia?{sugestao:estado.ia.sugestao,modelo:estado.ia.modelo,gerada_em:estado.ia.gerada_em,
+      lidos:(estado.ia.lidos||[]).map(function(l){return l.nome;}),nao_lidos:(estado.ia.nao_lidos||[]).map(function(l){return l.nome;})}:null;
     enviando=true;var b=$('cf-btn-ok');if(b){b.disabled=true;b.textContent='Gravando…';}
     try{
       var r=await db.rpc('fn_conf_concluir',{p_entrega:det.entrega.id,p_parte:parteAtual,p_dados:dados});
@@ -456,5 +558,5 @@ var ConfProd=(function(){
 
   return {iniciar:iniciar,recarregar:recarregar,minhasNoTopo:minhasNoTopo,possoNoProduto:possoNoProduto,chipsProduto:chipsProduto,
     blocoProduto:blocoProduto,abrir:abrir,mItem:mItem,mTirar:mTirar,mIncluir:mIncluir,mSem:mSem,campo:campo,pes:pes,
-    concluir:concluir,devolverAbrir:devolverAbrir,devolver:devolver,abrirHistorico:abrirHistorico,abrirQuem:abrirQuem,designar:designar};
+    concluir:concluir,devolverAbrir:devolverAbrir,pedirIA:pedirIA,usarIA:usarIA,descartarIA:descartarIA,devolver:devolver,abrirHistorico:abrirHistorico,abrirQuem:abrirQuem,designar:designar};
 })();

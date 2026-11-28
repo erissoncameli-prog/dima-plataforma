@@ -94,6 +94,19 @@ const larguraOk = async (pg, nome) => {
       pg.on('pageerror', e => problemas.push(`${nome}: erro na página: ${e.message}`))
       await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
       await pg.route(/cdn\.jsdelivr\.net\/npm\/xlsx|cdnjs\.cloudflare\.com|fonts\.(googleapis|gstatic)\.com|unpkg\.com/, r => r.fulfill({ body: '' }))
+      // Edge Function sugerir-conferencia simulada (nada vai à Anthropic no teste)
+      await pg.route(/functions\/v1\/sugerir-conferencia/, r => {
+        const parte = JSON.parse(r.request().postData() || '{}').parte
+        const lidos = [{ nome: 'Relatório da oficina.pdf', caracteres: 18000, cortado: false }, { nome: 'Nota técnica 12.pdf', caracteres: 4000, cortado: false }]
+        const nao_lidos = [{ nome: 'lista.pdf', motivo: 'sem texto legível (imagem, foto ou PDF escaneado)' }]
+        const sugestao = parte === 'matriz'
+          ? { indicadores: [{ matriz_item_id: 'mi-1', valor: 38, confianca: 'alta', evidencia: 'participaram 38 moradores das comunidades', arquivo: 'Relatório da oficina.pdf, p. 3' },
+              { matriz_item_id: 'mi-2', valor: 38, confianca: 'baixa', evidencia: 'a oficina incluiu um módulo de educação ambiental', arquivo: 'Relatório da oficina.pdf, p. 7' }],
+              nao_contribui: false, justificativa_nao_contribui: '', resumo: 'A oficina formou 38 pessoas em turismo comunitário.' }
+          : { marcador: 2, justificativa: 'Vagas reservadas para mulheres e módulo sobre renda das mulheres.', evidencia: 'metade das vagas reservada para mulheres',
+              pessoas: { mulheres: 22, homens: 16, outro: 0, nao_informado: 0, fonte: 'Relatório da oficina.pdf, p. 3' }, observacao_pessoas: '', resumo: 'Produto com foco relevante em mulheres.' }
+        r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, parte, sugestao, lidos, nao_lidos, modelo: 'claude-opus-5-5', gerada_em: new Date().toISOString() }) })
+      })
       await pg.addInitScript(t => { try { localStorage.setItem('dima_ultima_atividade', String(Date.now())); localStorage.setItem('diag_tema', t); localStorage.setItem('siguc_guia_plataforma', '{"visto":true}') } catch (e) {} }, tema)
       await pg.goto(`${BASE}/pages/produtos.html`)
       await pg.waitForSelector('.pr-pc', { timeout: 15000 })
@@ -138,6 +151,17 @@ const larguraOk = async (pg, nome) => {
       await pg.click('#cf-btn-dev'); await pg.waitForSelector('#cf-motivo')
       await pg.keyboard.press('Escape'); await pg.waitForTimeout(150)
 
+      // IA na Matriz: pedir, usar → confirma o ligado (38) e inclui o sugerido (mi-2)
+      await pg.evaluate(() => ConfProd.abrir('ent-1', 'matriz')); await pg.waitForSelector('#modal-conf.aberto .pr-ia button')
+      await pg.click('.pr-ia button'); await pg.waitForSelector('.pr-ia-ac .btn-primary', { timeout: 8000 })
+      await larguraOk(pg, nome + ' ia-matriz')
+      await pg.screenshot({ path: path.join(SAIDA, `ia-matriz-${nome}.png`) })
+      await pg.click('.pr-ia-ac .btn-primary')
+      const mi = await pg.evaluate(() => ({ n: document.querySelectorAll('#cf-body .pr-cf-ind').length, conf: document.querySelectorAll('#cf-body .sel-ok').length,
+        dis: document.getElementById('cf-btn-ok').disabled }))
+      if (mi.n !== 2 || mi.conf !== 2 || mi.dis) problemas.push(`${nome}: IA na Matriz não aplicou: ${JSON.stringify(mi)}`)
+      await pg.keyboard.press('Escape'); await pg.waitForTimeout(150)
+
       // Gênero (abre direto): soma tem de bater com 38
       await pg.evaluate(() => ConfProd.abrir('ent-1', 'genero')); await pg.waitForSelector('#modal-conf.aberto [name=cf-marc]')
       await pg.check('[name=cf-marc][value="2"]'); await pg.fill('#cf-just', 'Oficina com vagas reservadas para mulheres.')
@@ -149,7 +173,20 @@ const larguraOk = async (pg, nome) => {
       if (g1.dis || !/bate com/.test(g1.st)) problemas.push(`${nome}: gênero com soma certa continua bloqueado: ${JSON.stringify(g1)}`)
       await larguraOk(pg, nome + ' genero')
       await pg.screenshot({ path: path.join(SAIDA, `genero-${nome}.png`) })
-      await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(150)
+      await pg.keyboard.press('Escape'); await pg.waitForTimeout(150)
+
+      // IA no gênero: usar a sugestão e concluir → a conferência leva ia_uso 'aceita' e a sugestão
+      await pg.evaluate(() => ConfProd.abrir('ent-1', 'genero')); await pg.waitForSelector('#modal-conf.aberto .pr-ia button')
+      await pg.click('.pr-ia button'); await pg.waitForSelector('.pr-ia-ac .btn-primary', { timeout: 8000 })
+      await pg.screenshot({ path: path.join(SAIDA, `ia-genero-${nome}.png`) })
+      await pg.click('.pr-ia-ac .btn-primary')
+      const gi = await pg.evaluate(() => ({ tot: document.getElementById('cf-tot').textContent, dis: document.getElementById('cf-btn-ok').disabled }))
+      if (gi.tot !== '38' || gi.dis) problemas.push(`${nome}: IA no gênero não aplicou: ${JSON.stringify(gi)}`)
+      await pg.click('#cf-btn-ok'); await pg.waitForTimeout(400)
+      const env = await pg.evaluate(() => (window.__RPCS.filter(r => r.nome === 'fn_conf_concluir').pop() || {}).args)
+      if (!env || env.p_dados.ia_uso !== 'aceita' || !env.p_dados.ia_sugestao || env.p_dados.pessoas.mulheres !== 22)
+        problemas.push(`${nome}: conclusão sem a sugestão da IA: ${JSON.stringify(env && env.p_dados)}`)
+      await pg.keyboard.press('Escape'); await pg.waitForTimeout(150)
 
       // histórico e quem confere
       await pg.evaluate(() => ConfProd.abrirHistorico()); await pg.waitForSelector('#modal-conf-hist .pr-cfh-item')
