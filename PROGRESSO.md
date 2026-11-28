@@ -5,6 +5,11 @@
 
 ## Estado atual — 28/11/2026
 
+- **TDR — construção do documento com rastro (28/11, noite): só planejado.** Especificação em `docs/tdr/plano-construcao.md`
+  (abordagem A: editor por seções na plataforma + revisões/propostas/comentários imutáveis no banco + ida e volta do .docx).
+  Decisões D1–D5 tomadas pelo dono. **Falta:** o dono enviar um TDR modelo (trava a Fase 2); começar pela Fase 0 (saneamento do
+  fluxo de fases — 8 TDRs com status legado `enviado_unesco`, devolução sem motivo no banco, arquivo sobrescrito sem rastro).
+
 - **Mini gráficos nos números do topo (28/11, noite), na main:** fases 1–3 em 15 telas, cada quadro com gráfico + frase de leitura
   (`js/kpi-graficos.js`; regras no CLAUDE.md). Desligar tudo: botão **"Gráficos"** acima dos números de cada tela ou a caixa
   "Gráficos nos números do topo" no menu do usuário (os dois sincronizados).
