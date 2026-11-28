@@ -18,7 +18,7 @@ const MON_ATUALIZA_MS = 5 * 60 * 1000
 
 const _mon = {
   alertas: [], focos: [], coletas: null, erro: null,
-  alOn: false, foOn: false, diasAl: 7, diasFo: 3,
+  alOn: false, foOn: false, diasAl: 30, diasFo: 3,   // DETER sai com ~10 dias de atraso no INPE
   layerAl: null, layerFo: null, rendFo: null,
   em: null, timer: null, relogio: null, carregando: false,
 }
@@ -51,7 +51,7 @@ function monPainelHTML() {
   return `
   <div class="mon-sec">
     <label class="mon-liga"><input type="checkbox" id="mon-al" onchange="monLigar('al', this.checked)"> <b>Alertas de desmatamento (DETER)</b></label>
-    <div class="mon-lin">Últimos <select id="mon-al-dias" onchange="monDias('al', this.value)">${[7, 15, 30, 90].map(d => `<option value="${d}"${d === 7 ? ' selected' : ''}>${d} dias</option>`).join('')}</select></div>
+    <div class="mon-lin">Últimos <select id="mon-al-dias" onchange="monDias('al', this.value)">${[7, 15, 30, 90].map(d => `<option value="${d}"${d === 30 ? ' selected' : ''}>${d} dias</option>`).join('')}</select> <span class="mon-nota">pela data da imagem; o INPE publica com cerca de 10 dias de atraso</span></div>
     <div class="mon-filtros" aria-label="Severidade">${Object.keys(MON_ROT_SEV).map(k => chk('data-mon-sev', k, MON_ROT_SEV[k], MON_COR_SEV[k])).join('')}</div>
     <div class="mon-filtros" aria-label="Tipo">${Object.keys(MON_ROT_TIPO).map(k => chk('data-mon-tipo', k, MON_ROT_TIPO[k], MON_COR_TIPO[k])).join('')}</div>
   </div>
