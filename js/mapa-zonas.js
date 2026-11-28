@@ -66,7 +66,6 @@ const ZONA_META = {
 
 let _zonasGeojson = null, _zonasLayer = null, _zonasAtivo = false, _zonasOpacity = 0.35, _zonasFiltroUC = 'todas'
 
-function _zonaEsc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) }
 function _zonaMeta(cod) { return ZONA_META[cod] || { nome: cod, cor: '#6b7280' } }
 
 async function _zonasCarregar() {
@@ -106,7 +105,7 @@ function _zonasConstruirPainel() {
   const sel = document.getElementById('zonas-sel-uc')
   if (sel) {
     const ucs = [...new Set(feats.map(f => f.properties.uc_nome).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
-    sel.innerHTML = '<option value="todas">Todas as UCs com zoneamento</option>' + ucs.map(u => `<option value="${_zonaEsc(u)}">${_zonaEsc(u)}</option>`).join('')
+    sel.innerHTML = '<option value="todas">Todas as UCs com zoneamento</option>' + ucs.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join('')
     sel.value = _zonasFiltroUC
   }
   const lista = document.getElementById('zonas-tipos-lista')
@@ -114,10 +113,10 @@ function _zonasConstruirPainel() {
     const cods = [...new Set(feats.map(f => f.properties.zona_codigo).filter(Boolean))]
     lista.innerHTML = cods.map(cod => {
       const m = _zonaMeta(cod), n = feats.filter(f => f.properties.zona_codigo === cod).length
-      return `<label class="uc-filtro-label" title="${_zonaEsc(m.descricao || '')}">
-        <input type="checkbox" checked data-zona-tipo="${_zonaEsc(cod)}" style="accent-color:${m.cor};width:12px;height:12px;cursor:pointer" onchange="zonasRenderizar()">
+      return `<label class="uc-filtro-label" title="${esc(m.descricao || '')}">
+        <input type="checkbox" checked data-zona-tipo="${esc(cod)}" style="accent-color:${m.cor};width:12px;height:12px;cursor:pointer" onchange="zonasRenderizar()">
         <span style="width:12px;height:12px;border-radius:2px;background:${m.cor};flex-shrink:0"></span>
-        <span style="flex:1">${_zonaEsc(cod)} — ${_zonaEsc(m.nome)}</span>
+        <span style="flex:1">${esc(cod)} — ${esc(m.nome)}</span>
         <span style="font-size:9px;color:var(--cinza-400)">${n}</span></label>`
     }).join('')
   }
@@ -134,16 +133,16 @@ function zonasAlterarOpacidade(v) {
 function _zonaPopupHTML(p) {
   const m = _zonaMeta(p.zona_codigo)
   const ha = p.hectares ? Number(String(p.hectares).replace(',', '.')).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : null
-  const lista = (tit, itens, cor) => itens && itens.length ? `<div class="zona-pop-sec"><div class="zona-pop-tit" style="color:${cor}">${tit}</div><ul>${itens.map(i => `<li>${_zonaEsc(i)}</li>`).join('')}</ul></div>` : ''
+  const lista = (tit, itens, cor) => itens && itens.length ? `<div class="zona-pop-sec"><div class="zona-pop-tit" style="color:${cor}">${tit}</div><ul>${itens.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>` : ''
   return `<div class="camada-popup"><div class="cp-layer">
-    <div class="cp-layer-nome"><span class="zona-pop-cor" style="background:${m.cor}"></span>${_zonaEsc(p.zona_codigo)} — ${_zonaEsc(p.zona_nome || m.nome)}</div>
-    <div class="cp-row"><strong>UC:</strong><span>${_zonaEsc(p.uc_nome)}</span></div>
+    <div class="cp-layer-nome"><span class="zona-pop-cor" style="background:${m.cor}"></span>${esc(p.zona_codigo)} — ${esc(p.zona_nome || m.nome)}</div>
+    <div class="cp-row"><strong>UC:</strong><span>${esc(p.uc_nome)}</span></div>
     ${ha ? `<div class="cp-row"><strong>Área:</strong><span>${ha} ha</span></div>` : ''}
-    ${p.zoneamento && p.zoneamento !== p.zona_codigo ? `<div class="cp-row"><strong>Identificador:</strong><span>${_zonaEsc(p.zoneamento)}</span></div>` : ''}
-    ${m.descricao ? `<div class="zona-pop-desc">${_zonaEsc(m.descricao)}</div>` : ''}
+    ${p.zoneamento && p.zoneamento !== p.zona_codigo ? `<div class="cp-row"><strong>Identificador:</strong><span>${esc(p.zoneamento)}</span></div>` : ''}
+    ${m.descricao ? `<div class="zona-pop-desc">${esc(m.descricao)}</div>` : ''}
     ${lista('Atividades permitidas', m.atividades, '#047857')}
     ${lista('Restrições', m.restricoes, '#B91C1C')}
-    ${m.base_legal ? `<div class="zona-pop-lei"><strong>Base legal:</strong> ${_zonaEsc(m.base_legal)}</div>` : ''}
+    ${m.base_legal ? `<div class="zona-pop-lei"><strong>Base legal:</strong> ${esc(m.base_legal)}</div>` : ''}
     <div class="zona-pop-lei">Resumo do zoneamento: o que vale é o Plano de Manejo da UC.</div>
   </div></div>`
 }

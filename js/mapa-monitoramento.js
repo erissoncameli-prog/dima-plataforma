@@ -23,7 +23,6 @@ const _mon = {
   em: null, timer: null, relogio: null, carregando: false,
 }
 
-const _monEsc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const _monN = (v, c = 0) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c })
 const _monDataHora = v => v ? new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Rio_Branco', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
 const _monData = v => { if (!v) return '—'; const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : _monDataHora(v) }
@@ -209,15 +208,15 @@ function _monLinha(r, v) { return v == null || v === '' ? '' : `<div class="cp-r
 
 function _monPopupAlerta(a) {
   return `<div class="camada-popup">
-    <div class="cp-header" style="background:${MON_COR_TIPO[a.tipo] || '#374151'}">${_monEsc(MON_ROT_TIPO[a.tipo] || a.tipo)} · ${_monEsc(MON_ROT_SEV[a.severidade] || a.severidade)}</div>
+    <div class="cp-header" style="background:${MON_COR_TIPO[a.tipo] || '#374151'}">${esc(MON_ROT_TIPO[a.tipo] || a.tipo)} · ${esc(MON_ROT_SEV[a.severidade] || a.severidade)}</div>
     <div class="cp-layer">
-      ${_monLinha('UC', _monEsc(a.uc_nome || 'Fora de UC'))}
-      ${_monLinha('Município', _monEsc(a.municipio))}
-      ${_monLinha('Fonte', _monEsc(MON_ROT_FONTE[a.fonte] || a.fonte))}
+      ${_monLinha('UC', esc(a.uc_nome || 'Fora de UC'))}
+      ${_monLinha('Município', esc(a.municipio))}
+      ${_monLinha('Fonte', esc(MON_ROT_FONTE[a.fonte] || a.fonte))}
       ${_monLinha('Data do evento', _monData(a.data_referencia))}
       ${a.area_ha ? _monLinha('Área', _monN(a.area_ha, 2) + ' ha') : ''}
       ${_monLinha('Coordenadas', `${Number(a.lat).toFixed(5)}, ${Number(a.lng).toFixed(5)}`)}
-      <button type="button" class="btn btn-primary mon-pop-btn" onclick="monAnalisar('${_monEsc(a.id)}')">Analisar o alerta</button>
+      <button type="button" class="btn btn-primary mon-pop-btn" onclick="monAnalisar('${esc(a.id)}')">Analisar o alerta</button>
     </div></div>`
 }
 
@@ -226,12 +225,12 @@ function _monPopupFoco(f) {
     <div class="cp-header" style="background:${MON_COR_FONTE[f.fonte] || '#ea580c'}">Foco de calor</div>
     <div class="cp-layer">
       ${_monLinha('Data e hora', _monDataHora(f.data_hora) + ' (Acre)')}
-      ${_monLinha('Fonte', _monEsc(MON_ROT_FONTE[f.fonte] || f.fonte))}
-      ${_monLinha('Satélite', _monEsc(f.satelite))}
+      ${_monLinha('Fonte', esc(MON_ROT_FONTE[f.fonte] || f.fonte))}
+      ${_monLinha('Satélite', esc(f.satelite))}
       ${f.frp != null ? _monLinha('Potência radiativa (FRP)', _monN(f.frp, 1) + ' MW') : ''}
-      ${_monLinha('Confiança', _monEsc(f.confianca))}
-      ${_monLinha('UC', _monEsc(f.uc_nome || 'Fora de UC'))}
-      ${_monLinha('Município', _monEsc(f.municipio))}
+      ${_monLinha('Confiança', esc(f.confianca))}
+      ${_monLinha('UC', esc(f.uc_nome || 'Fora de UC'))}
+      ${_monLinha('Município', esc(f.municipio))}
     </div></div>`
 }
 
@@ -256,15 +255,15 @@ function _monResumo() {
       ${num(_monN(dentroAl + dentroFo), 'dentro de UC')}
       ${num(_monN(al.length + fo.length - dentroAl - dentroFo), 'fora de UC')}
     </div>
-    ${porTipo.length || porFonte.length ? `<div class="mon-lista">${[...porTipo, ...porFonte].map(([r, n]) => `<span>${_monEsc(r)} <b>${_monN(n)}</b></span>`).join('')}</div>` : ''}
-    ${top.length ? `<div class="mon-rot">UCs mais atingidas</div><ol class="mon-top">${top.map(([n, v]) => `<li><span>${_monEsc(n)}</span><span>${v.al ? v.al + ' alerta(s)' : ''}${v.al && v.fo ? ' · ' : ''}${v.fo ? v.fo + ' foco(s)' : ''}</span></li>`).join('')}</ol>` : ''}
+    ${porTipo.length || porFonte.length ? `<div class="mon-lista">${[...porTipo, ...porFonte].map(([r, n]) => `<span>${esc(r)} <b>${_monN(n)}</b></span>`).join('')}</div>` : ''}
+    ${top.length ? `<div class="mon-rot">UCs mais atingidas</div><ol class="mon-top">${top.map(([n, v]) => `<li><span>${esc(n)}</span><span>${v.al ? v.al + ' alerta(s)' : ''}${v.al && v.fo ? ' · ' : ''}${v.fo ? v.fo + ' foco(s)' : ''}</span></li>`).join('')}</ol>` : ''}
     ${!al.length && !fo.length && !_mon.carregando ? `<p class="mon-vazio">Nada no período e nos filtros escolhidos.</p>` : ''}`
 }
 
-function monItensLegenda() {
+function monItensLegenda(qual) {   // qual: 'al' | 'fo' | nada = os dois
   const it = []
-  if (_mon.layerAl) Object.keys(MON_COR_SEV).forEach(k => { if (_monAlertasVisiveis().some(a => a.severidade === k)) it.push({ simbolo: 'circle', cor: MON_COR_SEV[k], label: `Alerta DETER — ${MON_ROT_SEV[k].toLowerCase()}` }) })
-  if (_mon.layerFo) Object.keys(MON_COR_FONTE).forEach(k => { if (_monFocosVisiveis().some(f => f.fonte === k)) it.push({ simbolo: 'circle', cor: MON_COR_FONTE[k], label: `Foco de calor — ${MON_ROT_FONTE[k]}` }) })
+  if (_mon.layerAl && qual !== 'fo') Object.keys(MON_COR_SEV).forEach(k => { if (_monAlertasVisiveis().some(a => a.severidade === k)) it.push({ simbolo: 'circle', cor: MON_COR_SEV[k], label: `Alerta DETER — ${MON_ROT_SEV[k].toLowerCase()}` }) })
+  if (_mon.layerFo && qual !== 'al') Object.keys(MON_COR_FONTE).forEach(k => { if (_monFocosVisiveis().some(f => f.fonte === k)) it.push({ simbolo: 'circle', cor: MON_COR_FONTE[k], label: `Foco de calor — ${MON_ROT_FONTE[k]}` }) })
   return it
 }
 
@@ -277,9 +276,9 @@ async function monAnalisar(id) {
   el.id = 'mon-analise'; el.className = 'modal-overlay car-ov'; el.style.display = 'flex'
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'mon-an-tit')
   el.innerHTML = `<div class="car-prog-caixa mon-an">
-    <div class="mon-an-cab"><h3 id="mon-an-tit">${_monEsc(MON_ROT_TIPO[a.tipo] || a.tipo)} · ${_monEsc(MON_ROT_SEV[a.severidade] || a.severidade)}</h3>
+    <div class="mon-an-cab"><h3 id="mon-an-tit">${esc(MON_ROT_TIPO[a.tipo] || a.tipo)} · ${esc(MON_ROT_SEV[a.severidade] || a.severidade)}</h3>
       <button type="button" class="btn btn-outline btn-close car-btn-txt" onclick="document.getElementById('mon-analise').remove()" aria-label="Fechar">Fechar</button></div>
-    <p>${_monEsc(a.uc_nome || 'Fora de UC')} · ${_monEsc(a.municipio || '')} · evento em ${_monData(a.data_referencia)}${a.area_ha ? ` · ${_monN(a.area_ha, 2)} ha` : ''}</p>
+    <p>${esc(a.uc_nome || 'Fora de UC')} · ${esc(a.municipio || '')} · evento em ${_monData(a.data_referencia)}${a.area_ha ? ` · ${_monN(a.area_ha, 2)} ha` : ''}</p>
     <div class="mon-abas" role="tablist">${[['prodes', 'PRODES no entorno'], ['focos', 'Focos de calor'], ['legal', 'Enquadramento']].map(([k, r], i) => `<button type="button" role="tab" data-mon-aba="${k}" aria-selected="${i === 0}">${r}</button>`).join('')}</div>
     <div id="mon-an-corpo" class="mon-an-corpo" role="tabpanel">Consultando PRODES e focos…</div></div>`
   document.body.appendChild(el)
@@ -314,7 +313,7 @@ function _monAreaAnalise(a) {
 
 function _monAnProdes(d) {
   if (!d) return 'Consultando…'
-  if (d.erro) return `<p class="mon-velho">PRODES não consultado: ${_monEsc(d.erro)}. A falta do dado não significa ausência de desmatamento.</p>`
+  if (d.erro) return `<p class="mon-velho">PRODES não consultado: ${esc(d.erro)}. A falta do dado não significa ausência de desmatamento.</p>`
   if (!(d.totalGeral > 0.01)) return '<p>O PRODES não registra desmatamento no polígono do alerta e num raio de 1 km.</p>'
   const mx = Math.max(...d.anosAnual.map(x => d.anual.porAno[x]), 0.01)
   return `<p>No polígono do alerta e num raio de 1 km: <b>${_monN(d.totalGeral, 1)} ha</b> desmatados (${_monN(d.historico.totalHa, 1)} ha até 2007 e ${_monN(d.anual.totalHa, 1)} ha de 2008 em diante).</p>
@@ -325,7 +324,7 @@ function _monAnFocos(d) {
   if (!d.focosAno) return 'Consultando…'
   const perto = d.focosPerto || []
   let h = `<p>${perto.length ? `<b>${perto.length}</b> foco(s) de calor dos últimos ${_mon.diasFo} dia(s) no polígono e a 1 km.` : `Nenhum foco dos últimos ${_mon.diasFo} dia(s) no polígono e a 1 km${_mon.foOn ? '' : ' (ligue os focos para conferir os recentes)'}.`}</p>`
-  if (d.focosAno.erro) return h + `<p class="mon-velho">Série anual não consultada: ${_monEsc(d.focosAno.erro)}</p>`
+  if (d.focosAno.erro) return h + `<p class="mon-velho">Série anual não consultada: ${esc(d.focosAno.erro)}</p>`
   if (!d.focosAno.length) return h + '<p>Sem focos na série anual (temporada de fogo, 2001 em diante) nesta área.</p>'
   const mx = Math.max(...d.focosAno.map(x => x.focos), 1)
   return h + `<div class="mon-rot">Focos por ano na área (temporada de fogo, 1º/jul a 4/nov)</div>

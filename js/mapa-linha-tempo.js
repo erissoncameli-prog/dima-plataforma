@@ -177,7 +177,7 @@ function _tlPlotFocos(lista) {
     pane: 'monPane', renderer: _tl.rend, radius: 4, color: '#fff', weight: 0.8, fillColor: f.cor, fillOpacity: 0.9,
   }).bindPopup(`<div class="camada-popup"><div class="cp-header" style="background:${f.cor}">Foco de calor</div><div class="cp-layer">
       <div class="cp-row"><strong>Data</strong><span>${_tlFmtDataCurta(f.data)}</span></div>
-      ${f.sat ? `<div class="cp-row"><strong>Satélite</strong><span>${_monEsc(f.sat)}</span></div>` : ''}
+      ${f.sat ? `<div class="cp-row"><strong>Satélite</strong><span>${esc(f.sat)}</span></div>` : ''}
       ${f.frp != null ? `<div class="cp-row"><strong>FRP</strong><span>${Number(f.frp).toLocaleString('pt-BR')} MW</span></div>` : ''}</div></div>`))).addTo(mapaL)
 }
 

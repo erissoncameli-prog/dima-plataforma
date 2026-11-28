@@ -17,7 +17,6 @@ const CR_COR = {
   prodesHist: '#ea580c',
 }
 const _crSit = { AT: 'Ativo', PE: 'Pendente', SU: 'Suspenso', CA: 'Cancelado' }
-const _crEsc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const _crN = (v, c = 2) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c })
 const _crPct = (v, t) => (t > 0 ? _crN(v / t * 100, 1) + '%' : '—')
 const _crData = v => { if (!v) return '—'; const d = new Date(v); return isNaN(d) ? String(v) : d.toLocaleDateString('pt-BR') }
@@ -62,7 +61,7 @@ function carRelatorioAbrir(escopo) {
       <label class="cr-opc"><input type="checkbox" id="cr-titular"> Incluir o titular (nome e CPF/CNPJ mascarado; a consulta fica registrada)</label>
     </fieldset>
     <fieldset><legend>Responsável técnico (opcional)</legend>
-      <input type="text" id="cr-resp-nome" placeholder="Nome" value="${_crEsc(nome)}" autocomplete="name">
+      <input type="text" id="cr-resp-nome" placeholder="Nome" value="${esc(nome)}" autocomplete="name">
       <input type="text" id="cr-resp-reg" placeholder="Cargo e registro (ex.: Analista Ambiental · CREA-AC 0000)">
     </fieldset>
     <div class="car-prog-rod" style="justify-content:flex-end;gap:8px">
@@ -186,7 +185,7 @@ function _crCapa(ds, o) {
   const prodT = ds.reduce((s, d) => s + (d.prodes && !d.prodes.erro ? d.prodes.totalGeral : 0), 0)
   const conta = fn => { const m = {}; ds.forEach(d => { const k = fn(d) || '—'; m[k] = (m[k] || 0) + 1 }); return Object.entries(m).sort((a, b) => b[1] - a[1]) }
   const tab = (tit, linhas) => `<div><div class="rep-secao-titulo">${tit}</div><table class="rep-tbl"><thead><tr><th>${tit}</th><th class="c-min" style="text-align:right">Imóveis</th></tr></thead><tbody>
-    ${linhas.map(([k, v]) => `<tr><td>${_crEsc(k)}</td><td class="mono" style="text-align:right">${v}</td></tr>`).join('')}</tbody></table></div>`
+    ${linhas.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="mono" style="text-align:right">${v}</td></tr>`).join('')}</tbody></table></div>`
   return `<div class="rep-secao">
     <div class="rep-stats">
       <div class="rep-stat"><div class="rep-stat-lbl">Imóveis</div><div class="rep-stat-val">${ds.length}</div></div>
@@ -201,7 +200,7 @@ function _crCapa(ds, o) {
     </div>
     <div class="rep-secao-titulo">Imóveis do relatório</div>
     <table class="rep-tbl"><thead><tr><th class="c-min">#</th><th>Código do imóvel</th><th>Município</th><th>Situação</th><th class="c-min" style="text-align:right">Área (ha)</th><th class="c-min" style="text-align:right">PRODES (ha)</th></tr></thead><tbody>
-      ${ds.map((d, k) => `<tr><td class="mono">${k + 1}</td><td><span class="mono rep-quebra">${_crEsc(d.cod)}</span></td><td>${_crEsc(d.p.municipio || '—')}</td><td>${_crEsc(_crSituacao(d.p))}</td>
+      ${ds.map((d, k) => `<tr><td class="mono">${k + 1}</td><td><span class="mono rep-quebra">${esc(d.cod)}</span></td><td>${esc(d.p.municipio || '—')}</td><td>${esc(_crSituacao(d.p))}</td>
         <td class="mono" style="text-align:right">${_crN(d.p.area)}</td><td class="mono" style="text-align:right">${d.prodes && !d.prodes.erro ? _crN(d.prodes.totalGeral) : '—'}</td></tr>`).join('')}
     </tbody></table>
   </div>`
@@ -216,27 +215,27 @@ function _crFicha(d, o, k, total) {
   const sicar = `https://consultapublica.car.gov.br/publico/imoveis/index?idImovel=${encodeURIComponent(d.cod)}`
   const ucTxt = p._uc || (_carArea?.modo === 'uc' ? _carArea.rotulo : null)
   const dados = `<table class="rep-tbl cr-dados"><tbody>
-    ${linha('Código do imóvel', `<span class="mono rep-quebra">${_crEsc(d.cod)}</span>`)}
-    ${linha('Nome do imóvel', l.nom_imovel ? _crEsc(l.nom_imovel) : '')}
-    ${o.titular ? linha('Titular', l.nome_compl ? _crEsc(l.nome_compl) + (l.cpf_cnpj_mascara ? ` · <span class="mono">${_crEsc(l.cpf_cnpj_mascara)}</span>` : '') : 'Sem registro local') : ''}
-    ${linha('Município', _crEsc(p.municipio || l.nom_munici || '—') + ' / AC')}
-    ${linha('Situação no SICAR', `${_crEsc(_crSituacao(p))}${p.condicao && _crSituacao(p) !== p.condicao ? ` — ${_crEsc(p.condicao)}` : ''}`)}
-    ${linha('Tipo', _crEsc(p.tipo_imovel || '—'))}
+    ${linha('Código do imóvel', `<span class="mono rep-quebra">${esc(d.cod)}</span>`)}
+    ${linha('Nome do imóvel', l.nom_imovel ? esc(l.nom_imovel) : '')}
+    ${o.titular ? linha('Titular', l.nome_compl ? esc(l.nome_compl) + (l.cpf_cnpj_mascara ? ` · <span class="mono">${esc(l.cpf_cnpj_mascara)}</span>` : '') : 'Sem registro local') : ''}
+    ${linha('Município', esc(p.municipio || l.nom_munici || '—') + ' / AC')}
+    ${linha('Situação no SICAR', `${esc(_crSituacao(p))}${p.condicao && _crSituacao(p) !== p.condicao ? ` — ${esc(p.condicao)}` : ''}`)}
+    ${linha('Tipo', esc(p.tipo_imovel || '—'))}
     ${linha('Área declarada', `${_crN(p.area)} ha · polígono ${_crN(d.area)} ha`)}
     ${linha('Módulos fiscais', isNaN(mf) ? '—' : `${_crN(mf, 2)} · ${_crClasseMF(mf)}`)}
-    ${linha('Classificação ambiental', l.nome_class ? _crEsc(l.nome_class) : '')}
-    ${linha('Unidade de Conservação', ucTxt ? _crEsc(ucTxt) : 'Fora de UC')}
-    ${linha('Sub-bacia', p._subbacia ? _crEsc(p._subbacia) : '')}
+    ${linha('Classificação ambiental', l.nome_class ? esc(l.nome_class) : '')}
+    ${linha('Unidade de Conservação', ucTxt ? esc(ucTxt) : 'Fora de UC')}
+    ${linha('Sub-bacia', p._subbacia ? esc(p._subbacia) : '')}
     ${linha('Inscrição / atualização', `${_crData(p.dat_criacao)} · ${_crData(p.data_atualizacao)}`)}
-    ${linha('Consulta pública', `<a href="${sicar}" class="rep-quebra">${_crEsc(sicar)}</a>`)}
+    ${linha('Consulta pública', `<a href="${sicar}" class="rep-quebra">${esc(sicar)}</a>`)}
   </tbody></table>`
 
   const mapa = d.mapa ? `<figure class="carta-fig">${d.mapa.svg}${Carta.legendaHTML(d.leg)}
-      <figcaption class="carta-fonte">${_crEsc(Carta.fonteTexto(d.mapa.fundoOk ? o.fundo : 'sem', d.mapa.zona))}${d.mapa.fundoOk ? '' : ' A imagem de satélite não carregou; mapa sem fundo.'}</figcaption></figure>`
+      <figcaption class="carta-fonte">${esc(Carta.fonteTexto(d.mapa.fundoOk ? o.fundo : 'sem', d.mapa.zona))}${d.mapa.fundoOk ? '' : ' A imagem de satélite não carregou; mapa sem fundo.'}</figcaption></figure>`
     : '<p class="cr-aviso">Não foi possível desenhar o mapa deste imóvel.</p>'
 
   return `<section class="cr-ficha">
-    <div class="rep-secao-titulo">Imóvel ${total > 1 ? `${k + 1} de ${total}` : ''} — ${_crEsc(l.nom_imovel || p.municipio || '')}</div>
+    <div class="rep-secao-titulo">Imóvel ${total > 1 ? `${k + 1} de ${total}` : ''} — ${esc(l.nom_imovel || p.municipio || '')}</div>
     ${mapa}
     <div class="cr-2col">${dados}<div>${_crProdesResumo(d)}${o.modo !== 'detalhado' ? _crZeeHTML(d.zee, true) : ''}</div></div>
     ${o.modo === 'detalhado' ? _crZeeHTML(d.zee, false) : ''}
@@ -250,7 +249,7 @@ function _crFicha(d, o, k, total) {
 function _crProdesResumo(d) {
   const pr = d.prodes
   const tit = '<div class="rep-secao-titulo">Desmatamento (PRODES/INPE)</div>'
-  if (!pr || pr.erro) return `${tit}<p class="cr-aviso">PRODES não consultado${pr?.erro ? ': ' + _crEsc(pr.erro) : ''}. A falta do dado não significa ausência de desmatamento.</p>`
+  if (!pr || pr.erro) return `${tit}<p class="cr-aviso">PRODES não consultado${pr?.erro ? ': ' + esc(pr.erro) : ''}. A falta do dado não significa ausência de desmatamento.</p>`
   const ref = d.area   // o PRODES é medido no polígono: a porcentagem é do polígono, não da área declarada
   const ultimo = pr.anosAnual[pr.anosAnual.length - 1]
   return `${tit}<table class="rep-tbl"><tbody>
@@ -263,14 +262,14 @@ function _crProdesResumo(d) {
 
 function _crZeeHTML(z, compacto) {
   const tit = '<div class="rep-secao-titulo">Zoneamento Ecológico-Econômico (ZEE Fase III)</div>'
-  const nota = `<p class="cr-nota">${_crEsc(typeof ZIM_SITUACAO !== 'undefined' ? ZIM_SITUACAO : 'ZEE Fase III')}. Área da interseção com o polígono do CAR; orienta, não substitui a análise do imóvel.</p>`
-  if (z.falhou) return `${tit}<p class="cr-aviso">ZEE não conferido (${_crEsc(z.falhou)}). Isso não quer dizer que o imóvel esteja fora do ZEE.</p>`
+  const nota = `<p class="cr-nota">${esc(typeof ZIM_SITUACAO !== 'undefined' ? ZIM_SITUACAO : 'ZEE Fase III')}. Área da interseção com o polígono do CAR; orienta, não substitui a análise do imóvel.</p>`
+  if (z.falhou) return `${tit}<p class="cr-aviso">ZEE não conferido (${esc(z.falhou)}). Isso não quer dizer que o imóvel esteja fora do ZEE.</p>`
   if (!z.lista.length) return `${tit}<p>O imóvel não cai em nenhuma classe do ZEE.</p>${nota}`
-  if (compacto) return `${tit}<table class="rep-tbl"><tbody>${z.lista.slice(0, 4).map(c => `<tr><td>${_crEsc(zimRotulo(c))}</td><td class="mono" style="text-align:right">${_crN(c.ha)} ha · ${c.pct != null ? _crN(c.pct, 1) + '%' : '—'}</td></tr>`).join('')}
+  if (compacto) return `${tit}<table class="rep-tbl"><tbody>${z.lista.slice(0, 4).map(c => `<tr><td>${esc(zimRotulo(c))}</td><td class="mono" style="text-align:right">${_crN(c.ha)} ha · ${c.pct != null ? _crN(c.pct, 1) + '%' : '—'}</td></tr>`).join('')}
     ${z.lista.length > 4 ? `<tr><td colspan="2">e mais ${z.lista.length - 4} classe(s)</td></tr>` : ''}</tbody></table>${nota}`
   return `${tit}<table class="rep-tbl"><thead><tr><th>Zona</th><th>Subzona</th><th>Unidade de manejo</th><th class="c-min" style="text-align:right">Área</th><th class="c-min" style="text-align:right">% do imóvel</th></tr></thead><tbody>
-    ${z.lista.map(c => `<tr><td>${_crEsc(c.zona || 'Zona ' + c.zona_cod)}</td><td>${_crEsc(c.subzona ? c.subzona + (c.subzona_nome ? ' — ' + c.subzona_nome : '') : '—')}</td>
-      <td>${_crEsc(c.unidade ? c.unidade + (c.unidade_nome ? ' — ' + c.unidade_nome : '') : '—')}</td><td class="mono" style="text-align:right">${_crN(c.ha)} ha</td><td class="mono" style="text-align:right">${c.pct != null ? _crN(c.pct, 1) + '%' : '—'}</td></tr>`).join('')}
+    ${z.lista.map(c => `<tr><td>${esc(c.zona || 'Zona ' + c.zona_cod)}</td><td>${esc(c.subzona ? c.subzona + (c.subzona_nome ? ' — ' + c.subzona_nome : '') : '—')}</td>
+      <td>${esc(c.unidade ? c.unidade + (c.unidade_nome ? ' — ' + c.unidade_nome : '') : '—')}</td><td class="mono" style="text-align:right">${_crN(c.ha)} ha</td><td class="mono" style="text-align:right">${c.pct != null ? _crN(c.pct, 1) + '%' : '—'}</td></tr>`).join('')}
   </tbody></table>${nota}`
 }
 
@@ -294,8 +293,8 @@ function _crDetalhes(d) {
     </tbody></table>`
     if (g.camadasAdicionais?.length) {
       h += `<div class="rep-secao-titulo">Outras camadas sobre o imóvel</div><table class="rep-tbl"><thead><tr><th>Camada</th><th class="c-min">Tipo</th><th class="c-min" style="text-align:right">Valor</th><th>Classes</th></tr></thead><tbody>
-        ${g.camadasAdicionais.map(c => `<tr><td>${_crEsc(c.nome)}</td><td>${c.tipo === 'poligono' ? 'Área' : c.tipo === 'linha' ? 'Linha' : 'Ponto'}</td>
-          <td class="mono" style="text-align:right">${c.tipo === 'poligono' ? `${_crN(c.areaHa)} ha` : c.tipo === 'linha' ? `${_crN(c.comprKm)} km` : c.contagem}</td><td>${_crEsc((c.valores || []).join(', ') || '—')}</td></tr>`).join('')}
+        ${g.camadasAdicionais.map(c => `<tr><td>${esc(c.nome)}</td><td>${c.tipo === 'poligono' ? 'Área' : c.tipo === 'linha' ? 'Linha' : 'Ponto'}</td>
+          <td class="mono" style="text-align:right">${c.tipo === 'poligono' ? `${_crN(c.areaHa)} ha` : c.tipo === 'linha' ? `${_crN(c.comprKm)} km` : c.contagem}</td><td>${esc((c.valores || []).join(', ') || '—')}</td></tr>`).join('')}
       </tbody></table>`
     }
   }
@@ -306,16 +305,16 @@ function _crTexto(d) {
   const { p } = d
   const mf = parseFloat(p.m_fiscal), area = parseFloat(p.area) || d.area
   const partes = []
-  partes.push(`Imóvel ${_crEsc(p.tipo_imovel === 'AST' ? 'de assentamento' : 'rural')} de ${_crN(area)} ha declarados${isNaN(mf) ? '' : ` (${_crN(mf, 2)} módulo(s) fiscal(is), ${_crClasseMF(mf).split(' (')[0].toLowerCase()})`}, em ${_crEsc(p.municipio || 'município não informado')}/AC, com situação <b>${_crEsc(_crSituacao(p))}</b> no SICAR.`)
+  partes.push(`Imóvel ${esc(p.tipo_imovel === 'AST' ? 'de assentamento' : 'rural')} de ${_crN(area)} ha declarados${isNaN(mf) ? '' : ` (${_crN(mf, 2)} módulo(s) fiscal(is), ${_crClasseMF(mf).split(' (')[0].toLowerCase()})`}, em ${esc(p.municipio || 'município não informado')}/AC, com situação <b>${esc(_crSituacao(p))}</b> no SICAR.`)
   const uc = p._uc || (_carArea?.modo === 'uc' ? _carArea.rotulo : null)
-  if (uc) partes.push(`Está em ${_crEsc(uc)} ou na divisa dela.`)
+  if (uc) partes.push(`Está em ${esc(uc)} ou na divisa dela.`)
   const pr = d.prodes
   if (pr && !pr.erro) {
     partes.push(pr.totalGeral > 0
       ? `O PRODES registra ${_crN(pr.totalGeral)} ha desmatados no polígono (${_crPct(pr.totalGeral, d.area)} do polígono): ${_crN(pr.historico.totalHa)} ha até 2007 e ${_crN(pr.anual.totalHa)} ha de 2008 em diante${pr.anosAnual.length ? ` (último registro em ${pr.anosAnual[pr.anosAnual.length - 1]})` : ''}.`
       : 'O PRODES não registra desmatamento no polígono.')
   }
-  if (d.zee.lista.length) partes.push(`No ZEE Fase III, a maior parte está em ${_crEsc(zimRotulo(d.zee.lista[0]))} (${_crN(d.zee.lista[0].pct || 0, 1)}%).`)
+  if (d.zee.lista.length) partes.push(`No ZEE Fase III, a maior parte está em ${esc(zimRotulo(d.zee.lista[0]))} (${_crN(d.zee.lista[0].pct || 0, 1)}%).`)
   if (d.florestal?.texto) partes.push(d.florestal.texto)
   partes.push('Análise automática e orientativa, feita com o perímetro declarado no CAR e bases públicas; não substitui a análise do órgão ambiental nem vistoria.')
   return partes.join(' ')
@@ -325,8 +324,8 @@ function _crAssinatura(o) {
   if (!o.respNome) return ''
   return `<div class="cr-assin">
     <div class="cr-assin-linha"></div>
-    <div><b>${_crEsc(o.respNome)}</b></div>
-    ${o.respReg ? `<div>${_crEsc(o.respReg)}</div>` : ''}
+    <div><b>${esc(o.respNome)}</b></div>
+    ${o.respReg ? `<div>${esc(o.respReg)}</div>` : ''}
     <div>Responsável técnico · ${new Date().toLocaleDateString('pt-BR')}</div>
   </div>`
 }
@@ -386,7 +385,7 @@ function _crFlorestal(d) {
     t.push(pr.totalGeral > 0
       ? `Do desmatamento registrado (${_crN(pr.totalGeral)} ha), ${_crN(consolidado)} ha são de até 2007 (área rural consolidada se a ocupação for anterior a 22/07/2008, art. 3º, IV) e ${_crN(pos2008)} ha de 2008 em diante.`
       : 'O PRODES não registra desmatamento no perímetro.')
-    if (pos2008 > 0) t.push(s.asvFalhou ? `As autorizações de supressão (SINAFLOR) não foram consultadas (${_crEsc(s.asvFalhou)}).`
+    if (pos2008 > 0) t.push(s.asvFalhou ? `As autorizações de supressão (SINAFLOR) não foram consultadas (${esc(s.asvFalhou)}).`
       : autorizado > 0 ? `Há ${s.asv.length} autorização(ões) de supressão ligada(s) ao imóvel, somando ${_crN(autorizado)} ha; ${_crN(aVerificar)} ha de 2008 em diante ficam sem autorização localizada (art. 26).`
       : `Nenhuma autorização de supressão (SINAFLOR) foi localizada para o imóvel: os ${_crN(pos2008)} ha de 2008 em diante devem ser verificados (art. 26).`)
     t.push(pequena
@@ -409,7 +408,7 @@ function _crFlorestal(d) {
 function _crFlorestalHTML(d, det) {
   const fl = d.florestal, s = d.siguc || {}
   const tit = '<div class="rep-secao-titulo">Código Florestal, autorizações e embargos</div>'
-  if (s.falhou) return `${tit}<p class="cr-aviso">${_crEsc(s.falhou)}.</p>`
+  if (s.falhou) return `${tit}<p class="cr-aviso">${esc(s.falhou)}.</p>`
   const v = x => (x == null ? '—' : _crN(x) + ' ha')
   let h = `${tit}<table class="rep-tbl"><tbody>
     <tr><th>Desmatado até 2007</th><td class="mono" style="text-align:right">${v(fl.consolidado)}</td><th>De 2008 em diante</th><td class="mono" style="text-align:right">${v(fl.pos2008)}</td></tr>
@@ -417,11 +416,11 @@ function _crFlorestalHTML(d, det) {
     <tr><th>Reserva Legal</th><td colspan="3">${fl.pequena ? 'Até 4 módulos fiscais: vegetação existente em 22/07/2008 (art. 67)' : fl.exigRL == null ? '—' : `Exigência de 80% = ${v(fl.exigRL)}; remanescente estimado ${v(fl.remanescente)}${fl.deficit > 0 ? `; déficit ${v(fl.deficit)}` : ''}`}</td></tr>
     <tr><th>Focos de calor no imóvel</th><td class="mono" style="text-align:right">${s.focosFalhou ? 'não consultado' : _crN(fl.focosTot, 0)}</td><th>Embargos (vigentes)</th><td class="mono" style="text-align:right">${s.embFalhou ? 'não consultado' : `${s.embargos.length} (${fl.vigentes})`}</td></tr>
   </tbody></table>`
-  if (fl.rec) h += `<p class="cr-texto"><b>Recomendação:</b> ${_crEsc(fl.rec)}</p>`
+  if (fl.rec) h += `<p class="cr-texto"><b>Recomendação:</b> ${esc(fl.rec)}</p>`
   if (det && s.embargos?.length) h += `<div class="rep-secao-titulo">Embargos ligados ao imóvel</div><table class="rep-tbl"><thead><tr><th class="c-min">Órgão</th><th>Termo / auto</th><th class="c-min">Data</th><th class="c-min">Situação</th><th class="c-min" style="text-align:right">Área no imóvel</th><th>Vínculo</th></tr></thead><tbody>
-    ${s.embargos.map(e => `<tr><td>${_crEsc(String(e.fonte || '').toUpperCase())}</td><td>${_crEsc([e.num_termo, e.num_auto].filter(Boolean).join(' · ') || '—')}</td><td class="mono">${_crData(e.data_embargo)}</td><td>${_crEsc(e.situacao || '—')}</td><td class="mono" style="text-align:right">${e.ha != null ? _crN(e.ha) + ' ha' : '—'}</td><td>${_crEsc(e.vinculo)}</td></tr>`).join('')}</tbody></table>`
+    ${s.embargos.map(e => `<tr><td>${esc(String(e.fonte || '').toUpperCase())}</td><td>${esc([e.num_termo, e.num_auto].filter(Boolean).join(' · ') || '—')}</td><td class="mono">${_crData(e.data_embargo)}</td><td>${esc(e.situacao || '—')}</td><td class="mono" style="text-align:right">${e.ha != null ? _crN(e.ha) + ' ha' : '—'}</td><td>${esc(e.vinculo)}</td></tr>`).join('')}</tbody></table>`
   if (det && s.asv?.length) h += `<div class="rep-secao-titulo">Autorizações de supressão (SINAFLOR)</div><table class="rep-tbl"><thead><tr><th>Número</th><th class="c-min">Emissão</th><th class="c-min">Validade</th><th class="c-min" style="text-align:right">Área</th><th>Situação</th><th>Vínculo</th></tr></thead><tbody>
-    ${s.asv.map(a => `<tr><td>${_crEsc(a.numero || '—')}</td><td class="mono">${_crData(a.data_emissao)}</td><td class="mono">${_crData(a.data_validade)}</td><td class="mono" style="text-align:right">${a.area_ha != null ? _crN(a.area_ha) + ' ha' : '—'}</td><td>${_crEsc(a.situacao || '—')}</td><td>${_crEsc(a._vinculo)}</td></tr>`).join('')}</tbody></table>`
+    ${s.asv.map(a => `<tr><td>${esc(a.numero || '—')}</td><td class="mono">${_crData(a.data_emissao)}</td><td class="mono">${_crData(a.data_validade)}</td><td class="mono" style="text-align:right">${a.area_ha != null ? _crN(a.area_ha) + ' ha' : '—'}</td><td>${esc(a.situacao || '—')}</td><td>${esc(a._vinculo)}</td></tr>`).join('')}</tbody></table>`
   if (det && (s.focos || []).length) {
     const mx = Math.max(...s.focos.map(x => x.focos), 1)
     h += `<div class="rep-secao-titulo">Focos de calor por ano no imóvel (temporada de fogo, 1º/jul a 4/nov)</div><table class="rep-tbl"><thead><tr><th class="c-min">Ano</th><th class="c-min" style="text-align:right">Focos</th><th>Proporção</th></tr></thead><tbody>

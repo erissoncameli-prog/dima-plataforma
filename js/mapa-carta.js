@@ -19,7 +19,6 @@ const Carta = (() => {
   const lonDe = x => x * 360 - 180
   const latDe = y => { const n = Math.PI - 2 * Math.PI * y; return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))) }
 
-  const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   const num = (v, c = 0) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c })
 
   // Enquadramento: bbox [x0,y0,x1,y1] em graus → janela em Mercator com a

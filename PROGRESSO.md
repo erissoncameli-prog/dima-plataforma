@@ -5,6 +5,11 @@
 
 ## Estado atual — 28/11/2026
 
+- **Mapa → WebGIS, etapa A (28/11):** plano em `docs/mapa/plano-webgis.md` (proposta com maquete no artifact "WebGIS do DIMA").
+  Feito, sem mudança visível: catálogo único de camadas (`js/mapa-catalogo.js` + `js/mapa-catalogo-camadas.js`, a legenda já vem
+  dele), `esc()` no lugar das 12 cópias, Turf/Chart.js com versão fixa, importação .xlsx em ExcelJS (SheetJS saiu), `renderPagina`
+  em 11 partes. Corrigido: opacidade e legenda do PRODES até 2007. `tests/mapa/conferir.js`: 74 ok. Nada no banco.
+  **Próximo:** etapa B (nova tela). **Falta o dono responder** as 5 decisões do fim do plano (inclui Analisar área × decisão F-1).
 - **Produtos — conferência da coordenação antes do pagamento (28/11):** aprovar a entrega leva a "Em conferência"; Luciana confere a
   Matriz e Larisse o gênero (marcador 0–3 + pessoas por sexo), nunca quem aprovou; as duas concluídas ⇒ lançamento a pagar + e-mail à
   UNESCO. Devolver à avaliação técnica, "Completar histórico" (97 aprovadas antes, conferência retroativa) e "Quem confere" (super_admin).
@@ -13,7 +18,6 @@
   (aprovar um produto, Luciana e Larisse conferirem); (2) escolher as reservas em "Quem confere"; (3) **sugestão por IA** (Edge Function
   que lê a entrega e sugere indicadores/marcador; colunas `ia_sugestao`/`ia_uso` já existem); (4) relatórios de gênero e regras do Auditor
   (pago sem conferência, conferência parada); (5) recorte de jovens nos indicadores que pedem (decisão do dono).
-
 - **TDRs — cartão redesenhado (29/11):** linha do tempo com a data de cada fase (de `tdr_acoes`), valores numa faixa sem caixas e
   contrato em uma linha compacta com barra fina. Só tela (`pages/tdrs.html`, `css/tdrs.css`), nada no banco. Conferido com banco falso
   (`tests/tdr-cartao/conferir.js`, computador/celular × claro/escuro). **Falta:** olhar com dados reais (TDRs antigos sem registro de fase

@@ -165,7 +165,7 @@ function _mfDesenhar(tema) {
     pane: MF_PANE,
     style: f => { const cor = cores ? ccfCorDaFeicao(c, f.properties, cores) : t.cor; return { color: cor, weight: 0.6, opacity: 0.9, fillColor: cor, fillOpacity: op } },
     onEachFeature: (f, layer) => layer.bindPopup(() =>
-      ccfPopupHTML(c, f, {}) + `<div class="mf-fonte">${t.nota ? `<div class="mf-nota-tema">${ccfEsc(t.nota)}</div>` : ''}${ccfEsc(t.fonte)} · ${ccfEsc(_mfEscala(t))}. Mapeamento regional — não substitui levantamento de campo.</div>`,
+      ccfPopupHTML(c, f, {}) + `<div class="mf-fonte">${t.nota ? `<div class="mf-nota-tema">${esc(t.nota)}</div>` : ''}${esc(t.fonte)} · ${esc(_mfEscala(t))}. Mapeamento regional — não substitui levantamento de campo.</div>`,
       { className: 'camada-popup-wrap', maxWidth: 360 }),
   }).addTo(_mf.mapa)
 }
@@ -214,9 +214,9 @@ function mfDefinirOpacidade(tema, v) {
 function mfAtivos() { return Object.keys(_mf.camadas).filter(t => _mf.camadas[t].camada) }
 
 // Legenda (tela e impressão): uma linha por classe de cada tema ligado.
-function mfItensLegenda() {
+function mfItensLegenda(so) {   // so: um tema só (catálogo) ou nada = todos
   const itens = []
-  mfAtivos().forEach(t => {
+  mfAtivos().filter(t => !so || t === so).forEach(t => {
     const c = _mf.camadas[t].camada
     const porClasse = ccfItensLegenda(c, mfOpacidade(t))
     if (porClasse) itens.push(...porClasse)
@@ -246,13 +246,13 @@ function mfPainelHTML() {
     const op = Math.round(mfOpacidade(k) * 100)
     return `<div class="mf-tema" data-mf-tema="${k}">
       <label class="mf-cab"><input type="checkbox" data-mf-acao="ligar"${on ? ' checked' : ''}>
-        <span class="mf-amostra" style="background:${t.cor}"></span><span class="mf-nome">${ccfEsc(t.rotulo)}</span>
+        <span class="mf-amostra" style="background:${t.cor}"></span><span class="mf-nome">${esc(t.rotulo)}</span>
         <span class="mf-status" role="status" aria-live="polite">${on && _mf.camadas[k].camada ? _mfUnidade(_mf.camadas[k].camada.geojson.features.length) : ''}</span></label>
-      <div class="mf-meta">${ccfEsc(t.fonte)} · ${ccfEsc(_mfEscala(t))}</div>
-      ${t.nota ? `<div class="mf-nota-tema">${ccfEsc(t.nota)}</div>` : ''}
+      <div class="mf-meta">${esc(t.fonte)} · ${esc(_mfEscala(t))}</div>
+      ${t.nota ? `<div class="mf-nota-tema">${esc(t.nota)}</div>` : ''}
       <div class="mf-ctrl">
-        <label>Colorir por <select data-mf-acao="colorir">${t.colorir.map(c => `<option value="${c}"${c === campo ? ' selected' : ''}>${ccfEsc(_MF_ROTULO_CAMPO[c] || c)}</option>`).join('')}</select></label>
-        <label>Opacidade <input type="range" min="0" max="100" step="5" value="${op}" data-mf-acao="opacidade" aria-label="Opacidade de ${ccfEsc(t.rotulo)}"></label>
+        <label>Colorir por <select data-mf-acao="colorir">${t.colorir.map(c => `<option value="${c}"${c === campo ? ' selected' : ''}>${esc(_MF_ROTULO_CAMPO[c] || c)}</option>`).join('')}</select></label>
+        <label>Opacidade <input type="range" min="0" max="100" step="5" value="${op}" data-mf-acao="opacidade" aria-label="Opacidade de ${esc(t.rotulo)}"></label>
       </div>
     </div>`
   }).join('') + `<div class="mf-nota">Mapeamento regional do IBGE, da ANA e da Embrapa, recortado pelo limite do Acre. Use para leitura de contexto; não substitui levantamento de campo.</div>`

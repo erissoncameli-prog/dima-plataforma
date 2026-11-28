@@ -22,9 +22,6 @@ let _carAnaliseCancelar = false
 
 const _carCacheArea = new Map() // chave da busca → features[]
 
-function _carEsc(s) {
-  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-}
 
 // ── WFS do SICAR ─────────────────────────────────────────────────────────
 function _carWfsUrl(extra, inicio, qtd) {
@@ -130,10 +127,10 @@ async function carPopularSeletor() {
   try {
     if (_carModo === 'uc') {
       const nomes = ((await _carUcs()).features || []).map(_carNomeUC).filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR'))
-      html = '<option value="">Escolha uma UC…</option>' + nomes.map(n => `<option value="${_carEsc(n)}">${_carEsc(n)}</option>`).join('')
+      html = '<option value="">Escolha uma UC…</option>' + nomes.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')
     } else if (_carModo === 'municipio') {
       const fs = ((await _carMunicipios()).features || []).slice().sort((a, b) => a.properties.nome.localeCompare(b.properties.nome, 'pt-BR'))
-      html = '<option value="">Escolha um município…</option>' + fs.map(f => `<option value="${_carEsc(f.properties.codibge)}">${_carEsc(f.properties.nome)}</option>`).join('')
+      html = '<option value="">Escolha um município…</option>' + fs.map(f => `<option value="${esc(f.properties.codibge)}">${esc(f.properties.nome)}</option>`).join('')
     } else {
       const gj = typeof paCarregar === 'function' ? await paCarregar() : null
       const grupos = {}
@@ -141,12 +138,12 @@ async function carPopularSeletor() {
       html = '<option value="">Escolha um assentamento…</option>'
       for (const m of Object.keys(grupos).sort()) {
         const rot = typeof PA_MODALIDADES !== 'undefined' && PA_MODALIDADES[m] ? `${m} — ${PA_MODALIDADES[m]}` : m
-        html += `<optgroup label="${_carEsc(rot)}">` + grupos[m].sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'))
-          .map(p => `<option value="${_carEsc(p.cd_sipra || '')}">${_carEsc(p.nome_completo || p.nome)}${p.municipio ? ' · ' + _carEsc(p.municipio) : ''}</option>`).join('') + '</optgroup>'
+        html += `<optgroup label="${esc(rot)}">` + grupos[m].sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'))
+          .map(p => `<option value="${esc(p.cd_sipra || '')}">${esc(p.nome_completo || p.nome)}${p.municipio ? ' · ' + esc(p.municipio) : ''}</option>`).join('') + '</optgroup>'
       }
     }
   } catch (e) {
-    html = '<option value="">Lista indisponível: ' + _carEsc(e.message) + '</option>'
+    html = '<option value="">Lista indisponível: ' + esc(e.message) + '</option>'
   }
   sel.innerHTML = html
   sel.value = atual
@@ -183,7 +180,7 @@ function _carTiposHTML(feats) {
   const cont = {}
   feats.forEach(f => { const t = String(f.properties?.tipo_imovel || '—').trim().toUpperCase() || '—'; cont[t] = (cont[t] || 0) + 1 })
   const NOME = { IRU: 'imóvel rural', AST: 'assentamento', PCT: 'povos e comunidades tradicionais' }
-  const itens = Object.keys(cont).sort().map(k => `<span class="car-tipo"><b>${cont[k]}</b> ${_carEsc(k)}${NOME[k] ? ' (' + NOME[k] + ')' : ''}</span>`).join('')
+  const itens = Object.keys(cont).sort().map(k => `<span class="car-tipo"><b>${cont[k]}</b> ${esc(k)}${NOME[k] ? ' (' + NOME[k] + ')' : ''}</span>`).join('')
   const nota = cont.AST && cont.IRU ? '<div class="car-tipo-nota">AST é o cadastro do assentamento inteiro; os IRU são lotes inscritos dentro dele, por isso se sobrepõem.</div>' : ''
   return itens + nota
 }
@@ -208,8 +205,8 @@ async function carCarregarArea(modo, chave) {
     _atualizarContadorPins?.()
     const n = feats.length
     _carStatus(n
-      ? `<b>${n.toLocaleString('pt-BR')}</b> imóvel(is) em ${_carEsc(area.rotulo)}${_carEntorno ? ' e entorno' : ''}${cache ? ' (já carregados)' : ''}.`
-      : `Nenhum imóvel do CAR em ${_carEsc(area.rotulo)}.${_carEntorno ? '' : ' Experimente incluir o entorno.'}`)
+      ? `<b>${n.toLocaleString('pt-BR')}</b> imóvel(is) em ${esc(area.rotulo)}${_carEntorno ? ' e entorno' : ''}${cache ? ' (já carregados)' : ''}.`
+      : `Nenhum imóvel do CAR em ${esc(area.rotulo)}.${_carEntorno ? '' : ' Experimente incluir o entorno.'}`)
     if (tiposEl) { tiposEl.innerHTML = n && modo === 'pa' ? _carTiposHTML(feats) : ''; tiposEl.style.display = n && modo === 'pa' ? '' : 'none' }
     if (n && _carLayer) { try { mapaL.fitBounds(_carLayer.getBounds(), { padding: [20, 20] }) } catch (e) {} }
     carAtualizarBotaoAnalise()
@@ -219,7 +216,7 @@ async function carCarregarArea(modo, chave) {
 
   _carCarregando = true
   if (load) load.style.display = 'flex'
-  _carStatus(`Buscando imóveis em ${_carEsc(area.rotulo)}…`)
+  _carStatus(`Buscando imóveis em ${esc(area.rotulo)}…`)
   try {
     let filtro
     if (modo === 'municipio' && !_carEntorno) {
@@ -229,7 +226,7 @@ async function carCarregarArea(modo, chave) {
       filtro = `BBOX=${x0},${y0},${x1},${y1},EPSG:4326`
     }
     let feats = await carBuscarSICAR(filtro, (p, t, n) => {
-      if (t > 1) _carStatus(`Buscando ${n.toLocaleString('pt-BR')} imóveis em ${_carEsc(area.rotulo)}… página ${p} de ${t}`)
+      if (t > 1) _carStatus(`Buscando ${n.toLocaleString('pt-BR')} imóveis em ${esc(area.rotulo)}… página ${p} de ${t}`)
     })
     if (modo !== 'municipio' && !_carEntorno) {
       feats = feats.filter(f => { try { return turf.booleanIntersects(f, area.feat) } catch (e) { return false } })
@@ -238,7 +235,7 @@ async function carCarregarArea(modo, chave) {
     await _carregarMarcados()
     fim(feats, false)
   } catch (e) {
-    _carStatus('Não foi possível buscar no SICAR: ' + _carEsc(String(e.message || e).slice(0, 160)))
+    _carStatus('Não foi possível buscar no SICAR: ' + esc(String(e.message || e).slice(0, 160)))
   } finally {
     _carCarregando = false
     if (load) load.style.display = 'none'
@@ -348,7 +345,7 @@ function _carConfirmar(titulo, texto) {
     el.className = 'modal-overlay car-ov'
     el.style.display = 'flex'
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true')
-    el.innerHTML = `<div class="car-prog-caixa"><h3>${_carEsc(titulo)}</h3><p>${_carEsc(texto)}</p>
+    el.innerHTML = `<div class="car-prog-caixa"><h3>${esc(titulo)}</h3><p>${esc(texto)}</p>
       <div class="car-prog-rod" style="justify-content:flex-end;gap:8px">
         <button type="button" class="btn btn-outline btn-close car-btn-txt" data-r="0">Cancelar</button>
         <button type="button" class="btn btn-primary" data-r="1">Continuar</button></div></div>`

@@ -1547,8 +1547,8 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   `_medindo()` faz os cliques do mapa ignorarem CAR/camadas), `js/mapa-gps.js` (`gpsMontar`, nada é gravado), `js/mapa-kml.js`
   (KML/KMZ na "Nova camada"; vendor `togeojson-7.1.2`), `js/mapa-camadas-config.js` (`ccf*`: janela configurável e cor por atributo
   em `apa_demarcacoes.style_config.popup/colorirPor`, editor na engrenagem da camada) e `js/mapa-cartografia.js` (`CART`: escala,
-  legenda única montada por `_atualizarLegendaMapa()` a cada `layeradd/layerremove`, rótulo da imagem). Camada nova ⇒ ensinar a
-  legenda. **Rios do IBGE** = `CCAR:BC100_AC_2023_*` (o `CCAR:BC250_*` do SIGUC não existe mais) e **NASA GIBS** exige
+  legenda única montada por `_atualizarLegendaMapa()` a cada `layeradd/layerremove`, rótulo da imagem). Camada nova ⇒ registrar no
+  catálogo (ver "WebGIS" abaixo). **Rios do IBGE** = `CCAR:BC100_AC_2023_*` (o `CCAR:BC250_*` do SIGUC não existe mais) e **NASA GIBS** exige
   `GoogleMapsCompatible_Level{N}` por produto (`GIBS_CAMADAS`) — o endereço sem nível responde 400.
   **Etapa 2 (28/11/2026)**: `js/mapa-camadas.js` = fonte única dos endereços de imagem (PRODES, MapBiomas, Wayback, Google,
   Sentinel-2, Planet; nunca remontar URL na página) e `js/mapa-comparar.js` (`cmpMontar`: cortina com duas fontes e datas).
@@ -1604,6 +1604,14 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   leitura ⇒ não grava nessa visita). Chave nova de preferência ⇒ entrar em `MPF_CHAVES`. **Tela cheia imersiva** (`js/mapa-imersivo.js`):
   tecla F; no computador o painel vira gaveta de vidro (`body.mp-gaveta-aberta`), botões "Painel"/alfinete na linha das abas
   (`.mlb-faixa`; no canto do mapa cobriam o seletor de fundo); sem alfinete, clique no mapa fecha. No celular segue a folha de baixo.
+- **WebGIS — etapa A (28/11/2026)**: plano em `docs/mapa/plano-webgis.md` (etapas A–E). **Catálogo único de camadas**:
+  `js/mapa-catalogo.js` (`MapaCatalogo`: `lista`, `ligar`, `opacidade`, `legenda`, `feicoes`, `enquadrar`, evento `mapa:catalogo`)
+  e `js/mapa-catalogo-camadas.js` (`mapaCatalogoRegistrar`, chamado em `iniciarMapa`), que registra cada tema lendo o estado
+  dele e chamando a função do próprio painel (marca a caixa junto). O estado continua no tema; o catálogo não guarda nada.
+  A legenda da tela (e da impressão) = `MapaCatalogo.legenda()`, na ordem de registro. **Camada nova ⇒ registrar lá**, senão fica
+  fora da legenda e do futuro painel de camadas ativas; camadas enviadas entram pela família `enviadas`. Escape de texto no mapa
+  = `esc()` global (as 12 cópias saíram). Modelo/leitura da planilha de importação = ExcelJS vendorizado (`_impCarregarExcel`);
+  o SheetJS saiu da página. `renderPagina()` é montada por partes `_mpHtml*` (uma por região da tela).
 - **Senha do mapa no servidor** (migração `20261128_mapa_etapa1_a` + `_b_sql_editor`): `_confirmarComSenha(desc, cb, acao)` chama a
   Edge Function **`mapa-confirmar`** (bloqueio `fn_rem_senha_bloqueada_ate`), que emite confirmação de uso único (5 min,
   `mapa_confirmacoes`); a gravação é por RPC que a consome e grava `mapa_pontos_log` pelo banco (`fn_mapa_log`):

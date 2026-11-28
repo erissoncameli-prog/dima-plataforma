@@ -35,9 +35,6 @@ const CCF_PALETA = ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#0072B2', '#D55
 const CCF_COR_OUTROS = '#9CA3AF';
 const CCF_MAX_CLASSES = 12;
 
-function ccfEsc(s) {
-  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
 function ccfTecnico(k) { return CCF_TECNICOS.has(String(k).toLowerCase()) }
 
 // Chaves presentes nas feições (ordem da 1ª aparição), sem as técnicas.
@@ -260,14 +257,14 @@ function ccfCorpoHTML(c, feature, opts = {}) {
   const pid = props._dima_pid
   const pessoal = pid
     ? (opts.podeVerPessoais
-      ? `<div class="ccf-pessoal" data-ccf-camada="${ccfEsc(c.id)}" data-ccf-pid="${ccfEsc(pid)}">
+      ? `<div class="ccf-pessoal" data-ccf-camada="${esc(c.id)}" data-ccf-pid="${esc(pid)}">
            <button type="button" class="ccf-btn-pessoal" data-ccf-ver>Ver dados pessoais</button>
            <div class="ccf-nota">O acesso fica registrado (LGPD). CPF/CNPJ aparece mascarado.</div>
          </div>`
       : `<div class="ccf-pessoal"><div class="ccf-nota">Esta feição tem dados pessoais (ocupante, detentor ou proprietário), de acesso restrito.</div></div>`)
     : ''
-  return `${titulo ? `<div class="cp-row"><strong>Nome:</strong> <span>${ccfEsc(titulo)}</span></div>` : ''}
-      ${linhas.map(l => `<div class="cp-row"><strong>${ccfEsc(l.rotulo)}:</strong> <span>${ccfEsc(l.valor)}</span></div>`).join('')}
+  return `${titulo ? `<div class="cp-row"><strong>Nome:</strong> <span>${esc(titulo)}</span></div>` : ''}
+      ${linhas.map(l => `<div class="cp-row"><strong>${esc(l.rotulo)}:</strong> <span>${esc(l.valor)}</span></div>`).join('')}
       ${medidas ? `<div class="ccf-medidas">${medidas}<div class="ccf-nota">Medidas do desenho no mapa: não são registrais.</div></div>` : ''}
       ${pessoal}`
 }
@@ -276,7 +273,7 @@ function ccfCorpoHTML(c, feature, opts = {}) {
 // o corpo de ccfCorpoHTML embaixo. Cabeçalho neutro, sem faixa colorida.
 function ccfPopupHTML(c, feature, opts = {}) {
   return `<div class="camada-popup"><div class="cp-layer">
-    <div class="cp-layer-nome">${ccfEsc(c && c.nome)}</div>${ccfCorpoHTML(c, feature, opts)}</div></div>`
+    <div class="cp-layer-nome">${esc(c && c.nome)}</div>${ccfCorpoHTML(c, feature, opts)}</div></div>`
 }
 
 // Clique em "Ver dados pessoais" (delegação no documento — o popup do
@@ -294,12 +291,12 @@ function ccfInstalarDadosPessoais(cliente) {
     const db = typeof cliente === 'function' ? cliente() : cliente
     const { data, error } = await db.rpc('fn_mapa_camada_dados_pessoais', { p_camada: box.dataset.ccfCamada, p_pid: box.dataset.ccfPid })
     if (error) {
-      box.innerHTML = `<div class="ccf-nota ccf-erro">${ccfEsc(/permiss/i.test(error.message) ? 'Sem permissão para ver estes dados.' : 'Não foi possível consultar agora.')}</div>`
+      box.innerHTML = `<div class="ccf-nota ccf-erro">${esc(/permiss/i.test(error.message) ? 'Sem permissão para ver estes dados.' : 'Não foi possível consultar agora.')}</div>`
       return
     }
     const lista = Array.isArray(data) ? data : []
     box.innerHTML = (lista.length
-      ? lista.map(x => `<div class="cp-row"><strong>${ccfEsc(x.campo)}:</strong> <span>${ccfEsc(x.valor)}</span></div>`).join('')
+      ? lista.map(x => `<div class="cp-row"><strong>${esc(x.campo)}:</strong> <span>${esc(x.valor)}</span></div>`).join('')
       : '<div class="ccf-nota">Nenhum dado pessoal registrado para esta feição.</div>')
       + '<div class="ccf-nota">Acesso registrado.</div>'
   }, true)
@@ -316,8 +313,8 @@ function ccfEditorHTML(c) {
   const pop = sc.popup || {}
   const conf = new Map((pop.campos || []).map(x => [x.campo, x]))
   const todos = !(pop.campos && pop.campos.length)
-  const id = ccfEsc(c.id)
-  const opt = (v, sel) => `<option value="${ccfEsc(v)}"${v === sel ? ' selected' : ''}>${ccfEsc(v)}</option>`
+  const id = esc(c.id)
+  const opt = (v, sel) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(v)}</option>`
   const cor = sc.colorirPor || {}
   const coresAtuais = ccfCoresClasses(c)
   const vals = cor.campo ? ccfValores(c, cor.campo) : []
@@ -325,7 +322,7 @@ function ccfEditorHTML(c) {
   const deg = coresAtuais?.degrade || null
   const modoAtual = deg ? (cor.escala === 'log' ? 'log' : 'linear') : 'classes'
   const barra = deg ? `<div class="ccf-rampa" aria-hidden="true" style="background:linear-gradient(to right,${[0, .25, .5, .75, 1].map(t => ccfCorRampa(t, deg.inverter)).join(',')})"></div>
-      <div class="ccf-rampa-rot"><span>${ccfEsc(ccfFormatar(deg.min, _ccfCasasLeg(deg)))}</span><span>${ccfEsc(ccfFormatar(deg.max, _ccfCasasLeg(deg)))}</span></div>
+      <div class="ccf-rampa-rot"><span>${esc(ccfFormatar(deg.min, _ccfCasasLeg(deg)))}</span><span>${esc(ccfFormatar(deg.max, _ccfCasasLeg(deg)))}</span></div>
       ${deg.logRecusado ? '<div class="ccf-nota">Escala log precisa de todos os valores maiores que zero — usando linear.</div>' : ''}` : ''
   const blocoModo = faixa ? `<label class="ccf-lbl">Como colorir
       <select data-ccf-acao="modo">
@@ -343,11 +340,11 @@ function ccfEditorHTML(c) {
       ${campos.map(k => {
         const x = conf.get(k) || {}
         const on = todos || conf.has(k)
-        return `<div class="ccf-campo" data-ccf-campo="${ccfEsc(k)}">
-          <label class="ccf-chk" title="${ccfEsc(k)}"><input type="checkbox" data-ccf-acao="mostrar"${on ? ' checked' : ''}><span>${ccfEsc(k)}</span></label>
-          <input type="text" data-ccf-acao="rotulo" value="${ccfEsc(x.rotulo || '')}" placeholder="${ccfEsc(k)}" aria-label="Rótulo de ${ccfEsc(k)}">
-          <input type="text" data-ccf-acao="sufixo" value="${ccfEsc(x.sufixo || '')}" placeholder="ex.: ha" aria-label="Sufixo de ${ccfEsc(k)}">
-          <input type="number" min="0" max="6" data-ccf-acao="casas" value="${x.casas ?? ''}" aria-label="Casas decimais de ${ccfEsc(k)}">
+        return `<div class="ccf-campo" data-ccf-campo="${esc(k)}">
+          <label class="ccf-chk" title="${esc(k)}"><input type="checkbox" data-ccf-acao="mostrar"${on ? ' checked' : ''}><span>${esc(k)}</span></label>
+          <input type="text" data-ccf-acao="rotulo" value="${esc(x.rotulo || '')}" placeholder="${esc(k)}" aria-label="Rótulo de ${esc(k)}">
+          <input type="text" data-ccf-acao="sufixo" value="${esc(x.sufixo || '')}" placeholder="ex.: ha" aria-label="Sufixo de ${esc(k)}">
+          <input type="number" min="0" max="6" data-ccf-acao="casas" value="${x.casas ?? ''}" aria-label="Casas decimais de ${esc(k)}">
         </div>`
       }).join('')}
     </div>
@@ -356,8 +353,8 @@ function ccfEditorHTML(c) {
       <select data-ccf-acao="colorir"><option value="">(cor única / sub-camadas)</option>${campos.map(k => opt(k, cor.campo)).join('')}</select></label>
     ${blocoModo}
     ${cor.campo && !deg ? `<div class="ccf-classes">${vals.slice(0, CCF_MAX_CLASSES).map(({ valor, n }) => `
-      <label class="ccf-classe"><input type="color" data-ccf-acao="cor" data-ccf-valor="${ccfEsc(valor)}" value="${coresAtuais.get(valor)}" class="camada-color-mini" aria-label="Cor de ${ccfEsc(valor)}">
-        <span>${ccfEsc(valor)}</span><span class="ccf-n">${n}</span></label>`).join('')}
+      <label class="ccf-classe"><input type="color" data-ccf-acao="cor" data-ccf-valor="${esc(valor)}" value="${coresAtuais.get(valor)}" class="camada-color-mini" aria-label="Cor de ${esc(valor)}">
+        <span>${esc(valor)}</span><span class="ccf-n">${n}</span></label>`).join('')}
       ${vals.length > CCF_MAX_CLASSES ? `<div class="ccf-nota">${vals.length - CCF_MAX_CLASSES} valor(es) a mais ficam em cinza ("outros").</div>` : ''}</div>` : ''}
   </div>`
 }

@@ -94,7 +94,7 @@ function _miColetar(bounds, fator, comImagens) {
 function _miLegendaHTML(itens) {
   if (!itens.length || typeof CART === 'undefined' || !CART.simboloSVG) return ''
   return `<div class="mi-leg">${itens.map(it => it.simbolo === 'degrade' ? CART.degradeHTML(it)
-    : `<div class="mi-leg-i">${CART.simboloSVG(it)}<span>${_carEsc(it.label)}</span></div>`).join('')}</div>`
+    : `<div class="mi-leg-i">${CART.simboloSVG(it)}<span>${esc(it.label)}</span></div>`).join('')}</div>`
 }
 
 async function mapaImprimirGerar() {
@@ -131,11 +131,11 @@ async function mapaImprimirGerar() {
   if (falhas.length) avisos.push(`Não entraram na folha (o servidor não liberou a imagem): ${falhas.join(', ')}.`)
   if (col.cortado) avisos.push(`Havia mais de ${MI_MAX_FEICOES.toLocaleString('pt-BR')} desenhos na tela; aproxime o mapa para imprimir todos.`)
   const corpo = `<figure class="carta-fig">${mapa.svg}
-      <figcaption class="carta-fonte">${_carEsc(Carta.fonteTexto('sem', mapa.zona).replace('Sem imagem de fundo.', ''))}
-        ${fundoTela && base ? `Fundo: ${_carEsc(base)}.` : 'Sem fundo.'}${rotuloImg ? ' ' + _carEsc(rotuloImg) + '.' : ''}</figcaption></figure>
+      <figcaption class="carta-fonte">${esc(Carta.fonteTexto('sem', mapa.zona).replace('Sem imagem de fundo.', ''))}
+        ${fundoTela && base ? `Fundo: ${esc(base)}.` : 'Sem fundo.'}${rotuloImg ? ' ' + esc(rotuloImg) + '.' : ''}</figcaption></figure>
     ${_miLegendaHTML(CART.itensLegenda ? CART.itensLegenda() : [])}
-    ${obs ? `<p class="mi-obs">${_carEsc(obs)}</p>` : ''}
-    ${avisos.map(a => `<p class="mi-aviso">${_carEsc(a)}</p>`).join('')}`
+    ${obs ? `<p class="mi-obs">${esc(obs)}</p>` : ''}
+    ${avisos.map(a => `<p class="mi-aviso">${esc(a)}</p>`).join('')}`
   FolhaA4.escrever(win, { titulo, selo: 'Mapa Interativo', tema: 'atividades', corpo, paisagem,
     css: Carta.css + `.mi-leg{display:grid;grid-template-columns:repeat(auto-fill,minmax(52mm,1fr));gap:1mm 4mm;margin-top:2mm;font-size:8pt;color:#1f2937;break-inside:avoid}
 .mi-leg-i{display:flex;align-items:center;gap:1.5mm;min-width:0}

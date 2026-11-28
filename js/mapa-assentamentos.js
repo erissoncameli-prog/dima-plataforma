@@ -28,7 +28,6 @@ let _paEstado = (() => {
 function _paEl(id) { return document.getElementById(id) }
 function _paNum(v, casas = 0) { return Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: casas, minimumFractionDigits: casas }) }
 function _paData(iso) { if (!iso) return ''; const [a, m, d] = String(iso).split('-'); return d ? `${d}/${m}/${a}` : iso }
-function _paEsc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) }
 
 function _paModsAtivas() { return new Set(Array.isArray(_paEstado.mods) ? _paEstado.mods : Object.keys(PA_MODALIDADES)) }
 
@@ -49,22 +48,22 @@ function paPopupHTML(p) {
   const ato = p.area_ato_ha, poli = p.area_poligono_ha
   const diverge = ato && poli && Math.abs(ato - poli) / ato > 0.1
   return `<div class="camada-popup"><div class="cp-layer">
-      <div class="cp-layer-nome">${_paEsc(p.nome_completo || p.nome)}</div>
-      ${linha('Modalidade', _paEsc(PA_MODALIDADES[p.modalidade] ? `${p.modalidade} — ${PA_MODALIDADES[p.modalidade]}` : p.modalidade))}
-      ${linha('Código SIPRA', _paEsc(p.cd_sipra))}
-      ${linha('Município', _paEsc(p.municipio))}
+      <div class="cp-layer-nome">${esc(p.nome_completo || p.nome)}</div>
+      ${linha('Modalidade', esc(PA_MODALIDADES[p.modalidade] ? `${p.modalidade} — ${PA_MODALIDADES[p.modalidade]}` : p.modalidade))}
+      ${linha('Código SIPRA', esc(p.cd_sipra))}
+      ${linha('Município', esc(p.municipio))}
       ${linha('Área no ato', ato ? _paNum(ato) + ' ha' : '')}
       ${linha('Área do desenho', poli ? _paNum(poli) + ' ha' : '')}
       ${diverge ? '<div class="cp-row" style="color:#92400E;font-weight:600"><span>As duas áreas divergem mais de 10%: vale conferir com o INCRA.</span></div>' : ''}
       ${linha('Famílias assentadas', p.familias != null ? _paNum(p.familias) : '')}
       ${linha('Capacidade', p.capacidade != null ? _paNum(p.capacidade) + ' famílias' : '')}
-      ${linha('Fase', p.fase_nome ? _paEsc(`${p.fase} — ${p.fase_nome}`) : '')}
+      ${linha('Fase', p.fase_nome ? esc(`${p.fase} — ${p.fase_nome}`) : '')}
       ${linha('Criado em', _paData(p.criado_em))}
-      ${linha('Forma de obtenção', _paEsc(p.forma_obtencao))}
+      ${linha('Forma de obtenção', esc(p.forma_obtencao))}
       ${linha('Obtido em', _paData(p.obtido_em))}
       <div class="cp-row" style="color:#6b7280;font-size:10px"><span>Fonte: INCRA, Acervo Fundiário (recebido em 07/10/2026)</span></div>
       ${p.cd_sipra && typeof carAbrirAssentamento === 'function'
-        ? `<button type="button" class="pa-btn-car" data-pa-car="${_paEsc(p.cd_sipra)}">Ver CARs deste assentamento</button>` : ''}
+        ? `<button type="button" class="pa-btn-car" data-pa-car="${esc(p.cd_sipra)}">Ver CARs deste assentamento</button>` : ''}
     </div></div>`
 }
 
@@ -136,9 +135,9 @@ function paAtualizarPainel() {
     ;(_paGeojson.features || []).forEach(f => { const m = f.properties?.modalidade || 'Outro'; cont[m] = (cont[m] || 0) + 1 })
     const ok = _paModsAtivas()
     box.innerHTML = Object.keys(PA_MODALIDADES).filter(m => cont[m]).map(m => `
-      <label class="pa-mod" title="${_paEsc(PA_MODALIDADES[m])}">
+      <label class="pa-mod" title="${esc(PA_MODALIDADES[m])}">
         <input type="checkbox" data-pa-mod="${m}" ${ok.has(m) ? 'checked' : ''} onchange="paFiltrarModalidade()">
-        <span class="pa-mod-sigla">${m}</span><span class="pa-mod-nome">${_paEsc(PA_MODALIDADES[m])}</span><span class="pa-mod-n">${cont[m]}</span>
+        <span class="pa-mod-sigla">${m}</span><span class="pa-mod-nome">${esc(PA_MODALIDADES[m])}</span><span class="pa-mod-n">${cont[m]}</span>
       </label>`).join('')
   }
   const res = _paEl('pa-resumo')
@@ -217,13 +216,13 @@ function paSecaoHTML() {
     </div>
     <details class="pa-aparencia"><summary>Aparência</summary>
       <div class="pa-ap-grade">
-        <label>Borda <input type="color" id="pa-cor-linha" value="${_paEsc(_paEstado.cor)}" oninput="paAplicarEstilo()"></label>
-        <label>Preenchimento <input type="color" id="pa-cor-fill" value="${_paEsc(_paEstado.fill)}" oninput="paAplicarEstilo()"></label>
+        <label>Borda <input type="color" id="pa-cor-linha" value="${esc(_paEstado.cor)}" oninput="paAplicarEstilo()"></label>
+        <label>Preenchimento <input type="color" id="pa-cor-fill" value="${esc(_paEstado.fill)}" oninput="paAplicarEstilo()"></label>
         <label>Traço <select id="pa-dash" onchange="paAplicarEstilo()">
           <option value="">Sólido</option><option value="6 4">Tracejado</option><option value="2 4">Pontilhado</option><option value="12 6">Traço longo</option></select></label>
         <label>Espessura <select id="pa-peso" onchange="paAplicarEstilo()">
           <option value="0.8">Fina</option><option value="1.5">Normal</option><option value="2.5">Grossa</option><option value="4">Muito grossa</option></select></label>
-        <label class="pa-ap-op">Opacidade <input type="range" min="0" max="100" step="5" id="pa-opacity" value="${_paEsc(_paEstado.opacity)}" class="camada-slider" oninput="paAplicarEstilo()"><span id="pa-opacity-val">${Math.round(parseFloat(_paEstado.opacity) || 0)}%</span></label>
+        <label class="pa-ap-op">Opacidade <input type="range" min="0" max="100" step="5" id="pa-opacity" value="${esc(_paEstado.opacity)}" class="camada-slider" oninput="paAplicarEstilo()"><span id="pa-opacity-val">${Math.round(parseFloat(_paEstado.opacity) || 0)}%</span></label>
         <label class="pa-ap-nomes"><input type="checkbox" id="pa-nomes" onchange="paAplicarEstilo()"${_paEstado.nomes ? ' checked' : ''}> Exibir nomes dos assentamentos</label>
       </div>
       <button type="button" class="pa-restaurar" onclick="paRestaurarEstilo()">Restaurar padrão</button>

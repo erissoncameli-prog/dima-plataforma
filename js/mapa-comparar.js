@@ -444,8 +444,8 @@ function _cmpSincSeletores(lado) {
   const op = _cmpOpcoes(l.fonte)
   let h = '', grupo = null
   op.forEach(o => {
-    if (o.grupo !== grupo) { if (grupo) h += '</optgroup>'; if (o.grupo) h += `<optgroup label="${_cmpEsc(o.grupo)}">`; grupo = o.grupo }
-    h += `<option value="${_cmpEsc(o.valor)}">${_cmpEsc(o.rotulo)}</option>`
+    if (o.grupo !== grupo) { if (grupo) h += '</optgroup>'; if (o.grupo) h += `<optgroup label="${esc(o.grupo)}">`; grupo = o.grupo }
+    h += `<option value="${esc(o.valor)}">${esc(o.rotulo)}</option>`
   })
   if (grupo) h += '</optgroup>'
   if (l.fonte === 'sentinel' && !_cmp.cenas) h += '<option disabled>Buscando cenas recentes…</option>'
@@ -487,13 +487,12 @@ function _cmpLegenda() {
   if (!usa || !_cmpMbOk()) { el.hidden = true; el.innerHTML = ''; return }
   const grupos = _cmp.mb.grupos || []
   el.hidden = false
-  el.innerHTML = `<details><summary>Legenda do MapBiomas (${_cmpEsc(_cmp.mb.ano_min)}–${_cmpEsc(_cmp.mb.ano_max)})</summary>
-    <div class="cmp-leg-grupos">${grupos.map(g => `<div class="cmp-leg-g"><div class="cmp-leg-gt">${_cmpEsc(g.nome)}</div>${g.classes.map(c =>
-      `<div class="cmp-leg-i"><span class="cmp-leg-c" style="background:${_cmpEsc(c.cor)}"></span>${_cmpEsc(c.nome)}</div>`).join('')}</div>`).join('')}</div>
+  el.innerHTML = `<details><summary>Legenda do MapBiomas (${esc(_cmp.mb.ano_min)}–${esc(_cmp.mb.ano_max)})</summary>
+    <div class="cmp-leg-grupos">${grupos.map(g => `<div class="cmp-leg-g"><div class="cmp-leg-gt">${esc(g.nome)}</div>${g.classes.map(c =>
+      `<div class="cmp-leg-i"><span class="cmp-leg-c" style="background:${esc(c.cor)}"></span>${esc(c.nome)}</div>`).join('')}</div>`).join('')}</div>
     <p class="cmp-leg-nota">Mapa de uso e cobertura do solo (classificação de imagens Landsat, 30 m), não fotografia. Fonte: MapBiomas, CC BY 4.0.</p></details>`
 }
 
-function _cmpEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') }
 
 async function _cmpTrocarFonte(lado, fonte) {
   const l = _cmp.lados[lado]
@@ -549,7 +548,7 @@ function _cmpStatus(lado) {
     }
     const estado = !m ? '' : m.carregando ? ' Buscando as datas de foto desta área…'
       : m.disponivel === false ? ' Não foi possível listar as fotos desta área; a lista mostra todas as versões.' : ''
-    html = `${_cmpEsc(t)}${_cmpEsc(estado)} <button type="button" class="cmp-link" data-cmp-acao="wb-area">Datas desta área</button>`
+    html = `${esc(t)}${esc(estado)} <button type="button" class="cmp-link" data-cmp-acao="wb-area">Datas desta área</button>`
   }
   if (html) el.innerHTML = html
   else el.textContent = t
@@ -571,7 +570,7 @@ function _cmpAvisos() {
   let baixo = []
   try { baixo = (_cmp.opts.camadasPorBaixo && _cmp.opts.camadasPorBaixo()) || [] } catch (_) {}
   if (baixo.length) av.push(`Ligadas no painel e por baixo da comparação (aparecem só onde a imagem não cobre): ${baixo.join(', ')}. Ajuste em Cobertura Vegetal, se quiser.`)
-  p.querySelector('.cmp-avisos').innerHTML = av.map(t => `<p>${_cmpEsc(t)}</p>`).join('')
+  p.querySelector('.cmp-avisos').innerHTML = av.map(t => `<p>${esc(t)}</p>`).join('')
 }
 
 // ── Recorte e divisor ───────────────────────────────────────────────

@@ -12,17 +12,13 @@
 //   CART.imagemDataAtualizar(texto) — texto curto da imagem exibida (null esconde)
 //
 // O mapa fica claro nos dois temas (regra do Mapa Interativo): as cores daqui são fixas.
-// Texto que vem de camada enviada passa por _cartEsc antes de virar HTML.
+// Texto que vem de camada enviada passa por esc() (js/config.js) antes de virar HTML.
 
 window.CART = (function () {
   const DATUM = 'SIRGAS 2000 · exibição Web Mercator'
   let _map = null
   let _aberta = true
   try { _aberta = localStorage.getItem('dima_mapa_legenda') !== '0' } catch (_) {}
-
-  function _cartEsc(s) {
-    return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-  }
 
   function _estilos() {
     if (document.getElementById('cart-estilos')) return
@@ -96,7 +92,7 @@ window.CART = (function () {
   }
 
   function _simboloSVG(it) {
-    const cor = _cartEsc(it.cor || '#6b7280')
+    const cor = esc(it.cor || '#6b7280')
     const o = it.opacidade != null ? Math.max(Number(it.opacidade), 0.35) : 0.55
     if (it.simbolo === 'line') {
       return `<svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true"><line x1="1" y1="6" x2="21" y2="6" stroke="${cor}" stroke-width="3" stroke-linecap="round"${it.dash ? ' stroke-dasharray="4 3"' : ''}/></svg>`
@@ -121,9 +117,9 @@ window.CART = (function () {
     }
     let seg = ''
     for (let i = 0; i < N; i++) seg += `<rect x="${(i * W / N).toFixed(2)}" y="0" width="${(W / N + 0.4).toFixed(2)}" height="10" fill="${cor(i / (N - 1))}"/>`
-    return `<div class="cart-leg-item cart-leg-degrade"><span>${_cartEsc(it.label)}</span>
-      <svg width="${W}" height="10" viewBox="0 0 ${W} 10" role="img" aria-label="${_cartEsc(it.label)}: de ${_cartEsc(it.min)} a ${_cartEsc(it.max)}">${seg}<rect x="0.5" y="0.5" width="${W - 1}" height="9" fill="none" stroke="rgba(0,0,0,.25)"/></svg>
-      <span class="cart-leg-degrade-rot"><span>${_cartEsc(it.min)}</span><span>${_cartEsc(it.max)}</span></span></div>`
+    return `<div class="cart-leg-item cart-leg-degrade"><span>${esc(it.label)}</span>
+      <svg width="${W}" height="10" viewBox="0 0 ${W} 10" role="img" aria-label="${esc(it.label)}: de ${esc(it.min)} a ${esc(it.max)}">${seg}<rect x="0.5" y="0.5" width="${W - 1}" height="9" fill="none" stroke="rgba(0,0,0,.25)"/></svg>
+      <span class="cart-leg-degrade-rot"><span>${esc(it.min)}</span><span>${esc(it.max)}</span></span></div>`
   }
 
   let _ultimosItens = []
@@ -135,7 +131,7 @@ window.CART = (function () {
     if (!itens || !itens.length) { div.hidden = true; corpo.innerHTML = ''; return }
     corpo.innerHTML = itens.map(it => it.simbolo === 'degrade'
       ? _degradeHTML(it)
-      : `<div class="cart-leg-item">${_simboloSVG(it)}<span>${_cartEsc(it.label)}</span></div>`).join('')
+      : `<div class="cart-leg-item">${_simboloSVG(it)}<span>${esc(it.label)}</span></div>`).join('')
       + `<div class="cart-leg-ref">${DATUM}</div>`
     div.hidden = false
   }

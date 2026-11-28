@@ -436,6 +436,61 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     confere(kml.n === 1 && kml.p.CPF === '123.456.789-09' && kml.p.Uso === 'Roça' && kml.p.pasta === 'Setor A', 'KML: atributos da tabela da descrição e pasta (' + JSON.stringify(kml.p) + ')')
     confere(/imagem sobreposta/.test(kml.fora) && kml.doc === 'Lotes KML', 'KML: conta o que não entrou e lê o nome do documento')
 
+    // Catálogo único de camadas (WebGIS, etapa A): lista, legenda, ligar/desligar, opacidade, enquadrar e feições
+    const cat = await pg.evaluate(async () => {
+      const ids = MapaCatalogo.lista().map(d => d.id)
+      let eventos = 0; document.addEventListener('mapa:catalogo', () => eventos++)
+      const espera = ms => new Promise(r => setTimeout(r, ms))
+      const legTela = () => document.getElementById('cart-legenda-ctrl')?.textContent || ''
+      const r = { ids, unicos: new Set(ids).size === ids.length }
+      await MapaCatalogo.ligar('uc', true)
+      for (let i = 0; i < 40 && !MapaCatalogo.ligada('uc'); i++) await espera(100)
+      await espera(300)
+      r.ucLigada = MapaCatalogo.ligada('uc'); r.ucCaixa = document.getElementById('uc-toggle').checked
+      r.ucLegenda = MapaCatalogo.legenda().some(i => /RESEX|APA|Reserva|Parque|Floresta|Estação|Unidades de Conservação/.test(i.label))
+      r.legIgual = MapaCatalogo.legenda().every(i => legTela().includes(i.label))
+      MapaCatalogo.opacidade('uc', 0.6); r.ucOpac = [_ucOpacity, document.getElementById('uc-opacity').value]
+      r.ucFeicoes = MapaCatalogo.feicoes('uc').length
+      r.ucEnquadra = MapaCatalogo.enquadrar('uc')
+      await MapaCatalogo.ligar('uc', false); await espera(200)
+      r.ucDesligada = !MapaCatalogo.ligada('uc') && !document.getElementById('uc-toggle').checked
+      document.getElementById('veg-prodes-hist-opacity').value = '40'
+      await MapaCatalogo.ligar('veg:prodes_hist', true); await espera(200)
+      r.histOpac = VEG_LAYERS.prodes_hist.layer?.options.opacity
+      r.histLeg = document.getElementById('veg-prodes-hist-legenda')?.style.display !== 'none'
+      await MapaCatalogo.ligar('veg:prodes_hist', false)
+      r.camada = MapaCatalogo.obter('cam:cam-1')?.nome
+      await espera(150); r.eventos = eventos
+      return r
+    })
+    const precisa = ['projeto:pontos', 'veg:prodes', 'veg:mapbiomas', 'veg:gibs', 'cam:cam-1', 'uc', 'ti', 'car', 'pa', 'zonas', 'mon:alertas', 'mon:focos', 'tempo', 'zee:fase2_gestao', 'zee:fase3_fundiario', 'mf:geologia', 'municipios', 'acre']
+    const faltam = precisa.filter(i => !cat.ids.includes(i))
+    confere(!faltam.length && cat.unicos, `catálogo: ${cat.ids.length} camadas, ids únicos${faltam.length ? ' (faltam ' + faltam.join(', ') + ')' : ''}`)
+    confere(cat.ucLigada && cat.ucCaixa && cat.ucLegenda && cat.legIgual, 'catálogo: ligar UC marca a caixa do painel e a legenda da tela é a do catálogo')
+    confere(cat.ucOpac[0] === 0.6 && cat.ucOpac[1] === '60' && cat.ucFeicoes > 0 && cat.ucEnquadra, `catálogo: opacidade (${cat.ucOpac}), ${cat.ucFeicoes} feições e enquadrar`)
+    confere(cat.ucDesligada && cat.eventos > 0, `catálogo: desligar UC e aviso "mapa:catalogo" (${cat.eventos})`)
+    confere(cat.histOpac === 0.4 && cat.histLeg, `PRODES até 2007 respeita a opacidade da barra e mostra a legenda do cartão (${cat.histOpac})`)
+    confere(cat.camada === 'Lotes de teste', 'catálogo: camada enviada entra pela família')
+
+    // Importar pontos (.xlsx) com ExcelJS: baixa o modelo, acrescenta uma linha com vírgula e data de verdade e lê de volta
+    const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 20000 }), pg.evaluate(() => _impBaixarTemplate())])
+    const modelo = fs.readFileSync(await dl.path()).toString('base64')
+    const xl = await pg.evaluate(async b64 => {
+      const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0))
+      const wb = new ExcelJS.Workbook(); await wb.xlsx.load(bin.buffer)
+      const abas = wb.worksheets.map(w => w.name)
+      const fmt = wb.getWorksheet('Pontos').getColumn(6).numFmt
+      wb.getWorksheet('Pontos').addRow(['Casa 2', 'Lago do Amapá', 'x', 'Ana', new Date(Date.UTC(2025, 3, 11)), '-9,95', '-67,81', ''])
+      const buf = await wb.xlsx.writeBuffer()
+      let erros = null; const orig = window._impEtapa2; window._impEtapa2 = e => { erros = e }
+      await _impLerArquivo(new File([buf], 'teste.xlsx'))
+      window._impEtapa2 = orig
+      return { abas, fmt, n: [_impLinhas.pontos.length, _impLinhas.poligonos.length, _impLinhas.trilhas.length], erros, p: _impLinhas.pontos[1], ord: _impLinhas.poligonos.map(x => x.geometry_order) }
+    }, modelo)
+    confere(dl.suggestedFilename() === 'template_geo_mapa.xlsx' && xl.abas.join() === 'Pontos,Polígono,Trilha' && xl.fmt === '@', `importar: modelo .xlsx (ExcelJS) com 3 abas e lat/lng em texto (${xl.abas} ${xl.fmt})`)
+    confere(xl.n.join() === '2,3,3' && xl.erros && !xl.erros.length && xl.p.lat === -9.95 && xl.p.lng === -67.81 && xl.p.data_implantacao === '2025-04-11' && xl.ord.join() === '1,2,3',
+      `importar: lê pontos, polígono e trilha, vírgula decimal e data (${xl.n} ${JSON.stringify(xl.p)})`)
+
     erros.forEach(e => problemas.push('erro na página: ' + e))
   } finally {
     await nav.close(); srv.close()

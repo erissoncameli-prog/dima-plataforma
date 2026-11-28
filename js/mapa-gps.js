@@ -27,7 +27,6 @@ const _gps = {
   ponto: null, circulo: null, ultima: null, erro: null, buscando: false,
 }
 
-function _gpsEsc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') }
 function _gpsIco() { return typeof _medIco === 'function' ? _medIco('navigation') : '' }
 
 function _gpsEstilos() {
@@ -219,16 +218,16 @@ function _gpsRender() {
   const u = _gps.ultima
   let h = `<div class="gps-titulo">Minha localização</div>`
   if (_gps.erro) {
-    h += `<div class="gps-linha gps-erro">${_gpsEsc(_gps.erro)}</div>`
+    h += `<div class="gps-linha gps-erro">${esc(_gps.erro)}</div>`
     if (!_gpsSuporte()) h += `<div class="gps-acoes"><button type="button" class="gps-acao" data-gps="tentar">Tentar de novo</button></div>`
   } else if (!u) {
     h += `<div class="gps-linha">Procurando sua posição…</div>`
   }
   if (u && !(_gps.erro && !_gps.acompanhando)) {
-    h += `<div class="gps-valor gps-linha" data-gps-coord>${_gpsEsc(_gpsCoordTexto(u))}</div>`
+    h += `<div class="gps-valor gps-linha" data-gps-coord>${esc(_gpsCoordTexto(u))}</div>`
       + `<div class="gps-linha">Precisão: <strong data-gps-precisao>${_gpsPrecisaoTexto(u.precisaoM)}</strong></div>`
     if (u.precisaoM > GPS_PRECISAO_RUIM_M) h += `<div class="gps-aviso">Precisão baixa: a posição provavelmente veio da rede, não do GPS. No celular ao ar livre ela melhora.</div>`
-    if (u.uc !== undefined) h += `<div class="gps-linha" data-gps-uc>${u.uc ? `Dentro da UC: <strong>${_gpsEsc(u.uc)}</strong>` : 'Fora das UCs mapeadas'}</div>`
+    if (u.uc !== undefined) h += `<div class="gps-linha" data-gps-uc>${u.uc ? `Dentro da UC: <strong>${esc(u.uc)}</strong>` : 'Fora das UCs mapeadas'}</div>`
     h += `<div class="gps-nota">Lida às ${new Date(u.em).toLocaleTimeString('pt-BR')}. Nada é gravado: a posição fica só neste navegador.</div>`
       + `<div class="gps-acoes">
           <button type="button" class="gps-acao" data-gps="acompanhar" aria-pressed="${_gps.acompanhando}">${_gps.acompanhando ? 'Acompanhando' : 'Acompanhar'}</button>

@@ -82,7 +82,6 @@ const ZEE_COR_SEM = '#9CA3AF'
 const _zee = { mapa: null, aoMudar: null, manifesto: undefined, docs: undefined, quant: undefined, cache: {}, ativa: null, layer: null, pref: {}, comp: {} }
 const ZEE_MODOS = ['zona', 'subzona', 'unidade']
 
-function _zeeEsc(s) { return typeof ccfEsc === 'function' ? ccfEsc(s) : String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) }
 const _ZEE_IC = {
   paperclip: '<path d="m21 11-8.6 8.6a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.3-2.3L16 7"/>',
   download: '<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',
@@ -256,11 +255,11 @@ function zeePopupHTML(id, feature) {
   const c = { id: 'zee-' + id, nome: cfg.curto, cor: zeeCor(feature.properties, reg), geojson: null, style_config: { popup: _ZEE_POPUP } }
   const corpo = typeof ccfPopupHTML === 'function'
     ? ccfPopupHTML(c, feature, {})
-    : `<div class="camada-popup"><div class="cp-layer-nome">${_zeeEsc(feature.properties._titulo)}</div></div>`
+    : `<div class="camada-popup"><div class="cp-layer-nome">${esc(feature.properties._titulo)}</div></div>`
   const man = (_zee.manifesto && _zee.manifesto[id]) || {}
-  return `<div data-zee-popup="${_zeeEsc(id)}">` + corpo + `<div class="zee-fonte">
-    <div class="zee-sit ${cfg.vigente ? 'zee-vigente' : 'zee-subsidio'}">${_zeeEsc(cfg.situacao)}</div>
-    ${_zeeEsc(man.fonte || 'SEMA-AC — Zoneamento Ecológico-Econômico')} · ${_zeeEsc(_zeeEscala(id))}.
+  return `<div data-zee-popup="${esc(id)}">` + corpo + `<div class="zee-fonte">
+    <div class="zee-sit ${cfg.vigente ? 'zee-vigente' : 'zee-subsidio'}">${esc(cfg.situacao)}</div>
+    ${esc(man.fonte || 'SEMA-AC — Zoneamento Ecológico-Econômico')} · ${esc(_zeeEscala(id))}.
     Zoneamento regional — não substitui a análise do imóvel.</div></div>`
 }
 
@@ -309,8 +308,8 @@ function _zeePopupAberto(e) {
   const ll = pop.getLatLng(), r = zeeNoPonto(ll)
   if (!r) return
   const p = r.feature.properties || {}
-  const html = `<div class="zee-no-ponto"><div class="zee-np-tit">${_zeeEsc(ZEE_CAMADAS[r.id].curto)} neste ponto</div>
-    <div class="zee-np-txt"><strong>${_zeeEsc(p._titulo || '')}</strong>${p.zona ? '<br>' + _zeeEsc(p.zona) : ''}</div>
+  const html = `<div class="zee-no-ponto"><div class="zee-np-tit">${esc(ZEE_CAMADAS[r.id].curto)} neste ponto</div>
+    <div class="zee-np-txt"><strong>${esc(p._titulo || '')}</strong>${p.zona ? '<br>' + esc(p.zona) : ''}</div>
     <button type="button" class="zee-btn" data-zee-ver="${ll.lat},${ll.lng}">Ver dados do ZEE</button></div>`
   // conteúdo em elemento: o bloco é montado em DOM (texto por textContent)
   const no = () => {
@@ -420,9 +419,9 @@ function zeeCompPopupHTML(id, feature) {
   const c = { id: 'zee-' + id, nome: cfg.curto, cor: _zeeCompCor(id, feature.properties), geojson: null, style_config: { popup: cfg.popup } }
   const corpo = typeof ccfPopupHTML === 'function'
     ? ccfPopupHTML(c, feature, {})
-    : `<div class="camada-popup"><div class="cp-layer-nome">${_zeeEsc(feature.properties._titulo)}</div></div>`
+    : `<div class="camada-popup"><div class="cp-layer-nome">${esc(feature.properties._titulo)}</div></div>`
   const man = (_zee.manifesto && _zee.manifesto[id]) || {}
-  return corpo + `<div class="zee-fonte">${_zeeEsc(man.fonte || cfg.rotulo)}.
+  return corpo + `<div class="zee-fonte">${esc(man.fonte || cfg.rotulo)}.
     ${feature.properties.tipo === 'IRU' ? 'Imóvel rural: nome e titular não são exibidos. ' : ''}Não substitui certidão, matrícula ou registro.</div>`
 }
 
@@ -468,9 +467,9 @@ function zeeItensLegenda() {
   return _zeeItensLegendaFase().concat(_zeeItensLegendaComp())
 }
 
-function _zeeItensLegendaComp() {
+function _zeeItensLegendaComp(so) {   // so: uma complementar só (catálogo) ou nada = todas
   const out = []
-  Object.keys(_zee.comp).forEach(id => {
+  Object.keys(_zee.comp).filter(id => !so || id === so).forEach(id => {
     const cfg = ZEE_COMPLEMENTARES[id], reg = _zee.cache[id]
     if (!reg) return
     const tipos = new Map()
@@ -528,10 +527,10 @@ function _zeeCamadasHTML() {
         : (_zee.ativa === id && reg ? `${reg.gj.features.length.toLocaleString('pt-BR')} polígonos` : '')
     return `<div class="zee-camada${disp ? '' : ' zee-indisp'}" data-zee-camada="${id}">
       <label class="zee-cab"><input type="checkbox" data-zee-acao="ligar"${_zee.ativa === id ? ' checked' : ''}${disp ? '' : ' disabled'}>
-        <span class="zee-nome">${_zeeEsc(t.rotulo)}</span>
-        <span class="zee-status${!disp && _zee.manifesto !== undefined ? ' zee-erro' : ''}" role="status" aria-live="polite">${_zeeEsc(status)}</span></label>
-      <div class="zee-sit ${t.vigente ? 'zee-vigente' : 'zee-subsidio'}">${_zeeEsc(t.situacao)}</div>
-      <div class="zee-meta">${_zeeEsc(_zeeEscala(id))}${man.gerado_em ? ' · arquivo de ' + _zeeEsc(man.gerado_em.split('-').reverse().join('/')) : ''}</div>
+        <span class="zee-nome">${esc(t.rotulo)}</span>
+        <span class="zee-status${!disp && _zee.manifesto !== undefined ? ' zee-erro' : ''}" role="status" aria-live="polite">${esc(status)}</span></label>
+      <div class="zee-sit ${t.vigente ? 'zee-vigente' : 'zee-subsidio'}">${esc(t.situacao)}</div>
+      <div class="zee-meta">${esc(_zeeEscala(id))}${man.gerado_em ? ' · arquivo de ' + esc(man.gerado_em.split('-').reverse().join('/')) : ''}</div>
     </div>`
   }).join('')
   const aviso = semDado ? `<div class="zee-aviso" role="note">O arquivo vetorial do Mapa de Gestão ainda não foi recebido da SEMA.
@@ -553,9 +552,9 @@ function _zeeCamadasHTML() {
     const status = _zee.comp[id] && reg ? `${reg.gj.features.length.toLocaleString('pt-BR')} polígonos` : ''
     return `<div class="zee-camada" data-zee-comp="${id}">
       <label class="zee-cab"><input type="checkbox" data-zee-acao="comp"${_zee.comp[id] ? ' checked' : ''}>
-        <span class="zee-nome">${_zeeEsc(t.rotulo)}</span>
-        <span class="zee-status" role="status" aria-live="polite">${_zeeEsc(status)}</span></label>
-      <div class="zee-meta">${_zeeEsc(t.nota)}</div>
+        <span class="zee-nome">${esc(t.rotulo)}</span>
+        <span class="zee-status" role="status" aria-live="polite">${esc(status)}</span></label>
+      <div class="zee-meta">${esc(t.nota)}</div>
     </div>`
   }).join('')
   return aviso + html + (semDado || _zee.manifesto === undefined ? '' : ctrl) +
@@ -594,10 +593,10 @@ function _zeeArvore(gj) {
 function _zeeClasseLinha(cod, rotulo, nome, cor, area, nivel, pai) {
   const oculto = _zee.pref.ocultos.includes(cod)
   return `<label class="zee-cl zee-cl-${nivel}${pai ? ' zee-cl-pai-oculto' : ''}">
-    <input type="checkbox" data-zee-acao="classe" data-zee-cod="${_zeeEsc(cod)}"${oculto ? '' : ' checked'}${pai ? ' disabled' : ''}
-      aria-label="Mostrar ${_zeeEsc(rotulo)} ${_zeeEsc(cod)}">
+    <input type="checkbox" data-zee-acao="classe" data-zee-cod="${esc(cod)}"${oculto ? '' : ' checked'}${pai ? ' disabled' : ''}
+      aria-label="Mostrar ${esc(rotulo)} ${esc(cod)}">
     <span class="zee-cl-cor" style="background:${cor}"></span>
-    <span class="zee-cl-txt"><strong>${_zeeEsc(rotulo)} ${_zeeEsc(cod)}</strong>${nome ? ' — ' + _zeeEsc(nome) : ''}</span>
+    <span class="zee-cl-txt"><strong>${esc(rotulo)} ${esc(cod)}</strong>${nome ? ' — ' + esc(nome) : ''}</span>
     <span class="zee-cl-area">${_zeeHa(area)}</span></label>`
 }
 
@@ -648,24 +647,24 @@ function _zeeQuadroHTML() {
     const nivel = cod.split('.').length
     const rot = nivel === 1 ? 'Zona ' + cod : cod
     const pct = tot ? (c.area_2020_ha / tot * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2, minimumFractionDigits: nivel === 1 ? 1 : 2 }) + '%' : '—'
-    return `<tr class="zee-q-n${nivel}"><th scope="row" title="${_zeeEsc(c.nome || '')}">
-        <span class="zee-q-cod">${_zeeEsc(rot)}</span> <span class="zee-q-nome">${_zeeEsc(c.nome || '')}</span></th>
+    return `<tr class="zee-q-n${nivel}"><th scope="row" title="${esc(c.nome || '')}">
+        <span class="zee-q-cod">${esc(rot)}</span> <span class="zee-q-nome">${esc(c.nome || '')}</span></th>
       <td>${_zeeHa(c.area_2007_ha)}</td><td>${_zeeHa(c.area_2020_ha)}</td><td>${pct}</td><td>${_zeeVariacao(c.area_2007_ha, c.area_2020_ha)}</td></tr>`
   }).join('')
   return `<details class="zee-grupo"><summary>Quadro de áreas — Fase II (2007) × Fase III (2020)</summary>
     <div class="zee-q-wrap"><table class="zee-q"><caption class="zee-meta">Área oficial de cada zona, subzona e unidade de manejo</caption>
       <thead><tr><th scope="col">Classe</th><th scope="col">2007</th><th scope="col">2020</th><th scope="col">% do Acre</th><th scope="col">Variação</th></tr></thead>
       <tbody>${linhas}</tbody></table></div>
-    <div class="zee-meta">${_zeeEsc(q.nota || '')} Fonte: ${_zeeEsc(q.fonte || '')}. % do Acre sobre ${_zeeHa(tot)} (área oficial do estado).</div></details>`
+    <div class="zee-meta">${esc(q.nota || '')} Fonte: ${esc(q.fonte || '')}. % do Acre sobre ${_zeeHa(tot)} (área oficial do estado).</div></details>`
 }
 
 const _ZEE_DOC_ICONE = { pasta: 'paperclip', pdf: 'download', lei: 'file-text', pagina: 'file-text' }
 
 function _zeeDocHTML(d) {
-  return `<li><a href="${_zeeEsc(d.url)}" target="_blank" rel="noopener noreferrer" class="zee-doc">
+  return `<li><a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer" class="zee-doc">
       <span class="zee-doc-ico">${_zeeIcone(_ZEE_DOC_ICONE[d.tipo] || 'file-text')}</span>
-      <span class="zee-doc-txt"><strong>${_zeeEsc(d.titulo)}</strong>
-        ${d.descricao ? `<span>${_zeeEsc(d.descricao)}</span>` : ''}</span></a></li>`
+      <span class="zee-doc-txt"><strong>${esc(d.titulo)}</strong>
+        ${d.descricao ? `<span>${esc(d.descricao)}</span>` : ''}</span></a></li>`
 }
 
 // Acervo (pasta inteira) no topo; grupos recolhidos, com contagem — são
@@ -675,7 +674,7 @@ function _zeeDocsHTML() {
   if (!_zee.docs) return '<div class="zee-meta zee-erro">Não foi possível carregar a lista de documentos.</div>'
   const { acervo, grupos } = _zee.docs
   return (acervo ? `<ul class="zee-docs">${_zeeDocHTML(acervo)}</ul>` : '') +
-    grupos.map(g => `<details class="zee-grupo"><summary>${_zeeEsc(g.titulo)} <span class="zee-grupo-n">${g.documentos.length}</span></summary>
+    grupos.map(g => `<details class="zee-grupo"><summary>${esc(g.titulo)} <span class="zee-grupo-n">${g.documentos.length}</span></summary>
       <ul class="zee-docs">${g.documentos.map(_zeeDocHTML).join('')}</ul></details>`).join('') +
     '<div class="zee-meta">Os arquivos abrem no site oficial da SEMA (ou na pasta da SEMA no Drive), em nova aba.</div>'
 }

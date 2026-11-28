@@ -33,13 +33,12 @@
 <script src="../js/folha-a4.js"></script>
 <div id="app"><div class="mp-carrega" role="status"><span class="mp-spin"></span>Carregando mapa…</div></div>
 
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script src="https://unpkg.com/leaflet-minimap@3.6.1/dist/Control.MiniMap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://unpkg.com/shpjs@4.0.4/dist/shp.js"></script>
-<script src="https://unpkg.com/@turf/turf@6/turf.min.js"></script>
+<script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
 <script src="../js/vendor/proj4-2.11.0.min.js"></script>
 <script src="../js/vendor/togeojson-7.1.2.umd.js"></script>
 <script src="../js/mapa-medicao.js"></script>
@@ -62,8 +61,10 @@
 <script src="../js/mapa-monitoramento.js"></script>
 <script src="../js/mapa-linha-tempo.js"></script>
 <script src="../js/mapa-carta.js"></script>
+<script src="../js/mapa-catalogo.js"></script>
+<script src="../js/mapa-catalogo-camadas.js"></script>
 <script src="../js/mapa-car-relatorio.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 // ── Basemap Gallery ────────────────────────────────────────────────────────
 const BASEMAP_GROUPS = [
@@ -495,6 +496,7 @@ function renderPagina(){
   // Tipos visíveis no mapa — exibir cada item individualmente (igual ao modal de configuração)
   const tiposHtml = _renderTiposHtml();
 
+  const ctx = { ehAdmin, ehEditor, tiposHtml };
   return `
   <div class="mapa-wrapper">
     ${filtroProdutoId ? `
@@ -504,6 +506,39 @@ function renderPagina(){
       <a href="mapa.html" style="font-size:11px;color:var(--azul-medio);border:1px solid color-mix(in srgb,var(--azul-medio) 35%,transparent);border-radius:var(--raio);padding:3px 10px;text-decoration:none;white-space:nowrap">Ver todos</a>
     </div>` : ''}
 
+${_mpHtmlTopo(ctx)}
+
+    <!-- ── Barra de camadas superior ── -->
+    <div class="mapa-layerbar" id="mapa-layerbar">
+${_mpHtmlAbas(ctx)}
+
+${_mpHtmlPaineisModulos(ctx)}
+
+${_mpHtmlPainelVegetacao(ctx)}
+
+${_mpHtmlPainelCAR(ctx)}
+
+${_mpHtmlPainelUC(ctx)}
+
+${_mpHtmlPainelTI(ctx)}
+
+    </div>
+
+${_mpHtmlMapaEPainel(ctx)}
+  </div><!-- /wrapper -->
+
+${_mpHtmlJanelasEdicao(ctx)}
+
+${_mpHtmlJanelasMidia(ctx)}
+
+${_mpHtmlJanelasRelatorioSenha(ctx)}
+  `;
+}
+
+// ── Mapa ──────────────────────────────────────────────────────────────────
+// ── Regiões da página (partes de renderPagina) ──
+function _mpHtmlTopo({ ehAdmin, ehEditor, tiposHtml }){
+  return `
     <!-- Barra acima do mapa -->
     <div class="mapa-topbar">
       <div style="flex:1">
@@ -526,9 +561,11 @@ function renderPagina(){
         ${mpIc('mais')}Adicionar ponto
       </button>` : ''}
     </div>
+`;
+}
 
-    <!-- ── Barra de camadas superior ── -->
-    <div class="mapa-layerbar" id="mapa-layerbar">
+function _mpHtmlAbas({ ehAdmin, ehEditor, tiposHtml }){
+  return `
       <div class="mlb-tabs">
         <button class="mlb-tab" id="mlb-btn-veg" onclick="toggleLayerBar('veg')">
           ${mpIc('folha')}Cobertura Vegetal
@@ -562,7 +599,11 @@ function renderPagina(){
           <span class="mlb-badge" id="zee-count-badge" style="display:none">0</span>
         </button>
       </div>
+`;
+}
 
+function _mpHtmlPaineisModulos({ ehAdmin, ehEditor, tiposHtml }){
+  return `
       <!-- Painel: Monitoramento (js/mapa-monitoramento.js) — dados lidos do SIGUC, montado na 1ª abertura -->
       <div class="mlb-dropdown" id="mlb-panel-mon" style="display:none;min-width:400px;max-width:480px">
         <div class="mlb-dropdown-header">
@@ -598,7 +639,11 @@ function renderPagina(){
         </div>
         <div class="mlb-dropdown-body mlb-rolavel" id="zee-corpo" style="gap:8px"></div>
       </div>
+`;
+}
 
+function _mpHtmlPainelVegetacao({ ehAdmin, ehEditor, tiposHtml }){
+  return `
       <!-- Painel: Cobertura Vegetal -->
       <div class="mlb-dropdown" id="mlb-panel-veg" style="display:none">
         <div class="mlb-dropdown-header">
@@ -749,7 +794,11 @@ function renderPagina(){
           </div>
         </div>
       </div>
+`;
+}
 
+function _mpHtmlPainelCAR({ ehAdmin, ehEditor, tiposHtml }){
+  return `
       <!-- Painel: CAR -->
       <div class="mlb-dropdown" id="mlb-panel-car" style="display:none;left:auto;min-width:480px">
         <div class="mlb-dropdown-header">
@@ -806,7 +855,11 @@ function renderPagina(){
           </div>
         </div>
       </div>
+`;
+}
 
+function _mpHtmlPainelUC({ ehAdmin, ehEditor, tiposHtml }){
+  return `
       <!-- Painel: Unidades de Conservação -->
       <div class="mlb-dropdown" id="mlb-panel-uc" style="display:none;min-width:400px;max-width:500px">
         <div class="mlb-dropdown-header">
@@ -904,7 +957,11 @@ function renderPagina(){
           </div>
         </div>
       </div>
+`;
+}
 
+function _mpHtmlPainelTI({ ehAdmin, ehEditor, tiposHtml }){
+  return `
       <!-- Painel: Terras Indígenas -->
       <div class="mlb-dropdown" id="mlb-panel-ti" style="display:none;min-width:340px">
         <div class="mlb-dropdown-header">
@@ -938,9 +995,11 @@ function renderPagina(){
           </div>
         </div>
       </div>
+`;
+}
 
-    </div>
-
+function _mpHtmlMapaEPainel({ ehAdmin, ehEditor, tiposHtml }){
+  return `
     <!-- Mapa + painel -->
     <div class="mapa-container">
       <div id="mapa" style="position:relative">
@@ -980,9 +1039,9 @@ function renderPagina(){
           <div class="filtro-bloco-body" id="bloco-apa">
             ${Object.entries(APA_CONFIG).filter(([k])=>k!=='Outra').map(([nome, cfg])=>`
             <div class="apa-row">
-              <input type="checkbox" checked data-apa="${escHtml(nome)}" onchange="toggleFiltroAPA(this)">
+              <input type="checkbox" checked data-apa="${esc(nome)}" onchange="toggleFiltroAPA(this)">
               <span class="filtro-dot" style="background:${cfg.cor}"></span>
-              <span style="font-size:12px;color:var(--cinza-700);flex:1">${escHtml(nome)}</span>
+              <span style="font-size:12px;color:var(--cinza-700);flex:1">${esc(nome)}</span>
             </div>`).join('')}
           </div>
         </div>
@@ -1034,8 +1093,11 @@ function renderPagina(){
 
       </div><!-- /painel-wrap -->
     </div><!-- /container -->
-  </div><!-- /wrapper -->
+`;
+}
 
+function _mpHtmlJanelasEdicao({ ehAdmin, ehEditor, tiposHtml }){
+  return `
   <!-- Modal: Novo/Editar ponto -->
   <div class="modal-overlay" id="modal-ponto" style="display:none">
     <div class="modal-box">
@@ -1153,7 +1215,11 @@ function renderPagina(){
       </div>
     </div>
   </div>
+`;
+}
 
+function _mpHtmlJanelasMidia({ ehAdmin, ehEditor, tiposHtml }){
+  return `
   <!-- Modal: Confirmação por senha -->
   <!-- Lightbox de foto -->
   <div id="modal-foto" onclick="fecharFotoModal()">
@@ -1252,7 +1318,11 @@ function renderPagina(){
       </div>
     </div>
   </div>
+`;
+}
 
+function _mpHtmlJanelasRelatorioSenha({ ehAdmin, ehEditor, tiposHtml }){
+  return `
   <!-- Modal cores-camada removido: controles integrados no painel lateral -->
 
   <!-- Modal: Relatório Analítico Ambiental -->
@@ -1306,10 +1376,9 @@ function renderPagina(){
       </div>
     </div>
   </div>
-  `;
+`;
 }
 
-// ── Mapa ──────────────────────────────────────────────────────────────────
 function iniciarMapa(){
   mapaL = L.map('mapa', { center:[-9.965,-67.81], zoom:12 });
   let _base = 'satelite';
@@ -1349,6 +1418,8 @@ function iniciarMapa(){
   if (typeof mfMontar === 'function') { mfEstilos(); mfMontar(mapaL, { aoMudar: _aoMudarTerr }); }
   if (typeof zeeMontar === 'function') { zeeEstilos(); zeeMontar(mapaL, { aoMudar: _aoMudarTerr }); }
   if (typeof ccfInstalarDadosPessoais === 'function') ccfInstalarDadosPessoais(() => db);
+  // Catálogo único de camadas (WebGIS, etapa A): legenda e, depois, o painel de camadas ativas leem dele
+  if (typeof mapaCatalogoRegistrar === 'function') mapaCatalogoRegistrar(mapaL);
   // A legenda acompanha o que entra e sai do mapa (inclusive camadas e filtros)
   let _legT = null;
   const _legAgendar = () => { clearTimeout(_legT); _legT = setTimeout(() => { _atualizarLegendaMapa(); _atualizarRotuloImagem(); }, 150); };
@@ -1397,65 +1468,8 @@ function _simboloGeom(gj){
 function _atualizarLegendaMapa(){
   if (typeof CART === 'undefined' || !mapaL) return;
   if (typeof _cmp !== 'undefined' && _cmp.ativo) { CART.legendaAtualizar([]); return; }   // a comparação tem legenda própria
-  const it = [];
-  const noMapa = l => l && mapaL.hasLayer(l);
-  // Pontos de entrega: um item por tipo que está aparecendo
-  const tiposVis = new Map();
-  (pontos || []).filter(p => (!p.geometry_type || p.geometry_type === 'ponto') && pontoVisivel(p)).forEach(p => {
-    const t = p.tipo_atividade || 'Sem tipo';
-    if (!tiposVis.has(t)) tiposVis.set(t, corIcone(p));
-  });
-  [...tiposVis.entries()].slice(0, 10).forEach(([t, cor]) => it.push({ simbolo: 'circle', cor, label: t }));
-  if (tiposVis.size > 10) it.push({ simbolo: 'circle', cor: '#9ca3af', label: `mais ${tiposVis.size - 10} tipo(s) de entrega` });
-  // Cobertura vegetal e imagens
-  if (noMapa(VEG_LAYERS.prodes.layer)) it.push({ simbolo: 'rect', cor: '#e53e3e', label: 'PRODES — desmatamento recente' }, { simbolo: 'rect', cor: '#f6ad55', label: 'PRODES — anos anteriores' });
-  if (noMapa(VEG_LAYERS.prodes_hist.layer)) it.push({ simbolo: 'rect', cor: '#c2410c', label: 'PRODES — acumulado até 2007' });
-  if (noMapa(VEG_LAYERS.mapbiomas.layer)) {
-    const ano = document.getElementById('mb-ano')?.value || '';
-    const gr = (typeof _mapaMb !== 'undefined' && _mapaMb && _mapaMb.grupos) || [];
-    gr.forEach(g => it.push({ simbolo: 'rect', cor: g.cor, label: `MapBiomas ${ano} — ${g.nome}`.replace('  ', ' '), opacidade: 0.9 }));
-  }
-  if (noMapa(VEG_LAYERS.sentinel.layer)) it.push({ simbolo: 'rect', cor: '#64748b', label: 'Sentinel-2 (foto de satélite)', opacidade: 0.3 });
-  if (noMapa(VEG_LAYERS.hidro_ibge.layer)) it.push({ simbolo: 'line', cor: '#2b6cb0', label: 'Rios e massas d’água (IBGE)' });
-  // Camadas de delimitação
-  (camadas || []).filter(c => c.visivel && noMapa(c.layer)).forEach(c => {
-    const fo = c.style_config?.fillOpacity ?? 0.22;
-    const cc = typeof ccfItensLegenda === 'function' ? ccfItensLegenda(c, fo) : null;
-    if (cc && cc.length) { it.push(...cc); return; }
-    const simb = _simboloGeom(c.geojson);
-    const feats = c.geojson?.features || [];
-    const nomes = feats.map(f => f.properties?.name || f.properties?.Name || f.properties?.NAME || '').filter(Boolean);
-    if (nomes.length > 1 && nomes.length <= 12) {
-      const ocultos = new Set(c.style_config?.hiddenFeatures || []);
-      nomes.forEach((n, i) => { if (!ocultos.has(n)) it.push({ simbolo: simb, cor: c.feature_colors?.[n] || SUBBACIA_PALETTE[i % SUBBACIA_PALETTE.length], label: c.nome + ' — ' + n, dash: simb === 'rect', opacidade: fo }); });
-    } else {
-      it.push({ simbolo: simb, cor: simb === 'circle' ? '#38bdf8' : c.cor, label: c.nome, dash: simb === 'rect', opacidade: fo });
-    }
-  });
-  // Unidades de Conservação (uma por UC até 12; acima disso, só o grupo)
-  if (typeof _ucLayer !== 'undefined' && noMapa(_ucLayer)) {
-    const ucs = new Map();
-    _ucLayer.eachLayer(l => { const p = l.feature?.properties; if (p && !ucs.has(p.nome)) ucs.set(p.nome, { cor: _ucCorNome(p.nome, p.cor), sigla: p.sigla }); });
-    if (ucs.size <= 12) ucs.forEach((v, n) => it.push({ simbolo: 'rect', cor: v.cor, label: (v.sigla ? v.sigla + ' — ' : '') + n, opacidade: _ucOpacity }));
-    else it.push({ simbolo: 'rect', cor: '#059669', label: `Unidades de Conservação (${ucs.size})`, opacidade: _ucOpacity });
-  }
-  if (typeof _tiLayer !== 'undefined' && noMapa(_tiLayer)) {
-    const fases = new Map();
-    _tiLayer.eachLayer(l => { const f = l.feature?.properties?.fase_ti || 'Sem informação'; if (!fases.has(f)) fases.set(f, _tiCorFase(f)); });
-    fases.forEach((cor, f) => it.push({ simbolo: 'rect', cor, label: 'Terra Indígena — ' + f, opacidade: _tiOpacity }));
-  }
-  if (typeof _carLayer !== 'undefined' && noMapa(_carLayer)) {
-    [['ativo','Ativo'],['aguardando','Aguardando'],['analise','Em análise'],['outro','Outros']]
-      .forEach(([k, l]) => it.push({ simbolo: 'rect', cor: _carCor(k), label: 'CAR — ' + l, opacidade: 0.2 }));
-  }
-  // Áreas territoriais da etapa 3 (cada módulo diz o que está ligado)
-  [typeof paItensLegenda === 'function' && paItensLegenda(), typeof zonasItensLegenda === 'function' && zonasItensLegenda(),
-   typeof monItensLegenda === 'function' && monItensLegenda(), typeof tlItensLegenda === 'function' && tlItensLegenda(),
-   typeof zeeItensLegenda === 'function' && zeeItensLegenda(), typeof mfItensLegenda === 'function' && mfItensLegenda()]
-    .forEach(lst => { if (Array.isArray(lst)) lst.filter(Boolean).forEach(x => it.push(x)); });
-  if (typeof _munLayer !== 'undefined' && noMapa(_munLayer)) it.push({ simbolo: 'line', cor: _munCor, label: 'Limites municipais', dash: true });
-  if (typeof _acreLayer !== 'undefined' && noMapa(_acreLayer)) it.push({ simbolo: 'line', cor: '#FACC15', label: 'Limite do Acre' });
-  CART.legendaAtualizar(it);
+  // O que está ligado e a legenda de cada camada vêm do catálogo único (js/mapa-catalogo-camadas.js)
+  CART.legendaAtualizar(typeof MapaCatalogo !== 'undefined' ? MapaCatalogo.legenda() : []);
 }
 
 // Rótulo da imagem exibida: a NASA informa a data; Google e Esri são mosaicos sem data única.
@@ -1723,19 +1737,19 @@ function toggleCamadaVeg(id, ativo){
   const cfg = VEG_LAYERS[id];
   if(!cfg) return;
   if(ativo){
-    const opacityEl = document.getElementById(`veg-${id}-opacity`);
+    const opacityEl = document.getElementById(_vegId(id, 'opacity'));
     const opacity = opacityEl ? parseInt(opacityEl.value) : 70;
     if(cfg.layer){ mapaL.removeLayer(cfg.layer); cfg.layer = null; }
     cfg.layer = cfg.make(opacity);
-    if(!cfg.layer){ const t = document.getElementById(`veg-${id}-toggle`); if(t) t.checked = false; return; }
+    if(!cfg.layer){ const t = document.getElementById(_vegId(id, 'toggle')); if(t) t.checked = false; return; }
     cfg.layer.addTo(mapaL);
     // garante que fica abaixo dos pontos/camadas
     cfg.layer.setZIndex(150);
-    const leg = document.getElementById(`veg-${id}-legenda`);
+    const leg = document.getElementById(_vegId(id, 'legenda'));
     if(leg) leg.style.display = '';
   } else {
     if(cfg.layer){ mapaL.removeLayer(cfg.layer); cfg.layer = null; }
-    const leg = document.getElementById(`veg-${id}-legenda`);
+    const leg = document.getElementById(_vegId(id, 'legenda'));
     if(leg) leg.style.display = 'none';
   }
   if(['gibs','sentinel','planet'].includes(id)) _atualizarRotuloImagem();
@@ -1753,7 +1767,7 @@ async function _vegPrepararListas(){
     if(info.erro){ if(st){ st.style.color = 'var(--erro)'; st.textContent = 'O MapBiomas não respondeu agora (' + info.erro + ').'; } _vegListasPedidas = false; return; }
     if(sel) sel.innerHTML = info.anos.map(a => `<option value="${a}">${a}</option>`).join('');
     const leg = document.getElementById('mb-legenda-grid');
-    if(leg) leg.innerHTML = info.grupos.map(g => `<div style="display:flex;align-items:center;gap:4px;font-size:9px;color:var(--cinza-700)"><div style="width:8px;height:8px;background:${escHtml(g.cor)};border-radius:2px;flex-shrink:0"></div>${escHtml(g.nome)}</div>`).join('');
+    if(leg) leg.innerHTML = info.grupos.map(g => `<div style="display:flex;align-items:center;gap:4px;font-size:9px;color:var(--cinza-700)"><div style="width:8px;height:8px;background:${esc(g.cor)};border-radius:2px;flex-shrink:0"></div>${esc(g.nome)}</div>`).join('');
   });
   // Sentinel-2: anos da época seca já; o servidor diz se a credencial está ok e quais cenas recentes há
   const s2 = document.getElementById('s2-valor');
@@ -1776,7 +1790,7 @@ async function _vegPrepararListas(){
   mapaPlanetMosaicos().then(p => {
     const sel = document.getElementById('planet-mosaico'), st = document.getElementById('planet-status'), cb = document.getElementById('veg-planet-toggle');
     if(!p.disponivel){ if(st) st.textContent = mapaPlanetMotivoTexto(p.motivo) || 'Planet indisponível.'; return; }
-    if(sel){ sel.innerHTML = p.mosaicos.map(m => `<option value="${escHtml(m.name)}">${escHtml(m.label)}</option>`).join(''); sel.disabled = false; }
+    if(sel){ sel.innerHTML = p.mosaicos.map(m => `<option value="${esc(m.name)}">${esc(m.label)}</option>`).join(''); sel.disabled = false; }
     if(cb) cb.disabled = false;
     if(st) st.textContent = `${p.mosaicos.length} mosaico(s) mensais disponíveis.`;
   });
@@ -1787,7 +1801,7 @@ function planetAlterar(){ if(VEG_LAYERS.planet.layer) toggleCamadaVeg('planet', 
 
 function setOpacidadeVeg(id, val){
   const cfg = VEG_LAYERS[id];
-  const valEl = document.getElementById(`veg-${id}-opacity-val`);
+  const valEl = document.getElementById(_vegId(id, 'opacity-val'));
   if(valEl) valEl.textContent = val + '%';
   if(cfg?.layer) cfg.layer.setOpacity(val / 100);
 }
@@ -1944,7 +1958,7 @@ function renderCamadasHtml(){
             <input type="color" value="${stroke}" class="camada-color-mini" title="Cor da borda"
               style="outline:2px solid rgba(0,0,0,.18);outline-offset:-1px"
               oninput="_onFeatStrokeColor('${c.id}','${nome.replace(/'/g,"\\'")}',this.value)">
-            <span class="camada-feat-nome" title="${escHtml(nome)}">${escHtml(nome)}</span>
+            <span class="camada-feat-nome" title="${esc(nome)}">${esc(nome)}</span>
           </div>`).join('')}
       </div>` : '';
 
@@ -1995,7 +2009,7 @@ function renderCamadasHtml(){
           onchange="toggleCamadaVisivel('${c.id}',this.checked)">
         <span class="filtro-dot" style="background:${c.cor}"></span>
         <span style="font-size:12px;color:var(--cinza-700);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
-          title="${escHtml(c.nome)}">${escHtml(c.nome)}</span>
+          title="${esc(c.nome)}">${esc(c.nome)}</span>
         ${ehAdmin?`<button id="btn-exp-${c.id}" class="btn-camada-exp" title="Configurar estilo"
           onclick="toggleExpandirCamada('${c.id}')">⚙</button>`:''}
         ${ehAdmin?`<button onclick="removerCamada('${c.id}')" title="Remover"
@@ -2439,11 +2453,11 @@ function renderizarMarcadores(){
       iconSize:[sz,sz], iconAnchor:[sz/2,sz/2], popupAnchor:[0,-sz/2]
     });
     const mIni = L.marker(latlngs[0], { icon: _divIcone('🚶','#16a34a',28) });
-    mIni.bindPopup(`<div style="font-size:12px;font-weight:600;color:var(--sucesso)">▶ Início: ${escHtml(nome)}</div>`, {maxWidth:200});
+    mIni.bindPopup(`<div style="font-size:12px;font-weight:600;color:var(--sucesso)">▶ Início: ${esc(nome)}</div>`, {maxWidth:200});
 
     // Marcador de fim — 🏁 vermelho
     const mFim = L.marker(latlngs[latlngs.length-1], { icon: _divIcone('🏁','#dc2626',24) });
-    mFim.bindPopup(`<div style="font-size:12px;font-weight:600;color:var(--erro)">🏁 Fim: ${escHtml(nome)}</div>`, {maxWidth:200});
+    mFim.bindPopup(`<div style="font-size:12px;font-weight:600;color:var(--erro)">🏁 Fim: ${esc(nome)}</div>`, {maxWidth:200});
 
     [line, mIni, mFim].forEach(l => { l.addTo(mapaL); geometryLayers.push(l); });
 
@@ -2498,12 +2512,12 @@ function renderizarMarcadores(){
       const mPe = L.marker([p.lat, p.lng], { icon: _divIcone(pe.emoji, pe.cor, 26) });
       let popHtml = '<div class="mapa-popup" style="min-width:180px">';
       if(p.foto_url)
-        popHtml += `<img src="${escHtml(p.foto_url)}" alt="foto" class="pe-foto-click" onclick="abrirFotoModal('${escHtml(p.foto_url)}')" style="width:100%;height:110px;object-fit:cover;border-radius:6px;margin-bottom:7px;display:block">`;
+        popHtml += `<img src="${esc(p.foto_url)}" alt="foto" class="pe-foto-click" onclick="abrirFotoModal('${esc(p.foto_url)}')" style="width:100%;height:110px;object-fit:cover;border-radius:6px;margin-bottom:7px;display:block">`;
       popHtml += `<div style="font-size:12px;font-weight:700;color:var(--verde)">${pe.emoji} ${pe.label}</div>`;
       if(p.observacao)
-        popHtml += `<div style="font-size:11px;color:#555;margin-top:4px;line-height:1.4">${escHtml(p.observacao)}</div>`;
+        popHtml += `<div style="font-size:11px;color:#555;margin-top:4px;line-height:1.4">${esc(p.observacao)}</div>`;
       if(p.video_url)
-        popHtml += `<button onclick="abrirVideoModal('${escHtml(p.video_url)}')"
+        popHtml += `<button onclick="abrirVideoModal('${esc(p.video_url)}')"
           style="margin-top:8px;width:100%;padding:5px 10px;background:#1e3a5f;color:#fff;border:none;border-radius:5px;font-size:11px;font-weight:600;cursor:pointer">
           ▶ Assistir vídeo</button>`;
       popHtml += '</div>';
@@ -2518,13 +2532,13 @@ function renderPopup(p){
   const dt = p.data_implantacao ? new Date(p.data_implantacao+'T12:00').toLocaleDateString('pt-BR') : '—';
   const cor = corIcone(p);
   return `<div class="mapa-popup">
-    ${p.foto_url?`<img class="pp-foto pp-foto-click" src="${escHtml(p.foto_url)}" alt="foto" onclick="abrirFotoModal('${escHtml(p.foto_url)}')">`:''}
-    <h4>${escHtml(p.nome_local)}</h4>
-    ${p.tipo_atividade?`<div style="margin-bottom:7px"><span style="background:${cor}22;color:${cor};font-size:10px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid ${cor}55">${escHtml(p.tipo_atividade)}</span></div>`:''}
-    <div class="pp-linha"><strong>APA:</strong>${escHtml(p.apa)}</div>
-    ${p.responsavel?`<div class="pp-linha"><strong>Responsável:</strong>${escHtml(p.responsavel)}</div>`:''}
+    ${p.foto_url?`<img class="pp-foto pp-foto-click" src="${esc(p.foto_url)}" alt="foto" onclick="abrirFotoModal('${esc(p.foto_url)}')">`:''}
+    <h4>${esc(p.nome_local)}</h4>
+    ${p.tipo_atividade?`<div style="margin-bottom:7px"><span style="background:${cor}22;color:${cor};font-size:10px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid ${cor}55">${esc(p.tipo_atividade)}</span></div>`:''}
+    <div class="pp-linha"><strong>APA:</strong>${esc(p.apa)}</div>
+    ${p.responsavel?`<div class="pp-linha"><strong>Responsável:</strong>${esc(p.responsavel)}</div>`:''}
     <div class="pp-linha"><strong>Implantação:</strong>${dt}</div>
-    ${p.observacao?`<div class="pp-linha"><strong>Obs.:</strong>${escHtml(p.observacao)}</div>`:''}
+    ${p.observacao?`<div class="pp-linha"><strong>Obs.:</strong>${esc(p.observacao)}</div>`:''}
     ${_htmlOdsKm(p.tipo_atividade)}
     ${_ehEditor() ? `<div style="margin-top:8px;display:flex;gap:6px">
       <button onclick="abrirModalEditar('${p.id}')" style="font-size:11px;padding:3px 10px;border:1px solid var(--borda-forte);border-radius:6px;cursor:pointer;background:var(--branco)">✏ Editar</button>
@@ -2556,7 +2570,7 @@ function _htmlCarrosselPopup(fotos){
   const multi = fotos.length > 1;
   return `<div style="position:relative;margin-bottom:8px;border-radius:6px;overflow:hidden;background:#000;height:130px"
     onmouseenter="_pararCarTimer()" onmouseleave="_iniciarCarTimer()">
-    <img id="geo-car-img" src="${escHtml(fotos[0])}"
+    <img id="geo-car-img" src="${esc(fotos[0])}"
          style="width:100%;height:130px;object-fit:cover;display:block;cursor:zoom-in;transition:opacity .3s"
          onclick="abrirFotoModal(document.getElementById('geo-car-img').src)" title="Ver em tela cheia">
     ${multi ? `
@@ -2594,7 +2608,7 @@ function _popupGeometria(nome, pts, tipo){
   if(tipo === 'trilha'){
     const meta = trilhaMetadata[nome];
     if(meta?.video_url){
-      btnVideo = `<button onclick="abrirVideoModal('${escHtml(meta.video_url)}')"
+      btnVideo = `<button onclick="abrirVideoModal('${esc(meta.video_url)}')"
         style="width:100%;margin:6px 0 4px;padding:7px 12px;background:#1e3a5f;color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px">
         ▶ Assistir vídeo da trilha
       </button>`;
@@ -2618,20 +2632,20 @@ function _popupGeometria(nome, pts, tipo){
 
   return `<div class="mapa-popup">
     ${_htmlCarrosselPopup(fotos)}
-    <h4>${escHtml(nome)}</h4>
-    ${p0.tipo_atividade?`<div style="margin-bottom:5px"><span style="background:${cor}22;color:${cor};font-size:10px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid ${cor}55">${escHtml(p0.tipo_atividade)}</span></div>`:''}
+    <h4>${esc(nome)}</h4>
+    ${p0.tipo_atividade?`<div style="margin-bottom:5px"><span style="background:${cor}22;color:${cor};font-size:10px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid ${cor}55">${esc(p0.tipo_atividade)}</span></div>`:''}
     ${btnVideo}
-    <div class="pp-linha"><strong>APA:</strong>${escHtml(p0.apa)}</div>
-    ${p0.responsavel?`<div class="pp-linha"><strong>Responsável:</strong>${escHtml(p0.responsavel)}</div>`:''}
+    <div class="pp-linha"><strong>APA:</strong>${esc(p0.apa)}</div>
+    ${p0.responsavel?`<div class="pp-linha"><strong>Responsável:</strong>${esc(p0.responsavel)}</div>`:''}
     <div class="pp-linha"><strong>Implantação:</strong>${dt}</div>
     ${medida}
     <div class="pp-linha"><strong>${tipo==='poligono'?'Vértices':'Pontos'}:</strong>${pts.length}</div>
-    ${p0.observacao?`<div class="pp-linha"><strong>Obs.:</strong>${escHtml(p0.observacao)}</div>`:''}
+    ${p0.observacao?`<div class="pp-linha"><strong>Obs.:</strong>${esc(p0.observacao)}</div>`:''}
     ${_htmlOdsKm(p0.tipo_atividade)}
     ${badgesPE}
     ${_ehEditor() ? `<div style="margin-top:8px;display:flex;gap:6px">
-      <button onclick="abrirModalEditarGeometria('${escHtml(nome)}','${tipo}')" style="font-size:11px;padding:3px 10px;border:1px solid var(--borda-forte);border-radius:6px;cursor:pointer;background:var(--branco)">✏ Editar</button>
-      <button onclick="excluirGeometria('${escHtml(nome)}','${tipo}')" style="font-size:11px;padding:3px 10px;border:1px solid color-mix(in srgb,var(--erro) 40%,transparent);border-radius:6px;cursor:pointer;background:var(--branco);color:var(--erro)">🗑</button>
+      <button onclick="abrirModalEditarGeometria('${esc(nome)}','${tipo}')" style="font-size:11px;padding:3px 10px;border:1px solid var(--borda-forte);border-radius:6px;cursor:pointer;background:var(--branco)">✏ Editar</button>
+      <button onclick="excluirGeometria('${esc(nome)}','${tipo}')" style="font-size:11px;padding:3px 10px;border:1px solid color-mix(in srgb,var(--erro) 40%,transparent);border-radius:6px;cursor:pointer;background:var(--branco);color:var(--erro)">🗑</button>
     </div>` : ''}
   </div>`;
 }
@@ -2664,12 +2678,12 @@ function renderizarLista(){
     const tipoLabel = tipo === 'poligono' ? 'Polígono' : tipo === 'trilha' ? 'Trilha' : null;
     const onclick = tipo === 'ponto'
       ? `focarPonto('${p.id}')`
-      : `focarGeometria('${escHtml(item.group)}','${tipo}')`;
+      : `focarGeometria('${esc(item.group)}','${tipo}')`;
     return `<div class="ponto-item" onclick="${onclick}">
       <span class="ponto-dot" style="background:${cor}"></span>
       <div style="flex:1;min-width:0">
-        <div class="ponto-nome">${escHtml(p.nome_local)}</div>
-        <div class="ponto-sub">${tipoLabel?tipoLabel+' · ':''}${escHtml(p.tipo_atividade||p.apa)}${dt?' · '+dt:''}</div>
+        <div class="ponto-nome">${esc(p.nome_local)}</div>
+        <div class="ponto-sub">${tipoLabel?tipoLabel+' · ':''}${esc(p.tipo_atividade||p.apa)}${dt?' · '+dt:''}</div>
       </div>
     </div>`;
   }).join('');
@@ -2708,9 +2722,9 @@ function _renderTiposHtml(){
         ? `<span style="width:18px;height:18px;border-radius:50%;background:${cor};display:inline-flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;margin-top:1px">${emoji}</span>`
         : `<span class="filtro-dot" style="background:${cor}"></span>`;
       return `<div class="filtro-item">
-        <input type="checkbox" ${marcado?'checked':''} data-tipo="${escHtml(tipo)}" onchange="toggleFiltroTipo(this)">
+        <input type="checkbox" ${marcado?'checked':''} data-tipo="${esc(tipo)}" onchange="toggleFiltroTipo(this)">
         ${dot}
-        <span style="flex:1;line-height:1.3">${escHtml(item.indicador||tipo)}<span style="display:block;font-size:9px;color:var(--cinza-400)">${escHtml(sub)}</span></span>
+        <span style="flex:1;line-height:1.3">${esc(item.indicador||tipo)}<span style="display:block;font-size:9px;color:var(--cinza-400)">${esc(sub)}</span></span>
         ${ehAdmin?`<button onclick="event.stopPropagation();abrirModalEditarTipo('${item.id}')" title="Editar ícone e cor" style="font-size:11px;padding:1px 5px;border:1px solid var(--borda);border-radius:4px;background:var(--branco);cursor:pointer;flex-shrink:0;color:var(--cinza-500);margin-top:1px">✏</button>`:''}
       </div>`;
     }).join('');
@@ -2989,14 +3003,14 @@ function renderAdminFiltrosList(){
 
   let html = '';
   Object.entries(porResultado).forEach(([res, itens]) => {
-    html += `<div class="admin-resultado-label">${escHtml(res)}</div>`;
+    html += `<div class="admin-resultado-label">${esc(res)}</div>`;
     itens.forEach(i => {
       const meta = i.meta_numerica ? `meta ${i.meta_numerica} ${i.unidade||''}`.trim() : '';
       html += `<div class="admin-item">
         <input type="checkbox" id="adm-${i.id}" data-id="${i.id}" ${i.visivel_no_mapa?'checked':''}>
         <div style="flex:1;min-width:0">
-          <div class="admin-item-nome">${escHtml(i.indicador||i.produto_titulo||'Sem título')}</div>
-          <div class="admin-item-sub">${escHtml([i.produto_codigo, i.produto_titulo].filter(Boolean).join(' · '))}${meta?' · '+meta:''}</div>
+          <div class="admin-item-nome">${esc(i.indicador||i.produto_titulo||'Sem título')}</div>
+          <div class="admin-item-sub">${esc([i.produto_codigo, i.produto_titulo].filter(Boolean).join(' · '))}${meta?' · '+meta:''}</div>
         </div>
       </div>`;
     });
@@ -3060,9 +3074,9 @@ function htmlFormPonto(p={}){
   const tipoOptions = Object.keys(porTipo).length
     ? Object.entries(porTipo).map(([titulo, itens]) => {
         const opts = itens.map(i =>
-          `<option value="${escHtml(titulo)}" ${p.tipo_atividade===titulo?'selected':''}>${escHtml(i.indicador||titulo)}</option>`
+          `<option value="${esc(titulo)}" ${p.tipo_atividade===titulo?'selected':''}>${esc(i.indicador||titulo)}</option>`
         ).join('');
-        return `<optgroup label="${escHtml(titulo)}">${opts}</optgroup>`;
+        return `<optgroup label="${esc(titulo)}">${opts}</optgroup>`;
       }).join('')
     : '';
   const temTipoConhecido = p.tipo_atividade && porTipo[p.tipo_atividade];
@@ -3071,13 +3085,13 @@ function htmlFormPonto(p={}){
   <div class="form-row">
     <div class="form-group full">
       <label>Nome do local *</label>
-      <input id="f-nome" type="text" value="${escHtml(p.nome_local||'')}" placeholder="Ex: Unidade Produtiva — Comunidade Boa Vista">
+      <input id="f-nome" type="text" value="${esc(p.nome_local||'')}" placeholder="Ex: Unidade Produtiva — Comunidade Boa Vista">
     </div>
     <div class="form-group">
       <label>APA *</label>
       <select id="f-apa">
         <option value="">Selecione…</option>
-        ${Object.keys(APA_CONFIG).map(a=>`<option value="${escHtml(a)}" ${p.apa===a?'selected':''}>${escHtml(a)}</option>`).join('')}
+        ${Object.keys(APA_CONFIG).map(a=>`<option value="${esc(a)}" ${p.apa===a?'selected':''}>${esc(a)}</option>`).join('')}
       </select>
     </div>
     <div class="form-group">
@@ -3090,11 +3104,11 @@ function htmlFormPonto(p={}){
     </div>
     <div class="form-group" id="g-tipo-livre" style="${temTipoConhecido?'display:none':''}">
       <label>Tipo (livre)</label>
-      <input id="f-tipo-livre" type="text" value="${temTipoConhecido?'':(escHtml(p.tipo_atividade||''))}" placeholder="Descreva o tipo">
+      <input id="f-tipo-livre" type="text" value="${temTipoConhecido?'':(esc(p.tipo_atividade||''))}" placeholder="Descreva o tipo">
     </div>
     <div class="form-group">
       <label>Responsável</label>
-      <input id="f-resp" type="text" value="${escHtml(p.responsavel||'')}" placeholder="Nome">
+      <input id="f-resp" type="text" value="${esc(p.responsavel||'')}" placeholder="Nome">
     </div>
     <div class="form-group">
       <label>Data de implantação</label>
@@ -3118,13 +3132,13 @@ function htmlFormPonto(p={}){
       ondrop="onFotoDrop(event)">
       <div class="ico">${mpIc('camera')}</div>
       <p>${p.foto_url?'Substituir foto':'Clique ou arraste para adicionar foto'}</p>
-      ${p.foto_url?`<img id="foto-preview" class="foto-preview" src="${escHtml(p.foto_url)}" style="display:block">`:`<img id="foto-preview" class="foto-preview">`}
+      ${p.foto_url?`<img id="foto-preview" class="foto-preview" src="${esc(p.foto_url)}" style="display:block">`:`<img id="foto-preview" class="foto-preview">`}
     </div>
     <input type="file" id="f-foto" accept="image/*" style="display:none" onchange="previewFoto(this)">
   </div>
   <div class="form-group">
     <label>Observação</label>
-    <textarea id="f-obs" placeholder="Informações adicionais…">${escHtml(p.observacao||'')}</textarea>
+    <textarea id="f-obs" placeholder="Informações adicionais…">${esc(p.observacao||'')}</textarea>
   </div>`;
 }
 
@@ -3149,8 +3163,8 @@ async function salvarPonto(){
 
   const acao = editandoId ? 'editar' : 'criar';
   const desc = acao==='editar'
-    ? `<strong>Editar ponto</strong><br><span style="color:var(--cinza-600)">${escHtml(nome)}</span>`
-    : `<strong>Criar ponto</strong><br><span style="color:var(--cinza-600)">${escHtml(nome)}</span>`;
+    ? `<strong>Editar ponto</strong><br><span style="color:var(--cinza-600)">${esc(nome)}</span>`
+    : `<strong>Criar ponto</strong><br><span style="color:var(--cinza-600)">${esc(nome)}</span>`;
 
   _confirmarComSenha(desc, async (confirmacao) => {
     const btn = document.getElementById('btn-salvar-ponto');
@@ -3183,7 +3197,7 @@ async function salvarPonto(){
 
 async function excluirPonto(id){
   const ponto = pontos.find(p=>p.id===id) || { id };
-  const desc = `<strong>Excluir ponto</strong><br><span style="color:var(--cinza-600)">${escHtml(ponto.nome_local||id)}</span>`;
+  const desc = `<strong>Excluir ponto</strong><br><span style="color:var(--cinza-600)">${esc(ponto.nome_local||id)}</span>`;
   _confirmarComSenha(desc, async (confirmacao) => {
     const { error: e1 } = await db.rpc('fn_mapa_ponto_excluir', { p_conf: confirmacao, p_id: id });
     if(e1 && !_semFuncao(e1)){ alert('Erro: ' + _mapaErroTexto(e1)); return; }
@@ -3243,16 +3257,16 @@ function _htmlGeoFormDados(p){
   });
   const tipoOptions = Object.keys(porTipo).length
     ? Object.entries(porTipo).map(([titulo, itens]) =>
-        `<optgroup label="${escHtml(titulo)}">${itens.map(i =>
-          `<option value="${escHtml(titulo)}" ${p.tipo_atividade===titulo?'selected':''}>${escHtml(i.indicador||titulo)}</option>`
+        `<optgroup label="${esc(titulo)}">${itens.map(i =>
+          `<option value="${esc(titulo)}" ${p.tipo_atividade===titulo?'selected':''}>${esc(i.indicador||titulo)}</option>`
         ).join('')}</optgroup>`).join('')
     : '';
   const temTipoConhecido = p.tipo_atividade && porTipo[p.tipo_atividade];
   return `<div class="form-row">
     <div class="form-group full"><label>Nome *</label>
-      <input id="fg-nome" type="text" value="${escHtml(p.nome_local||'')}"></div>
+      <input id="fg-nome" type="text" value="${esc(p.nome_local||'')}"></div>
     <div class="form-group"><label>APA *</label>
-      <select id="fg-apa">${Object.keys(APA_CONFIG).map(a=>`<option value="${escHtml(a)}" ${p.apa===a?'selected':''}>${escHtml(a)}</option>`).join('')}</select></div>
+      <select id="fg-apa">${Object.keys(APA_CONFIG).map(a=>`<option value="${esc(a)}" ${p.apa===a?'selected':''}>${esc(a)}</option>`).join('')}</select></div>
     <div class="form-group"><label>Tipo de entrega</label>
       <select id="fg-tipo" onchange="onChangeTipo(this)">
         <option value="">Selecione…</option>${tipoOptions}
@@ -3260,17 +3274,17 @@ function _htmlGeoFormDados(p){
       </select></div>
     <div class="form-group" id="g-tipo-livre" style="${temTipoConhecido?'display:none':''}">
       <label>Tipo (livre)</label>
-      <input id="fg-tipo-livre" type="text" value="${temTipoConhecido?'':(escHtml(p.tipo_atividade||''))}" placeholder="Descreva o tipo"></div>
+      <input id="fg-tipo-livre" type="text" value="${temTipoConhecido?'':(esc(p.tipo_atividade||''))}" placeholder="Descreva o tipo"></div>
     <div class="form-group"><label>Responsável</label>
-      <input id="fg-resp" type="text" value="${escHtml(p.responsavel||'')}"></div>
+      <input id="fg-resp" type="text" value="${esc(p.responsavel||'')}"></div>
     <div class="form-group"><label>Data de implantação</label>
       <input id="fg-data" type="date" value="${p.data_implantacao||''}"></div>
     <div class="form-group full"><label>Observação</label>
-      <textarea id="fg-obs">${escHtml(p.observacao||'')}</textarea></div>
+      <textarea id="fg-obs">${esc(p.observacao||'')}</textarea></div>
     ${_geoEditando?.tipo === 'trilha' ? `
     <div class="form-group full" style="border-top:1px solid var(--borda);padding-top:10px;margin-top:2px">
       <label>🎬 Vídeo da trilha (YouTube, Vimeo…)</label>
-      <input id="fg-video" type="url" value="${escHtml(trilhaMetadata[_geoEditando?.group||'']?.video_url||'')}" placeholder="https://www.youtube.com/watch?v=...">
+      <input id="fg-video" type="url" value="${esc(trilhaMetadata[_geoEditando?.group||'']?.video_url||'')}" placeholder="https://www.youtube.com/watch?v=...">
       <div style="font-size:10px;color:var(--cinza-400);margin-top:3px">Cole o link do YouTube, Vimeo ou outro serviço de vídeo. Ficará visível no popup da trilha.</div>
     </div>` : ''}
   </div>`;
@@ -3279,8 +3293,8 @@ function _htmlGeoFormDados(p){
 function _htmlGeoFotos(){
   const MAX = 10;
   const items = _geoFotos.map((f, i) => {
-    const src = f.file ? escHtml(URL.createObjectURL(f.file)) : escHtml(f.url);
-    const clickUrl = f.file ? src : escHtml(f.url);
+    const src = f.file ? esc(URL.createObjectURL(f.file)) : esc(f.url);
+    const clickUrl = f.file ? src : esc(f.url);
     return `<div class="geo-foto-item">
       <img src="${src}" onclick="abrirFotoModal('${clickUrl}')" title="Ver foto em tamanho maior">
       <button class="geo-foto-rm" onclick="_geoRemoverFoto(${i})" title="Remover foto">✕</button>
@@ -3431,7 +3445,7 @@ async function salvarGeometria(){
     observacao:       _geoEditando.pts[0]?.observacao       || null,
     vertices: _geoEditando.pts.map(p=>({lat:p.lat, lng:p.lng}))
   };
-  const desc = `<strong>Editar ${tipLabel}</strong><br><span style="color:var(--cinza-600)">${escHtml(nome)}</span>`;
+  const desc = `<strong>Editar ${tipLabel}</strong><br><span style="color:var(--cinza-600)">${esc(nome)}</span>`;
 
   _confirmarComSenha(desc, async (confirmacao) => {
     const btn = document.getElementById('btn-salvar-geo');
@@ -3541,7 +3555,7 @@ async function excluirGeometria(group, tipo){
     observacao: p0.observacao||null,
     vertices: pts.map(p=>({lat:p.lat, lng:p.lng}))
   };
-  const desc = `<strong>Excluir ${tipLabel}</strong><br><span style="color:var(--cinza-600)">${escHtml(p0.nome_local||group)}</span>`;
+  const desc = `<strong>Excluir ${tipLabel}</strong><br><span style="color:var(--cinza-600)">${esc(p0.nome_local||group)}</span>`;
   _confirmarComSenha(desc, async (confirmacao) => {
     const { error: e1 } = await db.rpc('fn_mapa_geometria_excluir', { p_conf: confirmacao, p_grupo: group, p_tipo: tipo });
     if(e1 && !_semFuncao(e1)){ alert('Erro: ' + _mapaErroTexto(e1)); return; }
@@ -3589,77 +3603,97 @@ function _impEtapa1(){
     '<button class="btn btn-secondary" onclick="fecharModalCSV()">Cancelar</button>';
 }
 
-function _impBaixarTemplate(){
-  if(typeof XLSX==='undefined'){alert('Biblioteca Excel ainda carregando, tente em instantes.');return;}
+// Planilha do modelo de importação: ExcelJS vendorizado (igual às outras telas), carregado no 1º uso.
+let _impExcelJS = null;
+function _impCarregarExcel(){
+  if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  if (_impExcelJS) return _impExcelJS;
+  _impExcelJS = new Promise((ok, falha) => {
+    const sc = document.createElement('script');
+    sc.src = '../js/vendor/exceljs-4.4.0.bare.min.js';
+    sc.onload = () => window.ExcelJS ? ok(window.ExcelJS) : falha(new Error('ExcelJS não carregou'));
+    sc.onerror = () => { _impExcelJS = null; falha(new Error('ExcelJS não carregou')); };
+    document.head.appendChild(sc);
+  });
+  return _impExcelJS;
+}
 
-  // Formata colunas lat/lng como Texto (@) para evitar que o Excel brasileiro
-  // interprete o ponto decimal como separador de milhar (ex: -67.83 → -6783)
-  function formatarTexto(ws, colLat, colLng, maxRow){
-    for(let r = 1; r <= maxRow; r++){
-      [colLat, colLng].forEach(c => {
-        const ref = XLSX.utils.encode_cell({r, c});
-        if(!ws[ref]){ ws[ref] = {t:'s', v:'', z:'@'}; }
-        else {
-          ws[ref].z = '@';
-          if(ws[ref].t !== 's'){ ws[ref].t = 's'; ws[ref].v = String(ws[ref].v||''); delete ws[ref].w; }
-        }
-      });
-    }
-    if(ws['!ref']){
-      const range = XLSX.utils.decode_range(ws['!ref']);
-      range.e.r = Math.max(range.e.r, maxRow);
-      ws['!ref'] = XLSX.utils.encode_range(range);
-    }
-  }
-
-  const wb = XLSX.utils.book_new();
-
-  // Aba Pontos — lat=col 5 (F), lng=col 6 (G)
-  const wsPontos = XLSX.utils.aoa_to_sheet([
+async function _impBaixarTemplate(){
+  let ExcelJS;
+  try { ExcelJS = await _impCarregarExcel(); } catch (e) { toast('Não foi possível preparar a planilha. Tente de novo.', 'error'); return; }
+  const wb = new ExcelJS.Workbook();
+  // lat e lng em formato Texto (@): o Excel brasileiro lê o ponto decimal como milhar (-67.83 → -6783)
+  const aba = (nome, larguras, linhas, colLat, colLng) => {
+    const ws = wb.addWorksheet(nome);
+    ws.columns = larguras.map(w => ({ width: w }));
+    [colLat, colLng].forEach(c => { ws.getColumn(c).numFmt = '@'; });
+    linhas.forEach(l => ws.addRow(l));
+    ws.getRow(1).font = { bold: true };
+  };
+  aba('Pontos', [35,28,38,18,20,14,14,30], [
     ['nome_local','apa','tipo_atividade','responsavel','data_implantacao','lat','lng','observacao'],
     ['Ex: Unidade Produtiva 01','Igarapé São Francisco','Desenvolvimento de Produtos Sustentáveis','João Silva','2025-04-10','-9.972000','-67.805000','Próximo ao igarapé']
-  ]);
-  wsPontos['!cols']=[{wch:35},{wch:28},{wch:38},{wch:18},{wch:20},{wch:14},{wch:14},{wch:30}];
-  formatarTexto(wsPontos, 5, 6, 100);
-  XLSX.utils.book_append_sheet(wb, wsPontos, 'Pontos');
-
-  // Aba Polígono — lat=col 6 (G), lng=col 7 (H)
-  const wsPolig = XLSX.utils.aoa_to_sheet([
+  ], 6, 7);
+  aba('Polígono', [35,28,38,18,20,8,14,14,30], [
     ['nome_area','apa','tipo_atividade','responsavel','data_implantacao','ordem','lat','lng','observacao'],
     ['Ex: Área de Reflorestamento A','Lago do Amapá','Mitigação da Vulnerabilidade das APAs','Maria Silva','2025-04-10','1','-9.950000','-67.820000','Vértice 1'],
     ['Ex: Área de Reflorestamento A','Lago do Amapá','Mitigação da Vulnerabilidade das APAs','Maria Silva','2025-04-10','2','-9.952000','-67.818000','Vértice 2'],
     ['Ex: Área de Reflorestamento A','Lago do Amapá','Mitigação da Vulnerabilidade das APAs','Maria Silva','2025-04-10','3','-9.951000','-67.815000','Vértice 3']
-  ]);
-  wsPolig['!cols']=[{wch:35},{wch:28},{wch:38},{wch:18},{wch:20},{wch:8},{wch:14},{wch:14},{wch:30}];
-  formatarTexto(wsPolig, 6, 7, 100);
-  XLSX.utils.book_append_sheet(wb, wsPolig, 'Polígono');
-
-  // Aba Trilha — lat=col 6 (G), lng=col 7 (H)
-  const wsTrilha = XLSX.utils.aoa_to_sheet([
+  ], 7, 8);
+  aba('Trilha', [35,28,38,18,20,8,14,14,30], [
     ['nome_trilha','apa','tipo_atividade','responsavel','data_implantacao','ordem','lat','lng','observacao'],
     ['Ex: Trilha Ecológica Norte','Igarapé São Francisco','Monitoramento e Adaptação','Carlos Souza','2025-04-10','1','-9.960000','-67.810000','Início da trilha'],
     ['Ex: Trilha Ecológica Norte','Igarapé São Francisco','Monitoramento e Adaptação','Carlos Souza','2025-04-10','2','-9.962000','-67.812000','Ponto intermediário'],
     ['Ex: Trilha Ecológica Norte','Igarapé São Francisco','Monitoramento e Adaptação','Carlos Souza','2025-04-10','3','-9.965000','-67.814000','Final da trilha']
-  ]);
-  wsTrilha['!cols']=[{wch:35},{wch:28},{wch:38},{wch:18},{wch:20},{wch:8},{wch:14},{wch:14},{wch:30}];
-  formatarTexto(wsTrilha, 6, 7, 100);
-  XLSX.utils.book_append_sheet(wb, wsTrilha, 'Trilha');
-
-  XLSX.writeFile(wb, 'template_geo_mapa.xlsx');
+  ], 7, 8);
+  const buf = await wb.xlsx.writeBuffer();
+  const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'template_geo_mapa.xlsx';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-function _impLerArquivo(file){
+// Texto de uma célula como a pessoa vê (data vira AAAA-MM-DD; fórmula vale o resultado)
+function _impTextoCelula(v){
+  if (v == null) return '';
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (typeof v === 'object') {
+    if (v.richText) return v.richText.map(t => t.text).join('');
+    if ('result' in v) return _impTextoCelula(v.result);
+    if (v.text != null) return String(v.text);
+    return '';
+  }
+  return String(v);
+}
+
+// Lê o .xlsx: cada aba vira { nome, linhas }, com a 1ª linha dando os nomes das colunas
+async function _impLerArquivo(file){
   if(!file) return;
-  if(!file.name.toLowerCase().endsWith('.xlsx')){ alert('Por favor selecione um arquivo .xlsx (Excel).'); return; }
-  const reader = new FileReader();
-  reader.onload = e => {
-    const wb = XLSX.read(e.target.result, {type:'binary'});
-    _impProcessarWorkbook(wb);
-  };
-  reader.readAsBinaryString(file);
+  if(!file.name.toLowerCase().endsWith('.xlsx')){ toast('Selecione um arquivo .xlsx (Excel).', 'warning'); return; }
+  try {
+    const ExcelJS = await _impCarregarExcel();
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await file.arrayBuffer());
+    const abas = wb.worksheets.map(ws => {
+      const cab = [], linhas = [];
+      ws.eachRow({ includeEmpty: false }, (row, n) => {
+        const vals = [];
+        row.eachCell({ includeEmpty: true }, (cell, c) => { vals[c] = _impTextoCelula(cell.value).trim(); });
+        if (n === 1) { vals.forEach((v, c) => { cab[c] = v; }); return; }
+        const r = {};
+        cab.forEach((k, c) => { if (k) r[k] = vals[c] ?? ''; });
+        if (Object.values(r).some(v => v !== '')) linhas.push(r);
+      });
+      return { nome: ws.name, linhas };
+    });
+    _impProcessarWorkbook(abas);
+  } catch (e) {
+    console.warn('[mapa] importar xlsx', e);
+    toast('Não foi possível ler a planilha. Confira se é um .xlsx do Excel.', 'error');
+  }
 }
 
-function _impProcessarWorkbook(wb){
+function _impProcessarWorkbook(abas){
   const pontos=[], poligonos=[], trilhas=[], erros=[];
   // Suporta 3 formatos de coordenada:
   //   1) colunas separadas com ponto:        lat=-10.042  lng=-67.852
@@ -3677,9 +3711,7 @@ function _impProcessarWorkbook(wb){
     }
     return {lat:parseFloat(latStr.replace(',','.')), lng:parseFloat(lngStr.replace(',','.'))};
   };
-  wb.SheetNames.forEach(nome => {
-    const ws = wb.Sheets[nome];
-    const rows = XLSX.utils.sheet_to_json(ws, {defval:'', raw:false});
+  abas.forEach(({ nome, linhas: rows }) => {
     const nomeLower = nome.toLowerCase();
     const coordOk = (lat,lng) => !isNaN(lat)&&!isNaN(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180;
     if(nomeLower.includes('pont')){
@@ -3720,7 +3752,7 @@ function _impEtapa2(erros){
 
   // Seletor de tipo de atividade — opções da matriz + "manter da planilha"
   const tiposUnicos = [...new Set(matrizVisiveis.map(i=>i.produto_titulo).filter(Boolean))];
-  const tipoOpts = tiposUnicos.map(t=>`<option value="${escHtml(t)}">${escHtml(t)}</option>`).join('');
+  const tipoOpts = tiposUnicos.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
   const seletorHtml = `
     <div style="background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);padding:12px 14px;margin-bottom:10px">
       <div style="font-size:11px;font-weight:600;color:var(--cinza-600);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">Tipo de atividade</div>
@@ -3750,9 +3782,9 @@ function _impEtapa2(erros){
       </tr></thead>
       <tbody>${tabelaRows.map((r,i)=>`<tr style="border-bottom:1px solid var(--cinza-100)${i%2?';background:var(--cinza-50)':''}">
         <td style="padding:4px 8px"><span style="font-size:10px;padding:1px 6px;border-radius:99px;background:${r.geometry_type==='ponto'?'#EFF6FF':r.geometry_type==='poligono'?'#F0FDF4':'#FFF7ED'};color:${r.geometry_type==='ponto'?'#1E40AF':r.geometry_type==='poligono'?'#166534':'#92400E'}">${r.geometry_type}</span></td>
-        <td style="padding:4px 8px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(r.nome_local)}</td>
-        <td style="padding:4px 8px;white-space:nowrap">${escHtml(r.apa)}</td>
-        <td style="padding:4px 8px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(r.tipo_atividade||'—')}</td>
+        <td style="padding:4px 8px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.nome_local)}</td>
+        <td style="padding:4px 8px;white-space:nowrap">${esc(r.apa)}</td>
+        <td style="padding:4px 8px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.tipo_atividade||'—')}</td>
         <td style="padding:4px 8px;font-family:monospace">${r.lat}</td>
         <td style="padding:4px 8px;font-family:monospace">${r.lng}</td>
       </tr>`).join('')}
@@ -3990,9 +4022,9 @@ function _buildCamadaHit(camada, feature, arr, pt){
     const regime = props.REGIME||'';
     const len    = props.LENGTH != null ? parseFloat(props.LENGTH) : null;
     const lenStr = len != null ? (len >= 1000 ? (len/1000).toFixed(2)+' km' : Math.round(len)+' m') : '';
-    if(nome)   bodyHtml += `<div class="cp-row"><strong>Nome:</strong><span>${escHtml(nome)}</span></div>`;
-    if(regime) bodyHtml += `<div class="cp-row"><strong>Regime:</strong><span>${escHtml(regime)}</span></div>`;
-    if(lenStr) bodyHtml += `<div class="cp-row"><strong>Comprimento:</strong><span>${escHtml(lenStr)}</span></div>`;
+    if(nome)   bodyHtml += `<div class="cp-row"><strong>Nome:</strong><span>${esc(nome)}</span></div>`;
+    if(regime) bodyHtml += `<div class="cp-row"><strong>Regime:</strong><span>${esc(regime)}</span></div>`;
+    if(lenStr) bodyHtml += `<div class="cp-row"><strong>Comprimento:</strong><span>${esc(lenStr)}</span></div>`;
   } else if(isAPA){
     const av = _areaFeature(pt, feature);
     area = av.clicada;
@@ -4004,13 +4036,13 @@ function _buildCamadaHit(camada, feature, arr, pt){
      ['Gestão', 'SEMA'],
      ['Pl. Manejo', props.PLANO_MANE||''],
     ].forEach(([label, val]) => {
-      if(val) bodyHtml += `<div class="cp-row"><strong>${escHtml(label)}:</strong><span>${escHtml(String(val))}</span></div>`;
+      if(val) bodyHtml += `<div class="cp-row"><strong>${esc(label)}:</strong><span>${esc(String(val))}</span></div>`;
     });
   } else if(isAPP){
     const av = _areaFeature(pt, feature);
     area = av.clicada; // apenas o fragmento clicado
     const nome = props.name_4 || '';
-    if(nome) bodyHtml += `<div class="cp-row"><strong>Sub-bacia:</strong><span>${escHtml(nome)}</span></div>`;
+    if(nome) bodyHtml += `<div class="cp-row"><strong>Sub-bacia:</strong><span>${esc(nome)}</span></div>`;
     if(area) bodyHtml += `<div class="cp-row"><strong>Área (fragmento):</strong><span>${(area/10000).toFixed(2)} ha</span></div>`;
     // badge %: usa área TOTAL do feature (todos os fragmentos APP da sub-bacia) / área da sub-bacia
     if(arr && nome && av.total > 0){
@@ -4029,16 +4061,16 @@ function _buildCamadaHit(camada, feature, arr, pt){
     const av = _areaFeature(pt, feature);
     area = av.clicada;
     const nome = props.name||props.Name||props.NAME||'';
-    if(nome) bodyHtml += `<div class="cp-row"><strong>Nome:</strong><span>${escHtml(nome)}</span></div>`;
+    if(nome) bodyHtml += `<div class="cp-row"><strong>Nome:</strong><span>${esc(nome)}</span></div>`;
     if(area) bodyHtml += `<div class="cp-row"><strong>Área:</strong><span>${(area/10000).toFixed(2)} ha</span></div>`;
     ['CLASSE','Classe','tipo','Tipo'].forEach(k=>{
-      if(props[k] && props[k]!==nome) bodyHtml += `<div class="cp-row"><strong>${escHtml(k)}:</strong><span>${escHtml(String(props[k]))}</span></div>`;
+      if(props[k] && props[k]!==nome) bodyHtml += `<div class="cp-row"><strong>${esc(k)}:</strong><span>${esc(String(props[k]))}</span></div>`;
     });
   }
   if(!bodyHtml){
     let cnt=0;
     for(const [k,v] of Object.entries(props)){
-      if(v!=null && v!=='' && cnt<4){ bodyHtml+=`<div class="cp-row"><strong>${escHtml(k)}:</strong><span>${escHtml(String(v))}</span></div>`; cnt++; }
+      if(v!=null && v!=='' && cnt<4){ bodyHtml+=`<div class="cp-row"><strong>${esc(k)}:</strong><span>${esc(String(v))}</span></div>`; cnt++; }
     }
   }
   return { area, bodyHtml, camadaNome: camada.nome, propKey: JSON.stringify(props) };
@@ -4049,7 +4081,7 @@ function _buildCamadaPopupHtml(hits){
   if(hits.length > 1) html += `<div class="cp-header">📍 ${hits.length} camadas neste ponto</div>`;
   hits.forEach((h, i) => {
     if(i > 0) html += `<div class="cp-divider"></div>`;
-    html += `<div class="cp-layer"><div class="cp-layer-nome">${escHtml(h.camadaNome)}</div>${h.bodyHtml}</div>`;
+    html += `<div class="cp-layer"><div class="cp-layer-nome">${esc(h.camadaNome)}</div>${h.bodyHtml}</div>`;
   });
   return html + `</div>`;
 }
@@ -4260,7 +4292,7 @@ function _badgeClass(nome_class){
     'Não Classificado':{ bg:'#f3f4f6', cor:'#6b7280', brd:'#d1d5db', ico:'⚪' },
   };
   const c = cfg[nome_class] || { bg:'#f3f4f6', cor:'#6b7280', brd:'#d1d5db', ico:'○' };
-  return `<span style="display:inline-flex;align-items:center;gap:4px;background:${c.bg};color:${c.cor};border:1px solid ${c.brd};border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700">${c.ico} ${escHtml(nome_class)}</span>`;
+  return `<span style="display:inline-flex;align-items:center;gap:4px;background:${c.bg};color:${c.cor};border:1px solid ${c.brd};border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700">${c.ico} ${esc(nome_class)}</span>`;
 }
 
 // ── Busca dados locais (Supabase) por cod_imovel ─────────────────────────
@@ -4384,7 +4416,7 @@ function _popularFiltroSubbacia(){
   const sel = document.getElementById('car-sel-sub');
   if(!sel) return;
   sel.innerHTML = '<option value="todas">Todas as sub-bacias</option>'
-    + _carSubbaciaOpts.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
+    + _carSubbaciaOpts.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
 }
 
 // ── Renderiza camada no mapa ──────────────────────────────────────────────
@@ -4535,25 +4567,25 @@ function _htmlCarAtributos(f){
         📋 Dados Cadastrais — SICAR Acre
       </div>
       ${local.nom_imovel ? `<div class="car-det-field"><div class="car-det-label">Nome do Imóvel</div>
-        <div class="car-det-value" style="font-size:13px;font-weight:700;color:var(--cinza-900)">${escHtml(local.nom_imovel)}</div></div>` : ''}
+        <div class="car-det-value" style="font-size:13px;font-weight:700;color:var(--cinza-900)">${esc(local.nom_imovel)}</div></div>` : ''}
       ${local.nome_compl ? `<div class="car-det-field"><div class="car-det-label">Proprietário / Possuidor</div>
-        <div class="car-det-value">${escHtml(local.nome_compl)}</div></div>` : ''}
+        <div class="car-det-value">${esc(local.nome_compl)}</div></div>` : ''}
       ${local.cpf_cnpj_mascara ? `<div class="car-det-field"><div class="car-det-label">CPF / CNPJ</div>
-        <div class="car-det-value" style="font-family:monospace">${escHtml(local.cpf_cnpj_mascara)}</div></div>` : ''}
+        <div class="car-det-value" style="font-family:monospace">${esc(local.cpf_cnpj_mascara)}</div></div>` : ''}
       ${local.num_area_i ? `<div class="car-det-field"><div class="car-det-label">Área (SICAR)</div>
         <div class="car-det-value" style="font-weight:700;color:var(--verde-escuro)">${Number(local.num_area_i).toLocaleString('pt-BR',{maximumFractionDigits:4})} ha</div></div>` : ''}
       ${local.num_modulo ? `<div class="car-det-field"><div class="car-det-label">Módulos Fiscais (SICAR)</div>
         <div class="car-det-value">${Number(local.num_modulo).toLocaleString('pt-BR',{maximumFractionDigits:4})}</div></div>` : ''}
       ${local.nom_munici ? `<div class="car-det-field"><div class="car-det-label">Município (SICAR)</div>
-        <div class="car-det-value">${escHtml(local.nom_munici)}</div></div>` : ''}
+        <div class="car-det-value">${esc(local.nom_munici)}</div></div>` : ''}
       ${local.condicao_i ? `<div class="car-det-field"><div class="car-det-label">Situação (SICAR)</div>
-        <div class="car-det-value">${escHtml(local.condicao_i)}</div></div>` : ''}
+        <div class="car-det-value">${esc(local.condicao_i)}</div></div>` : ''}
       ${local.nome_class ? `<div class="car-det-field"><div class="car-det-label">Classificação Ambiental</div>
         <div class="car-det-value">${_badgeClass(local.nome_class)}</div></div>` : ''}
       ${local.tipo_docum ? `<div class="car-det-field"><div class="car-det-label">Relação Jurídica</div>
-        <div class="car-det-value">${escHtml(local.tipo_docum)}</div></div>` : ''}
+        <div class="car-det-value">${esc(local.tipo_docum)}</div></div>` : ''}
       ${local.nome_docum ? `<div class="car-det-field"><div class="car-det-label">Documento</div>
-        <div class="car-det-value" style="font-size:11px">${escHtml(local.nome_docum)}</div></div>` : ''}
+        <div class="car-det-value" style="font-size:11px">${esc(local.nome_docum)}</div></div>` : ''}
     </div>` : '';
 
   // Área e município: prioriza dados da planilha SICAR, fallback para GeoJSON
@@ -4568,13 +4600,13 @@ function _htmlCarAtributos(f){
     <div class="car-det-field"><div class="car-det-label">Área Declarada</div>
       <div class="car-det-value" style="font-size:18px;font-weight:700;color:var(--verde-escuro)">${areaExib} ha</div></div>
     <div class="car-det-field"><div class="car-det-label">Município</div>
-      <div class="car-det-value">${escHtml(municExib)} · ${escHtml(p.uf||'AC')}</div></div>
+      <div class="car-det-value">${esc(municExib)} · ${esc(p.uf||'AC')}</div></div>
     <div class="car-det-field"><div class="car-det-label">Tipo de Imóvel</div>
-      <div class="car-det-value">${escHtml(p.tipo_imovel||'—')}</div></div>
+      <div class="car-det-value">${esc(p.tipo_imovel||'—')}</div></div>
     <div class="car-det-field"><div class="car-det-label">Unidade de Conservação</div>
-      <div class="car-det-value">${p._uc ? escHtml(p._uc) : (_carUCAtual ? escHtml(_carUCAtual) : 'Fora de UC')}</div></div>
+      <div class="car-det-value">${p._uc ? esc(p._uc) : (_carUCAtual ? esc(_carUCAtual) : 'Fora de UC')}</div></div>
     <div class="car-det-field"><div class="car-det-label">Sub-bacia</div>
-      <div class="car-det-value">${escHtml(p._subbacia||'— não identificada')}</div></div>
+      <div class="car-det-value">${esc(p._subbacia||'— não identificada')}</div></div>
     <div class="car-det-field"><div class="car-det-label">Módulo Fiscal</div>
       <div class="car-det-value">${modExib} módulo(s)</div></div>
     <div class="car-det-field"><div class="car-det-label">Data de Cadastro</div>
@@ -4582,7 +4614,7 @@ function _htmlCarAtributos(f){
     <div class="car-det-field"><div class="car-det-label">Última Atualização</div>
       <div class="car-det-value">${fDt(p.data_atualizacao)}</div></div>
     <div class="car-det-field"><div class="car-det-label">Código CAR</div>
-      <div class="car-det-value" style="font-family:monospace;font-size:10px;word-break:break-all;color:var(--cinza-400)">${escHtml(p.cod_imovel||'—')}</div></div>`;
+      <div class="car-det-value" style="font-family:monospace;font-size:10px;word-break:break-all;color:var(--cinza-400)">${esc(p.cod_imovel||'—')}</div></div>`;
 }
 
 // ── Aba Estilo individual ─────────────────────────────────────────────────
@@ -5546,14 +5578,14 @@ function _htmlCarMarcados(){
     </div>
   </div>
   ${lista.map(([cod, r]) => `
-    <div class="car-pin-item" onclick="irParaCAR('${escHtml(cod)}')">
+    <div class="car-pin-item" onclick="irParaCAR('${esc(cod)}')">
       <div style="width:10px;height:10px;border-radius:50%;background:var(--ia);border:2px solid color-mix(in srgb,var(--ia) 45%,transparent);flex-shrink:0"></div>
       <div style="flex:1;min-width:0">
         <div style="font-size:11px;font-weight:600;color:var(--cinza-800);overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
-          title="${escHtml(cod)}">${escHtml(cod.slice(-12))}…</div>
-        <div style="font-size:10px;color:var(--cinza-500)">${escHtml(r.municipio||'—')} · ${f2(r.area)} ha</div>
+          title="${esc(cod)}">${esc(cod.slice(-12))}…</div>
+        <div style="font-size:10px;color:var(--cinza-500)">${esc(r.municipio||'—')} · ${f2(r.area)} ha</div>
       </div>
-      <button onclick="event.stopPropagation();desmarcarCAR('${escHtml(cod)}')"
+      <button onclick="event.stopPropagation();desmarcarCAR('${esc(cod)}')"
         style="font-size:11px;padding:2px 7px;border:1px solid color-mix(in srgb,var(--erro) 40%,transparent);border-radius:4px;background:var(--branco);color:var(--erro);cursor:pointer;flex-shrink:0">✕</button>
     </div>`).join('')}
   <div style="padding:10px 0 4px;font-size:11px;color:var(--cinza-400);text-align:center;border-top:1px solid var(--cinza-100);margin-top:6px">
@@ -5777,7 +5809,7 @@ function _htmlRelCAR(d){
               const sbDados = subbacias?.find(s => s.nome === nome);
               const cobert  = sbDados?.area > 0 ? info.area / sbDados.area * 100 : null;
               return `<tr>
-                <td style="font-weight:600">${escHtml(nome)}</td>
+                <td style="font-weight:600">${esc(nome)}</td>
                 <td style="text-align:right;font-weight:700">${info.n}</td>
                 <td style="text-align:right">${f2(info.area)}</td>
                 <td style="text-align:right;color:var(--cinza-400)">${sbDados ? f2(sbDados.area) : '—'}</td>
@@ -5970,15 +6002,15 @@ function _htmlRelDiagnosticoSessao(d){
             const bgR  = r.risco==='Alto'?'#fef2f2':r.risco==='Médio'?'#fffbeb':'#f0fdf4';
             return `<tr>
               <td style="text-align:center;font-weight:700;color:var(--cinza-400)">${i+1}</td>
-              <td style="font-family:monospace;font-size:11px;color:var(--cinza-700)"title="${escHtml(r.cod)}">…${escHtml(r.cod.slice(-12))}</td>
-              <td>${escHtml(r.municipio)}</td>
+              <td style="font-family:monospace;font-size:11px;color:var(--cinza-700)"title="${esc(r.cod)}">…${esc(r.cod.slice(-12))}</td>
+              <td>${esc(r.municipio)}</td>
               <td style="text-align:right">${f2(r.area)}</td>
               <td style="text-align:right;color:var(--erro);font-weight:600">${f2(r.desmat)}</td>
               <td style="text-align:center"><span style="font-weight:700;color:${corD}">${f1(r.pctDesmat)}%</span></td>
               <td style="text-align:center">${f1(r.pctAppDeg)}%</td>
               <td style="text-align:center"><span style="background:${bgR};color:${corR};border:1px solid ${corR}33;border-radius:99px;padding:2px 8px;font-size:10px;font-weight:700">${r.risco}</span></td>
               <td style="text-align:center"><span style="color:${corP};font-weight:700;font-size:11px">${r.prioridade}</span></td>
-              <td style="text-align:center"><button onclick="fecharRelatorioAmbiental();irParaCAR('${escHtml(r.cod)}')" style="font-size:10px;padding:2px 7px;border:1px solid var(--borda);border-radius:4px;background:var(--branco);cursor:pointer;color:var(--verde-escuro)">Ver</button></td>
+              <td style="text-align:center"><button onclick="fecharRelatorioAmbiental();irParaCAR('${esc(r.cod)}')" style="font-size:10px;padding:2px 7px;border:1px solid var(--borda);border-radius:4px;background:var(--branco);cursor:pointer;color:var(--verde-escuro)">Ver</button></td>
             </tr>`;
           }).join('')}
         </tbody>
@@ -6278,7 +6310,7 @@ function _htmlRelVisaoGeral(d){
       <div class="rel-section-title">🔴 Sub-bacias Críticas <span style="font-size:11px;font-weight:400;color:var(--cinza-400)">(desmatamento > 15%)</span></div>
       ${criticas.length
         ? criticas.map(s => `<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--cinza-100);font-size:12px">
-            <span style="font-weight:600;color:var(--cinza-800)">${escHtml(s.nome)}</span>
+            <span style="font-weight:600;color:var(--cinza-800)">${esc(s.nome)}</span>
             <span style="background:var(--erro-bg);color:var(--erro);border:1px solid color-mix(in srgb,var(--erro) 40%,transparent);border-radius:99px;padding:2px 10px;font-size:11px;font-weight:700">${f1(s.pctDesmat)}%</span>
           </div>`).join('')
         : `<div style="font-size:12px;color:var(--sucesso);padding:10px 0">✅ Nenhuma sub-bacia acima de 15%</div>`}
@@ -6287,7 +6319,7 @@ function _htmlRelVisaoGeral(d){
       <div class="rel-section-title">🌱 Alta Prioridade de Restauração</div>
       ${altaRest.length
         ? altaRest.map(s => `<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--cinza-100);font-size:12px">
-            <span style="font-weight:600;color:var(--cinza-800)">${escHtml(s.nome)}</span>
+            <span style="font-weight:600;color:var(--cinza-800)">${esc(s.nome)}</span>
             <span style="background:#fef9c3;color:var(--aviso);border:1px solid #fde047;border-radius:99px;padding:2px 10px;font-size:11px;font-weight:700">Alta</span>
           </div>`).join('')
         : `<div style="font-size:12px;color:var(--sucesso);padding:10px 0">✅ Nenhuma área com prioridade alta</div>`}
@@ -6330,7 +6362,7 @@ function _htmlRelSubbacias(d){
         <tbody>
           ${subbacias.map((s,i) => `<tr>
             <td style="text-align:center;font-weight:700;color:var(--cinza-400)">${i+1}</td>
-            <td style="font-weight:600;color:var(--cinza-800)">${escHtml(s.nome)}</td>
+            <td style="font-weight:600;color:var(--cinza-800)">${esc(s.nome)}</td>
             <td style="text-align:right">${f2(s.area)}</td>
             <td style="text-align:right;color:var(--erro);font-weight:600">${f2(s.desmat)}</td>
             <td style="text-align:center"><span style="font-weight:700;color:${s.pctDesmat>15?'#dc2626':s.pctDesmat>8?'#d97706':'#16a34a'}">${f1(s.pctDesmat)}%</span></td>
@@ -6400,7 +6432,7 @@ function _htmlRelHidrografia(d){
       </tr></thead>
       <tbody>
         ${sorted.map(s => `<tr>
-          <td style="font-weight:600">${escHtml(s.nome)}</td>
+          <td style="font-weight:600">${esc(s.nome)}</td>
           <td style="text-align:right;color:var(--aviso)">${f2(s.appAntrop)}</td>
           <td style="text-align:center">${f1(s.pctAppDeg)}%</td>
           <td style="text-align:center">${f1(s.pctDesmat)}%</td>
@@ -6730,11 +6762,11 @@ function _htmlRelVisaoGeralPrint(d){
   <div class="grid-2">
     <div class="rel-section">
       <div class="rel-section-title">🔴 Sub-bacias Críticas (> 15% desmatado)</div>
-      ${criticas.length ? criticas.map(s => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--cinza-100);font-size:11px"><span style="font-weight:600">${escHtml(s.nome)}</span><span style="color:var(--erro);font-weight:700">${f1(s.pctDesmat)}%</span></div>`).join('') : '<div style="font-size:11px;color:var(--sucesso)">✅ Nenhuma sub-bacia crítica</div>'}
+      ${criticas.length ? criticas.map(s => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--cinza-100);font-size:11px"><span style="font-weight:600">${esc(s.nome)}</span><span style="color:var(--erro);font-weight:700">${f1(s.pctDesmat)}%</span></div>`).join('') : '<div style="font-size:11px;color:var(--sucesso)">✅ Nenhuma sub-bacia crítica</div>'}
     </div>
     <div class="rel-section">
       <div class="rel-section-title">🌱 Alta Prioridade de Restauração</div>
-      ${altaRest.length ? altaRest.map(s => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--cinza-100);font-size:11px"><span style="font-weight:600">${escHtml(s.nome)}</span><span style="color:var(--aviso);font-weight:700">Alta</span></div>`).join('') : '<div style="font-size:11px;color:var(--sucesso)">✅ Sem alta prioridade</div>'}
+      ${altaRest.length ? altaRest.map(s => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--cinza-100);font-size:11px"><span style="font-weight:600">${esc(s.nome)}</span><span style="color:var(--aviso);font-weight:700">Alta</span></div>`).join('') : '<div style="font-size:11px;color:var(--sucesso)">✅ Sem alta prioridade</div>'}
     </div>
   </div>`;
 }
@@ -6753,7 +6785,7 @@ function _htmlRelSubbaciasPrint(d){
       <tbody>
         ${subbacias.map((s,i) => `<tr>
           <td style="text-align:center;color:var(--cinza-400);font-weight:700">${i+1}</td>
-          <td style="font-weight:600">${escHtml(s.nome)}</td>
+          <td style="font-weight:600">${esc(s.nome)}</td>
           <td style="text-align:right">${f2(s.area)}</td>
           <td style="text-align:right;color:var(--erro);font-weight:600">${f2(s.desmat)}</td>
           <td style="text-align:center;font-weight:700;color:${s.pctDesmat>15?'#dc2626':s.pctDesmat>8?'#d97706':'#16a34a'}">${f1(s.pctDesmat)}%</td>
@@ -6806,7 +6838,7 @@ function _htmlRelCARPrint(d){
         ${Object.entries(porSub).filter(([k])=>k!=='—').sort((a,b)=>b[1].n-a[1].n).map(([nome,info])=>{
           const sbD = subbacias?.find(s=>s.nome===nome);
           const cob = sbD?.area>0 ? info.area/sbD.area*100 : null;
-          return `<tr><td style="font-weight:600">${escHtml(nome)}</td><td style="text-align:center;font-weight:700">${info.n}</td><td style="text-align:right">${f2(info.area)}</td><td style="text-align:right;color:var(--cinza-500)">${sbD?f2(sbD.area):'—'}</td><td style="text-align:center;font-weight:700;color:${cob>80?'#16a34a':cob>50?'#d97706':'#dc2626'}">${cob!=null?f1(cob)+'%':'—'}</td><td style="text-align:center;color:var(--sucesso)">${info.status.ativo||0}</td><td style="text-align:center;color:var(--aviso)">${info.status.aguardando||0}</td><td style="text-align:center;color:var(--azul-medio)">${info.status.analise||0}</td></tr>`;
+          return `<tr><td style="font-weight:600">${esc(nome)}</td><td style="text-align:center;font-weight:700">${info.n}</td><td style="text-align:right">${f2(info.area)}</td><td style="text-align:right;color:var(--cinza-500)">${sbD?f2(sbD.area):'—'}</td><td style="text-align:center;font-weight:700;color:${cob>80?'#16a34a':cob>50?'#d97706':'#dc2626'}">${cob!=null?f1(cob)+'%':'—'}</td><td style="text-align:center;color:var(--sucesso)">${info.status.ativo||0}</td><td style="text-align:center;color:var(--aviso)">${info.status.aguardando||0}</td><td style="text-align:center;color:var(--azul-medio)">${info.status.analise||0}</td></tr>`;
         }).join('')}
       </tbody>
     </table>
@@ -6834,7 +6866,7 @@ function _htmlRelHidrografiaPrint(d){
       <thead><tr><th>Sub-bacia</th><th>APP Degradada (ha)</th><th>% APP Degradada</th><th>% Desmatado</th><th>Pressão Desmatamento</th><th>Risco Assoreamento</th></tr></thead>
       <tbody>
         ${sorted.map(s => `<tr>
-          <td style="font-weight:600">${escHtml(s.nome)}</td>
+          <td style="font-weight:600">${esc(s.nome)}</td>
           <td style="text-align:right;color:var(--aviso)">${f2(s.appAntrop)}</td>
           <td style="text-align:center">${f1(s.pctAppDeg)}%</td>
           <td style="text-align:center">${f1(s.pctDesmat)}%</td>
@@ -6847,7 +6879,6 @@ function _htmlRelHidrografiaPrint(d){
 }
 
 // ── Utilitários ───────────────────────────────────────────────────────────
-function escHtml(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 
 function togglePainelMobile(){
   const wrap = document.querySelector('.mapa-painel-wrap');
