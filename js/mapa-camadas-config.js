@@ -272,6 +272,13 @@ function ccfCorpoHTML(c, feature, opts = {}) {
       ${pessoal}`
 }
 
+// Janela inteira de uma camada só (meio físico e ZEE usam): nome da camada em cima,
+// o corpo de ccfCorpoHTML embaixo. Cabeçalho neutro, sem faixa colorida.
+function ccfPopupHTML(c, feature, opts = {}) {
+  return `<div class="camada-popup"><div class="cp-layer">
+    <div class="cp-layer-nome">${ccfEsc(c && c.nome)}</div>${ccfCorpoHTML(c, feature, opts)}</div></div>`
+}
+
 // Clique em "Ver dados pessoais" (delegação no documento — o popup do
 // Leaflet é recriado a cada abertura). `cliente` = supabase-js da página.
 function ccfInstalarDadosPessoais(cliente) {

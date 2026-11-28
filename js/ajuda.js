@@ -1038,6 +1038,12 @@ Object.assign(AJUDA, {
         '"Sentinel-2" mostra foto de satélite de 10 m: por ano (a época seca, com menos nuvem) ou por data recente na área visível. Se aparecer aviso de credencial, o servidor ainda não foi ligado ao Copernicus.',
         '"Planet" só funciona com assinatura: o programa gratuito terminou em janeiro de 2025.',
       ]},
+      { titulo: 'Áreas territoriais', itens: [
+        'Unidades de Conservação: clique numa UC para ver gestão, conselho, plano de manejo e links oficiais. "Ver zonas de manejo" liga as zonas daquela UC; na aba também dá para ligar todas e filtrar por tipo de zona.',
+        'Assentamentos: os 110 projetos do INCRA no Acre, com filtro por modalidade. A janela mostra a área do ato de criação e a do desenho; se divergirem mais de 10%, avisa.',
+        'Meio Físico: geologia, relevo, solos, vegetação, clima, aptidão agrícola, massas d’água e bacias (IBGE, ANA, Embrapa). É mapeamento regional: serve de contexto, não substitui levantamento de campo.',
+        'ZEE: Fase II (lei em vigor) ou Fase III (subsídio aprovado pelo CEMAF), nunca as duas juntas; base fundiária, quadro de áreas 2007 × 2020 e os documentos oficiais. Com o ZEE ligado, a janela de outras camadas mostra o ZEE daquele ponto.',
+      ]},
       { titulo: 'Comparar imagens', itens: [
         'O botão com dois quadros, abaixo da medição, divide o mapa em dois lados. Em cada lado você escolhe a fonte (MapBiomas, Esri Wayback, Google, Sentinel-2, PRODES) e a data.',
         'Arraste a alça do meio (ou use as setas do teclado) para comparar. Os botões ‹ e › andam uma data para trás ou para a frente.',

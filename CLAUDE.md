@@ -1460,6 +1460,15 @@ propostas e comentários imutáveis no banco + ida e volta do .docx; protótipo 
   Vercel do DIMA: `CDSE_CLIENT_ID`/`CDSE_CLIENT_SECRET` (conta própria do Copernicus — a cota de 10 mil pedidos/mês é por conta) e
   `PLANET_API_KEY` (só com assinatura; o NICFI gratuito acabou em 01/2025). Sem elas a tela mostra o motivo, nunca quebra.
   O plano Hobby da Vercel limita a 12 funções por deploy: hoje são 2 (`_origem.js` não conta).
+  **Etapa 3 (28/11/2026)**: abas **Assentamentos** (`js/mapa-assentamentos.js`, `pa*`, 110 projetos do INCRA, as duas áreas
+  sempre), **Meio Físico** (`js/mapa-meio-fisico.js`, `mf*`) e **ZEE** (`js/mapa-zee.js`, `zee*`; Fase II e III nunca juntas) —
+  os dois últimos copiados do SIGUC sem mudar a regra e montados na abertura da aba (`toggleLayerBar`); **zonas de manejo**
+  dentro da aba de UCs (`js/mapa-zonas.js`, `ZONA_META` = tabela do SIGUC). Dados em `data/` (assentamentos, `uc_zonas_acre`,
+  `meio_fisico/`, `zee/`, `uc_detalhes.json`, `acre_estado.geojson`) vêm dos scripts do SIGUC: atualizar = copiar de lá de novo.
+  **`data/uc_detalhes.json` é público**: a cópia do DIMA vai **sem telefone e sem e-mail pessoal** dos gestores (só e-mail
+  institucional; repetir a limpeza ao copiar). O limite do Acre lê o arquivo do site e só usa a API do IBGE de reserva.
+  `ccfPopupHTML` (janela de uma camada só) existe para meio físico e ZEE. "Minha localização" usa cache próprio de UCs
+  (`_ucGeoGps`): gravar em `_ucGeojson` fazia a aba de UCs pular a montagem do painel.
 - **Senha do mapa no servidor** (migração `20261128_mapa_etapa1_a` + `_b_sql_editor`): `_confirmarComSenha(desc, cb, acao)` chama a
   Edge Function **`mapa-confirmar`** (bloqueio `fn_rem_senha_bloqueada_ate`), que emite confirmação de uso único (5 min,
   `mapa_confirmacoes`); a gravação é por RPC que a consome e grava `mapa_pontos_log` pelo banco (`fn_mapa_log`):

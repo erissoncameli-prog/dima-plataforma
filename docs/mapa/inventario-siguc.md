@@ -254,7 +254,19 @@ Os dados são públicos (INPE e NASA), sem dado pessoal. A chave do DIMA fica nu
   `CDSE_CLIENT_SECRET` nas variáveis da Vercel do DIMA. Planet só com assinatura.
 - Conferência: `tests/mapa/conferir.js` (26 itens; usa a API do MapBiomas e a lista do Wayback de verdade).
 
+**Etapa 3 — feita em 28/11/2026:**
+- C7 assentamentos do INCRA (aba própria, filtro por modalidade, as duas áreas, aparência), C10 zonas de manejo (dentro da
+  aba de UCs; botão "Ver zonas de manejo" na janela da UC), C11 meio físico (8 temas) e C12 ZEE (Fase II/III, base fundiária,
+  quadro de áreas, 71 documentos) — módulos e dados do SIGUC.
+- C2 janela da UC com gestão, conselho, plano de manejo e links (sem telefone nem e-mail pessoal: retirados também do arquivo).
+- C6 resumo das TIs (hectares e % do Acre). C9 limite do Acre lido do arquivo do site (IBGE só de reserva).
+- **Ficou para depois** (são de aparência, sem dado novo): C3 colorir UCs por grupo/categoria/esfera, C4 bloco Aparência de
+  UC/TI, C5 rosca no cartão das UCs, C8 estilo dos municípios, editor de sombra do limite do Acre; e a análise PRODES por zona
+  (vai com o CAR, etapa 4). Também o botão "Ver CARs deste assentamento" (depende do CAR por assentamento, D3).
+- Conferência: `tests/mapa/conferir.js` (34 itens).
+
 **Defeitos do SIGUC achados no caminho** (o DIMA já saiu corrigido; falta corrigir lá):
+- `data/uc_detalhes.json` é público no site do SIGUC e traz telefone e e-mail pessoal (Gmail) de gestores.
 - MapBiomas: o servidor `/api/geo?svc=tile` responde `cog-http-403` (bucket `mapbiomas-public` fechado). Trocar pela API da
   plataforma, como em `js/mapa-camadas.js` do DIMA.
 - Servidores `/api/sentinel`, `/api/planet` e `/api/geo` aceitam pedido de qualquer site (`Access-Control-Allow-Origin: *`, sem

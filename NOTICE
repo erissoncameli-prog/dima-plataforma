@@ -57,7 +57,10 @@ Fontes servidas pelo Google Fonts (ex.: DM Sans, Fraunces) ... SIL Open Font Lic
   vindos do SIGUC-AC (repositório erissoncameli-prog/siguc-ac), sistema também
   concebido e desenvolvido por Erisson Cameli Santiago e abrangido pela LICENSE.
 - js/mapa-medicao.js, js/mapa-gps.js, js/mapa-kml.js, js/mapa-camadas-config.js,
-  js/mapa-camadas.js, js/mapa-comparar.js, api/sentinel.js, api/planet.js:
+  js/mapa-camadas.js, js/mapa-comparar.js, api/sentinel.js, api/planet.js,
+  js/mapa-assentamentos.js, js/mapa-zonas.js, js/mapa-meio-fisico.js, js/mapa-zee.js e os
+  arquivos de data/ preparados pelos scripts do SIGUC (assentamentos, zonas de manejo,
+  meio físico, ZEE, detalhes das UCs, limite do Acre):
   vindos do Mapa das UCs do SIGUC-AC (mesmo autor), adaptados ao Mapa Interativo.
 
 -------------------------------------------------------------------------------
@@ -72,3 +75,5 @@ Fontes servidas pelo Google Fonts (ex.: DM Sans, Fraunces) ... SIL Open Font Lic
 - Imagens e mapas exibidos no Mapa Interativo: MapBiomas (CC BY 4.0, pela API da
   plataforma MapBiomas), Esri World Imagery Wayback, NASA GIBS, IBGE, INPE/PRODES,
   Copernicus Sentinel-2 e Planet — de seus titulares, conforme os termos de cada um.
+- Dados territoriais em data/: INCRA (assentamentos), IBGE, ANA e Embrapa (meio físico),
+  SEMA/AC (ZEE do Acre e zonas de manejo), SEMA/AC e ICMBio (detalhes das UCs), FUNAI (TIs).

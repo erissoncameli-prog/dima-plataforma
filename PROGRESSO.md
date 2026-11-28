@@ -19,8 +19,12 @@
   e o MapBiomas do DIMA e do SIGUC estavam em branco), Esri Wayback e **comparar imagens** (cortina). Servidores `/api/sentinel` e
   `/api/planet` na Vercel (primeiras funções da Vercel do DIMA), com trava de origem. **Falta:** criar a conta do DIMA no Copernicus
   e pôr `CDSE_CLIENT_ID`/`CDSE_CLIENT_SECRET` na Vercel do DIMA; conferir em produção que a Vercel publicou as funções
-  (`/api/sentinel?bbox=…` deve responder "sem-credenciais" até lá). Próximas: etapa 3 (áreas territoriais: assentamentos, zonas de
-  manejo, meio físico, ZEE, aparência das UCs/TIs).
+  (`/api/sentinel?bbox=…` deve responder "sem-credenciais" até lá). Conferido em produção: publicado.
+- **Mapa — etapa 3 (28/11, noite), na main:** abas Assentamentos (INCRA), Meio Físico e ZEE; zonas de manejo na aba de UCs;
+  janela da UC com gestão e plano de manejo (contato pessoal tirado do arquivo público); resumo das TIs; limite do Acre local.
+  Corrigido: a aba de UCs deixava de montar o painel depois de usar "Minha localização". ~33 MB de dados novos em `data/`.
+  **Falta:** aparência das UCs/TIs (colorir por tipo, bloco Aparência, rosca, municípios) — de baixo valor, ficou para depois;
+  próxima é a etapa 4 (CAR: por município e assentamento, Código Florestal, embargos, relatório com mapas reais).
 - **TDR — Fase 1 (documento com revisões, propostas e comentários) NO AR (29/11/2026).** Migrações `20261129_tdr_01_documento` + `_01b`
   aplicadas, `corrigir-tdr` v15 (IA só propõe), aba **Documento** em `pages/tdrs.html` (`js/tdr-documento.js`), revisão guiada gravando pelo
   documento. 24 TDRs em construção com a revisão 1. 19 testes no banco (transação desfeita) passaram. **Falta:** (1) colar

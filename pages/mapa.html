@@ -49,6 +49,10 @@
 <script src="../js/mapa-cartografia.js"></script>
 <script src="../js/mapa-camadas.js"></script>
 <script src="../js/mapa-comparar.js"></script>
+<script src="../js/mapa-assentamentos.js"></script>
+<script src="../js/mapa-zonas.js"></script>
+<script src="../js/mapa-meio-fisico.js"></script>
+<script src="../js/mapa-zee.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script>
@@ -361,6 +365,9 @@ const MP_IC = {
   video: '<path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
   expandir: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
   reduzir: '<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>',
+  assent: '<path d="M3 21h18M5 21V10l7-5 7 5v11"/><path d="M9 21v-6h6v6"/>',
+  camadas: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  grade: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>',
   sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   lua: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
 };
@@ -514,6 +521,45 @@ function renderPagina(){
           ${mpIc('pena')}Terras Indígenas
           <span class="mlb-badge" id="ti-count-badge" style="display:none">0</span>
         </button>
+        <button class="mlb-tab" id="mlb-btn-pa" onclick="toggleLayerBar('pa')">
+          ${mpIc('assent')}Assentamentos
+          <span class="mlb-badge" id="pa-count-badge" style="display:none">0</span>
+        </button>
+        <button class="mlb-tab" id="mlb-btn-mf" onclick="toggleLayerBar('mf')">
+          ${mpIc('camadas')}Meio Físico
+          <span class="mlb-badge" id="mf-count-badge" style="display:none">0</span>
+        </button>
+        <button class="mlb-tab" id="mlb-btn-zee" onclick="toggleLayerBar('zee')">
+          ${mpIc('grade')}ZEE
+          <span class="mlb-badge" id="zee-count-badge" style="display:none">0</span>
+        </button>
+      </div>
+
+      <!-- Painel: Assentamentos (js/mapa-assentamentos.js) -->
+      <div class="mlb-dropdown" id="mlb-panel-pa" style="display:none;min-width:380px;max-width:460px">
+        <div class="mlb-dropdown-header">
+          <span class="mlb-dropdown-title">${mpIc('assent')}Projetos de Assentamento — INCRA</span>
+          <button class="mlb-close" onclick="fecharLayerBar('pa')" aria-label="Fechar">${mpIc('x')}</button>
+        </div>
+        <div class="mlb-dropdown-body" style="gap:10px">${typeof paSecaoHTML === 'function' ? paSecaoHTML() : ''}</div>
+      </div>
+
+      <!-- Painel: Meio Físico (js/mapa-meio-fisico.js) — montado na abertura -->
+      <div class="mlb-dropdown" id="mlb-panel-mf" style="display:none;min-width:400px;max-width:480px">
+        <div class="mlb-dropdown-header">
+          <span class="mlb-dropdown-title">${mpIc('camadas')}Meio Físico do Acre</span>
+          <button class="mlb-close" onclick="fecharLayerBar('mf')" aria-label="Fechar">${mpIc('x')}</button>
+        </div>
+        <div class="mlb-dropdown-body mlb-rolavel" id="mf-corpo" style="gap:8px"></div>
+      </div>
+
+      <!-- Painel: ZEE (js/mapa-zee.js) — montado na abertura -->
+      <div class="mlb-dropdown" id="mlb-panel-zee" style="display:none;min-width:420px;max-width:520px">
+        <div class="mlb-dropdown-header">
+          <span class="mlb-dropdown-title">${mpIc('grade')}Zoneamento Ecológico-Econômico do Acre</span>
+          <button class="mlb-close" onclick="fecharLayerBar('zee')" aria-label="Fechar">${mpIc('x')}</button>
+        </div>
+        <div class="mlb-dropdown-body mlb-rolavel" id="zee-corpo" style="gap:8px"></div>
       </div>
 
       <!-- Painel: Cobertura Vegetal -->
@@ -793,6 +839,24 @@ function renderPagina(){
               </div>
             </div>
             <div id="uc-stat" class="uc-stat"></div>
+          </div>
+          <!-- Zonas de manejo (js/mapa-zonas.js) -->
+          <div style="border-top:1px solid var(--borda);padding-top:10px;display:flex;flex-direction:column;gap:8px">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--cinza-700)">
+              <input type="checkbox" id="zonas-toggle" style="accent-color:var(--verde-escuro);width:13px;height:13px;cursor:pointer" onchange="toggleZonas(this.checked)">
+              <strong>Exibir zonas de manejo</strong>
+              <span class="mlb-badge" id="zonas-count-badge" style="display:none;margin-left:auto">0</span>
+            </label>
+            <div id="zonas-controles" style="display:none;flex-direction:column;gap:8px">
+              <select id="zonas-sel-uc" onchange="zonasFiltrarUC(this.value)" aria-label="UC das zonas" style="font-size:12px;padding:5px 8px;border:1px solid var(--borda);border-radius:var(--raio);font-family:inherit;width:100%"></select>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span style="font-size:10px;font-weight:700;color:var(--cinza-500);text-transform:uppercase;width:52px;flex-shrink:0">Opac.</span>
+                <input type="range" min="5" max="100" value="35" class="camada-slider" oninput="zonasAlterarOpacidade(this.value)">
+                <span id="zonas-opacity-val" style="font-size:9px;font-weight:700;color:var(--cinza-700);width:26px;text-align:right">35%</span>
+              </div>
+              <div><div class="uc-secao-titulo">Tipo de zona</div><div id="zonas-tipos-lista" class="uc-filtro-grupo" style="padding-top:4px;max-height:180px;overflow-y:auto"></div></div>
+            </div>
+            <div id="zonas-stat" class="uc-stat"></div>
           </div>
         </div>
       </div>
@@ -1230,6 +1294,12 @@ function iniciarMapa(){
       .filter(([k]) => VEG_LAYERS[k]?.layer && mapaL.hasLayer(VEG_LAYERS[k].layer)).map(([, n]) => n),
   });
   if (typeof ccfEstilos === 'function') ccfEstilos();
+  // Áreas territoriais (etapa 3): assentamentos, zonas de manejo, meio físico e ZEE
+  if (typeof paEstilos === 'function') paEstilos();
+  if (typeof zonasEstilos === 'function') zonasEstilos();
+  const _aoMudarTerr = () => { _atualizarLegendaMapa(); _badgesTerritoriais(); };
+  if (typeof mfMontar === 'function') { mfEstilos(); mfMontar(mapaL, { aoMudar: _aoMudarTerr }); }
+  if (typeof zeeMontar === 'function') { zeeEstilos(); zeeMontar(mapaL, { aoMudar: _aoMudarTerr }); }
   if (typeof ccfInstalarDadosPessoais === 'function') ccfInstalarDadosPessoais(() => db);
   // A legenda acompanha o que entra e sai do mapa (inclusive camadas e filtros)
   let _legT = null;
@@ -1240,20 +1310,32 @@ function iniciarMapa(){
   requestAnimationFrame(() => mapaL.invalidateSize());
 }
 
+// Selos das abas Meio Físico e ZEE (temas ligados)
+function _badgesTerritoriais(){
+  const mf = document.getElementById('mf-count-badge'), zb = document.getElementById('zee-count-badge');
+  const nMf = typeof mfAtivos === 'function' ? mfAtivos().length : 0;
+  if (mf) { mf.textContent = nMf; mf.style.display = nMf ? '' : 'none'; }
+  const nZ = (typeof zeeAtiva === 'function' && zeeAtiva() ? 1 : 0) + (typeof zeeComplementaresAtivas === 'function' ? zeeComplementaresAtivas().length : 0);
+  if (zb) { zb.textContent = nZ; zb.style.display = nZ ? '' : 'none'; }
+}
+
 // Ferramenta de medição ligada ⇒ o clique é da medição (não abre CAR nem camadas)
 function _medindo(){ return typeof medFerramentaAtiva === 'function' && !!medFerramentaAtiva(); }
 
 // "Em qual UC estou" para a Minha localização: usa as UCs do arquivo; se ainda não
 // foram baixadas, baixa em segundo plano e responde na próxima leitura.
-let _ucNomeEmCarga = null;
+// Cache PRÓPRIO: gravar em _ucGeojson fazia a aba de UCs achar que já tinha carregado e pular
+// a montagem do painel e dos detalhes (achado na conferência da etapa 3).
+let _ucNomeEmCarga = null, _ucGeoGps = null;
 function _ucNomeEm(lat, lng){
-  if (typeof _ucGeojson === 'undefined' || !_ucGeojson) {
+  const gj = (typeof _ucGeojson !== 'undefined' && _ucGeojson) || _ucGeoGps;
+  if (!gj) {
     if (!_ucNomeEmCarga) _ucNomeEmCarga = fetch('../data/uc_acre.geojson').then(r => r.ok ? r.json() : null)
-      .then(j => { if (j && !_ucGeojson) _ucGeojson = j; }).catch(() => {});
+      .then(j => { if (j) _ucGeoGps = j; }).catch(() => {});
     return undefined;
   }
   const pt = turf.point([lng, lat]);
-  const f = (_ucGeojson.features || []).find(x => { try { return turf.booleanPointInPolygon(pt, x); } catch(_) { return false; } });
+  const f = (gj.features || []).find(x => { try { return turf.booleanPointInPolygon(pt, x); } catch(_) { return false; } });
   return f ? ((f.properties.sigla ? f.properties.sigla + ' — ' : '') + (f.properties.nome || '')) : null;
 }
 
@@ -1318,6 +1400,10 @@ function _atualizarLegendaMapa(){
     [['ativo','Ativo'],['aguardando','Aguardando'],['analise','Em análise'],['outro','Outros']]
       .forEach(([k, l]) => it.push({ simbolo: 'rect', cor: _carCor(k), label: 'CAR — ' + l, opacidade: 0.2 }));
   }
+  // Áreas territoriais da etapa 3 (cada módulo diz o que está ligado)
+  [typeof paItensLegenda === 'function' && paItensLegenda(), typeof zonasItensLegenda === 'function' && zonasItensLegenda(),
+   typeof zeeItensLegenda === 'function' && zeeItensLegenda(), typeof mfItensLegenda === 'function' && mfItensLegenda()]
+    .forEach(lst => { if (Array.isArray(lst)) lst.filter(Boolean).forEach(x => it.push(x)); });
   if (typeof _munLayer !== 'undefined' && noMapa(_munLayer)) it.push({ simbolo: 'line', cor: _munCor, label: 'Limites municipais', dash: true });
   if (typeof _acreLayer !== 'undefined' && noMapa(_acreLayer)) it.push({ simbolo: 'line', cor: '#FACC15', label: 'Limite do Acre' });
   CART.legendaAtualizar(it);
@@ -2108,15 +2194,24 @@ function toggleLayerBar(id){
   const btn   = document.getElementById('mlb-btn-' + id);
   if(!panel) return;
   const abrindo = panel.style.display === 'none';
-  // Fecha todos os outros painéis
-  ['veg','car','uc','ti'].forEach(k => {
-    document.getElementById('mlb-panel-' + k).style.display = 'none';
-    document.getElementById('mlb-btn-' + k)?.classList.remove('ativo');
+  // Fecha todos os outros painéis (inclusive os acrescentados depois: municípios, assentamentos…)
+  document.querySelectorAll('#mapa-layerbar .mlb-dropdown').forEach(p => {
+    p.style.display = 'none';
+    document.getElementById(p.id.replace('mlb-panel-', 'mlb-btn-'))?.classList.remove('ativo');
   });
   if(abrindo){
     panel.style.display = '';
     btn?.classList.add('ativo');
     if(id === 'veg') _vegPrepararListas();
+    if(id === 'pa' && typeof paAtualizarPainel === 'function') paAtualizarPainel();
+    if(id === 'mf' && typeof mfPainelHTML === 'function'){
+      const el = document.getElementById('mf-corpo');
+      el.innerHTML = mfPainelHTML(); mfLigarPainel(el);
+    }
+    if(id === 'zee' && typeof zeePainelHTML === 'function'){
+      const el = document.getElementById('zee-corpo');
+      el.innerHTML = zeePainelHTML(); zeeLigarPainel(el);
+    }
   }
 }
 function fecharLayerBar(id){
@@ -2127,10 +2222,10 @@ function fecharLayerBar(id){
 document.addEventListener('click', e => {
   const bar = document.getElementById('mapa-layerbar');
   if(bar && !bar.contains(e.target)){
-    ['veg','car','uc','ti'].forEach(k => {
-      const p = document.getElementById('mlb-panel-' + k);
-      if(p) p.style.display = 'none';
-      document.getElementById('mlb-btn-' + k)?.classList.remove('ativo');
+    bar.querySelectorAll('.mlb-dropdown').forEach(p => {
+      if(p.id === 'mlb-panel-mun') return;   // municípios tem fechamento próprio
+      p.style.display = 'none';
+      document.getElementById(p.id.replace('mlb-panel-', 'mlb-btn-'))?.classList.remove('ativo');
     });
   }
 }, true);
@@ -7689,8 +7784,42 @@ function _ucGrupoId(grupo) {
   return (g === 'pi' || g.indexOf('integral') >= 0) ? 'pi' : 'us';
 }
 
+// Detalhes oficiais de cada UC (data/uc_detalhes.json, vindo do SIGUC: SEMA-AC e ICMBio).
+// Chave = campo "nome" do uc_acre.geojson. A janela mostra gestão, conselho, plano de
+// manejo e links oficiais. E-mail pessoal (gmail, hotmail…) e telefone NÃO aparecem:
+// contato de pessoa fica fora do mapa (LGPD); só e-mail institucional.
+var _ucDetalhes = null;
+function _ucCarregarDetalhes() {
+  if (_ucDetalhes) return Promise.resolve(_ucDetalhes);
+  return fetch('../data/uc_detalhes.json').then(function(r){ return r.ok ? r.json() : {}; })
+    .then(function(j){ _ucDetalhes = j || {}; return _ucDetalhes; }).catch(function(){ _ucDetalhes = {}; return _ucDetalhes; });
+}
+function _ucDetalhesHTML(nome) {
+  var d = _ucDetalhes && _ucDetalhes[nome];
+  if (!d) return '';
+  var linha = function(r, v){ return v ? '<div class="cp-row"><strong>' + r + '</strong><span>' + esc(String(v)) + '</span></div>' : ''; };
+  var link = function(rot, url){ return /^https:\/\//.test(url || '') ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" style="font-size:11px;font-weight:600;color:var(--verde-escuro)">' + rot + '</a>' : ''; };
+  var emailInst = d.gestor_email && !/@(gmail|hotmail|yahoo|outlook|live|bol|uol|icloud)\./i.test(d.gestor_email) ? d.gestor_email : '';
+  var area = d.area_ha ? Number(d.area_ha).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' ha (oficial)' : '';
+  var links = [link('Plano de manejo', d.plano_manejo_url), link('Decreto de criação', d.decreto_criacao_url), link('Página oficial', d.fonte_url)].filter(Boolean);
+  return '<div style="border-top:1px solid var(--borda);margin-top:6px;padding-top:6px">'
+    + linha('Nome oficial', d.nome_full !== nome ? d.nome_full : '')
+    + linha('Área', area)
+    + linha('Órgão gestor', d.orgao_gestor)
+    + linha('Gestor(a)', d.gestor_nome ? d.gestor_nome + (d.gestor_cargo ? ' (' + d.gestor_cargo + ')' : '') : '')
+    + linha('Designação', d.gestor_portaria)
+    + linha('E-mail', emailInst)
+    + linha('Sede', d.sede)
+    + linha('Conselho gestor', d.conselho_gestor === true ? 'Sim' + (d.conselho_portaria ? ' — ' + d.conselho_portaria : '') : d.conselho_gestor === false ? 'Não' : '')
+    + linha('Plano de manejo', d.plano_manejo === true ? 'Sim' + (d.plano_manejo_portaria ? ' — ' + d.plano_manejo_portaria : '') : d.plano_manejo === false ? 'Não' : '')
+    + (links.length ? '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px">' + links.join('') + '</div>' : '')
+    + (typeof zonasDaUC === 'function' ? '<button type="button" onclick="zonasDaUC(\'' + esc(nome).replace(/'/g, "\\'") + '\')" style="margin-top:6px;min-height:26px;padding:3px 10px;border:1px solid var(--borda);border-radius:6px;background:var(--branco);color:var(--cinza-800);font:inherit;font-size:11px;font-weight:600;cursor:pointer">Ver zonas de manejo</button>' : '')
+    + '</div>';
+}
+
 async function _carregarUC() {
   document.getElementById('uc-loading').style.display = 'flex';
+  await _ucCarregarDetalhes();
   try {
     var r = await fetch('../data/uc_acre.geojson');
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -7816,6 +7945,7 @@ function _renderizarUC() {
         + (p.ato_cria   ? '<div class="cp-row"><strong>Ato legal</strong><span style="font-size:10px">' + esc(p.ato_cria) + '</span></div>' : '')
         + (ha           ? '<div class="cp-row"><strong>Área (ha)</strong><span>' + ha + '</span></div>' : '')
         + (p.gestor     ? '<div class="cp-row"><strong>Gestor</strong><span>' + esc(p.gestor) + '</span></div>' : '')
+        + _ucDetalhesHTML(p.nome)
         + '<div class="cp-badge" style="background:' + corG + '11;border-color:' + corG + ';color:' + corG + '">' + lblG + '</div>'
         + '</div></div>';
       layer.bindPopup(popHtml, { className: 'camada-popup-wrap', maxWidth: 340 });
@@ -8150,8 +8280,10 @@ function _renderizarTI(){
     }
   });
   _tiLayer.addTo(mapaL);
+  // Resumo (como no SIGUC): número, hectares e % do Acre (16.421.980 ha, mesma constante das UCs e assentamentos)
+  let haTot = 0; _tiLayer.eachLayer(l => { haTot += Number(l.feature?.properties?.superficie_perimetro_ha) || 0; });
   const stat = document.getElementById('ti-stat');
-  if(stat) stat.textContent = `${count} terra${count!==1?'s':''} indígena${count!==1?'s':''}`;
+  if(stat) stat.textContent = `${count} terra${count!==1?'s':''} indígena${count!==1?'s':''} · ${(haTot/1e6).toLocaleString('pt-BR',{maximumFractionDigits:2})} milhões de ha · ${(haTot/16421980*100).toLocaleString('pt-BR',{maximumFractionDigits:1})}% do Acre`;
   const badge = document.getElementById('ti-count-badge');
   if(badge){ badge.textContent = count; badge.style.display = count ? '' : 'none'; }
 }
@@ -8177,9 +8309,18 @@ var _acreLayer = null;
 async function _carregarLimiteAcre() {
   if (_acreLayer) return; // já carregado
   try {
-    var r = await fetch('https://servicodados.ibge.gov.br/api/v3/malhas/estados/12?formato=application/vnd.geo%2Bjson');
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    var geojson = await r.json();
+    // 1º o arquivo do próprio site (data/acre_estado.geojson, o mesmo do SIGUC): não depende
+    // do IBGE estar no ar. A API de malhas do IBGE fica de reserva.
+    var geojson = null;
+    try {
+      var rl = await fetch('../data/acre_estado.geojson');
+      if (rl.ok) geojson = await rl.json();
+    } catch (_) {}
+    if (!geojson || !(geojson.features || geojson.geometry)) {
+      var r = await fetch('https://servicodados.ibge.gov.br/api/v3/malhas/estados/12?formato=application/vnd.geo%2Bjson');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      geojson = await r.json();
+    }
 
     // Pane dedicado com z-index alto (acima das tiles, abaixo dos markers)
     if (mapaL && !mapaL.getPane('acreBorderPane')) {
@@ -8374,10 +8515,10 @@ function _toggleMunPanel() {
   var btn   = document.getElementById('mlb-btn-mun');
   if (!panel) return;
   var abrindo = panel.style.display === 'none';
-  ['veg','car','uc','ti'].forEach(function(k) {
-    var p = document.getElementById('mlb-panel-' + k);
-    var b = document.getElementById('mlb-btn-' + k);
-    if (p) p.style.display = 'none';
+  document.querySelectorAll('#mapa-layerbar .mlb-dropdown').forEach(function(p) {
+    if (p === panel) return;
+    p.style.display = 'none';
+    var b = document.getElementById(p.id.replace('mlb-panel-', 'mlb-btn-'));
     if (b) b.classList.remove('ativo');
   });
   if (abrindo) { panel.style.display = ''; btn.classList.add('ativo'); }

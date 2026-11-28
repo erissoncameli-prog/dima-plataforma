@@ -450,3 +450,6 @@ body.dgm :is(.btn-close, .mlb-close, .usc-collapse-btn) { display: inline-grid; 
   .rel-section,.rel-text-block{page-break-inside:avoid;break-inside:avoid;}
   canvas{max-width:100%!important;}
 }
+
+/* Painéis longos da barra de camadas (meio físico, ZEE): rolam por dentro */
+.mlb-rolavel{max-height:min(64vh,560px);overflow-y:auto;scrollbar-width:thin;}
