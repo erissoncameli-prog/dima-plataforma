@@ -1,0 +1,175 @@
+# Mapa das UCs (SIGUC) → Mapa Interativo (DIMA) — inventário para validação
+
+Levantamento de 28/11/2026, só leitura. Origem: `siguc-ac/pages/mapa.html` (9.291 linhas) e os 18 módulos
+`js/mapa-*.js`, `js/zee-imovel.js`, `js/relatorio-car.js`. Destino: `pages/mapa.html` (7.955 linhas) deste repositório.
+
+**Como validar:** em cada item, marque **Trazer**, **Não trazer** ou **Depois**. Os itens marcados como
+**DECIDIR** precisam de uma resposta antes de começar, porque mudam o tamanho do trabalho.
+
+Situação no DIMA:
+- **Já tem**: existe e faz o mesmo (nada a fazer, ou só um ajuste pequeno);
+- **Parcial**: existe uma versão menor;
+- **Falta**: não existe.
+
+---
+
+## A. Estrutura do mapa
+
+| # | Funcionalidade | DIMA hoje | O que exige |
+|---|---|---|---|
+| A1 | Barra de camadas numa faixa só, rolando de lado, com setas ‹ › e selo de contagem em cada aba | Parcial: 5 abas, sem rolagem nem selos | só tela |
+| A2 | Galeria de mapas base (Google, Esri, OSM) | **Já tem** (o DIMA tem até um a mais, o Escuro) | — |
+| A3 | Rosa dos ventos e minimapa | **Já tem** | — |
+| A4 | Barra de escala métrica no mapa | Falta | só tela |
+| A5 | **Legenda única e arrastável** com tudo o que está ligado (inclui degradê), que também sai na impressão | Falta (hoje cada aba tem a sua legenda) | só tela |
+| A6 | Rótulo com a data da imagem de satélite exibida | Falta | só tela |
+| A7 | Faixa de informações: datum SIRGAS 2000, fontes, ano de referência | Falta | só tela |
+| A8 | Tela cheia "imersiva": painel vira gaveta de vidro com alfinete, atalho **F**, barra em vidro | Parcial (tela cheia existe, sem gaveta nem atalho) | só tela |
+| A9 | Preferências do mapa salvas **na conta** (cores, camadas ligadas, posição dos painéis), valendo em qualquer aparelho | Falta (hoje só no aparelho) | tabela nova `preferencias_mapa` |
+| A10 | Celular: painel vira folha de baixo para cima | **Já tem** | — |
+
+## B. Imagens de satélite e cobertura vegetal
+
+| # | Funcionalidade | DIMA hoje | O que exige |
+|---|---|---|---|
+| B1 | MapBiomas **Coleção 11, qualquer ano de 1985 a 2025** | Parcial: Coleção 8, só 2023 | servidor que lê o arquivo oficial (COG) e desenha os tiles + legenda `mapbiomas-col11-legenda.json` |
+| B2 | PRODES anual e acumulado (WMS do INPE) | **Já tem** | — |
+| B3 | Hidrografia IBGE BC250 (rios e massas d'água do estado) | Falta (o DIMA só tem a hidrografia das APAs) | só tela (WMS público) |
+| B4 | NASA GIBS diário: MODIS e VIIRS cor real, anomalias térmicas, VIIRS fogo 375 m, temperatura de superfície, com escolha da data | Falta | só tela (serviço público) |
+| B5 | Planet/NICFI, mosaico mensal (~4,7 m) | Falta | chave Planet + servidor. ⚠ **No SIGUC não funciona em produção** ("conta sem mosaicos") |
+| B6 | Sentinel-2 por data, com filtro de nuvem | Falta | credenciais do Copernicus + servidor. ⚠ **No SIGUC o acesso está recusado (erro 401)** |
+| B7 | Esri Wayback (fotos de satélite antigas da Esri, desde 2014) | Falta | servidor pequeno (lista de versões) |
+| B8 | **Comparar imagens com cortina arrastável**: escolhe a fonte e a data de cada lado (MapBiomas, Wayback, Google, Planet, Sentinel, PRODES), anda data a data | Falta | B1, B7 (B5 e B6 opcionais) |
+| B9 | **Linha do tempo** 2001→hoje: imagem do ano, PRODES do ano, focos do ano, totais, animação; modo "dias" (7 a 90 dias) | Falta | depende de **E1/E2**: tabelas de focos e de resumo anual, rotinas automáticas no banco |
+
+> **DECIDIR B-1:** Planet e Sentinel não funcionam hoje no SIGUC. Trazer já (para funcionar quando houver
+> credencial) ou deixar de fora?
+
+> **Onde ficam os "servidores" (B1, B5, B6, B7):** no SIGUC são funções da Vercel (`/api/geo`, `/api/planet`,
+> `/api/sentinel`, `/api/car-proxy`). O DIMA não tem pasta `/api`. Dá para criar a mesma pasta aqui (o DIMA também
+> está na Vercel) ou fazer como Edge Function do Supabase. Recomendo a pasta `/api`: o código vem quase igual e
+> o MapBiomas desenha tile a tile, o que sai mais barato na Vercel.
+
+## C. Áreas territoriais
+
+| # | Funcionalidade | DIMA hoje | O que exige |
+|---|---|---|---|
+| C1 | **UCs**: filtro por esfera, lista PI/US, cor por UC, opacidade, nomes, cartão de estatísticas | **Já tem** | — |
+| C2 | UCs: janela rica com gestor(a), cargo, portaria, contato, sede, plano de manejo, conselho, link ICMBio/SEMA | Parcial (janela simples) | arquivo `uc_detalhes.json` (copiar do SIGUC) |
+| C3 | UCs: **"Colorir por"** cada UC, grupo (PI/US), categoria ou esfera, com mostrar/ocultar por tipo | Falta | só tela |
+| C4 | Bloco **Aparência** (UC, TI e assentamentos): cor da borda, traço (tracejado, pontilhado…), espessura, opacidade, nomes, enquadrar a camada ao abrir | Parcial (cor e opacidade) | só tela |
+| C5 | Cartão das UCs com rosca "UC + TI × resto do estado" | Parcial (o cartão existe, sem a rosca) | só tela |
+| C6 | **Terras Indígenas**: resumo com número, hectares e % do Acre | Parcial (o DIMA já tem filtro por fase, que o SIGUC não tem) | só tela |
+| C7 | **Projetos de Assentamento do INCRA** (110): janela com as duas áreas (do ato e do desenho, com aviso se divergirem mais de 10%), famílias, fase, filtro por modalidade, botão "Ver CARs deste assentamento" | Falta | arquivo `assentamentos_acre.geojson` (copiar) |
+| C8 | Municípios: preenchimento, tracejado, espessura | Parcial (cor da linha e opacidade) | só tela |
+| C9 | Limite do Acre: arquivo local (não depende do IBGE no ar) e editor de estilo com sombra | Parcial (vem da API do IBGE, estilo fixo) | arquivo `acre_estado.geojson` (copiar) |
+| C10 | **Zonas de manejo das UCs** (11 tipos: ZI, ZP, ZUS…) com o que cada zona permite, restrições e base legal; filtro por UC e tipo | Falta | arquivo `uc_zonas_acre.geojson` (copiar) |
+| C11 | **Meio físico** (8 temas): geologia, geomorfologia, solos, vegetação, clima (IBGE), aptidão agrícola (Embrapa), massas d'água e micro-regiões hidrográficas (ANA); colorir por campo | Falta | 8 arquivos em `data/meio_fisico/` (copiar) + script de atualização |
+| C12 | **ZEE do Acre**: Fase II (lei) e Fase III (nunca juntas), zona › subzona › unidade de manejo, base fundiária, quadro de áreas 2007 × 2020, 69 documentos, clique no ponto mostra o ZEE ali | Falta | arquivos em `data/zee/` (o maior tem ~15 MB; copiar) + script |
+
+## D. CAR — Imóveis rurais
+
+| # | Funcionalidade | DIMA hoje | O que exige |
+|---|---|---|---|
+| D1 | Carregar CARs **por UC** (WFS do SICAR) | **Já tem**. O SIGUC usa "toca o polígono da UC" e o DIMA usa "centro dentro da UC" | ajuste pequeno |
+| D2 | Carregar CARs **por município** | Falta | só tela |
+| D3 | Carregar CARs **por assentamento** | Falta | C7 |
+| D4 | "Ampliar para o retângulo da área" (inclui o entorno) | Falta | só tela |
+| D5 | Filtro por situação com contadores e painel lateral com abas (Dados, Diagnóstico, PRODES, Estilo, Marcados) | **Já tem** | — |
+| D6 | Dados do proprietário só por consulta registrada (quem viu, quando), com CPF/CNPJ mascarado | Parcial: o DIMA mascara o CPF, mas **qualquer pessoa logada lê o nome do proprietário direto da tabela, sem registro** | função no banco + registro de acesso |
+| D7 | **Análise pelo Código Florestal**: desmatamento consolidado antes de 2008 × autorizado (ASV do SINAFLOR) × irregular; Reserva Legal de 80% ou Art. 67 (até 4 módulos fiscais); focos × desmatamento por ano; texto jurídico com recomendação | Falta (o DIMA tem um diagnóstico ambiental próprio, com risco, APP e restauração, mas não a parte jurídica) | focos (E2) e ASV do SINAFLOR (tabela + sincronização). Sem eles, sai parcial |
+| D8 | Analisar e marcar **todos** os carregados de uma vez (3 por vez, com barra, cancelável) | Parcial ("Calcular todos" no relatório ambiental) | só tela |
+| D9 | **Embargos IBAMA/IMAC** no relatório do imóvel | Falta | tabela de embargos + carga semanal (no SIGUC usa PostGIS) |
+| D10 | **ZEE sobre o imóvel** (zona, subzona e unidade, em ha e %) no relatório | Falta | C12 |
+| D11 | **Relatório do CAR**: escopo imóvel / marcados / UC inteira; sintético ou detalhado; responsável técnico que assina; **mapas reais** com grade UTM, escala e quadro de localização no Acre; laudo da UC | Parcial: o DIMA tem o relatório dos marcados, mas "fotografa" o mapa | refazer no molde FolhaA4 do DIMA (o SIGUC usa outro cabeçalho e protocolo) |
+
+## E. Monitoramento: alertas e focos
+
+| # | Funcionalidade | DIMA hoje | O que exige |
+|---|---|---|---|
+| E1 | **DETER**: alertas de desmatamento dos últimos 7 dias | Falta | tabela `alertas_ambientais` + Edge Function de coleta + rotina automática |
+| E2 | **Focos de calor** FIRMS e BDQueimadas (1, 3 ou 7 dias), com satélite, FRP e confiança | Falta | tabela `focos_calor` + Edge Function de coleta + chave da NASA FIRMS + rotina automática |
+| E3 | Filtros: fonte, severidade, período, **só dentro / só fora de UC**; recorte pelo limite do Acre (na tela, na coleta e no banco) | Falta | E1, E2 e o limite do Acre no banco |
+| E4 | Atualização automática a cada 5 min ("atualizado há N min") | Falta | E1, E2 |
+| E5 | Painel-resumo: dentro × fora de UC, por tipo, por fonte, últimos 7 dias, UCs mais atingidas | Falta | E1, E2 |
+| E6 | Análise de um alerta (gaveta com PRODES, focos e enquadramento legal) | Falta | E1, E2 |
+| E7 | "Testar APIs" das fontes (super_admin) | Falta | E1, E2 |
+
+> **DECIDIR E-1 (o maior):** o SIGUC já coleta DETER e focos todo dia para o Acre inteiro. Há três caminhos:
+> 1. **Repetir a coleta no DIMA**: tabelas, Edge Functions e rotinas iguais às do SIGUC. O DIMA fica independente,
+>    mas a coleta passa a acontecer em dobro.
+> 2. **O DIMA lê do SIGUC** por uma API somente leitura (o SIGUC expõe e o DIMA consome com uma chave). Os dados
+>    são os mesmos, sem duplicar, mas o DIMA passa a depender do SIGUC estar no ar.
+> 3. **Não trazer** E1–E7 nem a linha do tempo (B9).
+>
+> A linha do tempo (B9) e parte da análise jurídica do CAR (D7) dependem dessa resposta.
+
+## F. Ferramentas
+
+| # | Funcionalidade | DIMA hoje | O que exige |
+|---|---|---|---|
+| F1 | **Medir**: coordenada (graus e UTM SIRGAS, com copiar), distância, área e perímetro. Duplo clique ou Enter conclui, Backspace desfaz, Esc cancela; nada é gravado | Falta (o DIMA só mede a geometria já salva) | só tela + proj4 |
+| F2 | **Minha localização**: ponto e círculo de precisão, acompanhar, coordenada, "dentro da UC X", copiar | Falta (só o botão GPS do formulário de ponto) | só tela |
+| F3 | **Imprimir o mapa** numa folha A4 deitada com legenda, norte, escala e referência | Falta | adaptar ao molde FolhaA4 do DIMA |
+| F4 | **Desenhar área de análise** (Projetos de Análise: verificação de campo, sobrevoo, fiscalização…), inclusive a partir de um alerta | Falta | tabela `projetos_analise` + leaflet-draw |
+
+> **DECIDIR F-1:** no DIMA, uma área desenhada para análise deveria virar um **Projeto de Análise** (tabela nova,
+> como no SIGUC) ou uma **tarefa** do Painel de Tarefas com o desenho anexado?
+
+## G. Camadas enviadas pelo usuário
+
+| # | Funcionalidade | DIMA hoje | O que exige |
+|---|---|---|---|
+| G1 | Enviar GeoJSON e Shapefile (.zip, vários .shp) | **Já tem** (só super_admin, em `apa_demarcacoes`) | — |
+| G2 | Enviar **KML e KMZ**: a tabela da descrição vira atributos, o resto fica como texto puro, e o que não é aceito é contado e avisado | Falta | togeojson 7.1.2 (vendorizar) |
+| G3 | **Janela configurável** por camada: título, campos, rótulos, prefixo/sufixo, casas; medidas marcadas "não registrais" | Falta (a janela tem campos fixos por tipo de camada) | só tela + coluna de configuração |
+| G4 | **Colorir por atributo**: classes (até 12) ou degradê linear/log, com legenda | Falta (hoje é cor manual por feição) | só tela |
+| G5 | **Dado pessoal separado automaticamente**: campo com CPF, nome de ocupante ou proprietário vai para uma tabela fechada; só quem pode vê, mascarado e com registro de acesso | Falta | gatilho + tabela + função no banco + linha no ROPA |
+| G6 | Renomear camada | a conferir | só tela |
+
+## H. Do SIGUC que provavelmente **não** cabe no DIMA (recomendo não trazer)
+
+| # | Camada | Por quê |
+|---|---|---|
+| H1 | Brigadas comunitárias (registros de campo, mancha de calor, área de queimada evitada) | os dados são do módulo de brigadas do SIGUC; o DIMA não tem |
+| H2 | Ocorrências | a tabela não tem coordenada: o SIGUC espalha os pontos **ao acaso** em volta do centro do Acre |
+| H3 | Estações hidrometeorológicas (nível dos rios) | os dados são do módulo Recursos Hídricos do SIGUC |
+
+> **DECIDIR H-1:** confirmar que H1–H3 ficam de fora. Se quiser as estações (H3), dá para ler do SIGUC pelo mesmo
+> caminho do item E-1, opção 2.
+
+## I. O que só o DIMA tem (fica como está)
+
+- Pontos de entrega, polígonos e trilhas, com fotos, vídeo, pontos especiais e editor de vértices.
+- Vínculo com a Matriz de Resultados, ODS e metas Kunming-Montreal.
+- Relatório Analítico Ambiental (sub-bacias, hidrografia, texto e diagnóstico CAR da sessão).
+- Importação de pontos por planilha (.xlsx).
+- Filtro de TI por fase.
+- Tema claro/escuro na moldura.
+- Mapa do site público.
+
+## J. Problemas no mapa atual do DIMA achados no caminho
+
+Não fazem parte do SIGUC, mas ficam na mesma tela. Proponho corrigir junto.
+
+| # | Problema | Risco |
+|---|---|---|
+| J1 | A Edge Function `prodes-proxy` do repositório devolve um formato diferente do que a tela lê. Se a versão publicada for a mesma, **a aba PRODES do CAR fica vazia** | conferir a versão publicada |
+| J2 | A senha de confirmação do ponto é conferida **no navegador** (`signInWithPassword`) e o registro em `mapa_pontos_log` é gravado pela própria tela | contraria a regra "nunca conferir senha no navegador" |
+| J3 | Salvar polígono ou trilha **apaga o grupo e recria**: se a 2ª etapa falhar, o desenho se perde | perda de dado |
+| J4 | `trilha_metadata` e `geometria_fotos` aceitam gravação de **qualquer pessoa logada** | edição por quem não é editor |
+| J5 | `car_dados_locais` (nome do proprietário) é legível por qualquer pessoa logada, sem registro (é o mesmo do D6) | LGPD |
+| J6 | Nenhum dos dois mapas tem busca de lugar/UC nem coordenada do cursor | — (só anotação) |
+
+---
+
+## Proposta de ordem (depois da validação)
+
+1. **Ferramentas e base**: A4–A7, F1, F2, B3, B4, G2–G5, J1–J5.
+2. **Imagens**: B1, B7, B8 (comparação), e B5/B6 se a decisão B-1 for "trazer".
+3. **Áreas territoriais**: C2–C12 (assentamentos, zonas, meio físico, ZEE, aparência).
+4. **CAR**: D1–D4, D6, D8, D10, D11; D7 e D9 conforme E-1.
+5. **Monitoramento**: E1–E7 e B9, conforme E-1.
+6. **Impressão e conta**: F3, A9, A1, A8; F4 conforme F-1.
+
+Cada etapa sai em uso antes da próxima começar.
