@@ -5,7 +5,7 @@
 // Lê os arquivos da entrega (relatório, documentos, nota técnica), tira CPF, CNPJ,
 // e-mail e telefone e pede ao Claude:
 //   parte 'matriz' → quais indicadores da Matriz a entrega alimenta e com que valor;
-//   parte 'genero' → marcador de gênero 0–3 e pessoas por sexo (só contagem escrita
+//   parte 'genero' → marcador de gênero 0–3, pessoas por sexo e por cor ou raça (só contagem escrita
 //                    no documento ou coluna de sexo numa lista; nunca deduzida do nome).
 // A IA SÓ SUGERE: nada é gravado aqui. A conferente aceita, muda ou descarta na tela,
 // e fn_conf_concluir guarda a sugestão em entrega_conferencias.ia_sugestao/ia_uso.
@@ -113,7 +113,7 @@ JÁ LIGADOS NA ENTREGA:
 ${atuais}`
 }
 
-function instrucaoGenero(valoresPessoas: number[]): string {
+function instrucaoGenero(valoresPessoas: number[], valoresRaca: number[]): string {
   return `TAREFA: conferência de gênero.
 1) Marcador de gênero do produto, escala:
    0 = Não se aplica: o produto não trata de igualdade de gênero.
@@ -124,7 +124,11 @@ function instrucaoGenero(valoresPessoas: number[]): string {
 2) Pessoas alcançadas por sexo: preencha SOMENTE se o documento escreve a contagem (ex.: "22 mulheres e 16 homens") ou se uma lista tem uma coluna de sexo/gênero que permite contar.
    NUNCA deduza o sexo pelo nome da pessoa. Se só há nomes, devolva pessoas = null e diga isso em observacao_pessoas.
    Quem não tem o sexo informado vai em nao_informado.
-${valoresPessoas.length ? `A Matriz registra para esta entrega ${valoresPessoas.join(' ou ')} pessoa(s): se a sua contagem der outro total, diga a diferença em observacao_pessoas.` : ''}`
+${valoresPessoas.length ? `A Matriz registra para esta entrega ${valoresPessoas.join(' ou ')} pessoa(s): se a sua contagem der outro total, diga a diferença em observacao_pessoas.` : ''}
+3) Pessoas alcançadas por cor ou raça (categorias do IBGE: branca, preta, parda, amarela, indígena): preencha SOMENTE se o documento escreve a contagem ou se uma lista tem uma coluna de cor/raça (autodeclaração) que permite contar.
+   NUNCA deduza a cor ou raça pelo nome, pela foto ou por descrição física. Se não houver a informação, devolva raca = null e diga isso em observacao_pessoas.
+   Quem não tem a cor ou raça informada (ou preferiu não responder) vai em nao_informado. A soma por cor ou raça deve ser o mesmo grupo de pessoas da soma por sexo.
+${valoresRaca.length ? `Esta entrega alimenta indicador ligado ao ODS 18 (igualdade étnico-racial): a conferente precisa da contagem por cor ou raça somando ${valoresRaca.join(' ou ')}.` : ''}`
 }
 
 function esquemaMatriz(ids: string[]) {
@@ -150,7 +154,7 @@ function esquemaMatriz(ids: string[]) {
 }
 const ESQUEMA_GENERO = {
   type: 'object', additionalProperties: false,
-  required: ['marcador', 'justificativa', 'evidencia', 'pessoas', 'observacao_pessoas', 'resumo'],
+  required: ['marcador', 'justificativa', 'evidencia', 'pessoas', 'raca', 'observacao_pessoas', 'resumo'],
   properties: {
     marcador: { type: 'integer', enum: [0, 1, 2, 3] },
     justificativa: { type: 'string' },
@@ -159,6 +163,12 @@ const ESQUEMA_GENERO = {
       { type: 'object', additionalProperties: false, required: ['mulheres', 'homens', 'outro', 'nao_informado', 'fonte'],
         properties: { mulheres: { type: 'integer' }, homens: { type: 'integer' }, outro: { type: 'integer' },
           nao_informado: { type: 'integer' }, fonte: { type: 'string' } } },
+      { type: 'null' },
+    ] },
+    raca: { anyOf: [
+      { type: 'object', additionalProperties: false, required: ['branca', 'preta', 'parda', 'amarela', 'indigena', 'nao_informado', 'fonte'],
+        properties: { branca: { type: 'integer' }, preta: { type: 'integer' }, parda: { type: 'integer' }, amarela: { type: 'integer' },
+          indigena: { type: 'integer' }, nao_informado: { type: 'integer' }, fonte: { type: 'string' } } },
       { type: 'null' },
     ] },
     observacao_pessoas: { type: 'string' },
@@ -222,7 +232,8 @@ DECISÃO TÉCNICA: ${e.tipo_decisao === 'aprovacao_parcial' ? 'aprovação parci
 
     const indicadores = det.indicadores || []
     const valoresPessoas: number[] = (det.valores_pessoas || []).map(Number)
-    const instrucao = parte === 'matriz' ? instrucaoMatriz(indicadores, det.contribuicoes || []) : instrucaoGenero(valoresPessoas)
+    const valoresRaca: number[] = (det.valores_pessoas_raca || []).map(Number)
+    const instrucao = parte === 'matriz' ? instrucaoMatriz(indicadores, det.contribuicoes || []) : instrucaoGenero(valoresPessoas, valoresRaca)
     const esquema = parte === 'matriz' ? esquemaMatriz(indicadores.map((i: any) => String(i.id))) : ESQUEMA_GENERO
 
     const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY')! })
@@ -250,9 +261,11 @@ DECISÃO TÉCNICA: ${e.tipo_decisao === 'aprovacao_parcial' ? 'aprovação parci
         vistos.add(x.matriz_item_id); return true
       })
       if (sug.indicadores.length) sug.nao_contribui = false
-    } else if (sug.pessoas) {
+    } else {
       const ps = sug.pessoas
-      if (['mulheres', 'homens', 'outro', 'nao_informado'].some((k) => !(Number.isInteger(ps[k]) && ps[k] >= 0))) sug.pessoas = null
+      if (ps && ['mulheres', 'homens', 'outro', 'nao_informado'].some((k) => !(Number.isInteger(ps[k]) && ps[k] >= 0))) sug.pessoas = null
+      const rc = sug.raca
+      if (rc && ['branca', 'preta', 'parda', 'amarela', 'indigena', 'nao_informado'].some((k) => !(Number.isInteger(rc[k]) && rc[k] >= 0))) sug.raca = null
     }
 
     console.log(JSON.stringify({ fn: 'sugerir-conferencia', usuario: usuario.id, entrega: entregaId, parte,

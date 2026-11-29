@@ -508,3 +508,6 @@ body.dgm .pr-ov .pr-ad-hent-ver .e, body.dgm .pr-ov .pr-ad-hent[open] .pr-ad-hen
 body.dgm .pr-ov .pr-ad-hent[open] .pr-ad-hent-ver .e { display: inline; }
 body.dgm .pr-ov .pr-ad-hent-corpo { display: flex; flex-direction: column; gap: 8px; padding: 4px 10px 10px; border-top: 1px solid var(--lin); }
 body.dgm .pr-ov .pr-ad-hent-l { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--alerta-txt); }
+/* conferência de gênero: pessoas por cor ou raça (6 categorias + total) */
+body.dgm .pr-ov .pr-cf-pes.raca { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 640px) { body.dgm .pr-ov .pr-cf-pes.raca { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -127,7 +127,7 @@ var ConfProd=(function(){
     det=r.data;
     var ultimo=(det.conferencias||[]).find(function(k){return k.ativo&&k.decisao==='concluida'&&k.parte===parte;});
     estado={itens:[],sem:!!(ultimo&&ultimo.sem_contribuicao),just:ultimo?(ultimo.justificativa||''):'',obs:'',
-      marc:ultimo?ultimo.marcador:null,alcanca:null,pes:{m:'',h:'',o:'',n:''},devolver:false,motivo:'',
+      marc:ultimo?ultimo.marcador:null,alcanca:null,pes:{m:'',h:'',o:'',n:''},comRaca:false,raca:{b:'',p:'',d:'',a:'',i:'',n:''},devolver:false,motivo:'',
       ia:null,iaErro:'',iaCarregando:false,iaSnap:null,iaFechada:false};
     if(parte==='matriz'){
       estado.itens=(det.contribuicoes||[]).filter(function(c){return c.status!=='cancelado';}).map(function(c){
@@ -139,6 +139,8 @@ var ConfProd=(function(){
         estado.pes={m:ultimo.mulheres,h:ultimo.homens,o:ultimo.outro||0,n:ultimo.nao_informado||0};estado.alcanca=true;
       }
       if((det.valores_pessoas||[]).length)estado.alcanca=true;
+      if(ultimo&&ultimo.raca){var u=ultimo.raca;estado.raca={b:u.branca||0,p:u.preta||0,d:u.parda||0,a:u.amarela||0,i:u.indigena||0,n:u.nao_informado||0};estado.comRaca=true;}
+      if((det.valores_pessoas_raca||[]).length){estado.comRaca=true;estado.alcanca=true;}
     }
     desenhar();
     prAbrir('modal-conf');
@@ -235,8 +237,31 @@ var ConfProd=(function(){
       +'<label class="campo" for="cf-just">Justificativa (obrigatória)</label>'
       +'<textarea id="cf-just"'+dis+' oninput="ConfProd.campo(\'just\',this.value)" placeholder="Por que este marcador?">'+esc(estado.just)+'</textarea></div>'
       +'<div class="pr-cf-sec"><h3>Pessoas alcançadas por sexo</h3>'+pes+'</div>'
+      +htmlRaca(soLer)
       +'<div class="pr-cf-sec"><label class="campo" for="cf-obs">Observação (opcional)</label>'
       +'<textarea id="cf-obs"'+dis+' oninput="ConfProd.campo(\'obs\',this.value)">'+esc(estado.obs)+'</textarea></div>';
+  }
+
+  // Pessoas por cor ou raça (categorias do IBGE, as mesmas da lista de presença). Obrigatório quando a entrega
+  // alimenta indicador de pessoas ligado ao ODS 18 (det.valores_pessoas_raca); nos demais, opcional.
+  var RACA=[['b','branca','Branca'],['p','preta','Preta'],['d','parda','Parda'],['a','amarela','Amarela'],['i','indigena','Indígena'],['n','nao_informado','Não informado']];
+  function htmlRaca(soLer){
+    var dis=soLer?' disabled':'', vr=det.valores_pessoas_raca||[], cab;
+    if(vr.length){
+      cab='<p class="pr-conf-txt">Esta entrega alimenta indicador ligado ao <b>ODS 18 (igualdade étnico-racial)</b>: a soma por cor ou raça precisa bater com <b class="mono">'
+        +vr.map(function(v){return Number(v);}).join(', ')+'</b> e com a soma por sexo.</p>';
+    } else {
+      cab='<label class="pr-cf-chk"><input type="checkbox" id="cf-com-raca"'+(estado.comRaca?' checked':'')+dis+' onchange="ConfProd.campo(\'comRaca\',this.checked)">'
+        +'<span>O relatório ou a lista de presença traz a contagem por cor ou raça (opcional)</span></label>';
+    }
+    return '<div class="pr-cf-sec"><h3>Pessoas alcançadas por cor ou raça</h3>'+cab
+      +'<div id="cf-raca"'+(estado.comRaca?'':' hidden')+'><div class="pr-cf-pes raca">'
+      +RACA.map(function(x){
+        return '<label><span>'+x[2]+'</span><input type="number" min="0" step="1" value="'+esc(estado.raca[x[0]])+'"'+dis
+          +' oninput="ConfProd.raca(\''+x[0]+'\',this.value)"></label>';
+      }).join('')
+      +'<div class="pr-cf-tot"><span>Total</span><b class="mono" id="cf-tot-raca">0</b><span id="cf-tot-raca-st"></span></div></div>'
+      +'<p class="pr-conf-motivo">Use só o que está escrito no relatório ou na lista de presença (autodeclaração). Nunca deduza pela aparência, pelo nome ou pela foto; quem não informou vai em Não informado.</p></div></div>';
   }
 
   // ── sugestão por IA (Edge Function sugerir-conferencia) ───────────────────
@@ -249,7 +274,7 @@ var ConfProd=(function(){
       return '<div class="pr-ia">'+cab+'<button type="button" class="btn btn-sm btn-secondary" onclick="ConfProd.pedirIA()">'+prIc('ia','p')+'Pedir sugestão à IA</button></div>'
         +(estado.iaErro?'<p class="pr-cf-aviso er">'+prIc('alerta','p')+'<span>'+esc(estado.iaErro)+'</span></p>':'')
         +'<p class="pr-conf-motivo">A IA lê o relatório, os documentos e a nota técnica e sugere '
-        +(parteAtual==='matriz'?'os indicadores e os valores':'o marcador e a contagem por sexo')
+        +(parteAtual==='matriz'?'os indicadores e os valores':'o marcador e a contagem por sexo e por cor ou raça')
         +'. Você revisa e decide. CPF, CNPJ, e-mail e telefone são tirados antes do envio ao Claude (Anthropic).</p></div>';
     }
     var s=estado.ia.sugestao||{}, h='<div class="pr-ia" aria-live="polite">'+cab
@@ -271,6 +296,10 @@ var ConfProd=(function(){
           +(s.pessoas.fonte?'<small>'+esc(s.pessoas.fonte)+'</small>':'')
         :'Pessoas por sexo: a IA não encontrou a contagem escrita nos arquivos.')
         +(s.observacao_pessoas?'<small>'+esc(s.observacao_pessoas)+'</small>':'')+'</div></div>';
+      h+='<div class="pr-ia-item"><div class="min0">'+(s.raca
+        ?'Por cor ou raça: '+RACA.filter(function(x){return s.raca[x[1]];}).map(function(x){return '<b class="mono">'+Number(s.raca[x[1]])+'</b> '+x[2].toLowerCase();}).join(', ')
+          +(s.raca.fonte?'<small>'+esc(s.raca.fonte)+'</small>':'')
+        :'Por cor ou raça: a IA não encontrou a contagem escrita nos arquivos.')+'</div></div>';
     }
     if(s.resumo)h+='<p class="pr-conf-txt">'+esc(s.resumo)+'</p>';
     var nl=estado.ia.nao_lidos||[], cort=(estado.ia.lidos||[]).filter(function(l){return l.cortado;});
@@ -316,6 +345,7 @@ var ConfProd=(function(){
     } else {
       estado.marc=s.marcador;estado.just=s.justificativa||'';
       if(s.pessoas){estado.alcanca=true;estado.pes={m:s.pessoas.mulheres,h:s.pessoas.homens,o:s.pessoas.outro||0,n:s.pessoas.nao_informado||0};}
+      if(s.raca){estado.comRaca=true;RACA.forEach(function(x){estado.raca[x[0]]=s.raca[x[1]]||0;});}
     }
     estado.iaSnap=retrato();
     desenharMantendo();
@@ -327,7 +357,8 @@ var ConfProd=(function(){
   function retrato(){
     if(parteAtual==='matriz')return JSON.stringify({sem:!!estado.sem,itens:estado.itens.map(function(it){
       return [it.matriz_item_id,it.status,it.status==='confirmado'?Number(it.valor):null];}).sort()});
-    return JSON.stringify({m:Number(estado.marc),p:['m','h','o','n'].map(function(k){return String(estado.pes[k]);})});
+    return JSON.stringify({m:Number(estado.marc),p:['m','h','o','n'].map(function(k){return String(estado.pes[k]);}),
+      r:estado.comRaca?RACA.map(function(x){return String(estado.raca[x[0]]);}):null});
   }
   function iaUso(){
     if(!estado.ia)return 'sem_ia';
@@ -378,15 +409,23 @@ var ConfProd=(function(){
   function campo(k,v){
     estado[k]=v;
     if(k==='alcanca'){var el=$('cf-pes');if(el)el.hidden=!v;}
+    if(k==='comRaca'){var er=$('cf-raca');if(er)er.hidden=!v;}
     validar();
   }
   function pes(k,v){estado.pes[k]=v;validar();}
+  function raca(k,v){estado.raca[k]=v;validar();}
   function desenharMantendo(){var y=$('cf-body')?$('cf-body').scrollTop:0;desenhar();if($('cf-body'))$('cf-body').scrollTop=y;}
 
   function totalPessoas(){
     var p=estado.pes;
     if(p.m===''&&p.h===''&&p.o===''&&p.n==='')return null;
     return ['m','h','o','n'].reduce(function(s,k){return s+(parseInt(p[k],10)||0);},0);
+  }
+
+  function totalRaca(){
+    var r=estado.raca;
+    if(RACA.every(function(x){return r[x[0]]===''||r[x[0]]===null||r[x[0]]===undefined;}))return null;
+    return RACA.reduce(function(s,x){return s+(parseInt(r[x[0]],10)||0);},0);
   }
 
   // Mesmas regras de fn_conf_concluir (o banco confere de novo)
@@ -408,6 +447,12 @@ var ConfProd=(function(){
       if(estado.pes.m===''||estado.pes.h==='')return 'Informe quantas mulheres e quantos homens (0 se ninguém).';
       if(vals.length&&vals.indexOf(tot)<0)return 'A soma por sexo ('+tot+') precisa ser '+vals.join(' ou ')+'.';
     }
+    var vr=(det.valores_pessoas_raca||[]).map(Number), tr=totalRaca();
+    if(vr.length&&tr===null)return 'Informe as pessoas por cor ou raça (indicador ligado ao ODS 18).';
+    if(estado.comRaca&&tr!==null){
+      if(vr.length&&vr.indexOf(tr)<0)return 'A soma por cor ou raça ('+tr+') precisa ser '+vr.join(' ou ')+'.';
+      if(tot!==null&&tr!==tot)return 'A soma por cor ou raça ('+tr+') precisa ser igual à soma por sexo ('+tot+').';
+    }
     return '';
   }
   function validar(){
@@ -417,6 +462,15 @@ var ConfProd=(function(){
       if(st){
         if(!vals.length){st.textContent='';st.className='';}
         else{var ok=vals.indexOf(t)>=0;st.textContent=ok?'bate com a Matriz':'não bate com a Matriz';st.className='pr-pill '+(ok?'pr-p-ok':'pr-p-al');}
+      }
+      var tr=totalRaca(), er=$('cf-tot-raca'), sr=$('cf-tot-raca-st'), vr=(det.valores_pessoas_raca||[]).map(Number);
+      if(er)er.textContent=tr===null?0:tr;
+      if(sr){
+        var alvo=vr.length?vr:(t!==null?[t]:[]);
+        if(!alvo.length||tr===null){sr.textContent='';sr.className='';}
+        else{var okr=alvo.indexOf(tr)>=0&&(t===null||tr===t);
+          sr.textContent=okr?(vr.length?'bate com a Matriz':'bate com a soma por sexo'):(vr.length?'não bate com a Matriz':'diferente da soma por sexo');
+          sr.className='pr-pill '+(okr?'pr-p-ok':'pr-p-al');}
       }
     }
     var f=falta(), b=$('cf-btn-ok'), ft=$('cf-falta');
@@ -438,6 +492,7 @@ var ConfProd=(function(){
       dados={marcador:estado.marc,justificativa:estado.just,observacao:estado.obs||null,
         pessoas:comPes?{mulheres:estado.pes.m===''?null:Number(estado.pes.m),homens:estado.pes.h===''?null:Number(estado.pes.h),
                         outro:Number(estado.pes.o||0),nao_informado:Number(estado.pes.n||0)}:null};
+      if(estado.comRaca&&totalRaca()!==null){dados.raca={};RACA.forEach(function(x){dados.raca[x[1]]=Number(estado.raca[x[0]]||0);});}
     }
     // sugestão da IA guardada com a conferência (sem o texto dos arquivos): o que sugeriu e se foi usada
     dados.ia_uso=iaUso();
@@ -562,6 +617,6 @@ var ConfProd=(function(){
   }
 
   return {iniciar:iniciar,recarregar:recarregar,minhasNoTopo:minhasNoTopo,possoNoProduto:possoNoProduto,chipsProduto:chipsProduto,
-    blocoProduto:blocoProduto,abrir:abrir,mItem:mItem,mTirar:mTirar,mIncluir:mIncluir,mSem:mSem,campo:campo,pes:pes,
+    blocoProduto:blocoProduto,abrir:abrir,mItem:mItem,mTirar:mTirar,mIncluir:mIncluir,mSem:mSem,campo:campo,pes:pes,raca:raca,
     concluir:concluir,devolverAbrir:devolverAbrir,pedirIA:pedirIA,usarIA:usarIA,descartarIA:descartarIA,devolver:devolver,abrirHistorico:abrirHistorico,abrirQuem:abrirQuem,designar:designar};
 })();

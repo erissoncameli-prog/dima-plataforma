@@ -1291,6 +1291,13 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   `fn_auditoria_conferencia()` (só service_role), domínio `produtos`, título "Conferência: …" — aprovado sem conferência (crítico), parado
   > 7/15 dias (médio/alto), parte sem ninguém designado (alto), sem reserva (baixo), gênero a rever, soma por sexo ≠ indicador (médio),
   aprovadas antigas sem as duas (info, uma linha). Regra nova da conferência entra na função SQL.
+  **Cor ou raça** (migração `20261205_conferencia_raca` + `_ropa`, testes `supabase/tests/produtos/40_conferencia_raca.sql`, 10 passos em produção
+  desfeitos): a conferência de gênero guarda também pessoas por cor ou raça (IBGE: `pessoas_branca/_preta/_parda/_amarela/_indigena/_raca_nao_informado`,
+  só totais; `fn_conf_total_raca`). **Obrigatória** quando a entrega alimenta indicador de pessoas ligado ao **ODS 18** (`fn_conf_valores_pessoas_raca`);
+  nos demais, opcional. A soma bate com o indicador **e** com a soma por sexo (mesmas pessoas). A Matriz mudar o número reabre o gênero também
+  pela raça. A IA só preenche se a contagem está escrita ou há coluna de cor/raça (autodeclaração) — **nunca deduz pelo nome, foto ou aparência**
+  (`sugerir-conferencia` v2). G2 = "Pessoas por sexo e cor ou raça nos indicadores"; auditor: "falta a contagem por cor ou raça (ODS 18)".
+  Indicador novo de pessoas com ODS 18 já entra na regra sozinho. TRAT-013 passou a `dado_sensivel = true` (art. 11, II, b).
 - **Leitura da entrega contra o contrato e o TDR** (migrações `20261201_produto_aderencia` + `_b_ropa` + `_c_calibracao` + `_d_triagem` + `_e_auditor` + `_f_fila` + `_g_fila_leitura`; Edge Function
   **`aderencia-produto`**; ROPA TRAT-014; testes `supabase/tests/produtos/30_aderencia.sql`, `node tests/produtos-aderencia/impressao.js` e
   `tests/produtos-aderencia/conferir.js`). Três camadas, todas só **recomendam** (quem avalia decide):

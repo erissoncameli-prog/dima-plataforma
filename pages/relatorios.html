@@ -284,8 +284,8 @@ const RELATORIOS = [
   { id:'M4', paisagem:true, tema:'matriz', titulo:'Indicadores abaixo da meta',
     desc:'Todos os indicadores com meta numérica que ainda não a atingiram, do mais distante ao mais próximo.',
     filtros:['resultado'] },
-  { id:'G2', paisagem:true, tema:'matriz', temas:['matriz','produtos'], titulo:'Pessoas por sexo nos indicadores',
-    desc:'Para cada indicador da Matriz que conta pessoas: meta, confirmado, quantas são mulheres, homens, outro e não informado, e quanto ainda não tem contagem por sexo.',
+  { id:'G2', paisagem:true, tema:'matriz', temas:['matriz','produtos'], titulo:'Pessoas por sexo e cor ou raça nos indicadores',
+    desc:'Para cada indicador da Matriz que conta pessoas: meta, confirmado, quantas são mulheres, homens, outro e não informado, e a mesma contagem por cor ou raça (obrigatória nos indicadores ligados ao ODS 18). Mostra quanto ainda não tem desagregação.',
     filtros:['resultado','atividade'] },
   // ── VIAGENS ───────────────────────────────────────────────
   { id:'Vi1', tema:'viagens', titulo:'Protocolos por Período',
@@ -3861,7 +3861,7 @@ async function relG2(){
   const pes = itens.filter(i=>String(i.unidade||'').toLowerCase()==='pessoas');
   const aprov = rows.filter(r=>r.situacao==='aprovada');
   const linhas = pes.map(i=>{
-    const o = { conf:0, m:0, h:0, o:0, n:0, sem:0, prods:0 };
+    const o = { conf:0, m:0, h:0, o:0, n:0, sem:0, prods:0, rb:0, rp:0, rd:0, ra:0, ri:0, rn:0, semR:0 };
     aprov.forEach(r=>{
       (r.indicadores||[]).filter(c=>c.matriz_item_id===i.id).forEach(c=>{
         const v = Number(c.valor||0); o.conf += v; o.prods++;
@@ -3869,12 +3869,18 @@ async function relG2(){
         // a contagem por sexo só vale para o indicador quando soma o mesmo número de pessoas
         if(t!=null && t===v){ o.m+=g.mulheres||0; o.h+=g.homens||0; o.o+=g.outro||0; o.n+=g.nao_informado||0; }
         else o.sem += v;
+        // cor ou raça: mesma regra (só entra quando soma o mesmo número de pessoas)
+        const rc = g && g.raca, tr = rc ? ['branca','preta','parda','amarela','indigena','nao_informado'].reduce((s,k)=>s+(Number(rc[k])||0),0) : null;
+        if(tr!=null && tr===v){ o.rb+=rc.branca||0; o.rp+=rc.preta||0; o.rd+=rc.parda||0; o.ra+=rc.amarela||0; o.ri+=rc.indigena||0; o.rn+=rc.nao_informado||0; }
+        else o.semR += v;
       });
     });
-    return { i, ...o };
+    return { i, ods18:(i.ods||[]).map(String).includes('18'), ...o };
   });
   const T = k => linhas.reduce((s,l)=>s+l[k],0);
   const tConf=T('conf'), tSem=T('sem'), tM=T('m'), tH=T('h'), tO=T('o');
+  const tSemR=T('semR'), tNeg=T('rp')+T('rd'), tRInf=T('rb')+T('rp')+T('rd')+T('ra')+T('ri');
+  const l18=linhas.filter(l=>l.ods18), semR18=l18.reduce((s,l)=>s+l.semR,0);
   return `
   <div class="rep-stats rep-stats-4">
     <div class="rep-stat"><div class="rep-stat-lbl">Indicadores de pessoas</div><div class="rep-stat-val">${pes.length}</div></div>
@@ -3902,6 +3908,29 @@ async function relG2(){
       </tr>`).join('')}</tbody>
     </table>` : '<div class="rep-sm" style="color:var(--cinza-500)">Nenhum indicador da Matriz com unidade "pessoas" nesta seleção.</div>'}
     <div class="rep-sm" style="color:var(--cinza-500);margin-top:6px">Confirmado = soma das contribuições confirmadas de entregas aprovadas. A contagem por sexo de um produto só entra no indicador quando soma o mesmo número de pessoas; o resto aparece em "Sem desagr.".</div>
+  </div>
+  <div class="rep-secao">
+    <div class="rep-secao-titulo">Pessoas por cor ou raça em cada indicador</div>
+    <div class="rep-sm" style="margin-bottom:6px">Com contagem por cor ou raça: <b>${gPct(tConf-tSemR,tConf)}</b> das pessoas confirmadas · pretas e pardas: <b>${gPct(tNeg,tRInf)}</b> das que informaram
+      · indicadores ligados ao ODS 18: ${l18.length}${l18.length?(semR18?' — <b>'+gN(semR18)+' pessoa(s) ainda sem a contagem</b>':' — todos com a contagem'):''}.</div>
+    ${pes.length ? `<table class="rep-tbl">
+      <thead><tr><th>Código</th><th>Indicador</th><th class="c-min">ODS 18</th>
+        <th class="c-min" style="text-align:right">Confirmado</th>
+        <th class="c-min" style="text-align:right">Branca</th><th class="c-min" style="text-align:right">Preta</th><th class="c-min" style="text-align:right">Parda</th>
+        <th class="c-min" style="text-align:right">Amarela</th><th class="c-min" style="text-align:right">Indígena</th><th class="c-min" style="text-align:right">Não inf.</th>
+        <th class="c-min" style="text-align:right">Sem desagr.</th><th class="c-min" style="text-align:right">% pretas e pardas</th></tr></thead>
+      <tbody>${linhas.map(l=>`<tr>
+        <td class="mono">${esc(l.i._cod)}</td>
+        <td>${esc(l.i.indicador||'—')}</td>
+        <td>${l.ods18?'<span class="rep-badge rb-verde">Sim</span>':'—'}</td>
+        <td class="mono" style="text-align:right">${gN(l.conf)}</td>
+        <td class="mono" style="text-align:right">${gN(l.rb)}</td><td class="mono" style="text-align:right">${gN(l.rp)}</td><td class="mono" style="text-align:right">${gN(l.rd)}</td>
+        <td class="mono" style="text-align:right">${gN(l.ra)}</td><td class="mono" style="text-align:right">${gN(l.ri)}</td><td class="mono" style="text-align:right">${gN(l.rn)}</td>
+        <td class="mono" style="text-align:right">${gN(l.semR)}</td>
+        <td class="mono" style="text-align:right">${gPct(l.rp+l.rd,l.rb+l.rp+l.rd+l.ra+l.ri)}</td>
+      </tr>`).join('')}</tbody>
+    </table>` : ''}
+    <div class="rep-sm" style="color:var(--cinza-500);margin-top:6px">Cor ou raça autodeclarada, nas categorias do IBGE. A contagem de um produto só entra no indicador quando soma o mesmo número de pessoas; nos indicadores ligados ao ODS 18 ela é obrigatória na conferência de gênero.</div>
   </div>`;
 }
 

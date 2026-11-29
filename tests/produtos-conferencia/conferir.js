@@ -48,6 +48,7 @@ const DET = {
   indicadores: INDS,
   conferencias: [],
   valores_pessoas: [38],
+  valores_pessoas_raca: [38],   // o indicador mi-1 está ligado ao ODS 18: a soma por cor ou raça também é exigida
   bloqueio: { matriz: null, genero: null },
 }
 const FILA = [{ entrega_id: 'ent-1', produto_id: 'p-1', numero_entrega: 1, situacao: 'em_conferencia', numero_produto: 3, descricao: 'Relatório da oficina', contrato_numero: CT.numero,
@@ -104,7 +105,8 @@ const larguraOk = async (pg, nome) => {
               { matriz_item_id: 'mi-2', valor: 38, confianca: 'baixa', evidencia: 'a oficina incluiu um módulo de educação ambiental', arquivo: 'Relatório da oficina.pdf, p. 7' }],
               nao_contribui: false, justificativa_nao_contribui: '', resumo: 'A oficina formou 38 pessoas em turismo comunitário.' }
           : { marcador: 2, justificativa: 'Vagas reservadas para mulheres e módulo sobre renda das mulheres.', evidencia: 'metade das vagas reservada para mulheres',
-              pessoas: { mulheres: 22, homens: 16, outro: 0, nao_informado: 0, fonte: 'Relatório da oficina.pdf, p. 3' }, observacao_pessoas: '', resumo: 'Produto com foco relevante em mulheres.' }
+              pessoas: { mulheres: 22, homens: 16, outro: 0, nao_informado: 0, fonte: 'Relatório da oficina.pdf, p. 3' },
+              raca: { branca: 6, preta: 9, parda: 20, amarela: 0, indigena: 2, nao_informado: 1, fonte: 'Lista de presença (autodeclaração)' }, observacao_pessoas: '', resumo: 'Produto com foco relevante em mulheres.' }
         r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, parte, sugestao, lidos, nao_lidos, modelo: 'claude-opus-5-5', gerada_em: new Date().toISOString() }) })
       })
       await pg.addInitScript(t => { try { localStorage.setItem('dima_ultima_atividade', String(Date.now())); localStorage.setItem('diag_tema', t); localStorage.setItem('siguc_guia_plataforma', '{"visto":true}') } catch (e) {} }, tema)
@@ -169,8 +171,15 @@ const larguraOk = async (pg, nome) => {
       const g0 = await pg.evaluate(() => ({ dis: document.getElementById('cf-btn-ok').disabled, tot: document.getElementById('cf-tot').textContent, st: document.getElementById('cf-tot-st').textContent }))
       if (!g0.dis || g0.tot !== '36' || !/não bate/.test(g0.st)) problemas.push(`${nome}: gênero com soma errada: ${JSON.stringify(g0)}`)
       await inp[0].fill('22')
-      const g1 = await pg.evaluate(() => ({ dis: document.getElementById('cf-btn-ok').disabled, st: document.getElementById('cf-tot-st').textContent }))
-      if (g1.dis || !/bate com/.test(g1.st)) problemas.push(`${nome}: gênero com soma certa continua bloqueado: ${JSON.stringify(g1)}`)
+      // sexo certo, mas o indicador é do ODS 18: falta a contagem por cor ou raça
+      const gR = await pg.evaluate(() => ({ dis: document.getElementById('cf-btn-ok').disabled, falta: document.getElementById('cf-falta').textContent, raca: !document.getElementById('cf-raca').hidden }))
+      if (!gR.dis || !/cor ou raça/.test(gR.falta) || !gR.raca) problemas.push(`${nome}: ODS 18 sem cor/raça não bloqueou: ${JSON.stringify(gR)}`)
+      const ir = await pg.$$('#cf-raca input'); await ir[0].fill('6'); await ir[1].fill('9'); await ir[2].fill('20'); await ir[4].fill('2')
+      const gR2 = await pg.evaluate(() => ({ dis: document.getElementById('cf-btn-ok').disabled, tot: document.getElementById('cf-tot-raca').textContent, st: document.getElementById('cf-tot-raca-st').textContent }))
+      if (!gR2.dis || gR2.tot !== '37' || !/não bate/.test(gR2.st)) problemas.push(`${nome}: soma por raça errada aceita: ${JSON.stringify(gR2)}`)
+      await ir[5].fill('1')
+      const g1 = await pg.evaluate(() => ({ dis: document.getElementById('cf-btn-ok').disabled, st: document.getElementById('cf-tot-st').textContent, stR: document.getElementById('cf-tot-raca-st').textContent }))
+      if (g1.dis || !/bate com/.test(g1.st) || !/bate com/.test(g1.stR)) problemas.push(`${nome}: gênero com somas certas continua bloqueado: ${JSON.stringify(g1)}`)
       await larguraOk(pg, nome + ' genero')
       await pg.screenshot({ path: path.join(SAIDA, `genero-${nome}.png`) })
       await pg.keyboard.press('Escape'); await pg.waitForTimeout(150)
@@ -184,7 +193,7 @@ const larguraOk = async (pg, nome) => {
       if (gi.tot !== '38' || gi.dis) problemas.push(`${nome}: IA no gênero não aplicou: ${JSON.stringify(gi)}`)
       await pg.click('#cf-btn-ok'); await pg.waitForTimeout(400)
       const env = await pg.evaluate(() => (window.__RPCS.filter(r => r.nome === 'fn_conf_concluir').pop() || {}).args)
-      if (!env || env.p_dados.ia_uso !== 'aceita' || !env.p_dados.ia_sugestao || env.p_dados.pessoas.mulheres !== 22)
+      if (!env || env.p_dados.ia_uso !== 'aceita' || !env.p_dados.ia_sugestao || env.p_dados.pessoas.mulheres !== 22 || !env.p_dados.raca || env.p_dados.raca.parda !== 20)
         problemas.push(`${nome}: conclusão sem a sugestão da IA: ${JSON.stringify(env && env.p_dados)}`)
       await pg.keyboard.press('Escape'); await pg.waitForTimeout(150)
 

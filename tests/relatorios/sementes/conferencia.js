@@ -15,7 +15,7 @@ const matriz_itens = [], vw_matriz_progresso = []
 for (let i = 1; i <= 24; i++) {
   const pes = i % 3 === 0
   matriz_itens.push({ id: uid('a', i), produto_codigo: `${1 + (i % 4)}.${1 + (i % 3)}`, produto_titulo: texto(50), indicador: texto(120 + Math.floor(rnd() * 120)),
-    resultado: 1 + (i % 4), unidade: pes ? 'pessoas' : pick(['plano', 'hectares', 'documentos']), meta_numerica: pes ? 200 : 10, ordem: i, ods: [], metas_km: [], ativo: true })
+    resultado: 1 + (i % 4), unidade: pes ? 'pessoas' : pick(['plano', 'hectares', 'documentos']), meta_numerica: pes ? 200 : 10, ordem: i, ods: i % 6 === 0 ? ['5', '18'] : [], metas_km: [], ativo: true })
   vw_matriz_progresso.push({ id: uid('a', i), realizado_confirmado: Math.round(rnd() * 150), realizado_pendente: 0 })
 }
 const pesIds = matriz_itens.filter(i => i.unidade === 'pessoas').map(i => i.id)
@@ -39,7 +39,8 @@ for (let i = 1; i <= 70; i++) {
     atividade_id: uid('t', 1 + (i % 6)), atividade_codigo: `${1 + (i % 3)}.${1 + (i % 4)}.${1 + (i % 2)}-01`, resultado: 'R' + (1 + (i % 4)),
     matriz: temM ? { por: PESS[i % 3 === 0 ? 2 : 0], em: ts(-i), retroativa: aprovada, sem_contribuicao: !inds.length, ia_uso: pick(['aceita', 'alterada', 'descartada', 'sem_ia']), justificativa: null } : null,
     genero: temG ? { por: PESS[1], em: ts(-i), retroativa: aprovada && i % 2 === 0, marcador: Math.floor(rnd() * 4), justificativa: texto(140 + Math.floor(rnd() * 200)),
-      ia_uso: pick(['aceita', 'alterada', 'sem_ia']), mulheres: comPes ? m : null, homens: comPes ? n - m - 1 : null, outro: comPes ? 0 : null, nao_informado: comPes ? 1 : null } : null,
+      ia_uso: pick(['aceita', 'alterada', 'sem_ia']), mulheres: comPes ? m : null, homens: comPes ? n - m - 1 : null, outro: comPes ? 0 : null, nao_informado: comPes ? 1 : null,
+      raca: comPes && i % 3 ? { branca: Math.round(n * .2), preta: Math.round(n * .15), parda: n - Math.round(n * .2) - Math.round(n * .15) - 2, amarela: 0, indigena: 1, nao_informado: 1 } : null } : null,
     genero_revisar: !temG && aprovada && i % 11 === 0, devolucoes: i % 13 === 0 ? 1 : 0, indicadores: inds,
   })
 }
