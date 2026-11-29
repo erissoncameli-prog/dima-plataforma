@@ -13,12 +13,12 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
-<link rel="stylesheet" href="https://unpkg.com/leaflet-minimap@3.6.1/dist/Control.MiniMap.min.css"/>
 <!-- tema claro/escuro (mesmo 'diag_tema' das demais guias), antes de pintar -->
 <script>try{document.documentElement.dataset.tema=localStorage.getItem('diag_tema')==='escuro'?'escuro':'claro'}catch(e){document.documentElement.dataset.tema='claro'}</script>
 <!-- design system da mesa (tokens + tema, escopo body.dgm) + estilos do mapa (moldura no tema; mapa e relatório sempre claros) -->
 <link href="../css/diagnostico-mesa.css" rel="stylesheet">
 <link href="../css/mapa.css" rel="stylesheet">
+<link href="../css/mapa-moldura.css" rel="stylesheet">
 </head>
 <body class="dgm">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -26,6 +26,8 @@
 <script src="../js/autoria.js"></script>
 <script src="../js/logos.js"></script>
 <script src="../js/layout.js"></script>
+<!-- No mapa o menu da plataforma entra recolhido (trilho); a pessoa pode abrir quando quiser -->
+<script>document.documentElement.classList.add('sb-trilho')</script>
 <script src="../js/guia-app.js"></script>
 <script src="../js/guias-plataforma.js"></script>
 <script src="../js/diag-tema.js"></script>
@@ -35,7 +37,6 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-<script src="https://unpkg.com/leaflet-minimap@3.6.1/dist/Control.MiniMap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://unpkg.com/shpjs@4.0.4/dist/shp.js"></script>
 <script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
@@ -53,7 +54,6 @@
 <script src="../js/mapa-meio-fisico.js"></script>
 <script src="../js/mapa-zee.js"></script>
 <script src="../js/mapa-zee-imovel.js"></script>
-<script src="../js/mapa-barra.js"></script>
 <script src="../js/mapa-preferencias.js"></script>
 <script src="../js/mapa-car-carga.js"></script>
 <script src="../js/mapa-imprimir.js"></script>
@@ -63,6 +63,7 @@
 <script src="../js/mapa-carta.js"></script>
 <script src="../js/mapa-catalogo.js"></script>
 <script src="../js/mapa-catalogo-camadas.js"></script>
+<script src="../js/mapa-moldura.js"></script>
 <script src="../js/mapa-car-relatorio.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
@@ -352,20 +353,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     gerarLayout('Mapa Interativo','mapa') + renderPagina() + fecharLayout();
   seletorTema();
   mpVigiarJanelas();
-  if (typeof mlbMontar === 'function') mlbMontar();
 
   setTimeout(async () => {
     iniciarMapa();
     await carregarCamadas();
     await carregarPontos();
     vincularEventos();
-    initScrollbarCustom();
   }, 0);
 });
 
 // ── Ícones da moldura (SVG, sem emoji) ─────────────────────────────────
 const MP_IC = {
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  catalogo: '<path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h6M8 11h6"/>',
+  ferramenta: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.4-.4-2.4z"/>',
+  alvo: '<circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+  regua: '<path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/>',
+  poligono: '<path d="M12 3 21 9l-3.5 11h-11L3 9z"/>',
+  comparar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M8 10l-2 2 2 2M16 10l2 2-2 2"/>',
+  relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   busca: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   grafico: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
@@ -422,15 +428,11 @@ function alternarTelaCheia(forcar) {
   if (ligar === mpCheio) return;
   mpCheio = ligar;
   document.body.classList.toggle('mapa-cheio', ligar);
-  // O bloco do mapa em tela cheia forma uma camada própria (z 150). O véu do painel de filtros do
-  // celular (#mapa-backdrop, z 299) mora no <body>: ficaria POR CIMA do painel (que está dentro do
-  // bloco). Durante a tela cheia ele vai para dentro do bloco; ao sair, volta ao <body>.
-  const veu = document.getElementById('mapa-backdrop'), bloco = document.querySelector('.mapa-wrapper');
-  if (veu && bloco) (ligar ? bloco : document.body).appendChild(veu);
-  if (typeof mpImersivoAoAlternar === 'function') mpImersivoAoAlternar(ligar);
+  // O bloco do mapa em tela cheia forma uma camada própria (z 150); trilho, gaveta, busca e
+  // status moram dentro dele e vêm junto.
   const b = document.getElementById('btn-tela-cheia');
   if (b) {
-    b.innerHTML = ligar ? mpIc('reduzir') + 'Sair da tela cheia' : mpIc('expandir') + 'Tela cheia';
+    b.innerHTML = ligar ? mpIc('reduzir') + '<span>Sair da tela cheia</span>' : mpIc('expandir') + '<span>Tela cheia</span>';
     b.setAttribute('aria-pressed', String(ligar));
     b.title = ligar ? 'Voltar ao tamanho normal (Esc ou F)' : 'Mostrar o mapa em tela cheia (tecla F; Esc sai)';
   }
@@ -506,10 +508,20 @@ function renderPagina(){
       <a href="mapa.html" style="font-size:11px;color:var(--azul-medio);border:1px solid color-mix(in srgb,var(--azul-medio) 35%,transparent);border-radius:var(--raio);padding:3px 10px;text-decoration:none;white-space:nowrap">Ver todos</a>
     </div>` : ''}
 
-${_mpHtmlTopo(ctx)}
-
-    <!-- ── Barra de camadas superior ── -->
-    <div class="mapa-layerbar" id="mapa-layerbar">
+    <!-- Moldura WebGIS (js/mapa-moldura.js): mapa na área toda; trilho, gaveta, busca e status por cima -->
+    <div class="mapa-container wg" id="wg">
+${_mpHtmlMapa(ctx)}
+${_mpHtmlTrilho(ctx)}
+      <aside class="wg-gaveta" id="wg-gaveta" aria-labelledby="wg-gav-tit" hidden>
+        <div class="wg-gav-cab">
+          <h2 id="wg-gav-tit">Catálogo de camadas</h2>
+          <button type="button" class="wg-btn-ic" onclick="wgFechar()" title="Fechar o painel" aria-label="Fechar o painel">${mpIc('x')}</button>
+        </div>
+        <div class="wg-gav-corpo">
+          <section class="wg-vista" data-vista="catalogo">
+            <div class="wg-cat-filtro"><input type="search" id="wg-cat-filtro" placeholder="Procurar tema…" aria-label="Procurar tema no catálogo" autocomplete="off"></div>
+            <!-- Temas do catálogo: a lista e, ao abrir um, o painel dele -->
+            <div class="mapa-layerbar" id="mapa-layerbar">
 ${_mpHtmlAbas(ctx)}
 
 ${_mpHtmlPaineisModulos(ctx)}
@@ -522,9 +534,32 @@ ${_mpHtmlPainelUC(ctx)}
 
 ${_mpHtmlPainelTI(ctx)}
 
+            </div>
+          </section>
+          <section class="wg-vista" data-vista="ativas" hidden>
+            <p class="wg-ajuda">A de cima desenha por cima. Arraste para mudar a ordem; as imagens ficam sempre por baixo dos desenhos.</p>
+            <p class="wg-vazio" id="wg-ativas-vazio" hidden>Nenhuma camada ligada. Abra o <button type="button" class="wg-link" onclick="wgAbrir('catalogo')">Catálogo</button> para escolher.</p>
+            <ul class="wg-ativas" id="wg-ativas" aria-label="Camadas ativas"></ul>
+            <button type="button" class="wg-link" id="wg-ordem-original" onclick="wgOrdemOriginal()" hidden>Voltar à ordem original</button>
+          </section>
+          <section class="wg-vista" data-vista="projeto" hidden>
+${_mpHtmlProjeto(ctx)}
+          </section>
+          <section class="wg-vista" data-vista="ferramentas" hidden>
+${_mpHtmlFerramentas(ctx)}
+          </section>
+        </div>
+      </aside>
+${_mpHtmlTopoMapa(ctx)}
+      <div class="wg-status" id="wg-status">
+        <span class="wg-st-item" id="wg-st-graus" title="Coordenada do cursor (graus decimais, SIRGAS 2000)"></span>
+        <span class="wg-st-item" id="wg-st-utm" title="Coordenada do cursor em UTM (SIRGAS 2000)"></span>
+        <label class="wg-st-item wg-st-escala" title="Digite a escala e aperte Enter">Escala 1:<input type="text" id="wg-escala" inputmode="numeric" aria-label="Escala do mapa (1 para N)"></label>
+        <span class="wg-st-sp"></span>
+        <span class="wg-st-item" id="wg-st-img"></span>
+        <span class="wg-st-item">SIRGAS 2000</span>
+      </div>
     </div>
-
-${_mpHtmlMapaEPainel(ctx)}
   </div><!-- /wrapper -->
 
 ${_mpHtmlJanelasEdicao(ctx)}
@@ -537,67 +572,88 @@ ${_mpHtmlJanelasRelatorioSenha(ctx)}
 
 // ── Mapa ──────────────────────────────────────────────────────────────────
 // ── Regiões da página (partes de renderPagina) ──
-function _mpHtmlTopo({ ehAdmin, ehEditor, tiposHtml }){
+// Busca e ações da vista (no alto do mapa)
+function _mpHtmlTopoMapa({ ehAdmin, ehEditor, tiposHtml }){
   return `
-    <!-- Barra acima do mapa -->
-    <div class="mapa-topbar">
-      <div style="flex:1">
-        <h2 style="margin:0;font-size:17px;font-weight:600;color:var(--cinza-900)">Mapa Interativo</h2>
-        <p style="margin:2px 0 0;font-size:11px;color:var(--cinza-500)">APAs Igarapé São Francisco e Lago do Amapá · Rio Branco, Acre</p>
+      <div class="wg-topo">
+        <div class="wg-busca" role="search">
+          ${mpIc('busca')}
+          <input type="search" id="wg-busca" autocomplete="off" spellcheck="false"
+            placeholder="Buscar UC, assentamento, município, CAR ou coordenada"
+            aria-label="Buscar no mapa" role="combobox" aria-autocomplete="list" aria-controls="wg-busca-res" aria-expanded="false">
+          <kbd title="Atalho: tecla /">/</kbd>
+          <ul class="wg-busca-res" id="wg-busca-res" role="listbox" aria-label="Resultados da busca" hidden></ul>
+        </div>
+        <div class="wg-acoes" role="toolbar" aria-label="Ações do mapa">
+          <button type="button" id="btn-imprimir-mapa" onclick="mapaImprimirAbrir()" title="Imprimir o mapa da tela numa folha A4 com legenda, grade, escala e norte">${mpIc('impressora')}<span>Imprimir</span></button>
+          <button type="button" onclick="abrirRelatorioAmbiental()" title="Relatório analítico ambiental da área">${mpIc('grafico')}<span>Relatório</span></button>
+          <button type="button" id="btn-tela-cheia" onclick="alternarTelaCheia()" aria-pressed="false" title="Mostrar o mapa em tela cheia (tecla F; Esc sai)">${mpIc('expandir')}<span>Tela cheia</span></button>
+        </div>
       </div>
-      <button type="button" class="btn btn-outline" id="btn-tela-cheia" onclick="alternarTelaCheia()" aria-pressed="false" title="Mostrar o mapa em tela cheia (tecla F; Esc sai)" style="font-size:12px;display:flex;align-items:center;gap:5px;">
-        ${mpIc('expandir')}Tela cheia
-      </button>
-      <button type="button" class="btn btn-outline" id="btn-imprimir-mapa" onclick="mapaImprimirAbrir()" title="Imprimir o mapa da tela numa folha A4 com legenda, grade, escala e norte" style="font-size:12px;display:flex;align-items:center;gap:5px;">
-        ${mpIc('impressora')}Imprimir mapa
-      </button>
-      <button class="btn btn-outline" onclick="abrirRelatorioAmbiental()" style="font-size:12px;display:flex;align-items:center;gap:5px;border-color:var(--verde-medio);color:var(--verde-medio);font-weight:600">
-        ${mpIc('grafico')}Relatório
-      </button>
-      ${ehEditor ? `<button class="btn btn-outline" onclick="abrirModalCSV()" style="font-size:12px;display:flex;align-items:center;gap:5px;">
-        ${mpIc('upload')}Importar .xlsx
-      </button>
-      <button class="btn btn-primary" onclick="abrirModalNovo()" style="font-size:12px;display:flex;align-items:center;gap:5px;">
-        ${mpIc('mais')}Adicionar ponto
-      </button>` : ''}
-    </div>
+`;
+}
+
+// Trilho de vistas da gaveta (à esquerda; no celular, embaixo)
+function _mpHtmlTrilho({ ehAdmin, ehEditor, tiposHtml }){
+  const b = (alvo, ic, rot, extra = '', tit = rot) => `<button type="button" data-wg="${alvo}" aria-pressed="false" title="${tit}">${mpIc(ic)}<span>${rot}</span>${extra}</button>`;
+  return `
+      <nav class="wg-trilho" aria-label="Painéis do mapa">
+        ${b('catalogo', 'catalogo', 'Catálogo')}
+        ${b('ativas', 'camadas', 'Camadas ativas', '<span class="wg-n" id="wg-n-ativas" hidden>0</span>')}
+        ${b('tema:mon', 'fogo', 'Alertas', '', 'Monitoramento: alertas de desmatamento, focos de calor e linha do tempo')}
+        ${b('projeto', 'pin', 'Projeto')}
+        ${b('ferramentas', 'ferramenta', 'Ferramentas')}
+      </nav>
+`;
+}
+
+// Ferramentas (as mesmas do mapa, num lugar só; no celular é o único acesso a imprimir e relatório)
+function _mpHtmlFerramentas({ ehAdmin, ehEditor, tiposHtml }){
+  const f = (acao, ic, rot, sub) => `<button type="button" class="wg-ferr" onclick="${acao}">${mpIc(ic)}<span><strong>${rot}</strong><small>${sub}</small></span></button>`;
+  return `
+            <div class="wg-ferr-grupo">
+              <h3>Medir</h3>
+              ${f("wgFerramenta('coord')", 'alvo', 'Coordenada de um ponto', 'Graus e UTM, para copiar')}
+              ${f("wgFerramenta('dist')", 'regua', 'Distância', 'Clique ponto a ponto; duplo clique termina')}
+              ${f("wgFerramenta('area')", 'poligono', 'Área e perímetro', 'Desenhe o contorno; Enter termina')}
+              ${f("wgFerramenta('gps')", 'pin', 'Minha localização', 'Mostra onde você está (nada é gravado)')}
+            </div>
+            <div class="wg-ferr-grupo">
+              <h3>Imagens no tempo</h3>
+              ${f("wgFerramenta('comparar')", 'comparar', 'Comparar imagens', 'Cortina entre duas datas ou fontes')}
+              ${f("wgFerramenta('tempo')", 'relogio', 'Linha do tempo', 'Desmatamento e focos ano a ano')}
+            </div>
+            <div class="wg-ferr-grupo">
+              <h3>Documentos</h3>
+              ${f('mapaImprimirAbrir()', 'impressora', 'Imprimir o mapa', 'Folha A4 com legenda, grade UTM e escala')}
+              ${f('abrirRelatorioAmbiental()', 'grafico', 'Relatório ambiental', 'Resumo da área do projeto')}
+              ${f('alternarTelaCheia()', 'expandir', 'Tela cheia', 'Tecla F; Esc sai')}
+            </div>
 `;
 }
 
 function _mpHtmlAbas({ ehAdmin, ehEditor, tiposHtml }){
+  const g = t => `<div class="wg-cat-grupo">${t}</div>`;
+  const tab = (id, ic, rot, desc, badge = true) => `
+        <button class="mlb-tab" id="mlb-btn-${id}" onclick="toggleLayerBar('${id}')" data-busca="${esc(desc)}">
+          ${mpIc(ic)}<span class="mlb-tab-txt"><span class="mlb-tab-nome">${rot}</span><small>${desc}</small></span>
+          ${badge ? `<span class="mlb-badge" id="${id}-count-badge" style="display:none">0</span>` : ''}
+        </button>`;
   return `
       <div class="mlb-tabs">
-        <button class="mlb-tab" id="mlb-btn-veg" onclick="toggleLayerBar('veg')">
-          ${mpIc('folha')}Cobertura Vegetal
-        </button>
-        <button class="mlb-tab" id="mlb-btn-car" onclick="toggleLayerBar('car')">
-          ${mpIc('casa')}CAR — Imóveis Rurais
-          <span class="mlb-badge" id="car-count-badge" style="display:none">0</span>
-        </button>
-        <button class="mlb-tab" id="mlb-btn-uc" onclick="toggleLayerBar('uc')">
-          ${mpIc('escudo')}Unidades de Conservação
-          <span class="mlb-badge" id="uc-count-badge" style="display:none">0</span>
-        </button>
-        <button class="mlb-tab" id="mlb-btn-ti" onclick="toggleLayerBar('ti')">
-          ${mpIc('pena')}Terras Indígenas
-          <span class="mlb-badge" id="ti-count-badge" style="display:none">0</span>
-        </button>
-        <button class="mlb-tab" id="mlb-btn-pa" onclick="toggleLayerBar('pa')">
-          ${mpIc('assent')}Assentamentos
-          <span class="mlb-badge" id="pa-count-badge" style="display:none">0</span>
-        </button>
-        <button class="mlb-tab" id="mlb-btn-mf" onclick="toggleLayerBar('mf')">
-          ${mpIc('camadas')}Meio Físico
-          <span class="mlb-badge" id="mf-count-badge" style="display:none">0</span>
-        </button>
-        <button class="mlb-tab" id="mlb-btn-mon" onclick="toggleLayerBar('mon')">
-          ${mpIc('fogo')}Monitoramento
-          <span class="mlb-badge" id="mon-count-badge" style="display:none">0</span>
-        </button>
-        <button class="mlb-tab" id="mlb-btn-zee" onclick="toggleLayerBar('zee')">
-          ${mpIc('grade')}ZEE
-          <span class="mlb-badge" id="zee-count-badge" style="display:none">0</span>
-        </button>
+        ${g('Imagens e cobertura vegetal')}
+        ${tab('veg', 'folha', 'Cobertura Vegetal', 'PRODES, MapBiomas, Sentinel-2, imagem do dia, rios', false)}
+        ${g('Território')}
+        ${tab('uc', 'escudo', 'Unidades de Conservação', 'UCs do Acre e zonas de manejo')}
+        ${tab('ti', 'pena', 'Terras Indígenas', 'Por fase de regularização')}
+        ${tab('pa', 'assent', 'Assentamentos', 'Projetos do INCRA')}
+        ${g('CAR')}
+        ${tab('car', 'casa', 'CAR — Imóveis Rurais', 'Por UC, município ou assentamento')}
+        ${g('Monitoramento')}
+        ${tab('mon', 'fogo', 'Monitoramento', 'Alertas DETER, focos de calor, linha do tempo')}
+        ${g('Planejamento e meio físico')}
+        ${tab('zee', 'grade', 'ZEE', 'Zoneamento Ecológico-Econômico, fases II e III')}
+        ${tab('mf', 'camadas', 'Meio Físico', 'Geologia, solos, relevo, vegetação, clima, bacias')}
       </div>
 `;
 }
@@ -998,11 +1054,9 @@ function _mpHtmlPainelTI({ ehAdmin, ehEditor, tiposHtml }){
 `;
 }
 
-function _mpHtmlMapaEPainel({ ehAdmin, ehEditor, tiposHtml }){
+function _mpHtmlMapa({ ehAdmin, ehEditor, tiposHtml }){
   return `
-    <!-- Mapa + painel -->
-    <div class="mapa-container">
-      <div id="mapa" style="position:relative">
+      <div id="mapa">
         <!-- Card flutuante de estatísticas das UCs -->
         <div id="uc-stats-card">
           <div class="usc-header" id="usc-drag-handle">
@@ -1026,9 +1080,17 @@ function _mpHtmlMapaEPainel({ ehAdmin, ehEditor, tiposHtml }){
           </div>
         </div>
       </div>
+`;
+}
 
-      <div class="mapa-painel-wrap">
+// Vista Projeto da gaveta: ações do editor, filtro por APA, camadas de delimitação, tipos de entrega e pontos
+function _mpHtmlProjeto({ ehAdmin, ehEditor, tiposHtml }){
+  return `
       <div class="mapa-painel" id="mapa-painel">
+        ${ehEditor ? `<div class="wg-proj-acoes">
+          <button type="button" class="btn btn-primary" onclick="abrirModalNovo()">${mpIc('mais')}Adicionar ponto</button>
+          <button type="button" class="btn btn-outline" onclick="abrirModalCSV()">${mpIc('upload')}Importar .xlsx</button>
+        </div>` : ''}
 
         <!-- Filtrar por APA -->
         <div class="filtro-bloco">
@@ -1084,15 +1146,7 @@ function _mpHtmlMapaEPainel({ ehAdmin, ehEditor, tiposHtml }){
           </div>
         </div>
 
-      </div><!-- /painel -->
-
-      <!-- Scrollbar customizada -->
-      <div id="mapa-scrollbar-outer" title="Clique para navegar pelos filtros">
-        <div id="mapa-scrollbar-thumb"></div>
       </div>
-
-      </div><!-- /painel-wrap -->
-    </div><!-- /container -->
 `;
 }
 
@@ -1385,10 +1439,8 @@ function iniciarMapa(){
   try { const b = localStorage.getItem('dima_mapa_base'); if (b && MODOS_MAPA[b]) _base = b; } catch (e) {}
   _aplicarModoMapa(_base);
   if (typeof mapaPrefVigiar === 'function') mapaPrefVigiar();
-  if (typeof mpImersivoMontar === 'function') mpImersivoMontar();
   _adicionarControleModoMapa();
   _adicionarRosaDosVentos();
-  _adicionarMiniMapa();
   clusters = L.markerClusterGroup({ maxClusterRadius:40, disableClusteringAtZoom:17 });
   mapaL.addLayer(clusters);
 
@@ -1420,6 +1472,8 @@ function iniciarMapa(){
   if (typeof ccfInstalarDadosPessoais === 'function') ccfInstalarDadosPessoais(() => db);
   // Catálogo único de camadas (WebGIS, etapa A): legenda e, depois, o painel de camadas ativas leem dele
   if (typeof mapaCatalogoRegistrar === 'function') mapaCatalogoRegistrar(mapaL);
+  // Moldura WebGIS (etapa B): trilho, gaveta, camadas ativas, busca e barra de status
+  if (typeof wgMontar === 'function') wgMontar(mapaL);
   // A legenda acompanha o que entra e sai do mapa (inclusive camadas e filtros)
   let _legT = null;
   const _legAgendar = () => { clearTimeout(_legT); _legT = setTimeout(() => { _atualizarLegendaMapa(); _atualizarRotuloImagem(); }, 150); };
@@ -1533,23 +1587,6 @@ function _adicionarRosaDosVentos(){
   new Ctrl().addTo(mapaL);
 }
 
-function _adicionarMiniMapa(){
-  const miniTile = L.tileLayer(
-    `https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}`,
-    { maxZoom: 22, subdomains: ['mt0','mt1','mt2','mt3'] }
-  );
-  const mini = new L.Control.MiniMap(miniTile, {
-    position:        'bottomright',
-    width:           140,
-    height:          110,
-    zoomLevelOffset: -6,   // zoom ~6 — mostra o Acre inteiro
-    toggleDisplay:   true,
-    minimized:       false,
-    aimingRectOptions:    { color:'#dc2626', weight:2, opacity:.9, fillOpacity:.1 },
-    shadowRectOptions:    { color:'#dc2626', weight:1, opacity:.4, fillOpacity:0 },
-  });
-  mini.addTo(mapaL);
-}
 
 function _aplicarModoMapa(modo){
   modoMapaAtual = modo;
@@ -1558,10 +1595,11 @@ function _aplicarModoMapa(modo){
   document.querySelectorAll('.bmg-tile').forEach(t =>
     t.classList.toggle('ativo', t.dataset.modo === modo)
   );
+  const atual = document.getElementById('bmg-atual'); if (atual) atual.textContent = MODOS_MAPA[modo]?.label || '';
   if (typeof _atualizarRotuloImagem === 'function' && typeof CART !== 'undefined') _atualizarRotuloImagem();
 }
 
-let _bmgOpen = true;
+let _bmgOpen = false;   // o mapa de fundo abre fechado (só o nome do atual); clicar mostra as opções
 
 function _adicionarControleModoMapa(){
   const Ctrl = L.Control.extend({
@@ -1587,10 +1625,10 @@ function _adicionarControleModoMapa(){
 
       div.innerHTML = `
         <div class="bmg-header" onclick="_bmgToggle(this)">
-          <span class="bmg-header-title">🗂 Basemap</span>
-          <span class="bmg-toggle-icon">▲</span>
+          <span class="bmg-header-title">${mpIc('camadas')}<span>Mapa de fundo</span><b id="bmg-atual">${esc(MODOS_MAPA[modoMapaAtual]?.label || '')}</b></span>
+          <span class="bmg-toggle-icon">▼</span>
         </div>
-        <div class="bmg-body" id="bmg-body">${gruposHtml}</div>
+        <div class="bmg-body" id="bmg-body" style="display:none">${gruposHtml}</div>
       `;
 
       L.DomEvent.disableClickPropagation(div);
@@ -2266,7 +2304,6 @@ function toggleLayerBar(id){
   if(abrindo){
     panel.style.display = '';
     btn?.classList.add('ativo');
-    if(typeof mlbMostrarAba === 'function'){ mlbMostrarAba(id); requestAnimationFrame(() => mlbPosicionar(id)); }
     if(id === 'veg') _vegPrepararListas();
     if(id === 'pa' && typeof paAtualizarPainel === 'function') paAtualizarPainel();
     if(id === 'mf' && typeof mfPainelHTML === 'function'){
@@ -2283,22 +2320,13 @@ function toggleLayerBar(id){
       el.innerHTML = zeePainelHTML(); zeeLigarPainel(el);
     }
   }
+  if (typeof wgTemaMudou === 'function') wgTemaMudou();
 }
 function fecharLayerBar(id){
-  document.getElementById('mlb-panel-' + id).style.display = 'none';
+  const p = document.getElementById('mlb-panel-' + id); if (p) p.style.display = 'none';
   document.getElementById('mlb-btn-' + id)?.classList.remove('ativo');
+  if (typeof wgTemaMudou === 'function') wgTemaMudou();
 }
-// Fecha painel ao clicar fora
-document.addEventListener('click', e => {
-  const bar = document.getElementById('mapa-layerbar');
-  if(bar && !bar.contains(e.target)){
-    bar.querySelectorAll('.mlb-dropdown').forEach(p => {
-      if(p.id === 'mlb-panel-mun') return;   // municípios tem fechamento próprio
-      p.style.display = 'none';
-      document.getElementById(p.id.replace('mlb-panel-', 'mlb-btn-'))?.classList.remove('ativo');
-    });
-  }
-}, true);
 
 function toggleBloco(id){
   const el=document.getElementById(id), ch=document.getElementById('chevron-'+id);
@@ -3925,51 +3953,6 @@ async function _gravarLog(acao, dadosAntes, dadosDepois){
 }
 
 // ── Scrollbar customizada do painel de filtros ────────────────────────────
-function initScrollbarCustom(){
-  const painel = document.getElementById('mapa-painel');
-  const outer  = document.getElementById('mapa-scrollbar-outer');
-  const thumb  = document.getElementById('mapa-scrollbar-thumb');
-  if(!painel || !outer || !thumb) return;
-
-  function update(){
-    const totalH  = painel.scrollHeight;
-    const outerH  = outer.clientHeight;
-    if(totalH <= painel.clientHeight){ thumb.style.display = 'none'; return; }
-    thumb.style.display = 'block';
-    const thumbH    = Math.max(24, painel.clientHeight / totalH * outerH);
-    const scrollPct = painel.scrollTop / (totalH - painel.clientHeight);
-    thumb.style.height = thumbH + 'px';
-    thumb.style.top    = (scrollPct * (outerH - thumbH)) + 'px';
-  }
-
-  painel.addEventListener('scroll', update);
-
-  // Clique no track → scroll proporcional
-  outer.addEventListener('click', e => {
-    if(e.target === thumb) return;
-    const rect = outer.getBoundingClientRect();
-    const pct  = (e.clientY - rect.top) / outer.clientHeight;
-    painel.scrollTo({ top: pct * painel.scrollHeight, behavior: 'smooth' });
-  });
-
-  // Drag no thumb
-  let dragStart = null;
-  thumb.addEventListener('mousedown', e => {
-    e.preventDefault();
-    dragStart = { y: e.clientY, scrollTop: painel.scrollTop };
-  });
-  document.addEventListener('mousemove', e => {
-    if(!dragStart) return;
-    const dy       = e.clientY - dragStart.y;
-    const ratio    = painel.scrollHeight / outer.clientHeight;
-    painel.scrollTop = dragStart.scrollTop + dy * ratio;
-  });
-  document.addEventListener('mouseup', () => { dragStart = null; });
-
-  new ResizeObserver(update).observe(painel);
-  new MutationObserver(update).observe(painel, { subtree: true, attributes: true, attributeFilter: ['style'] });
-  setTimeout(update, 300);
-}
 
 // ── Click popup: camadas de delimitação ───────────────────────────────────
 let _skipCamadaClick = false;
@@ -6880,18 +6863,6 @@ function _htmlRelHidrografiaPrint(d){
 
 // ── Utilitários ───────────────────────────────────────────────────────────
 
-function togglePainelMobile(){
-  const wrap = document.querySelector('.mapa-painel-wrap');
-  const backdrop = document.getElementById('mapa-backdrop');
-  if(!wrap) return;
-  const aberto = wrap.classList.toggle('mobile-aberto');
-  if(backdrop) backdrop.classList.toggle('ativo', aberto);
-  const btn = document.getElementById('btn-filtros-mobile');
-  if(!btn) return;
-  btn.innerHTML = aberto
-    ? `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> Fechar`
-    : `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="12" y1="18" x2="12" y2="18"/></svg> Filtros`;
-}
 </script>
 <!-- CAR — Painel de detalhe ArcGIS Identify com abas -->
 <div id="car-det-panel" class="car-det-panel">
@@ -7683,9 +7654,12 @@ function _injetarTabMunicipios() {
   var btn = document.createElement('button');
   btn.className = 'mlb-tab';
   btn.id = 'mlb-btn-mun';
-  btn.onclick = function() { _toggleMunPanel(); };
-  btn.innerHTML = mpIc('limites') + 'Municípios';
-  tabs.appendChild(btn);
+  btn.onclick = function() { toggleLayerBar('mun'); };
+  btn.dataset.busca = 'Limites dos 22 municípios do Acre';
+  btn.innerHTML = mpIc('limites') + '<span class="mlb-tab-txt"><span class="mlb-tab-nome">Municípios</span><small>Limites dos 22 municípios do Acre</small></span>';
+  // no catálogo, junto do território (depois dos assentamentos)
+  var depois = document.getElementById('mlb-btn-pa');
+  if (depois && depois.parentNode === tabs) tabs.insertBefore(btn, depois.nextSibling); else tabs.appendChild(btn);
 
   // Painel
   var layerbar = document.getElementById('mapa-layerbar');
@@ -7697,7 +7671,7 @@ function _injetarTabMunicipios() {
   panel.innerHTML = ''
     + '<div class="mlb-dropdown-header">'
     +   '<span class="mlb-dropdown-title">' + mpIc('limites') + 'Divisão Municipal — Acre</span>'
-    +   '<button class="mlb-close" onclick="_fecharMunPanel()" aria-label="Fechar">' + mpIc('x') + '</button>'
+    +   '<button class="mlb-close" onclick="fecharLayerBar(\'mun\')" aria-label="Fechar">' + mpIc('x') + '</button>'
     + '</div>'
     + '<div class="mlb-dropdown-body" style="gap:10px">'
     +   '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--cinza-700)">'
@@ -7723,40 +7697,12 @@ function _injetarTabMunicipios() {
     +   '<div id="mun-stat" style="font-size:10px;color:var(--cinza-400)"></div>'
     + '</div>';
   layerbar.appendChild(panel);
-
-  // Fechar ao clicar fora
-  document.addEventListener('click', function(e) {
-    var lb = document.getElementById('mapa-layerbar');
-    if (lb && !lb.contains(e.target)) _fecharMunPanel();
-  }, true);
 }
 
-function _toggleMunPanel() {
-  var panel = document.getElementById('mlb-panel-mun');
-  var btn   = document.getElementById('mlb-btn-mun');
-  if (!panel) return;
-  var abrindo = panel.style.display === 'none';
-  document.querySelectorAll('#mapa-layerbar .mlb-dropdown').forEach(function(p) {
-    if (p === panel) return;
-    p.style.display = 'none';
-    var b = document.getElementById(p.id.replace('mlb-panel-', 'mlb-btn-'));
-    if (b) b.classList.remove('ativo');
-  });
-  if (abrindo) { panel.style.display = ''; btn.classList.add('ativo'); if (typeof mlbMostrarAba === 'function') { mlbMostrarAba('mun'); requestAnimationFrame(function(){ mlbPosicionar('mun'); }); } }
-  else _fecharMunPanel();
-}
-function _fecharMunPanel() {
-  var p = document.getElementById('mlb-panel-mun');
-  var b = document.getElementById('mlb-btn-mun');
-  if (p) p.style.display = 'none';
-  if (b) b.classList.remove('ativo');
-}
+// Compatibilidade: abrir/fechar o painel de municípios passa pelo catálogo
+function _toggleMunPanel() { toggleLayerBar('mun'); }
+function _fecharMunPanel() { fecharLayerBar('mun'); }
 </script>
 
-<div id="mapa-backdrop" class="mapa-backdrop" onclick="togglePainelMobile()"></div>
-<button id="btn-filtros-mobile" class="btn-filtros-mobile" onclick="togglePainelMobile()">
-  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="12" y1="18" x2="12" y2="18"/></svg>
-  Filtros
-</button>
 </body>
 </html>

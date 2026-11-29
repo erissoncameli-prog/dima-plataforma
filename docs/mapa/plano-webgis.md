@@ -25,8 +25,8 @@ Celular: painel de baixo com abas Camadas · Detalhes · Tabela · Ferramentas.
 | Etapa | Conteúdo | Situação |
 |---|---|---|
 | A | Catálogo único de camadas; escape único; versões fixas; ExcelJS no lugar do SheetJS; `renderPagina` em partes | **feita 28/11/2026** |
-| B | Nova tela (trilho, catálogo, camadas ativas, detalhes, status, busca, fundo; celular) | a fazer |
-| C | Tabela de atributos (Tabulator), seleção por área, exportar GeoJSON/KML/CSV, GetFeatureInfo, link da vista e vistas salvas | a fazer |
+| B | Nova tela (trilho, catálogo, camadas ativas, status, busca, fundo; celular) | **feita 28/11/2026** |
+| C | Painel de detalhes único ao clicar (com GetFeatureInfo), tabela de atributos (Tabulator), seleção por área, exportar GeoJSON/KML/CSV, link da vista e vistas salvas | a fazer |
 | D | Desenhar/editar geometria do projeto no mapa (Leaflet-Geoman Free), Analisar área, entorno (buffer) | a fazer |
 | E | Camadas pesadas em PMTiles/FlatGeobuf, mapa de calor, visão 3D à parte | se fizer falta |
 
@@ -45,6 +45,19 @@ Cada etapa termina com `tests/mapa/conferir.js` passando, o guia "Mapa" do Apren
 - Ficou para a etapa B: os estilos soltos do HTML (os painéis vão ser refeitos como cartões, mover agora seria trabalho perdido).
 - Testes: 74 ok (8 novos: catálogo, PRODES até 2007, importação .xlsx).
 
+### Etapa B — o que foi feito
+
+- Moldura nova (`js/mapa-moldura.js`, `css/mapa-moldura.css`): mapa na área toda; trilho com Catálogo, Camadas ativas, Alertas,
+  Projeto e Ferramentas; gaveta com a vista; busca e ações no alto; barra de status (graus, UTM, escala digitável, imagem).
+- Catálogo = os painéis de cada tema reaproveitados, em grupos, com procura; o tema abre no lugar da lista e "Catálogo" volta.
+- Camadas ativas: olho, opacidade, legenda, enquadrar, configurar, subir/descer/arrastar (ordem guardada e aplicada no mapa).
+- Busca só nos dados da plataforma: UC, TI, assentamento, município, ponto/área/trilha do projeto, código do CAR, coordenada em
+  graus ou UTM (18S/19S). Escolher enquadra, destaca e liga a camada do resultado.
+- Menu da plataforma recolhido nesta tela. Celular: trilho embaixo e gaveta como folha de baixo.
+- Saíram: barra de abas, cabeçalho com botões, painel lateral fixo, botão de filtros do celular, minimapa (Leaflet-MiniMap).
+- **Ficou para a C**: o painel de detalhes único ao clicar (hoje cada camada abre a própria janela; o CAR segue no painel da direita).
+- Testes: 81 ok (`tests/mapa/conferir.js`), com capturas do computador, do celular e do tema escuro.
+
 ## Bibliotecas
 
 Adotar: Tabulator 6.x (MIT), Leaflet-Geoman Free 2.20.x (MIT; cortar/unir/guias são pagos), Leaflet.heat 1.0.1, shpjs 6.x.
@@ -53,11 +66,12 @@ Se precisar: PMTiles + protomaps-leaflet, FlatGeobuf. Alternativa ao Geoman: Ter
 sidebar-v2, leaflet-hash, panel-layers, side-by-side, browser.print, leaflet.wms; Leaflet-MiniMap (em uso, de 2018) sai na B.
 Conferir versão e licença na hora de instalar.
 
-## Decisões pendentes do dono
+## Decisões do dono (28/11/2026)
 
-1. O desenho da tela serve?
-2. Menu da plataforma recolhido automaticamente no mapa? (recomendado: sim)
-3. Desenho no mapa: Geoman (recomendado) ou Terra Draw?
-4. Busca de lugares por serviço externo (OpenStreetMap; só o texto digitado sai) ou só nos dados da plataforma? (recomendado: só os nossos)
+Aceitas as recomendações: tela proposta; menu recolhido no mapa; desenho com Leaflet-Geoman gratuito; busca só nos dados da
+plataforma; ordem A → B → C → D.
+
+## Pendente
+
 5. **Analisar área (etapa D) × decisão F-1 de 28/11** (`inventario-siguc.md`: "área desenhada / Projetos de Análise fica fora").
    A proposta é uma análise na hora, sem guardar projeto; confirmar se entra.

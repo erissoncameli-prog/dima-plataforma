@@ -1551,8 +1551,8 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
 - **Tela cheia** (`alternarTelaCheia()`, botão `#btn-tela-cheia`): Fullscreen API no `documentElement` + `body.mapa-cheio`, que
   fixa `.mapa-wrapper` (z-index 150) sobre a sidebar (100) e o topo (50); a animação de entrada do `.page-body` é anulada
   (o `transform` viraria bloco de contenção do `fixed`). Tudo o que abre por cima continua acima: painéis das camadas (dentro do
-  wrapper), painel CAR 600, menus 1000, ajuda 1200, janelas/toast 9999, foto/vídeo 99999. `#mapa-backdrop` vai para dentro do
-  wrapper enquanto dura (senão cobre o painel de filtros do celular). Esc fecha primeiro a janela aberta; sem janela, sai da
+  wrapper), painel CAR 600, menus 1000, ajuda 1200, janelas/toast 9999, foto/vídeo 99999. Trilho, gaveta, busca e status moram
+  dentro do wrapper e vêm junto. Esc fecha primeiro a janela aberta; sem janela, sai da
   tela cheia. Camada nova que abre por cima do mapa precisa de z-index acima de 150.
 - **Migração do Mapa das UCs do SIGUC** (inventário, decisões e etapas em `docs/mapa/inventario-siguc.md`; alertas/focos
   serão LIDOS do SIGUC por API, sem coleta própria; sem área desenhada, brigadas, ocorrências e estações). **Etapa 1 (28/11/2026)**:
@@ -1605,18 +1605,15 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   2008+, ASV ligada ao imóvel (as ASV do SIGUC só têm ponto: vale o código do CAR ou o ponto dentro), RL 80% / art. 67, focos por ano,
   embargos (sobreposição ou código do CAR). Porcentagens sobre a **área do polígono** (onde o PRODES é medido). Botão de texto com
   `.btn-close` nas janelas `car-ov` leva também `car-btn-txt` (o `.btn-close` do mapa é um quadrado de 30 px).
-  **Etapa 6 (29/11/2026)**: **barra de abas numa faixa** (`js/mapa-barra.js`, `mlb*`: `.mlb-tabs` com `flex:1 1 0; width:0` — sem o
-  width:0 a página rola de lado —, setas ‹ › só do lado escondido, roda do mouse, aba aberta rola até aparecer, painel posicionado embaixo
-  da aba por `mlbPosicionar`). **Imprimir o mapa** (`js/mapa-imprimir.js`, botão "Imprimir mapa"): FolhaA4 deitada ou em pé com o
+  **Etapa 6 (29/11/2026)**: barra de abas numa faixa (saiu na moldura WebGIS, etapa B). **Imprimir o mapa** (`js/mapa-imprimir.js`, botão "Imprimir mapa"): FolhaA4 deitada ou em pé com o
   enquadramento da tela desenhado por `Carta.mapa` — fundo = o mapa de fundo da tela (`googleLayer`), camadas de imagem ligadas montadas
   dos tiles (`_miFonteTiles` troca `_tileZoom` por um instante; cada camada num canvas próprio, a que não liberar CORS sai e é avisada),
   vetores e pontos com o estilo da tela (`_miColetar`, até 8.000) e a legenda da tela (`CART.itensLegenda`). `Carta` ganhou `imagens`
   (quadros de tiles), `tipo:'ponto'` e `quadroTiles`. **Preferências na conta** (`js/mapa-preferencias.js`, tabela `mapa_preferencias`,
   migração `20261129_mapa_etapa6_preferencias`, cada pessoa só a sua): as chaves de `MPF_CHAVES` (inclui `dima_mapa_base` e
   `dima_mapa_pino`) vão para a conta a cada 30 s/ao sair e voltam ANTES de o mapa montar (`mapaPrefCarregar` no início da página; falhou a
-  leitura ⇒ não grava nessa visita). Chave nova de preferência ⇒ entrar em `MPF_CHAVES`. **Tela cheia imersiva** (`js/mapa-imersivo.js`):
-  tecla F; no computador o painel vira gaveta de vidro (`body.mp-gaveta-aberta`), botões "Painel"/alfinete na linha das abas
-  (`.mlb-faixa`; no canto do mapa cobriam o seletor de fundo); sem alfinete, clique no mapa fecha. No celular segue a folha de baixo.
+  leitura ⇒ não grava nessa visita). Chave nova de preferência ⇒ entrar em `MPF_CHAVES`. Tecla F = tela cheia (`js/mapa-imersivo.js`; a gaveta
+  de vidro e o alfinete saíram na etapa B).
 - **WebGIS — etapa A (28/11/2026)**: plano em `docs/mapa/plano-webgis.md` (etapas A–E). **Catálogo único de camadas**:
   `js/mapa-catalogo.js` (`MapaCatalogo`: `lista`, `ligar`, `opacidade`, `legenda`, `feicoes`, `enquadrar`, evento `mapa:catalogo`)
   e `js/mapa-catalogo-camadas.js` (`mapaCatalogoRegistrar`, chamado em `iniciarMapa`), que registra cada tema lendo o estado
@@ -1625,6 +1622,20 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   fora da legenda e do futuro painel de camadas ativas; camadas enviadas entram pela família `enviadas`. Escape de texto no mapa
   = `esc()` global (as 12 cópias saíram). Modelo/leitura da planilha de importação = ExcelJS vendorizado (`_impCarregarExcel`);
   o SheetJS saiu da página. `renderPagina()` é montada por partes `_mpHtml*` (uma por região da tela).
+- **WebGIS — etapa B (28/11/2026): moldura nova** (`js/mapa-moldura.js` + `css/mapa-moldura.css`, prefixo `wg-`). O mapa ocupa a área toda
+  abaixo da barra de cima (`.page-body` sem padding nem rolagem; o menu da plataforma entra recolhido por script logo depois do
+  `layout.js`). Por cima: **trilho** `.wg-trilho` (`data-wg` = `catalogo | ativas | tema:mon | projeto | ferramentas`), **gaveta**
+  `#wg-gaveta` com as vistas (`wgAbrir(vista)`, `wgAbrirTema(id)`), busca + ações no alto (`.wg-topo`) e **barra de status** (`#wg-status`:
+  graus, UTM, escala que se digita, data da imagem copiada de `#cart-img-ctrl`). **Catálogo** = os painéis antigos dentro da gaveta:
+  `#mapa-layerbar` com `.mlb-tab` em grupos (`.wg-cat-grupo`) e `.mlb-dropdown` por tema; abrir um tema esconde a lista
+  (`.mlb-com-painel`, `wgTemaMudou` chamado por `toggleLayerBar`/`fecharLayerBar`) e o `.mlb-close` vira "Catálogo" (voltar). Tema novo =
+  `.mlb-tab` + `.mlb-dropdown` como os outros. **Camadas ativas** = cartões do catálogo único (olho, opacidade, legenda, enquadrar, configurar
+  por `WG_TEMA`, subir/descer/arrastar); ordem da pessoa em `dima_mapa_ordem` aplicada por `wgAplicarOrdem` (imagens: z do tile; desenhos: z
+  do painel do Leaflet, os do painel comum por `bringToFront`; pontos sempre por cima). **Busca** (`_wgIndice` dos GeoJSON de `data/` +
+  pontos; `wgLerCoordenada` graus/UTM 18S–19S; código do CAR por `carBuscarPorCodigos`): só dados da plataforma, nada a serviço externo.
+  Controles do Leaflet, card das UCs, linha do tempo e comparar andam com `--wg-esq`/`--wg-status`. Celular (≤ 768 px): trilho embaixo,
+  gaveta como folha de baixo, status e ações escondidos (ficam em Ferramentas). Saíram: barra de abas (`js/mapa-barra.js`), cabeçalho
+  com botões, painel lateral fixo, botão de filtros do celular e o minimapa. Testes: `tests/mapa/conferir.js` (81).
 - **Senha do mapa no servidor** (migração `20261128_mapa_etapa1_a` + `_b_sql_editor`): `_confirmarComSenha(desc, cb, acao)` chama a
   Edge Function **`mapa-confirmar`** (bloqueio `fn_rem_senha_bloqueada_ate`), que emite confirmação de uso único (5 min,
   `mapa_confirmacoes`); a gravação é por RPC que a consome e grava `mapa_pontos_log` pelo banco (`fn_mapa_log`):

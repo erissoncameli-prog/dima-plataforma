@@ -30,8 +30,7 @@ proj4js 2.11.0 ....................... MIT          js/vendor/proj4-2.11.0.min.j
 Chart.js 4 ........................... MIT          Chart.js Contributors
 Leaflet 1.9.4 ........................ BSD-2-Clause Vladimir Agafonkin, CloudMade
 Leaflet.markercluster 1.5.3 .......... MIT          Dave Leaver
-Leaflet-MiniMap 3.6.1 ................ BSD-2-Clause Norkart AS
-Turf.js 6 ............................ MIT          Morgan Herlocker e colaboradores
+Turf.js 6.5.0 ........................ MIT          Morgan Herlocker e colaboradores
 shpjs 4.0.4 .......................... MIT          Calvin Metcalf
 SheetJS (xlsx) 0.18.5 ................ Apache-2.0   SheetJS LLC
 jsPDF ................................ MIT          James Hall, yWorks GmbH

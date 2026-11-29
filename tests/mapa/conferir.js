@@ -135,6 +135,7 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     await pg.goto(`${BASE}/pages/mapa.html`)
     await pg.waitForSelector('.med-ctrl', { timeout: 20000 })
     await pg.waitForTimeout(1200)
+    await pg.screenshot({ path: path.join(SAIDA, 'inicio.png') })
 
     confere(await pg.$('.leaflet-control-scale'), 'escala métrica no mapa')
     confere(await pg.$('.gps-ctrl .gps-btn'), 'botão Minha localização')
@@ -174,8 +175,9 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     confere(/UTM/.test(gps) && /Precisão/.test(gps), 'Minha localização mostra coordenada UTM e precisão (' + gps.replace(/\s+/g, ' ').slice(0, 90) + ')')
     await pg.click('.gps-btn')
 
-    // Rios do IBGE e imagem da NASA
-    await pg.click('#mlb-btn-veg'); await pg.waitForTimeout(150)
+    // Rios do IBGE e imagem da NASA (temas abrem no Catálogo da gaveta)
+    const abrirTema = id => pg.evaluate(i => wgAbrirTema(i), id)
+    await abrirTema('veg'); await pg.waitForTimeout(150)
     await pg.check('#veg-hidro_ibge-toggle'); await pg.check('#veg-gibs-toggle'); await pg.waitForTimeout(800)
     const leg2 = await pg.evaluate(() => document.getElementById('cart-legenda-ctrl')?.textContent || '')
     confere(/IBGE/.test(leg2), 'legenda traz os rios do IBGE')
@@ -202,7 +204,7 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     const pl = await pg.evaluate(() => ({ t: document.getElementById('planet-status')?.textContent || '', d: document.getElementById('veg-planet-toggle')?.disabled }))
     confere(pl.d && /NICFI/.test(pl.t), 'Planet desligado com o motivo (NICFI encerrado)')
     await pg.uncheck('#veg-mapbiomas-toggle')
-    await pg.click('#mlb-btn-veg')
+    await pg.evaluate(() => fecharLayerBar('veg'))
 
     await pg.click('.cmp-abrir')
     await pg.waitForSelector('.cmp-painel', { timeout: 40000 })
@@ -224,13 +226,13 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     // ── Etapa 3: áreas territoriais
     await pg.evaluate(() => mapaL.setView([-9.6, -68.5], 8, { animate: false }))
     confere(await pg.evaluate(() => !!(typeof _acreLayer !== 'undefined' && _acreLayer)) && !tiles.some(u => /servicodados\.ibge/.test(u)), 'limite do Acre lido do arquivo do site (sem chamar o IBGE)')
-    await pg.click('#mlb-btn-pa'); await pg.check('#pa-toggle')
+    await abrirTema('pa'); await pg.check('#pa-toggle')
     await pg.waitForFunction(() => document.getElementById('pa-count-badge')?.textContent === '110', null, { timeout: 20000 }).catch(() => {})
     const pa = await pg.evaluate(() => ({ n: document.getElementById('pa-count-badge')?.textContent, res: document.getElementById('pa-resumo')?.textContent.replace(/\s+/g, ' '),
       pop: (() => { let h = ''; _paLayer.eachLayer(l => { if (!h) h = paPopupHTML(l.feature.properties) }); return h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') })() }))
     confere(pa.n === '110' && /Famílias/.test(pa.res), `assentamentos: 110 polígonos e resumo (${(pa.res || '').trim().slice(0, 80)})`)
     confere(/Área no ato/.test(pa.pop) && /Área do desenho/.test(pa.pop) && /Ver CARs/.test(pa.pop), 'janela do assentamento mostra as duas áreas e o botão Ver CARs deste assentamento')
-    await pg.click('#mlb-btn-uc'); await pg.check('#uc-toggle')
+    await abrirTema('uc'); await pg.check('#uc-toggle')
     await pg.waitForFunction(() => typeof _ucLayer !== 'undefined' && _ucLayer && _ucDetalhes, null, { timeout: 20000 }).catch(() => {})
     const ucPop = await pg.evaluate(() => { let h = ''; _ucLayer.eachLayer(l => { if (l.feature.properties.nome === 'Igarapé São Francisco') h = l.getPopup().getContent() }); return h })
     confere(/Plano de manejo/.test(ucPop) && /Ver zonas de manejo/.test(ucPop) && !/gmail|telefone/i.test(ucPop), 'janela da UC traz gestão e plano de manejo, sem contato pessoal (mesmo depois de Minha localização ter lido as UCs)')
@@ -238,18 +240,18 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     const zon = await pg.evaluate(() => ({ st: document.getElementById('zonas-stat')?.textContent, leg: zonasItensLegenda().length }))
     confere(/90 zonas/.test(zon.st || '') && zon.leg >= 5, `zonas de manejo: ${zon.st} · ${zon.leg} tipos na legenda`)
     await pg.uncheck('#zonas-toggle'); await pg.uncheck('#uc-toggle')
-    await pg.click('#mlb-btn-ti'); await pg.check('#ti-toggle')
+    await abrirTema('ti'); await pg.check('#ti-toggle')
     await pg.waitForFunction(() => /% do Acre/.test(document.getElementById('ti-stat')?.textContent || ''), null, { timeout: 20000 }).catch(() => {})
     confere(/% do Acre/.test(await pg.evaluate(() => document.getElementById('ti-stat')?.textContent || '')), 'Terras Indígenas: resumo com hectares e % do Acre')
     await pg.uncheck('#ti-toggle')
-    await pg.click('#mlb-btn-mf'); await pg.waitForSelector('[data-mf-tema="pedologia"]')
+    await abrirTema('mf'); await pg.waitForSelector('[data-mf-tema="pedologia"]')
     await pg.check('[data-mf-tema="pedologia"] [data-mf-acao="ligar"]')
     await pg.waitForFunction(() => mfAtivos().includes('pedologia'), null, { timeout: 40000 }).catch(() => {})
     await pg.waitForTimeout(800)
     const mf = await pg.evaluate(() => ({ at: mfAtivos(), badge: document.getElementById('mf-count-badge')?.textContent, leg: document.getElementById('cart-legenda-ctrl')?.textContent || '' }))
     confere(mf.at.includes('pedologia') && mf.badge === '1' && mf.leg.length > 40, `meio físico: solos ligados (selo ${mf.badge})`)
     await pg.uncheck('[data-mf-tema="pedologia"] [data-mf-acao="ligar"]'); await pg.waitForTimeout(300)
-    await pg.click('#mlb-btn-zee'); await pg.waitForSelector('#zee-corpo [data-zee-camada]', { timeout: 20000 })
+    await abrirTema('zee'); await pg.waitForSelector('#zee-corpo [data-zee-camada]', { timeout: 20000 })
     await pg.waitForFunction(() => document.querySelectorAll('#zee-corpo .zee-doc').length > 0, null, { timeout: 20000 }).catch(() => {})
     const docs = await pg.evaluate(() => document.querySelectorAll('#zee-corpo .zee-doc').length)
     await pg.check('#zee-corpo [data-zee-camada="fase2_gestao"] [data-zee-acao="ligar"]')
@@ -259,11 +261,11 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     confere(zee.at === 'fase2_gestao' && zee.leg >= 3 && docs > 10, `ZEE: Fase II ligada (${zee.leg} itens na legenda, ${docs} documentos)`)
     await pg.screenshot({ path: path.join(SAIDA, 'territorial.png') })
     await pg.uncheck('#zee-corpo [data-zee-camada="fase2_gestao"] [data-zee-acao="ligar"]')
-    await pg.click('#mlb-btn-pa'); await pg.uncheck('#pa-toggle')
+    await abrirTema('pa'); await pg.uncheck('#pa-toggle')
 
 
     // ── Etapa 5: monitoramento e linha do tempo (SIGUC falso)
-    await pg.click('#mlb-btn-mon'); await pg.waitForSelector('#mon-al')
+    await abrirTema('mon'); await pg.waitForSelector('#mon-al')
     await pg.check('#mon-al'); await pg.check('#mon-fo')
     await pg.waitForFunction(() => _mon.layerAl && _mon.layerFo && !_mon.carregando, null, { timeout: 20000 }).catch(() => {})
     const mon = await pg.evaluate(() => ({ al: _monAlertasVisiveis().length, fo: _monFocosVisiveis().length, badge: document.getElementById('mon-count-badge').textContent,
@@ -312,24 +314,92 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     await pg.evaluate(async () => { document.getElementById('mon-al').checked = false; document.getElementById('mon-fo').checked = false; await monLigar('al', false); await monLigar('fo', false); fecharLayerBar('mon') })
 
 
-    // ── Etapa 6: barra numa faixa, preferências na conta e tela cheia imersiva
-    const barra = await pg.evaluate(() => {
-      const tabs = [...document.querySelectorAll('.mlb-tabs .mlb-tab')]
-      return { abas: tabs.length, linhas: new Set(tabs.map(t => t.offsetTop)).size, pagina: document.scrollingElement.scrollWidth - innerWidth }
+    // ── Etapa B: moldura WebGIS (trilho, catálogo, camadas ativas, busca, status, celular)
+    const mold = await pg.evaluate(() => {
+      const cont = document.getElementById('wg').getBoundingClientRect(), mapa = document.getElementById('mapa').getBoundingClientRect()
+      return { trilho: document.querySelectorAll('.wg-trilho [data-wg]').length, temas: document.querySelectorAll('#mapa-layerbar .mlb-tab').length,
+        pagina: document.scrollingElement.scrollWidth - innerWidth, mapaInteiro: Math.abs(mapa.width - cont.width) < 2 && Math.abs(mapa.height - cont.height) < 2,
+        menuRecolhido: document.documentElement.classList.contains('sb-trilho'), semFaixa: !document.querySelector('.mlb-faixa, .mapa-topbar, .mapa-painel-wrap, #btn-filtros-mobile') }
     })
-    confere(barra.abas >= 9 && barra.linhas === 1 && barra.pagina <= 1, `barra de camadas numa linha só (${barra.abas} abas, ${barra.linhas} linha) e a página não rola de lado`)
-    await pg.setViewportSize({ width: 1000, height: 800 }); await pg.waitForTimeout(400)
-    await pg.evaluate(() => { document.querySelector('.mlb-tabs').scrollLeft = 0 }); await pg.waitForTimeout(200)
-    const set1 = await pg.evaluate(() => ({ dir: !document.querySelector('.mlb-seta-dir').hidden, esq: !document.querySelector('.mlb-seta-esq').hidden, pagina: document.querySelector('.mlb-faixa').getBoundingClientRect().right - document.querySelector('.page-body').getBoundingClientRect().right }))
-    await pg.click('.mlb-seta-dir'); await pg.waitForTimeout(700)
-    const set2 = await pg.evaluate(() => ({ rolou: document.querySelector('.mlb-tabs').scrollLeft > 0, esq: !document.querySelector('.mlb-seta-esq').hidden }))
-    confere(set1.dir && !set1.esq && set2.rolou && set2.esq && set1.pagina <= 1, 'tela estreita: seta › aparece, rola as abas e a seta ‹ aparece')
-    await pg.evaluate(() => toggleLayerBar('zee')); await pg.waitForTimeout(700)
-    const pz = await pg.evaluate(() => { const b = document.getElementById('mapa-layerbar').getBoundingClientRect(), p = document.getElementById('mlb-panel-zee').getBoundingClientRect(), t = document.getElementById('mlb-btn-zee').getBoundingClientRect(), tabs = document.querySelector('.mlb-tabs').getBoundingClientRect()
-      return { dentro: p.left >= b.left - 1 && p.right <= b.right + 1, abaVisivel: t.left >= tabs.left - 1 && t.right <= tabs.right + 1 } })
-    confere(pz.dentro && pz.abaVisivel, 'aba aberta rola até aparecer e o painel dela fica dentro da largura da barra')
-    await pg.evaluate(() => fecharLayerBar('zee'))
+    confere(mold.trilho === 5 && mold.temas >= 9 && mold.pagina <= 1 && mold.mapaInteiro && mold.menuRecolhido && mold.semFaixa,
+      `moldura: mapa na área toda, trilho com 5 vistas, ${mold.temas} temas no catálogo, menu recolhido e a página não rola de lado (${JSON.stringify(mold)})`)
+    await pg.evaluate(() => wgAbrir('catalogo'))
+    await pg.fill('#wg-cat-filtro', 'zoneamento')
+    const filtro = await pg.evaluate(() => [...document.querySelectorAll('#mapa-layerbar .mlb-tab')].filter(b => !b.hidden).map(b => b.id))
+    await pg.fill('#wg-cat-filtro', '')
+    confere(filtro.length === 1 && filtro[0] === 'mlb-btn-zee', 'catálogo: procurar "zoneamento" deixa só o ZEE (' + filtro + ')')
+    await pg.click('#mlb-btn-zee'); await pg.waitForTimeout(500)
+    const tz = await pg.evaluate(() => { const g = document.getElementById('wg-gaveta').getBoundingClientRect(), p = document.getElementById('mlb-panel-zee').getBoundingClientRect()
+      return { lista: getComputedStyle(document.querySelector('#mapa-layerbar .mlb-tabs')).display, dentro: p.left >= g.left - 1 && p.right <= g.right + 1, voltar: document.querySelector('#mlb-panel-zee .mlb-close')?.textContent.trim() } })
+    await pg.screenshot({ path: path.join(SAIDA, 'moldura-tema.png') })
+    await pg.click('#mlb-panel-zee .mlb-close'); await pg.waitForTimeout(200)
+    const tz2 = await pg.evaluate(() => getComputedStyle(document.querySelector('#mapa-layerbar .mlb-tabs')).display !== 'none' && document.getElementById('mlb-panel-zee').style.display === 'none')
+    confere(tz.lista === 'none' && tz.dentro && tz.voltar === 'Catálogo' && tz2, 'catálogo: o tema abre dentro da gaveta no lugar da lista e "Catálogo" volta')
+    await pg.screenshot({ path: path.join(SAIDA, 'moldura-catalogo.png') })
+    // Camadas ativas: liga UC e assentamentos, muda a ordem e confere o desenho
+    await pg.evaluate(async () => { await MapaCatalogo.ligar('pa', true); await MapaCatalogo.ligar('uc', true) })
+    await pg.waitForFunction(() => MapaCatalogo.ligada('uc') && MapaCatalogo.ligada('pa'), null, { timeout: 20000 }).catch(() => {})
+    await pg.click('.wg-trilho [data-wg="ativas"]'); await pg.waitForTimeout(400)
+    const at1 = await pg.evaluate(() => ({ ids: [...document.querySelectorAll('#wg-ativas .wg-cam')].map(li => li.dataset.id), leg: document.querySelectorAll('#wg-ativas .wg-cam[data-id="uc"] .wg-cam-leg li').length,
+      n: document.getElementById('wg-n-ativas').textContent, legSolta: getComputedStyle(document.getElementById('cart-legenda-ctrl')).display }))
+    const subir = (await pg.evaluate(() => { const ids = [...document.querySelectorAll('#wg-ativas .wg-cam')].map(li => li.dataset.id); return ids.indexOf('pa') > ids.indexOf('uc') ? 'pa' : 'uc' }))
+    const outra = subir === 'pa' ? 'uc' : 'pa'
+    while (await pg.evaluate(([a, b]) => { const ids = [...document.querySelectorAll('#wg-ativas .wg-cam')].map(li => li.dataset.id); return ids.indexOf(a) > ids.indexOf(b) }, [subir, outra])) {
+      await pg.click(`#wg-ativas .wg-cam[data-id="${subir}"] button[data-acao="subir"]`); await pg.waitForTimeout(150)
+    }
+    const at2 = await pg.evaluate(([a, b]) => ({ za: _wgZ(MapaCatalogo.obter(a)), zb: _wgZ(MapaCatalogo.obter(b)), salvo: JSON.parse(localStorage.getItem('dima_mapa_ordem') || '[]') }), [subir, outra])
+    await pg.screenshot({ path: path.join(SAIDA, 'moldura-ativas.png') })
+    await pg.evaluate(() => { document.documentElement.dataset.tema = 'escuro' }); await pg.waitForTimeout(200)
+    await pg.screenshot({ path: path.join(SAIDA, 'moldura-ativas-escuro.png') })
+    await pg.evaluate(() => { document.documentElement.dataset.tema = 'claro' })
+    confere(at1.ids.includes('uc') && at1.ids.includes('pa') && at1.leg > 0 && Number(at1.n) >= 3 && at1.legSolta === 'none',
+      `camadas ativas: cartões de UC e assentamentos com legenda; contador ${at1.n}; a legenda solta some nesta vista`)
+    confere(at2.za > at2.zb && at2.salvo.indexOf(subir) < at2.salvo.indexOf(outra), `camadas ativas: subir "${subir}" desenha por cima de "${outra}" (${at2.za} × ${at2.zb}) e a ordem fica guardada`)
+    await pg.click(`#wg-ativas .wg-cam[data-id="uc"] button[data-acao="olho"]`); await pg.waitForTimeout(300)
+    const at3 = await pg.evaluate(() => ({ ligada: MapaCatalogo.ligada('uc'), naLista: !!document.querySelector('#wg-ativas .wg-cam.oculta[data-id="uc"]') }))
+    await pg.click(`#wg-ativas .wg-cam[data-id="uc"] button[data-acao="remover"]`); await pg.waitForTimeout(300)
+    const at4 = await pg.evaluate(() => !document.querySelector('#wg-ativas .wg-cam[data-id="uc"]'))
+    confere(!at3.ligada && at3.naLista && at4, 'camadas ativas: o olho esconde e a camada fica na lista; o X tira da lista')
+    await pg.evaluate(() => { wgOrdemOriginal(); MapaCatalogo.ligar('pa', false) })
+    // Busca: UC pelo nome, coordenada em graus e em UTM, código do CAR
+    await pg.click('#wg-busca'); await pg.fill('#wg-busca', 'sao francisco')
+    await pg.waitForFunction(() => [...document.querySelectorAll('#wg-busca-res [data-i]')].some(li => /Unidade de Conservação/.test(li.textContent)), null, { timeout: 20000 }).catch(() => {})
+    const b1 = await pg.evaluate(() => [...document.querySelectorAll('#wg-busca-res [data-i]')].map(li => li.textContent.replace(/\s+/g, ' ').trim()).slice(0, 3))
+    const iUc = b1.findIndex(t => /Unidade de Conservação/.test(t))
+    for (let k = 0; k < iUc; k++) await pg.keyboard.press('ArrowDown')
+    await pg.keyboard.press('Enter'); await pg.waitForTimeout(800)
+    const b2 = await pg.evaluate(() => ({ destaque: !!_wg.destaque, uc: MapaCatalogo.ligada('uc'), zoom: mapaL.getZoom() }))
+    confere(iUc >= 0 && b2.destaque && b2.uc, `busca: "sao francisco" acha a UC (sem acento), enquadra, destaca e liga a camada (${b1[iUc]})`)
+    const coords = await pg.evaluate(() => ({ g: wgLerCoordenada('-9,965 -67,81'), g2: wgLerCoordenada('-9.965, -67.81'), u: wgLerCoordenada('19L 629412 8898210'), u2: wgLerCoordenada('629412 8898210') }))
+    const ok1 = c => c.length && Math.abs(c[0].lat + 9.965) < 1e-6 && Math.abs(c[0].lng + 67.81) < 1e-6
+    const noAcre = c => c.length && c.every(x => x.lat < -6.5 && x.lat > -12 && x.lng < -65.5 && x.lng > -74.5)
+    confere(ok1(coords.g) && ok1(coords.g2) && noAcre(coords.u) && noAcre(coords.u2), `busca: coordenada em graus (vírgula ou ponto) e UTM com e sem zona (${JSON.stringify(coords.u)})`)
+    await pg.fill('#wg-busca', '19L 629412 8898210'); await pg.waitForTimeout(300)
+    await pg.keyboard.press('Enter'); await pg.waitForTimeout(500)
+    const b3 = await pg.evaluate(() => { const c = mapaL.getCenter(); return { lat: c.lat, lng: c.lng, d: !!_wg.destaque } })
+    await pg.fill('#wg-busca', 'AC-1200401-' + 'A'.repeat(31) + '1'); await pg.waitForTimeout(300)
+    const b4 = await pg.evaluate(() => document.querySelector('#wg-busca-res [data-i]')?.textContent || '')
+    await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape')
+    confere(b3.d && b3.lat < -9 && b3.lat > -11 && /Imóvel do CAR/.test(b4), `busca: vai até a coordenada UTM digitada (${b3.lat.toFixed(4)}, ${b3.lng.toFixed(4)}) e reconhece o código do CAR`)
+    // Barra de status: coordenada do cursor e escala digitada
+    const centro = await pg.evaluate(() => { const r = document.getElementById('mapa').getBoundingClientRect(); return { x: r.left + r.width * 0.6, y: r.top + r.height / 2 } })
+    await pg.mouse.move(centro.x, centro.y); await pg.waitForTimeout(200)
+    const z0 = await pg.evaluate(() => mapaL.getZoom())
+    await pg.fill('#wg-escala', '1000000'); await pg.press('#wg-escala', 'Enter'); await pg.waitForTimeout(600)
+    const st = await pg.evaluate(() => ({ g: document.getElementById('wg-st-graus').textContent, u: document.getElementById('wg-st-utm').textContent, z: mapaL.getZoom(), esc: document.getElementById('wg-escala').value, img: document.getElementById('wg-st-img').textContent }))
+    confere(/°/.test(st.g) && /UTM 1[89]S/.test(st.u) && st.z < z0 && /Google|Esri|imagem/i.test(st.img), `barra de status: cursor em graus e UTM, escala 1:${st.esc} digitada muda o zoom (${z0} → ${st.z}), imagem "${st.img}"`)
+    await pg.evaluate(() => { _wgLimparDestaque(); MapaCatalogo.ligar('uc', false) })
+    // Celular: trilho embaixo, gaveta como folha de baixo
+    await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(500)
+    await pg.evaluate(() => wgAbrir('catalogo')); await pg.waitForTimeout(300)
+    const cel = await pg.evaluate(() => { const t = document.querySelector('.wg-trilho').getBoundingClientRect(), g = document.getElementById('wg-gaveta').getBoundingClientRect()
+      return { trilhoEmbaixo: Math.abs(t.bottom - innerHeight) < 2 && t.width > 300, folha: g.left <= 1 && Math.abs(g.right - innerWidth) < 2 && g.bottom <= t.top + 1, pagina: document.scrollingElement.scrollWidth - innerWidth,
+        acoes: getComputedStyle(document.querySelector('.wg-acoes')).display, status: getComputedStyle(document.querySelector('.wg-status')).display } })
+    await pg.screenshot({ path: path.join(SAIDA, 'moldura-celular.png') })
+    confere(cel.trilhoEmbaixo && cel.folha && cel.pagina <= 1 && cel.acoes === 'none' && cel.status === 'none', `celular: trilho embaixo, gaveta como folha de baixo e nada rola de lado (${JSON.stringify(cel)})`)
+    await pg.evaluate(() => wgAbrir('catalogo'))
     await pg.setViewportSize({ width: 1440, height: 900 }); await pg.waitForTimeout(300)
+    // ── Etapa 6: preferências na conta e tela cheia
     // preferências na conta (tabela trocada por memória na página; o banco falso não devolve a linha gravada)
     const pref = await pg.evaluate(async () => {
       const mem = {}, orig = db.from.bind(db)
@@ -350,25 +420,17 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     })
     confere(pref.gravou && pref.trouxe && pref.base === 'topo', `preferências: grava o mapa de fundo na conta e outro aparelho recebe a versão da conta (${JSON.stringify(pref)})`)
     await pg.evaluate(() => _aplicarModoMapa('satelite'))
-    // tela cheia imersiva: tecla F, gaveta, alfinete
+    // tela cheia: tecla F; trilho, gaveta, busca e status vêm junto
     await pg.evaluate(() => document.activeElement && document.activeElement.blur())
     await pg.keyboard.press('f'); await pg.waitForTimeout(400)
-    const im1 = await pg.evaluate(() => ({ cheio: document.body.classList.contains('mapa-cheio'), ctrl: getComputedStyle(document.getElementById('mp-gaveta-ctrl')).display !== 'none',
-      fechada: getComputedStyle(document.querySelector('.mapa-painel-wrap')).visibility === 'hidden' }))
-    await pg.click('#mp-gaveta-btn'); await pg.waitForTimeout(400)
-    const im2 = await pg.evaluate(() => getComputedStyle(document.querySelector('.mapa-painel-wrap')).visibility === 'visible')
-    await pg.click('#mapa', { position: { x: 200, y: 300 } }); await pg.waitForTimeout(400)
-    const im3 = await pg.evaluate(() => getComputedStyle(document.querySelector('.mapa-painel-wrap')).visibility === 'hidden')
-    await pg.click('#mp-gaveta-pino'); await pg.waitForTimeout(300)
-    await pg.click('#mapa', { position: { x: 200, y: 300 } }); await pg.waitForTimeout(400)
-    const im4 = await pg.evaluate(() => ({ aberta: getComputedStyle(document.querySelector('.mapa-painel-wrap')).visibility === 'visible', pino: localStorage.getItem('dima_mapa_pino') }))
+    const im1 = await pg.evaluate(() => { const w = document.querySelector('.mapa-wrapper').getBoundingClientRect(), t = document.querySelector('.wg-trilho').getBoundingClientRect()
+      return { cheio: document.body.classList.contains('mapa-cheio'), tudo: w.width >= innerWidth - 1 && w.height >= innerHeight - 1, trilho: t.width > 0 && t.left < 40,
+        botao: document.getElementById('btn-tela-cheia').getAttribute('aria-pressed') } })
     await pg.screenshot({ path: path.join(SAIDA, 'tela-cheia.png') })
-    await pg.click('#mp-gaveta-pino')
     await pg.evaluate(() => document.activeElement && document.activeElement.blur())
     await pg.keyboard.press('f'); await pg.waitForTimeout(400)
-    const im5 = await pg.evaluate(() => !document.body.classList.contains('mapa-cheio'))
-    confere(im1.cheio && im1.ctrl && im1.fechada && im2 && im3, 'tela cheia pela tecla F: painel vira gaveta que abre no botão e fecha ao clicar no mapa')
-    confere(im4.aberta && im4.pino === '1' && im5, 'alfinete deixa a gaveta aberta (fica guardado) e F sai da tela cheia')
+    const im2 = await pg.evaluate(() => !document.body.classList.contains('mapa-cheio'))
+    confere(im1.cheio && im1.tudo && im1.trilho && im1.botao === 'true' && im2, 'tela cheia pela tecla F com o trilho e a gaveta junto; F sai')
 
     // ── Etapa 4: CAR por área (SICAR de verdade), análise em lote e relatório com mapa
     await pg.evaluate(async () => { const t = document.getElementById('pa-toggle'); t.checked = true; await togglePA(true) })

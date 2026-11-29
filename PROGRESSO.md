@@ -5,6 +5,12 @@
 
 ## Estado atual — 28/11/2026
 
+- **Mapa → WebGIS, etapa B (28/11): tela nova.** Mapa na área toda, trilho (Catálogo, Camadas ativas, Alertas, Projeto, Ferramentas),
+  gaveta, busca (UC/TI/assentamento/município/ponto/CAR/coordenada, só dados da plataforma), barra de status (graus, UTM, escala) e
+  celular com folha de baixo; menu da plataforma recolhido no mapa. Saíram a barra de abas, o painel fixo e o minimapa. Guia "Mapa" do
+  Aprender (v3) e Manual atualizados. `tests/mapa/conferir.js`: 81 ok. Nada no banco. Dono aceitou as 5 recomendações do plano.
+  **Falta:** olhar com login real; etapa C (painel de detalhes único, tabela de atributos, seleção, exportar, link da vista).
+  **Pendente do dono:** Analisar área (etapa D) × decisão F-1.
 - **Mapa → WebGIS, etapa A (28/11):** plano em `docs/mapa/plano-webgis.md` (proposta com maquete no artifact "WebGIS do DIMA").
   Feito, sem mudança visível: catálogo único de camadas (`js/mapa-catalogo.js` + `js/mapa-catalogo-camadas.js`, a legenda já vem
   dele), `esc()` no lugar das 12 cópias, Turf/Chart.js com versão fixa, importação .xlsx em ExcelJS (SheetJS saiu), `renderPagina`

@@ -45,26 +45,7 @@ body.dgm :is(.btn-close, .btn-outline):focus-visible { outline: 0; box-shadow: v
 body.mapa-cheio { overflow: hidden; }
 body.dgm.mapa-cheio .page-body { animation: none; transform: none; }
 body.mapa-cheio .mapa-wrapper { position: fixed; inset: 0; z-index: 150; height: 100vh; height: 100dvh; min-height: 0;
-  margin: 0; padding: 12px 16px; background: var(--bg, #F3F5F3); }
-/* ── Tela cheia imersiva (etapa 6, js/mapa-imersivo.js): painel em gaveta de vidro, barra em vidro ── */
-.mp-gaveta-ctrl{display:none;}
-.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
-@media (min-width: 761px){
-  body.mapa-cheio .mapa-container{position:relative;}
-  body.mapa-cheio .mp-gaveta-ctrl{display:flex;gap:4px;flex-shrink:0;margin-left:6px;}
-  body.mapa-cheio .mp-gaveta-ctrl button{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:12px;font-weight:600;padding:6px 10px;border:1px solid var(--borda);border-radius:8px;
-    background:color-mix(in srgb,var(--branco) 80%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--cinza-800);cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.14);}
-  body.mapa-cheio .mp-gaveta-ctrl button[aria-pressed="true"],body.mapa-cheio .mp-gaveta-ctrl button[aria-expanded="true"]{background:var(--acao-700,var(--verde-escuro));border-color:var(--acao-700,var(--verde-escuro));color:#fff;}
-  body.mapa-cheio .mp-gaveta-ctrl button:focus-visible{outline:2px solid var(--acao-600,var(--verde-medio));outline-offset:2px;}
-  body.mapa-cheio .mapa-painel-wrap{position:absolute;top:10px;right:10px;bottom:10px;z-index:5;width:300px;padding:10px 8px;border:1px solid var(--borda);border-radius:14px;
-    background:color-mix(in srgb,var(--branco) 84%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 10px 32px rgba(0,0,0,.22);
-    transform:translateX(calc(100% + 24px));visibility:hidden;transition:transform .2s ease,visibility .2s;}
-  body.mapa-cheio.mp-gaveta-aberta .mapa-painel-wrap{transform:none;visibility:visible;}
-  body.mapa-cheio .mapa-painel{width:auto;flex:1;}
-  body.mapa-cheio .mlb-tab,body.mapa-cheio .mlb-seta{background:color-mix(in srgb,var(--branco) 78%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
-  body.mapa-cheio .mlb-tab.ativo{background:var(--acao-700,var(--verde-escuro));}
-}
-@media (prefers-reduced-motion: reduce){ body.mapa-cheio .mapa-painel-wrap{transition:none;} }
+  margin: 0; padding: 0; background: var(--bg, #F3F5F3); }
 body.dgm .btn-outline[aria-pressed="true"] { background: var(--pri-100); border-color: var(--pri-600); color: var(--txt); }
 
 /* Ícones da moldura (SVG, sem emoji) */
@@ -78,16 +59,6 @@ body.dgm :is(.btn-close, .mlb-close, .usc-collapse-btn) { display: inline-grid; 
 
 /* ── Estilos da página (vindos do <style> de pages/mapa.html, cores trocadas por token) ── */
 /* ── Layout ─────────────────────────────────────────────────── */
-.mapa-wrapper{display:flex;flex-direction:column;gap:10px;height:calc(100vh - 108px);min-height:500px;}
-.mapa-topbar{display:flex;align-items:center;gap:8px;flex-shrink:0;flex-wrap:wrap;}
-.mapa-container{display:flex;gap:12px;flex:1;min-height:0;}
-#mapa{flex:1;border-radius:var(--raio-lg);border:1px solid var(--borda);z-index:0;min-height:0;}
-.mapa-painel{width:268px;flex-shrink:0;display:flex;flex-direction:column;gap:8px;overflow-y:auto;padding-right:2px;scrollbar-width:none;-ms-overflow-style:none;}
-.mapa-painel::-webkit-scrollbar{display:none;}
-.mapa-painel-wrap{display:flex;flex-direction:row;gap:5px;flex-shrink:0;min-height:0;}
-#mapa-scrollbar-outer{width:8px;flex-shrink:0;position:relative;border-radius:6px;background:var(--cinza-100);cursor:pointer;}
-#mapa-scrollbar-thumb{position:absolute;left:1px;right:1px;background:var(--verde-medio);border-radius:5px;cursor:pointer;min-height:24px;transition:top .06s linear;opacity:.75;}
-#mapa-scrollbar-thumb:hover{opacity:1;}
 
 /* ── Blocos de filtro ───────────────────────────────────────── */
 .filtro-bloco{background:var(--branco);border:1px solid var(--borda);border-radius:var(--raio-lg);overflow:hidden;}
@@ -197,33 +168,6 @@ body.dgm :is(.btn-close, .mlb-close, .usc-collapse-btn) { display: inline-grid; 
 .btn-camada-exp:hover,.btn-camada-exp.ativo{background:var(--sucesso-bg);border-color:color-mix(in srgb,var(--sucesso) 40%,transparent);}
 .camada-row input[type=checkbox]{accent-color:var(--verde-escuro);width:13px;height:13px;cursor:pointer;flex-shrink:0;}
 
-/* ── Barra de camadas superior ──────────────────────────────────────── */
-.mapa-layerbar{position:relative;flex-shrink:0;}
-.mlb-tabs{display:flex;gap:4px;align-items:center;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex:1 1 0;width:0;min-width:0;padding:1px 0;}
-.mlb-tabs::-webkit-scrollbar{display:none;}
-/* faixa única com setas (js/mapa-barra.js): esmaece a borda do lado que tem aba escondida */
-.mlb-faixa{display:flex;align-items:center;gap:4px;min-width:0;}
-.mlb-faixa.mlb-corta-dir .mlb-tabs{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);}
-.mlb-faixa.mlb-corta-esq .mlb-tabs{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px);mask-image:linear-gradient(90deg,transparent,#000 36px);}
-.mlb-faixa.mlb-corta-esq.mlb-corta-dir .mlb-tabs{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent);}
-.mlb-seta{flex-shrink:0;width:26px;height:26px;display:inline-grid;place-items:center;border:1px solid var(--borda);border-radius:6px;background:var(--branco);color:var(--cinza-600);cursor:pointer;padding:0;}
-.mlb-seta[hidden]{display:none;}
-.mlb-seta svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
-.mlb-seta:hover{background:var(--cinza-50);color:var(--cinza-900);}
-.mlb-seta:focus-visible{outline:2px solid var(--acao-600,var(--verde-medio));outline-offset:1px;}
-.mlb-tab{display:flex;align-items:center;gap:5px;padding:5px 12px;font-size:11px;font-weight:600;font-family:'DM Sans',sans-serif;background:var(--branco);border:1px solid var(--borda);border-radius:6px;cursor:pointer;color:var(--cinza-600);transition:all .15s;white-space:nowrap;line-height:1;}
-.mlb-tab:hover{background:var(--cinza-50);border-color:var(--cinza-300);}
-.mlb-tab.ativo{background:var(--acao-700,var(--verde-escuro));color:#fff;border-color:var(--acao-700,var(--verde-escuro));}
-.mlb-tab{flex-shrink:0;}
-.mlb-tab .mlb-badge{font-size:9px;background:rgba(255,255,255,.25);border-radius:99px;padding:1px 5px;font-weight:700;}
-.mlb-tab:not(.ativo) .mlb-badge{background:var(--azul-bg);color:var(--azul-medio);}
-.mlb-dropdown{position:absolute;top:calc(100% + 4px);left:0;z-index:500;background:var(--branco);border:1px solid var(--borda);border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,.18);min-width:340px;max-width:680px;overflow:hidden;animation:mlb-in .15s ease;}
-@keyframes mlb-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
-.mlb-dropdown-header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--cinza-50);border-bottom:1px solid var(--borda);}
-.mlb-dropdown-title{font-size:11px;font-weight:700;color:var(--cinza-700);text-transform:uppercase;letter-spacing:.06em;}
-.mlb-close{background:none;border:none;cursor:pointer;font-size:14px;color:var(--cinza-400);padding:0 2px;line-height:1;}
-.mlb-close:hover{color:var(--cinza-700);}
-.mlb-dropdown-body{padding:10px 12px;display:flex;flex-direction:column;gap:8px;max-height:420px;overflow-y:auto;}
 /* Grid horizontal p/ cobertura vegetal */
 .mlb-veg-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
 .mlb-veg-card{border:1px solid var(--borda);border-radius:var(--raio);overflow:hidden;}
@@ -300,9 +244,6 @@ body.dgm :is(.btn-close, .mlb-close, .usc-collapse-btn) { display: inline-grid; 
 .rosa-norte{width:52px;height:52px;background:rgba(255,255,255,.92);border-radius:50%;box-shadow:0 2px 10px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(3px);}
 .rosa-norte svg{width:44px;height:44px;}
 
-/* ── Mini-mapa: ajustes visuais ─────────────────────────────── */
-.leaflet-control-minimap{border-radius:8px!important;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.32)!important;border:2px solid rgba(255,255,255,.85)!important;}
-.leaflet-control-minimap a.minimized{border-radius:0 0 6px 6px!important;}
 
 /* ── Labels de sub-bacias ────────────────────────────────────── */
 .subbacia-label{background:rgba(255,255,255,.82)!important;border:1px solid rgba(0,0,0,.12)!important;border-radius:4px!important;box-shadow:0 1px 4px rgba(0,0,0,.18)!important;font-size:11px!important;font-weight:700!important;color:#1a3c2a!important;padding:2px 7px!important;white-space:nowrap!important;pointer-events:none!important;}
@@ -321,21 +262,6 @@ body.dgm :is(.btn-close, .mlb-close, .usc-collapse-btn) { display: inline-grid; 
 .camada-popup .cp-divider{height:1px;background:var(--borda);}
 .camada-popup .cp-badge{display:inline-flex;align-items:center;gap:4px;background:var(--sucesso-bg);border:1px solid color-mix(in srgb,var(--sucesso) 40%,transparent);color:var(--sucesso);border-radius:99px;padding:2px 9px;font-size:10px;font-weight:700;margin-top:5px;}
 
-/* ── Mobile: botão de filtros + painel deslizante ──────────── */
-.btn-filtros-mobile{display:none;position:fixed;bottom:76px;right:16px;z-index:302;background:var(--verde-medio);color:#fff;border:none;border-radius:50px;padding:11px 18px;font-size:13px;font-weight:600;cursor:pointer;align-items:center;gap:7px;box-shadow:0 4px 18px rgba(0,0,0,.28);font-family:var(--font-sans);-webkit-tap-highlight-color:transparent;transition:background .15s;}
-.btn-filtros-mobile:hover{background:#245c42;}
-.btn-filtros-mobile svg{flex-shrink:0;}
-@media(max-width:768px){
-  .mapa-wrapper{height:calc(100vh - 94px);}
-  .mapa-painel-wrap{display:none;}
-  .mapa-painel-wrap.mobile-aberto{display:flex;flex-direction:column;position:fixed;bottom:0;left:0;right:0;height:62vh;z-index:300;background:var(--branco);border-radius:16px 16px 0 0;box-shadow:0 -4px 24px rgba(0,0,0,.18);overflow:hidden;}
-  .mapa-painel-wrap.mobile-aberto::before{content:'';display:block;width:36px;height:4px;background:var(--borda-forte);border-radius:2px;margin:10px auto 6px;flex-shrink:0;}
-  .mapa-painel-wrap.mobile-aberto .mapa-painel{width:100%;flex:1;padding:0 14px 20px;overflow-y:auto;height:auto;}
-  .mapa-painel-wrap.mobile-aberto #mapa-scrollbar-outer{display:none;}
-  .btn-filtros-mobile{display:flex;}
-  .mapa-backdrop{display:none;position:fixed;inset:0;z-index:299;background:rgba(0,0,0,.38);-webkit-tap-highlight-color:transparent;}
-  .mapa-backdrop.ativo{display:block;}
-}
 
 /* ── CAR — Imóveis Rurais ────────────────────────────────────────────────── */
 .car-det-panel{position:fixed;top:0;right:-420px;width:360px;height:100vh;background:var(--branco);z-index:600;display:flex;flex-direction:column;box-shadow:-4px 0 32px rgba(0,0,0,.22);transition:right .28s cubic-bezier(.4,0,.2,1);overflow:hidden;min-width:280px;max-width:680px;}
