@@ -11,6 +11,9 @@
   `20261129_auditoria_fechar_ciente` **aplicada**: ao fim de cada auditoria os achados das execuções anteriores que não voltaram viram
   "resolvido" e os repetidos "ignorado" (salvo agente com erro, tarefa aberta ou proposta pendente). Teste em transação desfeita: os abertos
   antigos cairiam de 1.448 para 96. **Só vale a partir da próxima auditoria** (a de hoje foi com a v29, sem o registro dos agentes).
+  **Primeira auditoria na v30 (29/11, 22:50):** nenhum agente falhou; 816 achados antigos resolvidos, 734 repetidos fechados; ficaram
+  abertos só 6 antigos presos a propostas pendentes. A nova tem 152 achados (88 "aprovado sem mapeamento na Matriz": antes o limite de
+  50 escondia metade).
   (C) "Marcar como ciente…" nos informativos, herdado pela próxima auditoria. Tela conferida no navegador com dados falsos; as telas de
   destino só pela sintaxe.
 
