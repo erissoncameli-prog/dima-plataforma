@@ -1525,8 +1525,8 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
 - Lista abre em **Abertos** (aberto + em_análise), crítico → baixo; os **informativos** ficam num grupo recolhido no fim.
 - **Contexto do achado** (migração `20261129_auditoria_contexto`): `fn_auditoria_contexto(execucao)` (super_admin/coordenação) dá, pelo
   registro apontado (`referencia_tabela/referencia_id`), contrato (número e objeto), fornecedor, produto (número e descrição **completa**),
-  entrega, atividade e TDR. Na lista: linha "Contrato · Fornecedor" (`ctxLinha`); aberto: quadro com tudo e links (`ctxBloco`). O texto
-  gravado pelo `auditor-ia` ainda corta nomes com "..." (`slice` nas descrições) — corrigir lá numa próxima publicação do auditor.
+  entrega, atividade e TDR. Na lista: linha "Contrato · Fornecedor" (`ctxLinha`); aberto: quadro com tudo e links (`ctxBloco`). Desde o
+  `auditor-ia` v28 (29/11/2026) as descrições levam o texto inteiro (objeto, produto, objetivo, indicador): não voltar a cortar com "...".
 - **Orçamento** é domínio virtual da tela (`domDe`): achado `financeiro` com título "Orçamento: …" (o check de
   `auditoria_registros.dominio` não tem `orcamento`) — filtro e barra próprios, banco igual.
 - **Resolver e ignorar exigem texto** (mesma janela `#au-modal`): grava `status`, `resolvido_por`, `resolvido_em` e

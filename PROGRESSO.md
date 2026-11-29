@@ -7,8 +7,7 @@
 
 - **Auditoria: contrato, fornecedor e produto completos em cada achado (29/11).** Linha "Contrato · Fornecedor" na lista e, ao abrir,
   quadro com produto (descrição inteira), contrato (objeto), fornecedor, atividade e TDR, com links (`fn_auditoria_contexto`, migração
-  `20261129_auditoria_contexto` **aplicada**). Pendente: o `auditor-ia` ainda grava a descrição com o nome cortado ("..."); tirar os
-  `slice` e republicar.
+  `20261129_auditoria_contexto` **aplicada**). O `auditor-ia` (v28) também deixou de cortar o texto das descrições com "..." (vale da próxima auditoria em diante).
 - **Teste de modelos na leitura da entrega (29/11).** Maior entrega (32 páginas): Opus US$ 0,18 achou a divergência Tabela 1 × Anexo I;
   Sonnet 5.5 US$ 0,08 e Haiku 5.5 US$ 0,006 não acharam. Decisão: manter o Opus na leitura da entrega. Função de teste desligada.
 
