@@ -218,7 +218,7 @@ const larguraOk = async (pg, nome) => {
       await pg.waitForSelector('#pr-ad-parecer .pr-ad-pitem')
       await pg.click('#pr-ad-parecer .btn:has-text("Usar no despacho")')
       const desp = await pg.$eval('#f-despacho', e => e.value)
-      if (!/orçamento detalhado/.test(desp) || !/metodologia participativa/.test(desp) || /cronograma/.test(desp)) problemas.push(`${nome}: texto do despacho: ${desp}`)
+      if (!/orçamento detalhado/.test(desp) || !/metodologia participativa/.test(desp) || /cronograma/.test(desp) || /objeto deste produto/.test(desp)) problemas.push(`${nome}: texto do despacho: ${desp}`)
       await pg.click('#pr-ad-parecer .btn:has-text("Ler de novo")'); await pg.waitForTimeout(400)
       if (!chamadas.some(c => c.acao === 'parecer' && c.refazer === true)) problemas.push(`${nome}: "Ler de novo" não chamou a função`)
       await ctx.close()

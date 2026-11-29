@@ -499,6 +499,10 @@ var Aderencia = (function () {
   }
   function usarNoDespacho() {
     var pr = par.d.parecer, linhas = []
+    // a conclusão sobre o objeto vem primeiro: arquivo que não é este produto é o motivo principal da devolução
+    var ob = pr.objeto || {}
+    if (ob.veredito === 'fora') linhas.push('A entrega não corresponde ao objeto deste produto' + (ob.motivo ? ': ' + ob.motivo : '.'))
+    else if (ob.veredito === 'duvida') linhas.push('Não ficou claro se a entrega corresponde ao objeto deste produto' + (ob.motivo ? ': ' + ob.motivo : '.'))
     ;(pr.verificacoes || []).filter(function (v) { return v.nivel === 'forte' }).forEach(function (v) { linhas.push(v.msg) })
     ;(pr.itens || []).filter(function (it) { return it.veredito === 'nao_atende' || it.veredito === 'nao_encontrado' || it.veredito === 'parcial' }).forEach(function (it) {
       linhas.push(it.texto + ' — ' + (VER[it.veredito] || VER.humano)[0].toLowerCase() + (it.motivo ? ': ' + it.motivo : '.'))
