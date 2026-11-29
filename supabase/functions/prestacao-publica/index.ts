@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
       .from('prestacao_tokens')
       .select(`
         viajante_id, protocolo_id, expires_at,
-        viajante:viagem_viajantes(id, nome, tem_passagem, relatorio_url, relatorio_nome, cartoes_embarque_urls),
+        viajante:viagem_viajantes(id, nome, tem_passagem, sit_passagem, relatorio_url, relatorio_nome, cartoes_embarque_urls),
         protocolo:viagem_protocolos(numero, destino_principal, dt_saida, dt_retorno)
       `)
       .eq('token', token)
@@ -76,7 +76,10 @@ Deno.serve(async (req) => {
 
     if (!tk) return erro('Token inválido ou expirado', 404)
 
-    return json({ ok: true, viajante: tk.viajante, protocolo: tk.protocolo })
+    // Cartões de embarque são obrigatórios quando houve passagem comprada (mesma regra de fn_viagem_prestacao_falta)
+    const v: any = tk.viajante
+    const viajante = v ? { ...v, exige_cartoes: !!v.tem_passagem && v.sit_passagem === 'aprovado' } : v
+    return json({ ok: true, viajante, protocolo: tk.protocolo })
   }
 
   // ── POST ?action=signed-url ──────────────────────────────────
@@ -124,9 +127,15 @@ Deno.serve(async (req) => {
     // Buscar cartões já existentes para não sobrescrever
     const { data: vAtual } = await supabase
       .from('viagem_viajantes')
-      .select('relatorio_url, relatorio_nome, cartoes_embarque_urls')
+      .select('relatorio_url, relatorio_nome, cartoes_embarque_urls, tem_passagem, sit_passagem')
       .eq('id', tk.viajante_id)
       .single()
+
+    // Houve passagem comprada ⇒ cartões de embarque obrigatórios (regra de fn_viagem_prestacao_falta)
+    if (vAtual?.tem_passagem && vAtual?.sit_passagem === 'aprovado'
+        && !(vAtual?.cartoes_embarque_urls?.length) && !cartoes_urls?.length) {
+      return erro('Houve compra de passagem: os cartões de embarque são obrigatórios. Anexe-os junto com o relatório.')
+    }
 
     const updates: Record<string, unknown> = { relatorio_data: new Date().toISOString() }
     if (relatorio_url) {

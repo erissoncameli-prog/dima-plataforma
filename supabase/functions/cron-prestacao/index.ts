@@ -3,6 +3,15 @@ import nodemailer from 'npm:nodemailer@6'
 import { logosEmail } from '../_shared/logos-email.ts'
 import { emailDeTexto } from '../_shared/email-modelo.ts'
 
+// Avisos diários de prestação de contas de viagem (cron cron-prestacao-diario).
+// Regra por VIAJANTE, igual à da tela e do banco (vw_viagem_prestacao_viajante, migração
+// 20261204_viagem_prestacao_viajante): cada viajante fica em dia quando entrega a parte dele,
+// sem esperar os colegas do protocolo.
+//   prazo  = retorno + 5 dias  → aviso "prazo vencido" (uma vez)
+//   prazo + 15 dias de atraso  → aviso "bloqueado para novas viagens" (uma vez)
+// Quem já está em dia não recebe nada. Quem não viajou e falta só a devolução recebe o aviso da
+// devolução (não o pedido de relatório).
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -10,6 +19,13 @@ const CORS = {
 
 const REMETENTE = '"Projeto DIMA – UNESCO/SEMA-AC" <fundobrasilonuacre@gmail.com>'
 const SITE_URL = 'https://fundobrasilonu-plataforma.vercel.app'
+const ATRASO_MAX = 15   // mesmo número de fn_viagem_bloqueio_calc
+
+const FALTA: Record<string, string> = {
+  relatorio: 'Relatório de viagem (PDF assinado)',
+  cartoes: 'Cartões de embarque (ida e volta)',
+  devolucao_diarias: 'Comprovante de devolução das diárias (depósito na conta da UNESCO)',
+}
 
 // ── Wrapper HTML com barra de logos (mesmo padrão dos demais e-mails do sistema) ──
 function wrapHtml(corpo: string, linkBtn: { url: string; label: string } | undefined, logos: any, assunto = ''): string {
@@ -40,12 +56,26 @@ function fmtData(s: string | null): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`
 }
 
-function diasEntre(dtRetorno: string): number {
-  const hoje = new Date()
-  hoje.setHours(0, 0, 0, 0)
-  const retorno = new Date(dtRetorno)
-  retorno.setHours(0, 0, 0, 0)
-  return Math.floor((hoje.getTime() - retorno.getTime()) / (1000 * 60 * 60 * 24))
+function maisDias(data: string, dias: number): string {
+  const d = new Date(data.split('T')[0] + 'T12:00:00Z')
+  d.setUTCDate(d.getUTCDate() + dias)
+  return d.toISOString().slice(0, 10)
+}
+
+// O que fazer, conforme o que falta: documentos (link sem login) e/ou devolução (na plataforma)
+function instrucoes(numero: string, falta: string[], link: string): string {
+  const docs = falta.some((f) => f === 'relatorio' || f === 'cartoes')
+  const dev = falta.includes('devolucao_diarias')
+  const partes: string[] = []
+  if (docs) {
+    partes.push(link
+      ? 'Envie os documentos agora, sem precisar de login, usando o botão abaixo. Ou acesse: Sistema DIMA → Viagens → Protocolo ' + numero + ' → "Prestação de contas".'
+      : `Envie os documentos em: Sistema DIMA → Viagens → Protocolo ${numero} → "Prestação de contas".`)
+  }
+  if (dev) {
+    partes.push(`Para a devolução das diárias: faça o depósito na conta da UNESCO e anexe o comprovante em Sistema DIMA → Viagens → Protocolo ${numero} → seu nome → "Informar devolução".`)
+  }
+  return partes.join('\n\n')
 }
 
 Deno.serve(async (req) => {
@@ -57,23 +87,23 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     )
 
-    // Buscar viajantes com prestação pendente
-    const { data: todos, error } = await supabase
-      .from('viagem_viajantes')
-      .select(`
-        id, nome, email, relatorio_url, alerta_prestacao_em, bloqueio_prestacao_em,
-        protocolo:viagem_protocolos(id, numero, dt_retorno, situacao)
-      `)
-      .is('relatorio_url', null)
-      .not('email', 'is', null)
+    // Viajantes com a parte deles pendente e o prazo (retorno + 5 dias) já vencido
+    const { data: pend, error } = await supabase
+      .from('vw_viagem_prestacao_viajante')
+      .select('viajante_id, protocolo_id, numero, dt_retorno, prazo, nome, falta, dias_atraso, alerta_prestacao_em, bloqueio_prestacao_em')
+      .eq('situacao', 'pendente')
+      .gte('dias_atraso', 1)
 
     if (error) throw error
 
-    // Filtrar apenas protocolos em fase de prestação ou realizados
-    const viajantes = (todos || []).filter((v: any) =>
-      ['em_prestacao', 'realizado'].includes(v.protocolo?.situacao) &&
-      !!v.protocolo?.dt_retorno
-    )
+    // e-mail fica em viagem_viajantes (a view não expõe o endereço)
+    const ids = (pend || []).map((v: any) => v.viajante_id)
+    const emails = new Map<string, string>()
+    if (ids.length) {
+      const { data: vs } = await supabase.from('viagem_viajantes').select('id, email').in('id', ids)
+      for (const v of vs || []) if (v.email) emails.set(v.id, v.email)
+    }
+    const viajantes = (pend || []).filter((v: any) => emails.has(v.viajante_id))
 
     const transporter = nodemailer.createTransport({
       host: 'smtp.gmail.com',
@@ -88,36 +118,34 @@ Deno.serve(async (req) => {
     const logos = await logosEmail(supabase)
     let alertas = 0, bloqueios = 0
 
-    for (const v of viajantes) {
-      const proto = v.protocolo as any
-      const dias = diasEntre(proto.dt_retorno)
-      const dtLimite = new Date(proto.dt_retorno)
-      dtLimite.setDate(dtLimite.getDate() + 30)
-      const dtLimiteFmt = fmtData(dtLimite.toISOString())
-
-      // Alerta: atingiu 30 dias e ainda não alertado
-      if (dias >= 30 && !v.alerta_prestacao_em) {
-        let linkAlerta = ''
+    for (const v of viajantes as any[]) {
+      const email = emails.get(v.viajante_id)!
+      const falta: string[] = v.falta || []
+      const listaFalta = falta.map((f) => `  • ${FALTA[f] || f}`).join('\n')
+      const precisaLink = falta.some((f) => f === 'relatorio' || f === 'cartoes')
+      const limiteBloqueio = fmtData(maisDias(v.prazo, ATRASO_MAX))
+      const link = async () => {
+        if (!precisaLink) return ''
         try {
-          const tk = await gerarTokenPrestacao(supabase, v.id, proto.id)
-          linkAlerta = `${SITE_URL}/pages/prestacao-publica.html?token=${tk}`
-        } catch (_) { /* não crítico */ }
+          const tk = await gerarTokenPrestacao(supabase, v.viajante_id, v.protocolo_id)
+          return `${SITE_URL}/pages/prestacao-publica.html?token=${tk}`
+        } catch (_) { return '' }
+      }
 
+      // Alerta: prazo vencido e ainda não alertado
+      if (v.dias_atraso >= 1 && v.dias_atraso <= ATRASO_MAX && !v.alerta_prestacao_em) {
+        const linkAlerta = await link()
         try {
           const corpoAlerta = `Prezado(a) ${v.nome || 'beneficiário(a)'},
 
-O prazo de 30 dias para submissão da prestação de contas do Protocolo ${proto.numero} venceu em ${dtLimiteFmt}.
+O prazo da sua prestação de contas do Protocolo ${v.numero} venceu em ${fmtData(v.prazo)} (retorno em ${fmtData(v.dt_retorno)} + 5 dias).
 
-Você ainda não enviou:
-  • Relatório de Viagem (PDF assinado)
-  • Cartões de Embarque (ida e volta)
+Ainda falta:
+${listaFalta}
 
-⚠ ATENÇÃO: Caso não regularize sua situação em breve, você ficará IMPEDIDO(A) de participar de novas viagens pelo Projeto DIMA.
+⚠ ATENÇÃO: se não regularizar até ${limiteBloqueio}, você ficará IMPEDIDO(A) de participar de novas viagens pelo Projeto DIMA. A pendência é só sua: o que os outros viajantes do protocolo fizerem não muda a sua situação.
 
-${linkAlerta
-  ? 'Envie os documentos agora, sem precisar de login, usando o botão abaixo. Ou acesse: Sistema DIMA → Viagens → Protocolo ' + proto.numero + ' → "Prestação de contas".'
-  : `Para regularizar, acesse: Sistema DIMA → Viagens → Protocolo ${proto.numero} → "Prestação de contas".`
-}
+${instrucoes(v.numero, falta, linkAlerta)}
 
 Atenciosamente,
 Equipe de Gestão – Projeto DIMA
@@ -125,8 +153,8 @@ UNESCO / SEMA-AC
 fundobrasilonuacre@gmail.com`
           await transporter.sendMail({
             from: REMETENTE,
-            to: v.email,
-            subject: `[DIMA] ⚠ Prazo vencido — Prestação de contas obrigatória — ${proto.numero}`,
+            to: email,
+            subject: `[DIMA] ⚠ Prazo vencido — Prestação de contas obrigatória — ${v.numero}`,
             text: corpoAlerta,
             html: wrapHtml(corpoAlerta, linkAlerta ? { url: linkAlerta, label: 'Enviar os documentos' } : undefined, logos, 'Prazo vencido — prestação de contas obrigatória'),
           })
@@ -136,29 +164,25 @@ fundobrasilonuacre@gmail.com`
         await supabase
           .from('viagem_viajantes')
           .update({ alerta_prestacao_em: new Date().toISOString() })
-          .eq('id', v.id)
+          .eq('id', v.viajante_id)
       }
 
-      // Bloqueio: passou de 30 dias e ainda não bloqueado formalmente
-      if (dias > 30 && !v.bloqueio_prestacao_em) {
-        let linkBloqueio = ''
-        try {
-          const tk = await gerarTokenPrestacao(supabase, v.id, proto.id)
-          linkBloqueio = `${SITE_URL}/pages/prestacao-publica.html?token=${tk}`
-        } catch (_) { /* não crítico */ }
-
+      // Bloqueio: mais de 15 dias de atraso e ainda não avisado
+      if (v.dias_atraso > ATRASO_MAX && !v.bloqueio_prestacao_em) {
+        const linkBloqueio = await link()
         try {
           const corpoBloqueio = `Prezado(a) ${v.nome || 'beneficiário(a)'},
 
 Informamos que você está BLOQUEADO(A) de participar de novas viagens pelo Projeto DIMA.
 
-MOTIVO: Não foram submetidos os documentos de prestação de contas do Protocolo ${proto.numero} (data de retorno: ${fmtData(proto.dt_retorno)}), ultrapassando o prazo de 30 dias estabelecido.
+MOTIVO: a sua prestação de contas do Protocolo ${v.numero} está atrasada há ${v.dias_atraso} dias (prazo: ${fmtData(v.prazo)}; o limite é de ${ATRASO_MAX} dias depois do prazo).
 
-Para regularizar e remover o bloqueio:
-${linkBloqueio
-  ? 'Envie os documentos agora, sem precisar de login, usando o botão abaixo. O bloqueio será removido automaticamente após a submissão.'
-  : `  1. Acesse o Sistema DIMA → Viagens → Protocolo ${proto.numero}\n  2. Clique em "Prestação de contas"\n  3. Envie o Relatório de Viagem (PDF assinado) e os Cartões de Embarque\n  4. O bloqueio será removido automaticamente após a submissão`
-}
+Ainda falta:
+${listaFalta}
+
+${instrucoes(v.numero, falta, linkBloqueio)}
+
+O bloqueio sai sozinho assim que a sua parte for entregue.
 
 Atenciosamente,
 Equipe de Gestão – Projeto DIMA
@@ -166,8 +190,8 @@ UNESCO / SEMA-AC
 fundobrasilonuacre@gmail.com`
           await transporter.sendMail({
             from: REMETENTE,
-            to: v.email,
-            subject: `[DIMA] 🚫 Bloqueio ativado — Prestação de contas pendente — ${proto.numero}`,
+            to: email,
+            subject: `[DIMA] 🚫 Bloqueio ativado — Prestação de contas pendente — ${v.numero}`,
             text: corpoBloqueio,
             html: wrapHtml(corpoBloqueio, linkBloqueio ? { url: linkBloqueio, label: 'Enviar os documentos' } : undefined, logos, 'Bloqueio ativado — prestação de contas pendente'),
           })
@@ -176,8 +200,8 @@ fundobrasilonuacre@gmail.com`
 
         await supabase
           .from('viagem_viajantes')
-          .update({ bloqueio_prestacao_em: new Date().toISOString() })
-          .eq('id', v.id)
+          .update({ bloqueio_prestacao_em: new Date().toISOString(), alerta_prestacao_em: v.alerta_prestacao_em || new Date().toISOString() })
+          .eq('id', v.viajante_id)
       }
     }
 

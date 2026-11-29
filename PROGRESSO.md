@@ -5,6 +5,15 @@
 
 ## Estado atual — 28/11/2026
 
+- **Viagens: prestação de contas por viajante e bloqueio no banco (29/11).** Num protocolo com vários viajantes, cada um fica em
+  dia sozinho (relatório + cartões de embarque se houve passagem comprada; comprovante de devolução das diárias enviado, se não
+  viajou). Bloqueia novas viagens com 1 protocolo a mais de 15 dias de atraso depois do prazo (retorno + 5) ou com 2 protocolos em
+  aberto. Migração `20261204_viagem_prestacao_viajante` testada em produção dentro de transação desfeita (10 passos ok; VGM-2026-021:
+  quem devolveu fica livre, o colega segue pendente). Tela de Viagens, `cron-prestacao` e `prestacao-publica` (função e página)
+  alterados; `tests/viagens-prestacao/conferir.js` 26 ok. **No ar:** migração **aplicada**, `cron-prestacao` v17 e
+  `prestacao-publica` v16 publicadas. O e-mail diário (08:00 UTC) avisa os atrasados atuais (VGM-025 bloqueado; 030, 027 e o
+  viajante do 021 que não devolveu, aviso de prazo vencido). **Falta:** olhar a tela com login real depois do deploy da Vercel.
+
 - **Visão Geral: gráficos revistos e paletas de cor (29/11).** Proposta com 3 caminhos e prévia navegável aprovadas pelo dono (Solução 3,
   "painel de perguntas", desenho próprio em SVG; artifacts "Gráficos da Visão Geral" e "Prévia da Visão Geral"). Saíram 6 gráficos que repetiam
   outra guia (rosca do orçamento, TDRs por fase, Projeto em US$, Acumulado, halteres, situação do saldo em Alertas); entraram Ritmo de execução,

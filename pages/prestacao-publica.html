@@ -250,7 +250,8 @@ async function uploadComSignedUrl(file, tipo, index=0){
 }
 
 async function enviar(){
-  const temPassagem = viajante?.tem_passagem
+  // houve passagem comprada ⇒ cartões obrigatórios (a função confere de novo; exige_cartoes vem dela)
+  const exigeCartoes = viajante?.exige_cartoes ?? viajante?.tem_passagem
   const temRelatorioNovo = !!relatorio
   const temRelatAnt = !!viajante?.relatorio_url
   const temEmbarqueNovo = embarques.length > 0
@@ -261,8 +262,10 @@ async function enviar(){
     alert('Anexe o relatório de viagem em PDF.')
     return
   }
-  if(temPassagem && !temEmbarqueNovo && !temEmbarqueAnt){
-    if(!confirm('Você solicitou passagem mas não adicionou cartões de embarque. Deseja enviar mesmo assim?')) return
+  if(exigeCartoes && !temEmbarqueNovo && !temEmbarqueAnt){
+    document.getElementById('area-embarque').classList.add('erro')
+    alert('Houve compra de passagem: anexe os cartões de embarque (obrigatório).')
+    return
   }
 
   const btn = document.getElementById('btn-enviar')

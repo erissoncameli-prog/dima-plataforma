@@ -111,6 +111,8 @@ body.dgm :is(.main-content, .vi-ov) .vi-chip { display: inline-flex; gap: 4px; a
 body.dgm :is(.main-content, .vi-ov) .vi-chip.ok { background: var(--ok-bg); color: var(--ok-txt); }
 body.dgm :is(.main-content, .vi-ov) .vi-chip.al { background: var(--alerta-bg); color: var(--alerta-txt); }
 body.dgm :is(.main-content, .vi-ov) .vi-chip.er { background: var(--erro-bg); color: var(--erro-txt); }
+/* selo de texto longo (o que falta na prestação do viajante): quebra a linha em vez de passar da janela */
+body.dgm :is(.main-content, .vi-ov) .vi-chip.vi-chip-txt { white-space: normal; max-width: 100%; border-radius: var(--r-sm, 6px); line-height: 1.35; padding: 2px 8px; }
 body.dgm :is(.main-content, .vi-ov) .proto-num { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; color: var(--txt-forte-2); background: var(--bg-2);
   padding: 2px 8px; border-radius: 6px; border: 0; }
 

@@ -601,7 +601,7 @@ document.addEventListener('keydown',e=>{
 document.querySelectorAll('.modal-overlay.vi-ov').forEach(el=>el.addEventListener('click',e=>{if(e.target===el)viFechar(el.id);}));
 
 // ── Estado ────────────────────────────────────────────────────
-let protocolos=[], protAtual=null, editandoProtocoloId=null;
+let protocolos=[], protAtual=null, editandoProtocoloId=null, prestViaj=new Map();
 let tdrsDireta=[];      // reservas de passagens e diárias (vw_tdr_execucao_direta), uma por linha
 let tdrDireta=null;     // a 2.1.7 (padrão)
 const tdrDe=p=>tdrsDireta.find(t=>t.tdr_id===p?.tdr_id)||(p?.tdr_id?null:tdrDireta);
@@ -664,7 +664,7 @@ let benefVindoDeProtocolo=null; // {idx, acao:'novo'|'editar'}
 })();
 
 async function carregar(){
-  const[{data},{data:tdr},{data:_tdrSt},{data:_perm}]=await Promise.all([
+  const[{data},{data:tdr},{data:_tdrSt},{data:_perm},{data:_prest}]=await Promise.all([
     db.from('viagem_protocolos')
     .select(`*,viajantes:viagem_viajantes(
       *,
@@ -674,8 +674,10 @@ async function carregar(){
     .order('criado_em',{ascending:false}),
     db.from('vw_tdr_execucao_direta').select('*'),
     db.from('tdrs').select('id,status').eq('execucao_direta',true),
-    db.rpc('fn_viagem_fontes_permitidas')
+    db.rpc('fn_viagem_fontes_permitidas'),
+    db.from('vw_viagem_prestacao_viajante').select('viajante_id,protocolo_id,situacao,falta,dias_atraso,prazo')
   ]);
+  prestViaj=new Map((_prest||[]).map(x=>[x.viajante_id,x]));
   // linhas em que esta pessoa pode pedir: super_admin todas; 2.1.7 todos; demais só responsável/substituto (o banco confere de novo)
   const _pode=new Set((_perm||[]).map(x=>typeof x==='string'?x:(x.fn_viagem_fontes_permitidas||x.id)));
   const _st=new Map((_tdrSt||[]).map(x=>[x.id,x.status]));
@@ -806,18 +808,17 @@ function mudarAba(aba, pushState=true){
 // BENEFICIÁRIOS
 // ══════════════════════════════════════════════════════════════
 let todosbenef=[], benefEditando=null;
-// Map de chave (cpf_limpo ou email) → {dias, numero}  para prestações pendentes
-let pendentesMap=new Map();
+// Pendências de prestação por beneficiário: regra do banco (fn_viagem_bloqueio_beneficiarios,
+// migração 20261204_viagem_prestacao_viajante). Chave = beneficiarios.id.
+let pendentesMap=new Map(), pendentesErro=false;
 
 async function carregarBenef(){
   // Dados bancários vivem em tabela separada, com RLS restrita a
   // super_admin/coordenação (ver 20260727_lgpd_c2_01). Para os demais perfis a
   // consulta simplesmente volta vazia e os campos ficam indefinidos.
-  const[{data:benefs},{data:viaj},{data:bancarios}]=await Promise.all([
+  const[{data:benefs},{data:pend,error:pendErr},{data:bancarios}]=await Promise.all([
     db.from('beneficiarios').select('*').order('nome'),
-    db.from('viagem_viajantes')
-      .select('cpf,email,relatorio_url,protocolo:viagem_protocolos(numero,situacao,dt_retorno)')
-      .is('relatorio_url',null),
+    db.rpc('fn_viagem_bloqueio_beneficiarios'),
     db.from('beneficiario_dados_bancarios').select('*')
   ]);
   const mapaBanc=new Map((bancarios||[]).map(x=>[x.beneficiario_id,x]));
@@ -828,42 +829,20 @@ async function carregarBenef(){
             tipo_conta:k.tipo_conta, pix:k.pix, iban:k.iban};
   });
 
-  pendentesMap=new Map();
-  const hoje=new Date(); hoje.setHours(0,0,0,0);
-
-  function registrar(chave, proto){
-    if(!chave) return;
-    const dtRet=proto.dt_retorno?new Date(proto.dt_retorno):null;
-    if(!dtRet) return;
-    dtRet.setHours(0,0,0,0);
-    const dias=Math.floor((hoje-dtRet)/(1000*60*60*24));
-    // Guarda o registro mais antigo (mais dias) por chave
-    const atual=pendentesMap.get(chave);
-    if(!atual || dias>atual.dias){
-      pendentesMap.set(chave,{dias, numero:proto.numero||''});
-    }
-  }
-
-  for(const v of viaj||[]){
-    const sit=v.protocolo?.situacao;
-    if(!['em_prestacao','realizado'].includes(sit)) continue;
-    if(v.cpf) registrar(v.cpf.replace(/\D/g,''), v.protocolo);
-    if(v.email) registrar(v.email.toLowerCase(), v.protocolo);
-  }
-
+  pendentesErro=!!pendErr;
+  pendentesMap=new Map((pend||[]).map(x=>[x.beneficiario_id,x]));
   filtrarBenef();
 }
 
-function infoPrestacaoPendente(b){
-  if(b.cpf){
-    const info=pendentesMap.get(b.cpf.replace(/\D/g,''));
-    if(info) return info;
-  }
-  if(b.email){
-    const info=pendentesMap.get(b.email.toLowerCase());
-    if(info) return info;
-  }
-  return null;
+function infoPrestacaoPendente(b){return pendentesMap.get(b.id)||null;}
+// Coluna "Prestação": mesma regra do banco (mais de 15 dias de atraso ou 2 protocolos em aberto = bloqueado)
+function seloPrestacaoBenef(b){
+  if(pendentesErro)return '<span style="color:var(--txt-3)">—</span>';
+  const x=infoPrestacaoPendente(b);
+  if(!x)return `<span class="vi-chip ok">${viIc('check','p')}em dia</span>`;
+  const nums=(x.numeros||[]).join(', ');
+  if(x.bloqueado)return `<span class="vi-chip er" title="Em aberto: ${esc(nums)}">${viIc('bloq','p')}bloqueado · ${x.motivo==='atraso'?`${x.maior_atraso} dias de atraso`:`${x.n_pendentes} protocolos em aberto`}</span>`;
+  return `<span class="vi-chip al" title="Em aberto: ${esc(nums)}">${viIc('relogio','p')}${x.n_pendentes} em aberto${x.maior_atraso>0?` · ${x.maior_atraso} dia${x.maior_atraso!==1?'s':''} de atraso`:''}</span>`;
 }
 
 function filtrarBenef(){
@@ -898,15 +877,12 @@ function renderBenef(lista){
     <thead><tr><th>Nome</th><th>CPF</th><th>Cargo / instituição</th><th>Passaporte</th><th>Prestação</th><th>Cadastro</th><th></th></tr></thead>
     <tbody>
     ${lista.map(b=>{
-      const pend=infoPrestacaoPendente(b);
       return`<tr class="${b.ativo===false?'inativo':''}">
       <td class="nm">${esc(b.nome)}</td>
       <td class="mono" title="CPF mascarado; o número completo fica na janela de edição">${esc(mascaraCPF(b.cpf))}</td>
       <td>${esc(b.cargo||'—')}${b.instituicao?`<div class="sub">${esc(b.instituicao)}</div>`:''}</td>
       <td>${selePassaporte(b)}</td>
-      <td>${pend
-          ? `<span class="vi-chip er" title="Protocolo ${esc(pend.numero)}">${viIc('relogio','p')}pendente · ${pend.dias} dia${pend.dias!==1?'s':''}</span>`
-          : `<span class="vi-chip ok">${viIc('check','p')}em dia</span>`}</td>
+      <td>${seloPrestacaoBenef(b)}</td>
       <td><span class="vi-chip ${b.ativo!==false?'':'er'}">${b.ativo!==false?'Ativo':'Inativo'}</span></td>
       <td style="text-align:right"><button type="button" class="btn btn-sm btn-secondary" onclick="abrirFormBenef('${b.id}')">${viIc('lapis','p')}Editar</button></td>
     </tr>`;}).join('')}
@@ -1061,8 +1037,8 @@ async function selecionarBenefViajante(idx, benefId){
       if(hidEl) hidEl.value='';
       if(statusEl) statusEl.innerHTML=`<div style="background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);padding:10px 12px;font-size:11px;color:var(--erro-txt)">
         <div style="font-weight:700;margin-bottom:4px"><svg class="vi-ic p"><use href="#vi-bloq"/></svg> Beneficiário bloqueado</div>
-        <div>${esc(benef.nome)} não pode ser adicionado(a) pois está com prestação de contas pendente do Protocolo <strong>${esc(bloqueio.numero)}</strong> (retorno em ${bloqueio.dtRetornoFmt}, vencido há ${bloqueio.dias} dias).</div>
-        <div style="margin-top:6px;color:var(--erro-txt)">Para desbloquear: peça ao beneficiário que submeta os documentos no protocolo pendente.</div>
+        <div>${esc(msgBloqueio(benef.nome,bloqueio))}</div>
+        <div style="margin-top:6px;color:var(--erro-txt)">Para desbloquear: ${bloqueio.motivo==='atraso'?'o beneficiário precisa enviar a prestação de contas do protocolo atrasado':'o beneficiário precisa prestar contas de um dos protocolos em aberto'} (relatório de viagem, cartões de embarque ou comprovante de devolução das diárias).</div>
       </div>`;
       return;
     }
@@ -1081,30 +1057,19 @@ async function selecionarBenefViajante(idx, benefId){
   mostrarStatusBenef(idx,benef,vf?.internacional||false);
 }
 
+// Bloqueio por prestação de contas: a regra é do banco (fn_viagem_bloqueio_pessoa, migração
+// 20261204_viagem_prestacao_viajante): um protocolo com mais de 15 dias de atraso depois do prazo
+// (retorno + 5 dias) ou 2 protocolos com prestação em aberto. O banco recusa de novo ao gravar.
 async function verificarBloqueioPrestacao(benef){
   try{
-    let query=db.from('viagem_viajantes')
-      .select('id, relatorio_url, protocolo:viagem_protocolos(numero, dt_retorno, situacao)')
-      .is('relatorio_url', null);
-    if(benef.cpf) query=query.eq('cpf', benef.cpf);
-    else if(benef.email) query=query.eq('email', benef.email);
-    else return null;
-    const{data}=await query;
-    if(!data) return null;
-    const hoje=new Date(); hoje.setHours(0,0,0,0);
-    for(const v of data){
-      const proto=v.protocolo;
-      if(!proto?.dt_retorno) continue;
-      if(!['em_prestacao','realizado'].includes(proto.situacao)) continue;
-      const dtRet=new Date(proto.dt_retorno); dtRet.setHours(0,0,0,0);
-      const dias=Math.floor((hoje-dtRet)/(1000*60*60*24));
-      if(dias>30){
-        const d=proto.dt_retorno.split('T')[0].split('-');
-        return{numero:proto.numero, dtRetornoFmt:`${d[2]}/${d[1]}/${d[0]}`, dias};
-      }
-    }
-    return null;
+    const{data,error}=await db.rpc('fn_viagem_bloqueio_pessoa',{
+      p_cpf:benef.cpf||null,p_email:benef.email||null,p_beneficiario:benef.id||null,p_protocolo:editandoProtocoloId||null});
+    if(error||!data?.bloqueado)return null;
+    return data;
   }catch(e){return null;}
+}
+function msgBloqueio(nome,b){
+  return String(b?.mensagem||'Prestação de contas pendente.').replace(/^O viajante/,nome||'O viajante');
 }
 
 function verificarCompletudeViajante(benef, isIntl){
@@ -1212,6 +1177,37 @@ async function carregarNotificacoes(){
 async function marcarLida(id,el){
   try{await db.from('notificacoes').update({lida:true}).eq('id',id);}catch(e){}
   el?.remove();
+}
+
+// ── Prestação de contas por VIAJANTE (migração 20261204_viagem_prestacao_viajante) ──
+// A situação de cada viajante vem da vw_viagem_prestacao_viajante (regra do banco): em dia quando
+// entregou a parte dele (relatório + cartões de embarque se teve passagem comprada; comprovante de
+// devolução das diárias enviado, se não viajou ou viajou em parte). A tela só mostra.
+// (prestViaj, o mapa viajante_id → linha da view, é declarado junto de "protocolos")
+const PREST_FALTA={relatorio:'relatório de viagem',cartoes:'cartões de embarque',devolucao_diarias:'comprovante de devolução das diárias'};
+const PREST_ATRASO_MAX=15; // dias depois do prazo — mesmo número de fn_viagem_bloqueio_calc
+function prestDe(v){return v?prestViaj.get(v.id)||null:null;}
+function prestConta(r){return !!r&&['em_dia','pendente'].includes(r.situacao);}
+function prestResumo(p){
+  const rs=(p.viajantes||[]).map(prestDe).filter(prestConta);
+  return {total:rs.length,emDia:rs.filter(r=>r.situacao==='em_dia').length};
+}
+// faltam relatório/cartões de alguém que viajou (o banco recusa "realizado" assim)
+function prestFaltaDocs(p){
+  return (p.viajantes||[]).filter(v=>{const r=prestDe(v);return r&&(r.falta||[]).some(f=>f==='relatorio'||f==='cartoes');});
+}
+function exigeCartoes(v){return !!v.tem_passagem&&v.sit_passagem==='aprovado';}
+function prestSelo(v){
+  const r=prestDe(v);
+  if(!prestConta(r))return '';
+  if(r.situacao==='em_dia')return `<span class="vi-chip ok">${viIc('check','p')}Prestação em dia</span>`;
+  const falta=(r.falta||[]).map(f=>PREST_FALTA[f]||f).join(', ');
+  const atr=r.dias_atraso>0?` · ${r.dias_atraso} dia${r.dias_atraso!==1?'s':''} de atraso`:'';
+  return `<span class="vi-chip vi-chip-txt ${r.dias_atraso>PREST_ATRASO_MAX?'er':r.dias_atraso>0?'al':''}" title="${r.dias_atraso>PREST_ATRASO_MAX?'Bloqueado para novas viagens até prestar contas':'Prestação de contas deste viajante'}">${viIc('relogio','p')}Falta: ${esc(falta)}${atr}</span>`;
+}
+async function prestRecarregar(protocoloId){
+  const{data}=await db.from('vw_viagem_prestacao_viajante').select('viajante_id,protocolo_id,situacao,falta,dias_atraso,prazo').eq('protocolo_id',protocoloId);
+  (data||[]).forEach(x=>prestViaj.set(x.viajante_id,x));
 }
 
 // prazo da prestação de contas = retorno + 5 dias (mesma regra do aviso no detalhe)
@@ -1333,6 +1329,8 @@ function renderCard(p){
       ${diar>0?`<span class="vi-chip">${viIc('cama','p')}diárias ${fmtBRL(diar)}</span>`:''}
       ${devPendentes(p)?`<span class="vi-chip al">${viIc('volta','p')}${devPendentes(p)} devolução(ões) pendente(s)</span>`:''}
       ${pz?`<span class="vi-chip ${pz.dias<0?'er':'al'}">${viIc('relogio','p')}${pz.dias<0?'prestação vencida em '+pz.prazo.toLocaleDateString('pt-BR'):'prestação até '+pz.prazo.toLocaleDateString('pt-BR')}</span>`:''}
+      ${(()=>{const r=prestResumo(p);if(p.situacao!=='em_prestacao'||r.total<2)return'';
+        return `<span class="vi-chip ${r.emDia===r.total?'ok':''}" title="Cada viajante fica em dia quando entrega a parte dele">${viIc('pessoa','p')}${r.emDia===r.total?'todos em dia':`${r.emDia} de ${r.total} viajantes em dia`}</span>`;})()}
       ${p.numero_sei?`<span class="sei mono" style="font-size:11px">SEI ${esc(p.numero_sei)}</span>`:(['aprovado','em_prestacao','realizado'].includes(p.situacao)?'<span class="sei vi-chip al">sem SEI</span>':'')}
     </div>
   </div>`;
@@ -1984,6 +1982,11 @@ async function salvarProtocolo(situacaoAlvo='solicitado'){
     const x=await excessoFonte();
     if(x?.passa){toast(`Esta viagem (≈ ${usd2(x.usd)}) passa do saldo do TDR ${x.t.tdr_numero} (${usd2(x.t.resta_usd)}). Escolha outra fonte ou reduza a viagem.`,'error');return;}
   }
+  // Prestação de contas pendente: confere antes de gravar (o banco recusa de novo; assim nada fica pela metade)
+  for(const v of viajantesData){
+    const b=await verificarBloqueioPrestacao({cpf:v.cpf,email:v.email});
+    if(b){toast(msgBloqueio(v.nome,b),'error');return;}
+  }
 
   let protId, protNumero;
 
@@ -2044,7 +2047,7 @@ async function salvarProtocolo(situacaoAlvo='solicitado'){
       spd_passagem:v.spd_passagem, spd_diaria:v.spd_diaria,
       sit_passagem:v.sit_passagem, sit_diaria:v.sit_diaria,
     }).select().single();
-    if(vErr){toast('Erro viajante: '+vErr.message,'error');return;}
+    if(vErr){toast(viMsgDatas(vErr.message)||('Erro viajante: '+vErr.message),'error');return;}
 
     if(v.tem_passagem&&v.trechos.length){
       await db.from('viagem_trechos').insert(
@@ -2160,10 +2163,12 @@ function renderTimeline(p){
     desc:(p.cancelado_motivo?`Motivo: ${p.cancelado_motivo.substring(0,60)}`:'')+por(p.cancelado_por)
   });
   // Prestação
-  // em_prestacao entra sozinho após a data de retorno: "enviada" só com o relatório de cada viajante anexado
+  // em_prestacao entra sozinho após a data de retorno: "enviada" quando todos os viajantes estão em dia
+  // (situação de cada um vem do banco: vw_viagem_prestacao_viajante; sem ela, conta só o relatório)
   if(p.situacao==='em_prestacao'){
-    const devem=(p.viajantes||[]).filter(v=>v.desfecho!=='nao_realizada');
-    const enviaram=devem.filter(v=>v.relatorio_url);
+    const comRegra=(p.viajantes||[]).some(v=>prestDe(v));
+    const devem=comRegra?(p.viajantes||[]).filter(v=>prestConta(prestDe(v))):(p.viajantes||[]).filter(v=>v.desfecho!=='nao_realizada');
+    const enviaram=comRegra?devem.filter(v=>prestDe(v).situacao==='em_dia'):devem.filter(v=>v.relatorio_url);
     const completa=devem.length&&enviaram.length===devem.length;
     etapas.push(completa?{
       icone:'<svg class="vi-ic p"><use href="#vi-prancheta"/></svg>', cor:'var(--ia)',
@@ -2174,7 +2179,7 @@ function renderTimeline(p){
       icone:'<svg class="vi-ic p"><use href="#vi-relogio"/></svg>', cor:'var(--alerta)',
       label:'Aguardando envio de documentos',
       data:null,
-      desc:enviaram.length?`${enviaram.length} de ${devem.length} viajantes enviaram o relatório`:'O viajante ainda não enviou a prestação de contas'
+      desc:enviaram.length?`${enviaram.length} de ${devem.length} viajantes já estão em dia (quem está em dia não fica bloqueado)`:'O viajante ainda não enviou a prestação de contas'
     });
   }
   if(p.situacao==='realizado') etapas.push({
@@ -2274,6 +2279,8 @@ async function abrirDetalhe(id){
 
   // Devoluções que a pessoa logada pode confirmar (regra no banco; a tela só pergunta)
   await devCarregarPodeConfirmar(p);
+  // Situação da prestação de cada viajante (vw_viagem_prestacao_viajante)
+  await prestRecarregar(p.id);
   // Quem anexa bilhete/comprovante de diárias (regra no banco: financeiro/coordenação/super_admin fora do protocolo)
   if(['financeiro','super_admin','coordenacao'].includes(appState.perfil)){
     const{data:cp}=await db.rpc('fn_viagem_comp_pode',{p_protocolo:p.id,p_usuario:appState.usuario.id});p._compPode=!!cp;
@@ -2345,7 +2352,7 @@ async function abrirDetalhe(id){
         ${appState.perfil==='super_admin'&&!['cancelado','rejeitado','nao_realizado'].includes(p.situacao)?`<button type="button" class="btn btn-secondary btn-sm" style="margin-top:6px" onclick="abrirTrocaFonte()">${viIc('moeda','p')} Trocar fonte</button>`:''}
       </div>
       <!-- Aviso de ação pendente para admins -->
-      ${isAdmin&&p.situacao==='em_prestacao'&&!devPendentes(p)&&!devTodosNaoRealizaram(p)?`
+      ${isAdmin&&p.situacao==='em_prestacao'&&!devPendentes(p)&&!devTodosNaoRealizaram(p)&&!prestFaltaDocs(p).length?`
       <div style="background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);padding:8px 12px;display:flex;align-items:center;gap:8px">
         <span style="font-size:16px"><svg class="vi-ic p"><use href="#vi-relogio"/></svg></span>
         <div>
@@ -2374,7 +2381,8 @@ async function abrirDetalhe(id){
         <span style="font-size:13px;font-weight:600;color:var(--cinza-900)">${esc(v.nome)}</span>
         ${v.funcao?`<span style="font-size:11px;color:var(--cinza-600)">${esc(v.funcao)}</span>`:''}
         ${v.cpf?`<span style="font-size:11px;font-family:var(--font-mono);color:var(--cinza-500)">${esc(v.cpf)}</span>`:''}
-        <div style="margin-left:auto;display:flex;gap:6px">
+        <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          ${prestSelo(v)}
           ${v.tem_passagem?`<span class="item-badge ib-${v.sit_passagem||'solicitado'}"><svg class="vi-ic p"><use href="#vi-aviao"/></svg> Passagem: ${ITEM_LABELS[v.sit_passagem||'solicitado']}</span>`:`<span class="item-badge ib-nao"><svg class="vi-ic p"><use href="#vi-aviao"/></svg> Sem passagem</span>`}
           ${v.tem_diaria?`<span class="item-badge ib-${v.sit_diaria||'solicitado'}"><svg class="vi-ic p"><use href="#vi-cama"/></svg> Diária: ${ITEM_LABELS[v.sit_diaria||'solicitado']}</span>`:`<span class="item-badge ib-nao"><svg class="vi-ic p"><use href="#vi-cama"/></svg> Sem diária</span>`}
           <span style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:var(--verde-medio)">${fmtBRL(totalPass+totalDiar)}</span>
@@ -2486,6 +2494,8 @@ async function abrirDetalhe(id){
       footer+=`<span style="margin-left:auto;font-size:11px;color:var(--alerta-txt);display:flex;align-items:center;gap:6px">${viIc('relogio','p')} ${devPendentes(p)} devolução(ões) pendente(s): conclua antes de confirmar o protocolo.</span>`;
     else if(p.situacao==='em_prestacao'&&devTodosNaoRealizaram(p))
       footer+=`<span style="margin-left:auto;font-size:11px;color:var(--cinza-600);display:flex;align-items:center;gap:6px">${viIc('volta','p')} Nenhum viajante foi: o protocolo fecha como "não realizado" quando as devoluções forem confirmadas.</span>`;
+    else if(p.situacao==='em_prestacao'&&prestFaltaDocs(p).length)
+      footer+=`<span style="margin-left:auto;font-size:11px;color:var(--alerta-txt);display:flex;align-items:center;gap:6px">${viIc('relogio','p')} Falta a prestação de ${esc(prestFaltaDocs(p).map(v=>v.nome).join(', '))}: o protocolo só é confirmado com relatório e cartões de embarque de quem viajou.</span>`;
     else if(p.situacao==='em_prestacao')
       footer+=`<button class="btn btn-primary" style="margin-left:auto;background:var(--ok)" onclick="realizarProtocolo()"><svg class="vi-ic p"><use href="#vi-check"/></svg> Confirmar realizado → lançar financeiro</button>`;
     if(p.situacao==='realizado'){
@@ -2517,8 +2527,10 @@ async function abrirDetalhe(id){
   if(canEditValues&&!isAdmin&&p.situacao==='aprovado')
     footer+=`<button class="btn btn-secondary" style="margin-left:auto" onclick="abrirFormValores()"><svg class="vi-ic p"><use href="#vi-moeda"/></svg> Atualizar valores</button>`;
 
-  // Prestação: disponível apenas quando o protocolo está em prestação (a partir da data de retorno)
-  if(p.situacao==='em_prestacao'&&(isAdmin||ehDono))
+  // Prestação: disponível quando o protocolo está em prestação (a partir da data de retorno).
+  // Cada viajante envia a parte dele sem esperar os outros; quem gere o protocolo envia por todos.
+  const souViajPrest=(p.viajantes||[]).some(v=>v.desfecho!=='nao_realizada'&&devSouViajante(v));
+  if(p.situacao==='em_prestacao'&&(isAdmin||ehDono||souViajPrest))
     footer+=`<button class="btn btn-secondary" style="margin-left:${isAdmin?'8px':'auto'}" onclick="abrirPrestacao('${p.id}')"><svg class="vi-ic p"><use href="#vi-prancheta"/></svg> ${(p.viajantes||[]).some(v=>v.relatorio_url)?'<svg class="vi-ic p"><use href="#vi-lapis"/></svg> Atualizar prestação':'<svg class="vi-ic p"><use href="#vi-prancheta"/></svg> Prestação de contas'}</button>`;
 
   document.getElementById('mp-footer').innerHTML=footer;
@@ -3390,20 +3402,30 @@ async function salvarFormValores(){
 // ══════════════════════════════════════════════════════════════
 // PRESTAÇÃO DE CONTAS
 // ══════════════════════════════════════════════════════════════
+// Prestação de contas: cada viajante envia a parte dele, sem esperar os demais.
+// Quem gere o protocolo (super_admin, coordenação, financeiro ou quem pediu) vê todos; o viajante vê só o dele.
+// Quem não viajou (desfecho 'nao_realizada') não entra aqui: a parte dele é a devolução das diárias.
 async function abrirPrestacao(id){
   const{data:p}=await db.from('viagem_protocolos')
-    .select(`*,viajantes:viagem_viajantes(*,trechos:viagem_trechos(*),diarias:viagem_diarias_v2(*))`)
+    .select(`*,viajantes:viagem_viajantes(*,beneficiario:beneficiarios(email),trechos:viagem_trechos(*),diarias:viagem_diarias_v2(*))`)
     .eq('id',id).single();
   if(!p)return;
   protAtual=p;
   embarqueFiles={};relatorioFiles={};
+  await prestRecarregar(p.id);
+
+  const gere=['super_admin','coordenacao','financeiro'].includes(appState.perfil)||p.criado_por===appState.usuario?.id;
+  const devem=(p.viajantes||[]).filter(v=>v.desfecho!=='nao_realizada'&&(v.tem_passagem||v.tem_diaria));
+  const lista=gere?devem:devem.filter(devSouViajante);
+  p._prestLista=lista;
 
   document.getElementById('mp-titulo').innerHTML=`<span class="proto-num">${esc(p.numero)}</span> <span style="font-size:13px;color:var(--cinza-600);margin-left:8px">Prestação de contas</span>`;
-  document.getElementById('mp-sub').textContent=`${p.destino_principal||''} · ${p.viajantes?.length||0} viajante(s)`;
+  document.getElementById('mp-sub').textContent=`${p.destino_principal||''} · ${lista.length} viajante(s)`;
 
   const canEditValues=['super_admin','financeiro'].includes(appState.perfil);
-  let html='';
-  (p.viajantes||[]).forEach((v,i)=>{
+  let html=`<p class="vi-nota" style="margin:0 0 12px">${viIc('pessoa','p')}Cada viajante pode enviar a parte dele sem esperar os outros. Quem entrega relatório${devem.some(exigeCartoes)?' e cartões de embarque':''} fica em dia e não é bloqueado pelo atraso de um colega.</p>`;
+  if(!lista.length)html+=`<div class="vi-vazio"><b>Nenhuma prestação a enviar por você neste protocolo.</b></div>`;
+  lista.forEach((v,i)=>{
     const trechos=(v.trechos||[]).sort((a,b)=>(a.ordem||0)-(b.ordem||0));
     const diarias=(v.diarias||[]);
     const secaoValores=canEditValues?`
@@ -3441,6 +3463,7 @@ async function abrirPrestacao(id){
       <div style="padding:10px 14px;background:var(--azul-bg);border-bottom:1px solid color-mix(in srgb,var(--info) 35%,transparent);display:flex;align-items:center;gap:8px">
         <span style="font-family:var(--font-mono);font-size:11px;font-weight:700;background:var(--info);color:#fff;padding:1px 8px;border-radius:3px">Viajante ${i+1}</span>
         <span style="font-size:13px;font-weight:600;color:var(--cinza-900)">${esc(v.nome)}</span>
+        <span style="margin-left:auto">${prestSelo(v)}</span>
       </div>
       <div style="padding:14px">
         ${secaoValores}
@@ -3448,8 +3471,9 @@ async function abrirPrestacao(id){
         <div style="margin-bottom:14px">
           <div style="font-size:12px;font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:6px">
             <svg class="vi-ic p"><use href="#vi-bilhete"/></svg> Cartões de embarque
-            <span style="font-size:10px;font-weight:700;background:var(--erro-bg);color:var(--erro);padding:1px 6px;border-radius:99px">obrigatório</span>
+            ${exigeCartoes(v)?'<span style="font-size:10px;font-weight:700;background:var(--erro-bg);color:var(--erro);padding:1px 6px;border-radius:99px">obrigatório</span>':'<span style="font-size:10px;color:var(--cinza-500)">se houver</span>'}
           </div>
+          ${v.cartoes_embarque_urls?.length?`<div style="font-size:11px;color:var(--ok-txt);margin-bottom:6px;display:flex;align-items:center;gap:6px">${viIc('check','p')}${v.cartoes_embarque_urls.length} cartão(ões) já enviado(s) — pode acrescentar mais.</div>`:''}
           <div class="upload-mini" onclick="document.getElementById('inp-emb-${i}').click()">
             <input type="file" id="inp-emb-${i}" style="display:none" accept=".jpg,.jpeg,.png,.pdf" multiple
               onchange="adicionarEmbarque(${i},'${v.id}',this.files)">
@@ -3489,7 +3513,7 @@ async function abrirPrestacao(id){
   document.getElementById('mp-body').innerHTML=html;
   document.getElementById('mp-footer').innerHTML=`
     <button class="btn btn-secondary" onclick="fecharModal()">Cancelar</button>
-    <button class="btn btn-primary" style="margin-left:auto" onclick="enviarPrestacao()"><svg class="vi-ic p"><use href="#vi-upload"/></svg> Enviar prestação de contas</button>`;
+    ${lista.length||canEditValues?`<button class="btn btn-primary" style="margin-left:auto" onclick="enviarPrestacao()"><svg class="vi-ic p"><use href="#vi-upload"/></svg> Enviar prestação de contas</button>`:''}`;
   document.getElementById('modal-prot').classList.add('aberto');
 }
 
@@ -3527,18 +3551,22 @@ function selecionarRelatorio(visIdx,viajanteId,file){
 async function enviarPrestacao(){
   const p=protAtual;
   const viajantes=p.viajantes||[];
-  // Validar: todos precisam de relatório; com passagem precisam de cartões
-  for(let i=0;i<viajantes.length;i++){
-    const v=viajantes[i];
-    if(!relatorioFiles[i]&&!v.relatorio_url){toast(`Viajante ${i+1} (${v.nome}): anexe o relatório de viagem.`,'error');return;}
-    if(v.tem_passagem&&!(embarqueFiles[i]?.length)&&!v.cartoes_embarque_urls?.length){
-      if(!confirm(`Viajante ${i+1} (${v.nome}) solicitou passagem mas não há cartões de embarque. Continuar mesmo assim?`))return;
+  const lista=p._prestLista||[];
+  const editaValores=['super_admin','financeiro'].includes(appState.perfil);
+  // Envia só os viajantes com arquivo novo; cada um precisa ficar completo (relatório + cartões se teve passagem comprada).
+  // Os demais não são cobrados aqui: cada viajante fica em dia sozinho (regra do banco).
+  const enviar=lista.map((v,i)=>({v,i})).filter(({i})=>relatorioFiles[i]||embarqueFiles[i]?.length);
+  if(!enviar.length&&!editaValores){toast('Anexe os documentos de pelo menos um viajante.','error');return;}
+  for(const {v,i} of enviar){
+    if(!relatorioFiles[i]&&!v.relatorio_url){toast(`${v.nome}: anexe também o relatório de viagem.`,'error');return;}
+    if(exigeCartoes(v)&&!(embarqueFiles[i]?.length)&&!v.cartoes_embarque_urls?.length){
+      toast(`${v.nome}: houve compra de passagem — os cartões de embarque são obrigatórios.`,'error');return;
     }
   }
-  toast('Enviando arquivos...','info');
+  toast(enviar.length?'Enviando arquivos...':'Salvando valores...','info');
 
   // Salvar valores reais (diárias/passagens) se o perfil tem permissão
-  if(['super_admin','financeiro'].includes(appState.perfil)){
+  if(editaValores){
     for(const v of viajantes){
       for(const t of (v.trechos||[])){
         const el=document.getElementById(`prest-trecho-val-${t.id}`);
@@ -3555,10 +3583,10 @@ async function enviarPrestacao(){
     }
   }
 
-  for(let i=0;i<viajantes.length;i++){
-    const v=viajantes[i];
+  const idsEnviados=[];
+  for(const {v,i} of enviar){
     let cartUrls=[...(v.cartoes_embarque_urls||[])];
-    let relUrl=v.relatorio_url,relNome=v.relatorio_nome;
+    let relUrl=v.relatorio_url,relNome=v.relatorio_nome,falhou=false;
 
     // Cartões
     const embs=embarqueFiles[i]||[];
@@ -3567,7 +3595,7 @@ async function enviarPrestacao(){
       const path=`viagens/${p.id}/viajante-${v.id}/embarque-${Date.now()}-${j}.${ext}`;
       const{error}=await db.storage.from('viagens-arquivos').upload(path,f,{upsert:true});
       if(!error){const{data:ud}=db.storage.from('viagens-arquivos').getPublicUrl(path);cartUrls.push(ud.publicUrl);}
-      else{toast(`Erro ao enviar cartão ${j+1}: ${error.message}`,'error');}
+      else{falhou=true;toast(`${v.nome}: erro ao enviar o cartão ${j+1}: ${error.message}`,'error');}
     }
     // Relatório
     if(relatorioFiles[i]){
@@ -3575,23 +3603,26 @@ async function enviarPrestacao(){
       const path=`viagens/${p.id}/viajante-${v.id}/relatorio-${Date.now()}.${ext}`;
       const{error}=await db.storage.from('viagens-arquivos').upload(path,f,{upsert:true});
       if(!error){const{data:ud}=db.storage.from('viagens-arquivos').getPublicUrl(path);relUrl=ud.publicUrl;relNome=f.name;}
-      else{toast(`Erro ao enviar relatório: ${error.message}`,'error');}
+      else{falhou=true;toast(`${v.nome}: erro ao enviar o relatório: ${error.message}`,'error');}
     }
-    await db.from('viagem_viajantes').update({
+    const{error:uErr}=await db.from('viagem_viajantes').update({
       cartoes_embarque_urls:cartUrls,relatorio_url:relUrl,relatorio_nome:relNome,
       relatorio_data:new Date().toISOString()
     }).eq('id',v.id);
+    if(uErr){toast(`${v.nome}: não foi possível gravar a prestação: ${uErr.message}`,'error');continue;}
+    if(!falhou)idsEnviados.push(v.id);
   }
 
-  await db.from('viagem_protocolos').update({situacao:'em_prestacao'}).eq('id',p.id);
-
-  // Avisar os super_admins — o aviso é montado no banco (o cliente só grava aviso para si)
-  await db.rpc('fn_viagem_avisar',{p_protocolo_id:p.id,p_evento:'prestacao'});
+  if(enviar.length){
+    // Protocolo aprovado cuja data de retorno passou entra em prestação (normalmente já entrou sozinho)
+    if(p.situacao==='aprovado') await db.from('viagem_protocolos').update({situacao:'em_prestacao'}).eq('id',p.id);
+    // Avisar os super_admins — o aviso é montado no banco (o cliente só grava aviso para si)
+    try{await db.rpc('fn_viagem_avisar',{p_protocolo_id:p.id,p_evento:'prestacao'});}catch(e){}
+  }
 
   embarqueFiles={};relatorioFiles={};
 
   // Expirar tokens de magic link dos viajantes que acabaram de enviar
-  const idsEnviados=(p.viajantes||[]).map(v=>v.id).filter(Boolean);
   if(idsEnviados.length){
     fetch(`${SUPABASE_URL}/functions/v1/prestacao-publica?action=expirar`,{
       method:'POST',
@@ -3600,12 +3631,14 @@ async function enviarPrestacao(){
     }).catch(()=>{});
   }
 
-  toast('Prestação enviada!','success');fecharModal();await carregar();
+  toast(!enviar.length?'Valores atualizados.':enviar.length===1?`Prestação de ${enviar[0].v.nome} enviada.`:'Prestação enviada!','success');
+  fecharModal();await carregar();
 }
 
-// Mensagem das travas de data do banco (VIAGEM_ANTECEDENCIA / _SEM_DATA / _RETORNO_ANTES), sem o código
+// Mensagem das travas do banco, sem o código: datas (VIAGEM_ANTECEDENCIA / _SEM_DATA / _RETORNO_ANTES)
+// e prestação de contas (VIAGEM_PRESTACAO_PENDENTE / _INCOMPLETA)
 function viMsgDatas(m){
-  const r=/VIAGEM_(ANTECEDENCIA|SEM_DATA|RETORNO_ANTES):\s*(.*)/.exec(m||'');
+  const r=/VIAGEM_(ANTECEDENCIA|SEM_DATA|RETORNO_ANTES|PRESTACAO_PENDENTE|PRESTACAO_INCOMPLETA):\s*(.*)/.exec(m||'');
   return r?r[2]:null;
 }
 async function enviarParaAprovacao(id){
@@ -3867,11 +3900,12 @@ async function confirmarEnvioEmails(){
 // ══════════════════════════════════════════════════════════════
 async function realizarProtocolo(){
   if(!confirm('Confirmar realização e lançar todos os lançamentos como PAGO no financeiro?'))return;
-  await db.from('viagem_protocolos').update({
+  const{error:rErr}=await db.from('viagem_protocolos').update({
     situacao:'realizado',
     realizado_por:appState.usuario.id,
     realizado_em:new Date().toISOString()
   }).eq('id',protAtual.id);
+  if(rErr){toast(viMsgDatas(rErr.message)||String(rErr.message).replace(/^[A-Z_]+:\s*/,''),'error');return;}
   // Avisar quem criou o protocolo — o aviso é montado no banco
   await db.rpc('fn_viagem_avisar',{p_protocolo_id:protAtual.id,p_evento:'realizado'});
   toast('Protocolo realizado e lançado no financeiro!','success');

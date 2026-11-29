@@ -1417,6 +1417,23 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   (terminal; só pela função, `dima.viagem='devolucao'`); com devolução pendente o protocolo não vira `realizado`. Tela: quadro por
   viajante no detalhe (`renderDevolucoesViajante`), janelas `#modal-desfecho`, `#modal-dev-informar`, `#modal-dev-confirmar`,
   `#modal-dev-cancelar`; com devolução registrada não há Cancelar/Excluir do protocolo (cancelar marcaria pagos como cancelados).
+- **Prestação de contas por VIAJANTE e bloqueio** (migração `20261204_viagem_prestacao_viajante`, pedido do dono 29/11/2026; testes
+  `supabase/tests/viagens/10_prestacao_viajante.sql` (produção em transação desfeita) e `node tests/viagens-prestacao/conferir.js`): cada
+  viajante fica **em dia sozinho**, sem esperar os colegas do protocolo. Regra única em `fn_viagem_prestacao_falta(viajante)` →
+  `vw_viagem_prestacao_viajante` (security_invoker; `situacao` = em_dia | pendente | encerrada | nao_se_aplica, `falta`, `dias_atraso`):
+  viajou (ou em parte) ⇒ relatório + **cartões de embarque obrigatórios se houve passagem comprada** (`tem_passagem` e `sit_passagem='aprovado'`);
+  não viajou ou viajou em parte ⇒ comprovante de devolução das diárias **enviado** (`devolvido` basta; a confirmação do financeiro e o
+  reembolso da passagem não prendem o viajante). Protocolo `realizado`/`nao_realizado` = encerrada. **Bloqueio** (`fn_viagem_bloqueio_calc`,
+  só interno): prazo = retorno + 5; bloqueia com **um** protocolo pendente a **mais de 15 dias** de atraso depois do prazo, ou com **2**
+  protocolos em aberto (aprovado/em prestação), mesmo no prazo — não entra no terceiro. Pessoa = CPF (só dígitos) **ou** e-mail **ou**
+  `beneficiario_id`. Travas: `trg_viagem_viaj_prestacao` (incluir/alterar viajante em rascunho/solicitado) e `trg_viagem_prestacao`
+  (rascunho→solicitado, solicitado→aprovado; e `realizado` recusado sem relatório/cartões de quem viajou, `VIAGEM_PRESTACAO_INCOMPLETA`);
+  erro `VIAGEM_PRESTACAO_PENDENTE` (texto de `fn_viagem_bloqueio_msg`). Tela: `fn_viagem_bloqueio_pessoa` (ao escolher o beneficiário e antes
+  de gravar), `fn_viagem_bloqueio_beneficiarios` (coluna Prestação), `prestSelo`/`prestResumo`/`prestFaltaDocs` (selo por viajante, "N de M
+  em dia" no cartão); a janela de prestação envia só quem anexou e o viajante vê só o dele (`devSouViajante`). O e-mail diário
+  (`cron-prestacao`) lê a mesma view: aviso ao vencer o prazo, aviso de bloqueio depois de 15 dias; quem só deve a devolução recebe o aviso
+  da devolução. `prestacao-publica` (link sem login) recusa sem cartões quando houve passagem comprada (`exige_cartoes`). Mudou o número
+  (5/15/2)? Mudar em `fn_viagem_bloqueio_calc`, `PREST_ATRASO_MAX` (tela) e `ATRASO_MAX` (cron).
 - **Antecedência** (migração `20261124_viagem_antecedencia`, `trg_viagem_antecedencia`): em rascunho/solicitado, `dt_saida` ≥ data do
   protocolo (`criado_em`, hora do Acre) + 5 dias (`VIAGEM_ANTECEDENCIA`), retorno ≥ saída e enviar exige a saída; conferido ao criar, ao
   mudar as datas e ao enviar (protocolos antigos não são revistos). Tela: `viSaidaMinima`/`viErroDatas` (mesma conta) e `min` no calendário.

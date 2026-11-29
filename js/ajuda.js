@@ -669,6 +669,14 @@ const AJUDA = {
           'Ao aprovar, um e-mail automático é enviado ao solicitante.',
           'Após a viagem, o consultor envia a prestação de contas pelo link público.',
         ]},
+        { titulo: 'Prestação de contas de cada viajante', itens: [
+          'Cada viajante presta contas da parte dele, sem esperar os colegas do mesmo protocolo. Quem entrega a sua parte fica em dia e não é bloqueado pelo atraso de outro viajante.',
+          'Quem viajou entrega o relatório de viagem em PDF e, se houve compra de passagem, os cartões de embarque (obrigatórios).',
+          'Quem não viajou, ou viajou só uma parte, entrega o comprovante de devolução das diárias. Basta enviar o comprovante: a confirmação do financeiro não prende o viajante. O reembolso da passagem é tratado pela UNESCO e também não prende.',
+          'O prazo é de 5 dias depois do retorno. Cada viajante aparece no protocolo como "Prestação em dia" ou com o que ainda falta.',
+          'Fica bloqueado para novas viagens quem passar de 15 dias de atraso depois do prazo, ou quem já tiver 2 protocolos com prestação em aberto (mesmo dentro do prazo). Para entrar num terceiro, precisa prestar contas de um dos dois. O bloqueio sai sozinho quando a prestação é entregue.',
+          'O protocolo só é confirmado como realizado quando todos que viajaram entregaram relatório e cartões de embarque.',
+        ]},
         { titulo: 'Limite do TDR (passagens e diárias)', itens: [
           'Passagens e diárias são pagas diretamente pela UNESCO e consomem o TDR de execução direta da atividade (2.1.7-001). O quadro no topo mostra quanto já foi usado e quanto resta, em dólar.',
           'Cada viajante gera um lançamento no Financeiro já ligado a esse TDR, com passagens e diárias juntas.',
