@@ -425,7 +425,7 @@ async function gravarImpressoes(admin: any, entregaId: string, lidos: Lido[]) {
 function verificacoesSemIA(ent: any, prod: any, ficha: any, lidos: Lido[], arquivos: any[], repetidos: any[]) {
   const v: { codigo: string; nivel: string; msg: string }[] = []
   for (const r of repetidos) {
-    if (r.mesmo_produto && r.situacao === 'devolvida') continue
+    if (r.situacao === 'devolvida') continue   // o problema está na entrega devolvida, não nesta
     if (r.identico) v.push({ codigo: 'arquivo_repetido', nivel: 'forte', msg: `"${r.arquivo}" é idêntico ao arquivo da entrega ${r.entrega} do Produto ${r.produto} (contrato ${r.contrato}).` })
     else v.push({ codigo: 'arquivo_parecido', nivel: 'aviso', msg: `"${r.arquivo}" é ${Math.round(Number(r.similaridade) * 100)}% parecido com o da entrega ${r.entrega} do Produto ${r.produto} (contrato ${r.contrato}).` })
   }

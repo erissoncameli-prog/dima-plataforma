@@ -27,9 +27,17 @@
   `auditor-ia` v27 (agente 12). Testes: banco (transação desfeita, `supabase/tests/produtos/30_aderencia.sql`), impressão navegador × servidor
   (`tests/produtos-aderencia/impressao.js`) e telas com banco falso (`tests/produtos-aderencia/conferir.js`). Pesquisa no GitHub: não há
   verificador pronto; ideias de CheckEval/ARCCS (lista sim/não, 4 vereditos) e langextract (trecho conferido); docling/marker descartados (Python).
-  **Falta:** (1) teste com o histórico — fila `aderencia_calibracao_fila` + `aderencia-produto {acao:calibrar}` (amostra rodada ou não: ver
-  abaixo); (2) teste com login real (montar ficha com a IA, registrar entrega, ver o parecer); (3) responsáveis confirmarem as fichas
-  (100 produtos a entregar em 27 contratos sem ficha).
+  **Teste com o histórico (29/11, amostra de 3 contratos, 16 entregas):** impressão digital das 106 entregas; 17 fichas propostas (todas com
+  os trechos achados no TDR/contrato); 11 pareceres + 1 entrega sem arquivo legível. As 4 devolvidas lidas foram apontadas (sem documento
+  técnico; arquivo do Produto 1 no Produto 3 = objeto "fora" + idêntico; sem assinatura e formato; plano sem matriz de responsabilidades e
+  comunicação). As 8 aprovadas deram "corresponde ao produto"; 5 delas com algum item "não atende/não encontrado" (a IA é exigente: cabe a
+  quem avalia discordar). Custo: US$ 0,94 (fichas) + US$ 1,51 (pareceres). Corrigidos no caminho: limite de 2 s de CPU e de 150 s da
+  Edge Function (leitura até 60 páginas, tarefa em segundo plano, streaming, PDF escaneado por link) e falso alarme de arquivo repetido
+  com entrega devolvida. **O saldo da conta da Anthropic acabou** no meio (4 pareceres com "credit balance is too low") — afeta toda IA
+  da plataforma. Depois de recarregar: `update aderencia_calibracao_fila set situacao='pendente' where resultado->>'erro' like '%credit%';`
+  e chamar `aderencia-produto {acao:calibrar}` uma vez por item.
+  **Falta:** (1) recarregar o crédito da Anthropic; (2) teste com login real (montar ficha, registrar entrega, ver o parecer); (3) responsáveis
+  confirmarem as fichas (as 17 do teste já aparecem como "Ficha a revisar"; 100 produtos a entregar em 27 contratos sem ficha).
 - **Mapa: relevo em 3D (29/11).** Botão "3D" abre o enquadramento numa visão 3D à parte (MapLibre GL 5.6.0, terreno Terrain Tiles da AWS,
   imagem Esri, sombreamento, exagero 1×–6×, altitude no cursor, camadas ligadas por cima, "Voltar ao mapa" no mesmo lugar). Conferido na
   Serra do Divisor. Manual atualizado. **Falta:** olhar com login real.
