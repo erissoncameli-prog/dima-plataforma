@@ -200,3 +200,79 @@ html.v #legenda { top: 1440px; bottom: auto; width: 960px; max-width: 960px; fon
 .curto .fecho-fim { padding-top: 260px; gap: 26px } html.v .curto .fecho-fim { padding-top: 470px; gap: 32px }
 .curto .fecho-fim .topo img { height: 80px } .curto .fecho-fim .topo img.res { height: 120px } .curto .fecho-fim .nome { font-size: 48px }
 html.v .curto .fecho-fim .topo img { height: 86px } html.v .curto .fecho-fim .topo img.res { height: 140px } html.v .curto .fecho-fim .nome { font-size: 54px }
+
+/* ═══ v2 ══════════════════════════════════════════════════════════════════════════════════════════ */
+/* pergunta: caos de planilhas */
+.planilha { position: absolute; width: 520px; border-radius: 10px; overflow: hidden; background: #f6f7f5; color: #1d2a22; box-shadow: 0 30px 70px rgba(0,0,0,.55); font: 500 14px/1 Inter; opacity: 0 }
+.pl-bar { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: #1f6e43; color: #fff; font: 600 15px/1 Inter; white-space: nowrap; overflow: hidden }
+.pl-ic { width: 20px; height: 20px; border-radius: 4px; background: #fff; color: #1f6e43; display: grid; place-items: center; font: 800 13px/1 Inter }
+.pl-abas { display: flex; gap: 2px; padding: 5px 8px 0; background: #e3e7e2 }
+.pl-abas span { padding: 5px 10px; border-radius: 6px 6px 0 0; background: #d3d9d2; font: 500 12px/1 Inter; color: #4a5a50 } .pl-abas span.on { background: #fff; color: #1d2a22; font-weight: 600 }
+.planilha table { width: 100%; border-collapse: collapse; background: #fff }
+.planilha td { border: 1px solid #dfe4de; padding: 6px 8px; text-align: right; font: 500 13px/1 'JetBrains Mono'; color: #33443a }
+.planilha td.ref { color: #d12a2a; font-weight: 700; background: #fde8e8 } .planilha td.tot { font-weight: 700; color: #102018; background: #eef6ea }
+.pl-mail { position: absolute; width: 470px; padding: 16px 18px; border-radius: 12px; background: #fff; color: #1d2a22; box-shadow: 0 30px 70px rgba(0,0,0,.55); opacity: 0; transform: rotate(3deg) }
+.pl-mail b { display: block; font: 700 17px/1.3 Inter } .pl-mail span { display: block; margin: 6px 0 8px; font: 500 13px/1.3 Inter; color: #5b6b61 } .pl-mail p { font: 400 15px/1.4 Inter }
+.pl-veu { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 55%, rgba(5,13,9,.86) 20%, rgba(5,13,9,.5) 70%); opacity: 0 }
+.pergunta { position: absolute; left: 160px; right: 160px; top: 50%; transform: translateY(-50%); text-align: center; font: 700 76px/1.12 'Space Grotesk'; letter-spacing: -.02em; z-index: 3 }
+.pergunta span { display: inline-block; opacity: 0 } .pergunta .em { background: linear-gradient(90deg, var(--lima), var(--menta)); -webkit-background-clip: text; background-clip: text; color: transparent }
+.brilho-verde { position: absolute; left: 50%; top: 50%; width: 1600px; height: 1600px; margin: -800px 0 0 -800px; border-radius: 50%; pointer-events: none; z-index: 30; opacity: 0;
+  background: radial-gradient(circle, rgba(198,243,107,.85) 0%, rgba(92,224,160,.45) 28%, rgba(31,78,44,0) 62%); mix-blend-mode: screen }
+.gancho .frase.so { margin-top: 18px }
+.marca-centro img.icone { height: 170px; border-radius: 40px; box-shadow: 0 20px 60px rgba(0,0,0,.55), 0 0 80px rgba(45,212,191,.25) }
+
+/* produtos: esteira de travas */
+.trilho { position: relative; display: flex; flex-direction: column; gap: 14px }
+.trilho-linha { position: absolute; left: 25px; top: 26px; bottom: 26px; width: 3px; background: rgba(198,243,107,.15); border-radius: 3px }
+.trilho-linha b { position: absolute; inset: 0; background: linear-gradient(var(--lima), var(--menta)); transform-origin: 50% 0; border-radius: 3px }
+.etapa { position: relative; display: flex; align-items: center; gap: 18px; opacity: 0 }
+.etapa .bola { position: relative; width: 52px; height: 52px; flex: none; border-radius: 50%; display: grid; place-items: center; background: rgba(16,34,24,.9); border: 2px solid var(--borda); color: var(--lima) }
+.etapa .bola svg { width: 24px; height: 24px } .etapa .bola > span { position: absolute; inset: 0; display: grid; place-items: center } .etapa .bola .ok { opacity: 0 }
+.et-tx b { display: block; font: 700 25px/1.15 'Space Grotesk' } .et-tx small { display: block; margin-top: 3px; font: 500 17px/1.25 Inter; color: var(--tx2) }
+.etapa.fim .bola { color: var(--ouro); border-color: rgba(242,201,76,.5) } .etapa.fim b { color: var(--ouro) }
+.nota-sei { position: absolute; width: 430px; padding: 20px 22px; border-radius: 18px; background: rgba(10,22,15,.94); border: 1px solid var(--borda); box-shadow: 0 40px 90px rgba(0,0,0,.6); z-index: 6; opacity: 0 }
+.ns-t { display: flex; align-items: center; gap: 10px; font: 700 22px/1 'Space Grotesk'; margin-bottom: 14px } .ns-t svg { width: 24px; height: 24px; color: var(--lima) }
+.ns-l { display: flex; align-items: center; gap: 10px; font: 500 18px/1.2 Inter; margin: 8px 0 } .ns-l span { width: 24px; height: 24px; border-radius: 50%; background: rgba(198,243,107,.2); color: var(--lima); display: grid; place-items: center } .ns-l svg { width: 15px; height: 15px }
+.ns-senha { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14) }
+.ns-senha svg { width: 22px; height: 22px; color: var(--lima) } .ns-campo { font: 700 26px/1 Inter; letter-spacing: .2em } .ns-campo i { font-style: normal }
+.ns-ok { margin-top: 10px; font: 600 16px/1 Inter; color: var(--menta) }
+.regras { position: absolute; left: 720px; top: 852px; display: flex; gap: 14px; z-index: 6 }
+.regras span { display: inline-flex; align-items: center; gap: 10px; padding: 11px 16px; border-radius: 12px; background: rgba(10,22,15,.92); border: 1px solid rgba(242,201,76,.45); font: 600 18px/1 Inter; color: var(--ouro); opacity: 0; white-space: nowrap }
+.regras svg { width: 18px; height: 18px }
+
+/* tarefas: e-mail */
+.email { position: absolute; width: 470px; border-radius: 16px; background: #fff; color: #1d2a22; padding: 18px 20px; box-shadow: 0 40px 90px rgba(0,0,0,.6); z-index: 6; opacity: 0 }
+.em-cab { display: flex; align-items: center; gap: 10px; font: 700 18px/1.25 Inter } .em-cab svg { width: 22px; height: 22px; color: #1f6e43; flex: none }
+.em-de { margin: 6px 0 10px; font: 500 14px/1 Inter; color: #5b6b61 } .email p { font: 400 16px/1.4 Inter }
+.em-anexo { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 7px 11px; border-radius: 8px; background: #eef3ef; font: 600 14px/1 Inter } .em-anexo svg { width: 16px; height: 16px }
+.em-env { position: absolute; right: 16px; bottom: 14px; display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 999px; background: #1f6e43; color: #fff; font: 600 14px/1 Inter } .em-env svg { width: 16px; height: 16px }
+.ics { position: absolute; display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-radius: 16px; background: var(--vidro); border: 1px solid var(--borda); backdrop-filter: blur(12px); z-index: 6; opacity: 0 }
+.ics svg { width: 28px; height: 28px; color: var(--lima) } .ics b { display: block; font: 700 20px/1.2 Inter } .ics small { font: 500 15px/1.2 Inter; color: var(--tx2) }
+.celular.mini { width: 250px; height: 528px; border-radius: 40px; padding: 9px; z-index: 6 } .celular.mini .tela-cel { border-radius: 32px; padding-top: 30px } .celular.mini .ilha { top: 14px; width: 70px; height: 20px; margin-left: -35px }
+
+/* mapa: troca ODS → chips */
+.troca { position: relative; min-height: 180px } .troca .chips { position: absolute; left: 0; top: 0 }
+
+/* painel público e API */
+.no-plat { position: absolute; width: 180px; height: 180px; border-radius: 36px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: var(--vidro); border: 1px solid var(--borda); box-shadow: 0 0 80px rgba(198,243,107,.25); opacity: 0; z-index: 4 }
+.no-plat img { width: 96px; height: 96px; border-radius: 22px } .no-plat span { font: 600 18px/1 Inter }
+.fios { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3 } .fios path { fill: none; stroke: url(#fg); stroke-width: 4; stroke-linecap: round; filter: drop-shadow(0 0 8px rgba(198,243,107,.7)) }
+.luz { position: absolute; left: 0; top: 0; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 18px 6px rgba(198,243,107,.9); z-index: 5; opacity: 0 }
+.api { position: absolute; border-radius: 16px; overflow: hidden; background: #08120d; border: 1px solid var(--borda); box-shadow: 0 40px 90px rgba(0,0,0,.6); opacity: 0; z-index: 4 }
+.api-cab { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: rgba(255,255,255,.05); border-bottom: 1px solid rgba(255,255,255,.08); font: 600 18px/1 'JetBrains Mono' }
+.api-cab .get { padding: 5px 9px; border-radius: 6px; background: rgba(92,224,160,.2); color: var(--menta) } .api-cab .fmt2 { margin-left: auto; font: 500 14px/1 Inter; color: var(--tx2) }
+.api-json { margin: 0; padding: 14px 18px; min-height: 188px; font: 500 18px/1.45 'JetBrains Mono'; color: var(--lima); white-space: pre }
+.selo-pessoal { position: absolute; display: inline-flex; align-items: center; gap: 12px; padding: 14px 20px; border-radius: 14px; background: rgba(198,243,107,.14); border: 1px solid rgba(198,243,107,.55);
+  font: 700 22px/1 Inter; color: var(--lima); opacity: 0; z-index: 6; white-space: nowrap } .selo-pessoal svg { width: 26px; height: 26px }
+
+/* v2 no vertical */
+html.v .planilha { width: 470px } html.v .pl-mail { width: 420px }
+html.v .pergunta { left: 60px; right: 60px; font-size: 74px; top: 48% }
+html.v .brilho-verde { width: 1800px; height: 1800px; margin: -900px 0 0 -900px }
+html.v .trilho { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px } html.v .trilho-linha { display: none }
+html.v .et-tx small { display: none } html.v .et-tx b { font-size: 21px } html.v .etapa { gap: 12px } html.v .etapa .bola { width: 44px; height: 44px }
+html.v .regras { left: 72px; top: 1330px; flex-direction: column; align-items: flex-start; gap: 10px } html.v .regras span { font-size: 19px }
+html.v .nota-sei { width: 420px }
+html.v .troca { min-height: 120px }
+html.v .api-json { font-size: 19px; min-height: 175px } html.v .selo-pessoal { font-size: 20px }

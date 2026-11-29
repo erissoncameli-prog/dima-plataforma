@@ -15,9 +15,10 @@
   const STD = G({ x: 1250, y: 470, w: 1060 }, { x: 540, y: 1022, w: 960, h: 740 })
   const C = Object.fromEntries(L.cenas.map(c => [c.id, c]))
   // numeração dos módulos (01, 02…) segue a ordem da montagem
-  const MODS = L.cenas.map(c => c.id).filter(i => !['gancho', 'marca', 'seguranca', 'fecho'].includes(i))
+  const MODS = L.cenas.map(c => c.id).filter(i => !['pergunta', 'gancho', 'marca', 'seguranca', 'fecho'].includes(i))
   const num = id => MODS.indexOf(id) + 1
   const tl = gsap.timeline({ paused: true })
+  const PROC = []                                  // desenhos procedurais por quadro (texto digitado, luz nos fios): função do tempo
   const palco = document.getElementById('palco'), cenasEl = document.getElementById('cenas')
   const T = n => '../build/telas/' + n + '.png'
   const iniciados = new WeakSet()
@@ -52,6 +53,9 @@
     olho: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     pessoas: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>',
     caixa: '<path d="m21 8-9-5-9 5 9 5z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+    clipe: '<path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/>',
+    seta: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 5 5v6"/>',
     qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h4v4"/>',
   }
   const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`
@@ -118,197 +122,358 @@
     }
   }
   const varredura = document.getElementById('varredura'), flash = document.getElementById('flash')
-  L.cenas.slice(2).forEach(c => ft(varredura, { left: -500, opacity: 1 }, { left: W + 300, opacity: 1, duration: .55, ease: 'power2.inOut' }, c.ini - .38))
+  L.cenas.filter(c => !['pergunta', 'gancho'].includes(c.id) && c !== L.cenas[0]).forEach(c => ft(varredura, { left: -500, opacity: 1 }, { left: W + 300, opacity: 1, duration: .55, ease: 'power2.inOut' }, c.ini - .38))
   iniciados.add(flash)
   function clarao(t, forte = .85) { ft(flash, { opacity: forte }, { opacity: 0, duration: .9, ease: 'power2.out' }, t) }
 
-  // ── 1. GANCHO ───────────────────────────────────────────────────────────────
-  {
-    const c = C.gancho, e = cena('gancho')
-    const g = el(`<div class="gancho">
-      <div class="frase">Cada <em>real</em> investido.</div><div class="frase">Cada <em>entrega.</em></div><div class="frase">Cada <em>resultado.</em></div></div>`, e)
+  // ═══ Cenas (v2: pergunta, esteira dos produtos, e-mail das tarefas, painel público e API) ═══════════════
+
+  // ── 0. PERGUNTA: o caos de planilhas ───────────────────────────────────────
+  if (C.pergunta) {
+    const c = C.pergunta, e = cena('pergunta'), prox = L.cenas[1]
     tl.set(e, { opacity: 1 }, 0)
-    const fr = [...g.querySelectorAll('.frase')], ts = [wt('gancho', 'cada', 0), wt('gancho', 'cada', 1), wt('gancho', 'cada', 2)]
+    const cel = (v, k) => `<td${/REF/.test(v) ? ' class="ref"' : k ? ' class="tot"' : ''}>${v}</td>`
+    const grade = (seed, tot) => {
+      let s = seed, r = () => (s = (s * 16807) % 2147483647) / 2147483647, h = ''
+      for (let i = 0; i < 6; i++) h += '<tr>' + [0, 1, 2, 3].map(j => cel(i === 2 && j === seed % 4 ? '#REF!' : (r() * 90000 + 800).toLocaleString('pt-BR', { maximumFractionDigits: 0 }))).join('') + '</tr>'
+      return h + `<tr>${cel('TOTAL', 1)}${cel('')}${cel('')}${cel(tot, 1)}</tr>`
+    }
+    const JAN = [
+      ['orcamento_final_v3.xlsx', ['Plan1', 'Orçamento (2)', 'NÃO MEXER'], 'R$ 1.284.330', G([120, 90, -7], [40, 250, -6])],
+      ['contratos_ATUALIZADO(2).xlsx', ['Contratos', 'Cópia de Contratos'], 'R$ 1.291.870', G([1240, 120, 6], [520, 380, 5])],
+      ['produtos_FINAL_revisado.xlsx', ['Entregas', 'Pagos?', 'Plan3'], 'R$ 312.400', G([660, 330, -3], [140, 760, -3])],
+      ['saldo_atividades_NOVO.xlsx', ['Saldo', 'Saldo (antigo)'], '#REF!', G([1330, 560, 4], [560, 1080, 4])],
+      ['orcamento_final_v3 - Cópia.xlsx', ['Plan1', 'Orçamento (2)'], 'R$ 1.279.990', G([240, 600, 5], [60, 1300, 6])],
+    ]
+    const jans = JAN.map(([nome, abas, tot, [x, y, r]], i) => el(`<div class="planilha" style="left:${x}px;top:${y}px;transform:rotate(${r}deg)">
+      <div class="pl-bar"><span class="pl-ic">X</span>${nome}</div><div class="pl-abas">${abas.map((a, k) => `<span${k ? '' : ' class="on"'}>${a}</span>`).join('')}</div>
+      <table>${grade(i + 3, tot)}</table></div>`, e))
+    const mail = el(`<div class="pl-mail" style="${G('left:760px;top:40px', 'left:150px;top:600px')}"><b>RE: RE: ENC: planilha atualizada</b>
+      <span>Para: equipe do projeto (14) · Anexos: 3</span><p>Pessoal, segue a versão certa (acho). Desconsiderem a anterior.</p></div>`, e)
+    const veu = el('<div class="pl-veu"></div>', e)
+    const pal = c.palavras.map(p => p.w)
+    const q = el(`<div class="pergunta">${pal.map(w => `<span${/planilhas|resta/i.test(w) ? ' class="em"' : ''}>${w}</span>`).join(' ')}</div>`, e)
+    const ws = [...q.children]
+    const tJ = (i) => c.ini + .15 + i * Math.max(.18, (c.voz - c.ini + .9) / 6)
+    jans.forEach((j, i) => {
+      ft(j, { opacity: 0, scale: .7, y: 120, rotationX: 30 }, { opacity: 1, scale: 1, y: 0, rotationX: 0, duration: .6, ease: 'back.out(1.6)' }, tJ(i))
+      tl.to(j, { x: (i % 2 ? -1 : 1) * 26, y: -18, duration: prox.ini - tJ(i) - .6, ease: 'sine.inOut' }, tJ(i) + .6)
+    })
+    ft(mail, { opacity: 0, x: 160 }, { opacity: 1, x: 0, duration: .55, ease: 'expo.out' }, tJ(5))
+    ft(veu, { opacity: 0 }, { opacity: 1, duration: .8 }, c.voz - .2)
+    ws.forEach((w, i) => ft(w, { opacity: 0, y: 26, filter: 'blur(8px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: .35, ease: 'power3.out' }, c.palavras[i].ini - .05))
+    // os dois totais que não batem piscam em vermelho na palavra "resta"
+    const tots = [jans[0], jans[1]].map(j => j.querySelectorAll('.tot')[1])
+    tots.forEach(t => { iniciados.add(t); for (let k = 0; k < 3; k++) ft(t, { boxShadow: 'inset 0 0 0 3px rgba(255,90,90,1)' }, { boxShadow: 'inset 0 0 0 3px rgba(255,90,90,0)', duration: .5 }, wt('pergunta', 'resta') + k * .5) })
+    // resposta: o caos se desfaz num brilho verde
+    const brilho = el('<div class="brilho-verde"></div>', palco)
+    ft(brilho, { opacity: 0, scale: .3 }, { opacity: 1, scale: 1.4, duration: .45, ease: 'power2.out' }, prox.ini - .25)
+    tl.to(brilho, { opacity: 0, scale: 2.2, duration: .9, ease: 'power2.in' }, prox.ini + .2)
+    tl.to([...jans, mail], { scale: .15, x: 0, y: 0, left: W / 2 - 200, top: H / 2 - 120, rotation: 0, opacity: 0, filter: 'blur(14px)', duration: .6, ease: 'power3.in', stagger: .03 }, prox.ini - .45)
+    tl.to(q, { scale: 1.2, opacity: 0, filter: 'blur(16px)', duration: .4, ease: 'power2.in' }, prox.ini - .3)
+    tl.to(veu, { opacity: 0, duration: .4 }, prox.ini - .2)
+    tl.set(e, { opacity: 0 }, prox.ini + .3)
+  }
+
+  // ── 1. GANCHO ───────────────────────────────────────────────────────────────
+  if (C.gancho) {
+    const c = C.gancho, e = cena('gancho'), prox = L.cenas[L.cenas.indexOf(c) + 1]
+    const g = el(`<div class="gancho">
+      <div class="frase">Cada <em>real</em> investido.</div><div class="frase">Cada <em>entrega.</em></div><div class="frase">Cada <em>resultado.</em></div>
+      <div class="frase so">Em um <em>só lugar.</em></div></div>`, e)
+    tl.set(e, { opacity: 1 }, C.pergunta ? c.ini - .1 : 0)
+    const fr = [...g.querySelectorAll('.frase')], ts = [wt('gancho', 'cada', 0), wt('gancho', 'cada', 1), wt('gancho', 'cada', 2), wt('gancho', 'em')]
     fr.forEach((f, i) => ft(f, { opacity: 0, scale: 1.35, filter: 'blur(18px)', y: 30 }, { opacity: 1, scale: 1, filter: 'blur(0px)', y: 0, duration: .55, ease: 'expo.out' }, ts[i] - .08))
-    tl.to(fr[0], { opacity: .4, duration: .4 }, ts[1]); tl.to(fr[1], { opacity: .4, duration: .4 }, ts[2])
+    tl.to(fr[0], { opacity: .4, duration: .4 }, ts[1]); tl.to(fr[1], { opacity: .4, duration: .4 }, ts[2]); tl.to(fr[2], { opacity: .4, duration: .4 }, ts[3])
     tl.to(fr, { opacity: 1, duration: .3 }, c.fim_voz + .1)
-    tl.to(g, { scale: 1.25, opacity: 0, filter: 'blur(20px)', duration: .45, ease: 'power2.in' }, L.cenas[1].ini - .3)
-    if (!C.marca) clarao(L.cenas[1].ini, .55)          // sem a cena da marca, o impacto da trilha cai na 1ª tela
+    tl.to(g, { scale: 1.25, opacity: 0, filter: 'blur(20px)', duration: .45, ease: 'power2.in' }, prox.ini - .3)
+    tl.set(e, { opacity: 0 }, prox.ini + .2)
+    if (!C.marca) clarao(prox.ini, .55)
   }
 
   // ── 2. MARCA ────────────────────────────────────────────────────────────────
   if (C.marca) {
     const c = C.marca, e = cena('marca')
-    const imgs = ['dashboard-financiadores', 'tdrs', 'mapa', 'matriz', 'contratos', 'remanejamentos-pedido', 'patrimonio', 'auditoria', 'relatorios-m1', 'atividades', 'dashboard-tarefas', 'financeiro']
+    const imgs = ['dashboard-financiadores', 'prod-leitura', 'mapa-mon', 'tarefa-email-coment', 'tdr-doc', 'dashboard-operacional', 'prod-conf', 'auditoria-chat', 'matriz', 'remanejamentos-pedido', 'tarefas-presencas', 'contratos']
     if (V) imgs.push(...imgs.slice(0, 6))
-    const mov = el('<div style="position:absolute;inset:0"></div>', e)                     // deriva lenta (camada própria)
+    const mov = el('<div style="position:absolute;inset:0"></div>', e)
     const parede = el(`<div class="parede">${imgs.map(i => `<img src="../build/telas-mini/${i}.jpg">`).join('')}</div>`, mov)
     el('<div class="parede-veu"></div>', e)
-    const mc = el(`<div class="marca-centro"><img src="../../assets/logo-resiliencia.png" alt="">
+    const mc = el(`<div class="marca-centro"><img class="icone" src="../../assets/marca/icone.svg" alt="">
       <div class="marca-nome">${'Plataforma Inteligente de Gestão de Projetos'.split(' ').map(w => `<span>${w}</span>`).join(' ')}</div>
       <div class="marca-sub">SEMA/AC · Fundo Brasil-ONU · <b>UNESCO</b> · Projeto 218BRA2001</div></div>`, e)
     tl.set(e, { opacity: 1 }, c.ini - .05)
     clarao(c.ini, 1)
     ft(parede, { opacity: 0, y: 300, scale: 1.15 }, { opacity: .95, y: 0, scale: 1, duration: 2, ease: 'expo.out' }, c.ini)
     ft(mov, { x: 0, y: 0 }, { x: 120, y: -260, duration: c.fim - c.ini, ease: 'none' }, c.ini)
-    ft(mc.querySelector('img'), { opacity: 0, scale: .6, filter: 'blur(14px)' }, { opacity: 1, scale: 1, filter: 'blur(0px)', duration: .9, ease: 'back.out(1.6)' }, c.ini + .15)
+    ft(mc.querySelector('img'), { opacity: 0, scale: .6, rotation: -8, filter: 'blur(14px)' }, { opacity: 1, scale: 1, rotation: 0, filter: 'blur(0px)', duration: .9, ease: 'back.out(1.6)' }, c.ini + .15)
     const ws = [...mc.querySelectorAll('.marca-nome span')]
     ws.forEach((w, i) => ft(w, { opacity: 0, y: 40, rotationX: -70 }, { opacity: 1, y: 0, rotationX: 0, duration: .55, ease: 'expo.out' }, Math.max(c.ini + .5, wt('marca', 'plataforma') - .15) + i * .09))
-    ft(mc.querySelector('.marca-sub'), { opacity: 0, letterSpacing: '.3em' }, { opacity: 1, letterSpacing: '.08em', duration: 1, ease: 'power3.out' }, wt('marca', 'tudo') - .2)
+    ft(mc.querySelector('.marca-sub'), { opacity: 0, letterSpacing: '.3em' }, { opacity: 1, letterSpacing: '.08em', duration: 1, ease: 'power3.out' }, c.fim_voz - .3)
     janela(e, 'marca', 'nenhuma')
+  }
+
+  // troca de tela no mesmo lugar: a nova chega em 3D, a anterior sai desfocada
+  function trocaTela(ant, nova, t, ry = -14) {
+    if (V) ry *= .45
+    ft(nova.d, { opacity: 0, x: G(140, 60), z: -260, rotationY: ry - 18, filter: 'blur(10px)' }, { opacity: 1, x: 0, z: 0, rotationY: ry, filter: 'blur(0px)', duration: .8, ease: 'expo.out' }, t - .1)
+    if (ant) { tl.to(ant.d, { opacity: 0, x: G(-120, -40), filter: 'blur(10px)', duration: .45, ease: 'power2.in' }, t - .15) }
   }
 
   // ── 3. VISÃO GERAL ──────────────────────────────────────────────────────────
   if (C.visao) {
     const id = 'visao', c = C[id], e = cena(id); janela(e, id)
-    const E = esquerda(e, { n: num(id), kicker: 'Visão Geral', titulo: 'O orçamento<br><em>em tempo real</em>', chips: [{ tx: 'Pago', ic: 'moeda' }, { tx: 'Comprometido', ic: 'lista' }, { tx: 'Livre para usar', ic: 'check' }] })
-    const t = tela(e, { img: 'dashboard-financiadores', ...STD, url: 'Visão Geral · Financiadores',
-      hl: [{ x: .168, y: .125, w: .27, h: .148 }, { x: .446, y: .125, w: .535, h: .148 }, { x: .168, y: .424, w: .27, h: .405 }] })
-    entradaTela(t, c.ini, c.fim); entradaEsq(E, c.ini, [wt(id, 'pago'), wt(id, 'comprometido'), wt(id, 'livre')])
-    camera(t, [{ s: 1, x: .5, y: .5 }, { t: c.voz + .7, s: 1.8, x: .31, y: .21 }, { t: wt(id, 'pago') - .2, s: 1.7, x: .7, y: .21 }, { t: wt(id, 'livre') - .1, s: 1.45, x: .45, y: .6, d: 1.3 }])
-    realce(t, 0, c.voz + 1.4, wt(id, 'pago') - .2); realce(t, 1, wt(id, 'pago') + .5, wt(id, 'livre') - .2); realce(t, 2, wt(id, 'livre') + .9, c.fim - .5)
+    const E = esquerda(e, { n: num(id), kicker: 'Visão Geral', titulo: 'Cada gráfico,<br><em>uma pergunta</em>', chips: [{ tx: 'Ritmo da execução', ic: 'relogio' }, { tx: 'Onde as contratações param', ic: 'lista' }, { tx: 'O que vence no mês', ic: 'alvo' }] })
+    const t = tela(e, { img: 'dashboard-financiadores', ...STD, url: 'Visão Geral · Financiadores' })
+    const t2 = tela(e, { img: 'dashboard-operacional', ...STD, url: 'Visão Geral · Gestão operacional' })
+    const t3 = tela(e, { img: 'dashboard-execucao', ...STD, url: 'Visão Geral · Execução financeira' })
+    entradaTela(t, c.ini, c.fim); entradaEsq(E, c.ini, [wt(id, 'ritmo'), wt(id, 'contratacoes'), wt(id, 'vence')])
+    gsap.set([t2.d, t3.d], { opacity: 0 })
+    trocaTela(t, t2, wt(id, 'contratacoes')); trocaTela(t2, t3, wt(id, 'vence'))
+    camera(t, [{ s: 1.1, x: .5, y: .3 }, { t: c.voz + .5, s: 1.5, x: .5, y: .22, d: 1.4 }])
+    camera(t2, [{ s: 1.25, x: .5, y: .25 }, { t: wt(id, 'contratacoes') + .4, s: 1.6, x: .42, y: .26, d: 1.2 }])
+    camera(t3, [{ s: 1.25, x: .5, y: .2 }, { t: wt(id, 'vence') + .3, s: 1.5, x: .55, y: .45, d: 1.2 }])
   }
 
-  // ── 4. MINHAS TAREFAS ───────────────────────────────────────────────────────
-  if (C.tarefas) {
-    const id = 'tarefas', c = C[id], e = cena(id); janela(e, id)
-    const E = esquerda(e, { n: num(id), kicker: 'Minhas tarefas', titulo: 'O dia começa<br><em>organizado</em>', chips: [{ tx: 'Avaliações pendentes', ic: 'doc' }, { tx: 'Prazos', ic: 'relogio' }, { tx: 'Editais publicados', ic: 'lista' }] })
-    const t = tela(e, { img: 'dashboard-tarefas', ...STD, url: 'Visão Geral · Minhas tarefas', ry: -10,
-      hl: [{ x: .17, y: .605, w: .4, h: .36 }, { x: .58, y: .605, w: .4, h: .16 }, { x: .17, y: .257, w: .81, h: .317 }] })
-    entradaTela(t, c.ini, c.fim, -10, -5); entradaEsq(E, c.ini, [wt(id, 'avaliacoes'), wt(id, 'prazos'), wt(id, 'editais')])
-    camera(t, [{ s: 1.25, x: .55, y: .2 }, { t: wt(id, 'avaliacoes') - .3, s: 1.75, x: .37, y: .78 }, { t: wt(id, 'prazos') - .2, s: 1.75, x: .78, y: .7 }, { t: wt(id, 'editais') - .2, s: 1.45, x: .58, y: .42 }])
-    realce(t, 0, wt(id, 'avaliacoes') + .5, wt(id, 'prazos') - .2); realce(t, 1, wt(id, 'prazos') + .5, wt(id, 'editais') - .2); realce(t, 2, wt(id, 'editais') + .7, c.fim - .5)
-  }
-
-  // ── 5. TDRs ─────────────────────────────────────────────────────────────────
+  // ── 4. TDR — documento ──────────────────────────────────────────────────────
   if (C.tdrs) {
     const id = 'tdrs', c = C[id], e = cena(id); janela(e, id)
-    const E = esquerda(e, { n: num(id), kicker: 'TDRs e licitação', titulo: 'Do termo de referência<br><em>à contratação</em>' })
-    const FS = ['Elaboração', 'Revisão', 'UNESCO', 'Licitação', 'Contratado']
-    E.box.innerHTML = `<div class="fases">${FS.map((f, i) => `<div class="fase">${f}</div>${i < FS.length - 1 ? '<span class="seta">›</span>' : ''}</div>`).join('')}`
-    E.box.style.flexDirection = 'row'
-    const fases = [...E.box.querySelectorAll('.fase')]
-    const t = tela(e, { img: 'tdrs', ...STD, url: 'TDRs · Termos de Referência' })
-    entradaTela(t, c.ini, c.fim); entradaEsq(E, c.ini, [])
-    ft(E.box, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: .5 }, c.voz + .3)
-    const t0 = wt(id, 'cada'), t1 = wt(id, 'rodadas')
-    fases.forEach((f, i) => { ft(f, { opacity: .35, background: 'rgba(16,34,24,.62)' }, { opacity: 1, background: 'rgba(198,243,107,.22)', duration: .3 }, t0 + i * (t1 - t0) / 5) })
-    camera(t, [{ s: 1, x: .5, y: .5 }, { t: c.voz + .4, s: 1.55, x: .55, y: .13 }, { t: wt(id, 'fase') - .2, s: 1.7, x: .6, y: .48 }, { t: wt(id, 'licitacao') - .2, s: 1.55, x: .6, y: .8, d: 1.4 }])
-    realce(t, 0, wt(id, 'fase') + .6, wt(id, 'licitacao') - .3)
+    const E = esquerda(e, { n: num(id), kicker: 'Termo de referência', titulo: 'Escrito na<br><em>plataforma</em>', chips: [{ tx: 'Modelo oficial PF e PJ', ic: 'doc' }, { tx: 'Revisões, propostas e comentários', ic: 'hist' }, { tx: 'Fase só muda com senha', ic: 'chave' }] })
+    const t = tela(e, { img: 'tdr-doc', ...STD, url: 'TDRs · 2.1.2-001 · Documento', hl: [{ x: .175, y: .405, w: .63, h: .08 }, { x: .175, y: .69, w: .63, h: .17 }] })
+    entradaTela(t, c.ini, c.fim); entradaEsq(E, c.ini, [wt(id, 'modelo'), wt(id, 'revisao'), c.fim_voz - .2])
+    camera(t, [{ s: 1.1, x: .45, y: .4 }, { t: wt(id, 'modelo') - .2, s: 1.55, x: .45, y: .5, d: 1.2 }, { t: wt(id, 'revisao') - .3, s: 1.6, x: .45, y: .74, d: 1.1 }])
+    realce(t, 0, wt(id, 'modelo') + .5, wt(id, 'revisao') - .3); realce(t, 1, wt(id, 'revisao') + .6, c.fim - .4)
   }
 
-  // ── 6. CONTRATOS + FINANCEIRO ──────────────────────────────────────────────
+  // ── 5. CONTRATOS + REMANEJAMENTO ───────────────────────────────────────────
   if (C.contratos) {
     const id = 'contratos', c = C[id], e = cena(id); janela(e, id)
-    const E = esquerda(e, { n: num(id), kicker: 'Contratos e Financeiro', titulo: 'Tudo conectado,<br><em>com rastro</em>', chips: [{ tx: 'Contratos', ic: 'doc' }, { tx: 'Produtos entregues', ic: 'caixa' }, { tx: 'Pagamentos com senha', ic: 'cadeado' }] })
-    const t = tela(e, { img: 'contratos', ...G({ x: 1190, y: 420, w: 980 }, { x: 520, y: 880, w: 900, h: 520 }), url: 'Contratos', ry: -12 })
-    const t2 = tela(e, { img: 'financeiro', ...G({ x: 1480, y: 650, w: 680 }, { x: 610, y: 1170, w: 700, h: 400 }), url: 'Execução Financeira', ry: -16 })
-    entradaTela(t, c.ini, c.fim, -12, -6); entradaEsq(E, c.ini, [wt(id, 'contratos'), wt(id, 'produtos'), wt(id, 'pagamentos')])
-    ft(t2.d, { opacity: 0, x: 260, z: -300, rotationY: -36 }, { opacity: 1, x: 0, z: G(120, 60), rotationY: G(-16, -7), duration: 1, ease: 'expo.out' }, wt(id, 'pagamentos') - .1)
-    camera(t, [{ s: 1, x: .5, y: .5 }, { t: c.voz + .3, s: 1.5, x: .55, y: .4, d: 1.6 }])
-    camera(t2, [{ s: 1.3, x: .55, y: .2 }, { t: wt(id, 'rastro') - .3, s: 1.6, x: .6, y: .45, d: 1.4 }])
-  }
-
-  // ── 7. REMANEJAMENTO ───────────────────────────────────────────────────────
-  if (C.remanej) {
-    const id = 'remanej', c = C[id], e = cena(id); janela(e, id)
-    const E = esquerda(e, { n: num(id), kicker: 'Remanejamento', titulo: 'Assinaturas<br><em>em cadeia</em>', chips: [{ tx: 'Senha confirmada no servidor', ic: 'chave' }, { tx: 'Histórico que não se apaga', ic: 'hist' }] })
+    const E = esquerda(e, { n: num(id), kicker: 'Contratos e remanejamento', titulo: 'Tudo conectado,<br><em>com rastro</em>', chips: [{ tx: 'Contratos e pagamentos', ic: 'doc' }, { tx: 'Cadeia de assinaturas', ic: 'pessoas' }, { tx: 'Senha confirmada no servidor', ic: 'chave' }] })
     const hash = el(`<div class="hash"><span>SHA-256 · </span><span class="hx"></span></div>`, E.e)
-    const t = tela(e, { img: 'remanejamentos-pedido', ...STD, url: 'Remanejamento · REM-2026-007',
-      hl: [{ x: .497, y: .295, w: .235, h: .265 }, { x: .205, y: .757, w: .59, h: .04 }] })
-    entradaTela(t, c.ini, c.fim); entradaEsq(E, c.ini, [wt(id, 'senha'), wt(id, 'documento')])
-    camera(t, [{ s: 1.15, x: .5, y: .45 }, { t: wt(id, 'cadeia') - .3, s: 1.9, x: .62, y: .42 }, { t: wt(id, 'impressao') - .4, s: 1.6, x: .5, y: .74, d: 1.2 }])
-    realce(t, 0, wt(id, 'cadeia') + .55, wt(id, 'impressao') - .4); realce(t, 1, wt(id, 'impressao') + .7, c.fim - .4)
-    const hx = hash.querySelector('.hx'), H = '9c1e4b7a02d6f35e8a41c7b9d0e2f6a13b58c94e7d21a0f6c3b8e5d47a92f1c0'
-    ft(hash, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: .4 }, wt(id, 'impressao') - .2)
-    const st = { n: 0 }; tl.to(st, { n: 44, duration: 1.6, ease: 'none', onUpdate: () => { hx.textContent = H.slice(0, Math.round(st.n)) } }, wt(id, 'impressao'))
-    window.__hash = () => { hx.textContent = H.slice(0, Math.round(st.n)) }
+    const t = tela(e, { img: 'contratos', ...G({ x: 1190, y: 420, w: 980 }, { x: 520, y: 880, w: 900, h: 520 }), url: 'Contratos', ry: -12 })
+    const t2 = tela(e, { img: 'remanejamentos-pedido', ...G({ x: 1420, y: 600, w: 820 }, { x: 600, y: 1170, w: 760, h: 440 }), url: 'Remanejamento · REM-2026-007', ry: -16 })
+    entradaTela(t, c.ini, c.fim, -12, -6); entradaEsq(E, c.ini, [wt(id, 'contratos'), wt(id, 'cadeia'), wt(id, 'senha')])
+    ft(t2.d, { opacity: 0, x: 260, z: -300, rotationY: -36 }, { opacity: 1, x: 0, z: G(120, 60), rotationY: G(-16, -7), duration: 1, ease: 'expo.out' }, wt(id, 'remanejar') - .1)
+    camera(t, [{ s: 1, x: .5, y: .5 }, { t: c.voz + .3, s: 1.5, x: .55, y: .4, d: 1.6 }])
+    camera(t2, [{ s: 1.4, x: .6, y: .4 }, { t: wt(id, 'cadeia') - .2, s: 1.8, x: .62, y: .42, d: 1.2 }])
+    const hx = hash.querySelector('.hx'), HX = '9c1e4b7a02d6f35e8a41c7b9d0e2f6a13b58c94e7d21a0f6c3b8e5d47a92f1c0'
+    ft(hash, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: .4 }, wt(id, 'senha') - .2)
+    const st = { n: 0 }; tl.to(st, { n: 44, duration: 1.4, ease: 'none' }, wt(id, 'senha'))
+    PROC.push(() => { hx.textContent = HX.slice(0, Math.round(st.n)) })
   }
 
-  // ── 8. MATRIZ ───────────────────────────────────────────────────────────────
-  if (C.matriz) {
-    const id = 'matriz', c = C[id], e = cena(id); janela(e, id)
-    const E = esquerda(e, { n: num(id), kicker: 'Matriz de Resultados', titulo: 'Cada entrega<br><em>conta para a meta</em>' })
-    const ODS = [[1, '#E5243B', 'Erradicação da pobreza'], [4, '#C5192D', 'Educação de qualidade'], [5, '#FF3A21', 'Igualdade de gênero'], [8, '#A21942', 'Trabalho decente'],
-      [13, '#3F7E44', 'Ação climática'], [15, '#56C02B', 'Vida terrestre'], [17, '#19486A', 'Parcerias'], [18, '#7B3110', 'Igualdade étnico-racial']]
-    E.box.innerHTML = `<div class="ods">${ODS.map(o => `<div style="background:${o[1]}">${o[0]}<small>${o[2]}</small></div>`).join('')}</div>`
-    const t = tela(e, { img: 'matriz', ...STD, url: 'Matriz de Resultados', hl: [{ x: .17, y: .065, w: .81, h: .1 }] })
-    entradaTela(t, c.ini, c.fim); entradaEsq(E, c.ini, [])
-    E.box.querySelectorAll('.ods div').forEach((d, i) => ft(d, { opacity: 0, scale: .4, rotation: -12 }, { opacity: 1, scale: 1, rotation: 0, duration: .45, ease: 'back.out(2.2)' }, wt(id, 'objetivos') - .2 + i * .07))
-    camera(t, [{ s: 1, x: .5, y: .5 }, { t: c.voz + .3, s: 1.5, x: .55, y: .12 }, { t: wt(id, 'objetivos') - .2, s: 1.45, x: .55, y: .62, d: 1.5 }])
-    realce(t, 0, c.voz + .9, wt(id, 'objetivos') - .3)
+  // ── 6. PRODUTOS — esteira com travas ───────────────────────────────────────
+  if (C.produtos) {
+    const id = 'produtos', c = C[id], e = cena(id); janela(e, id)
+    const CURTA = !C.marca                                     // corte de 30 s: frase curta, sem a ficha
+    const ET = [['Ficha do produto', 'a IA propõe, o responsável confirma', 'ficha'], ['Triagem no envio', 'barra vazio, ilegível ou repetido', 'triagem'],
+      ['Leitura item a item', 'mostra o trecho que comprova', 'leitura'], ['Nota técnica e senha', 'quem decide é quem avalia', 'nota'],
+      ['Conferência da coordenação', 'Matriz de Resultados e gênero', 'coordenacao']].filter(x => !(CURTA && x[2] === 'coordenacao'))
+    const tE = ET.map(x => CURTA && x[2] === 'ficha' ? c.voz + 1.2 : wt(id, x[2]))
+    const E = esquerda(e, { n: num(id), kicker: 'Produtos entregues', titulo: 'Nenhuma entrega<br><em>avança sem conferir</em>' })
+    E.box.innerHTML = `<div class="trilho"><i class="trilho-linha"><b></b></i>${ET.map((x, i) => `<div class="etapa"><span class="bola"><span class="cad">${ic('cadeado')}</span><span class="ok">${ic('check')}</span></span>
+      <span class="et-tx"><b>${x[0]}</b><small>${x[1]}</small></span></div>`).join('')}
+      <div class="etapa fim"><span class="bola">${ic('moeda')}</span><span class="et-tx"><b>A pagar · e-mail à UNESCO</b><small>só depois de todas as travas</small></span></div></div>`
+    const etapas = [...E.box.querySelectorAll('.etapa')], linha = E.box.querySelector('.trilho-linha b')
+    ft(E.k, { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: .6, ease: 'power3.out' }, c.ini + .1)
+    ft(E.t, { opacity: 0, y: 34, filter: 'blur(10px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: .8, ease: 'power3.out' }, c.ini + .22)
+    etapas.forEach((et, i) => ft(et, { opacity: 0, x: -30 }, { opacity: .38, x: 0, duration: .4, ease: 'power2.out' }, c.ini + .6 + i * .07))
+    const tFim = CURTA ? c.fim_voz - .3 : wt(id, 'pagamento')
+    ;[...tE, tFim].forEach((t, i) => {
+      const et = etapas[i]
+      tl.to(et, { opacity: 1, duration: .3 }, t - .1)
+      et.classList.add('ativa-' + i)
+      const cad = et.querySelector('.cad'), ok = et.querySelector('.ok'), bola = et.querySelector('.bola')
+      ft(bola, { scale: 1, boxShadow: '0 0 0 0 rgba(198,243,107,0)' }, { scale: 1.18, boxShadow: '0 0 0 10px rgba(198,243,107,.18)', duration: .25, ease: 'power2.out' }, t - .1)
+      tl.to(bola, { scale: 1, boxShadow: '0 0 0 0 rgba(198,243,107,0)', duration: .4 }, t + .2)
+      if (cad) { ft(cad, { opacity: 1, scale: 1 }, { opacity: 0, scale: .5, duration: .25 }, t + .05); ft(ok, { opacity: 0, scale: .5 }, { opacity: 1, scale: 1, duration: .3, ease: 'back.out(2.4)' }, t + .15) }
+      ft(et.querySelector('.bola'), { background: 'rgba(16,34,24,.9)', borderColor: 'rgba(198,243,107,.22)' }, { background: 'rgba(198,243,107,.24)', borderColor: 'rgba(198,243,107,.9)', duration: .3 }, t)
+    })
+    const nTot = tE.length
+    ft(linha, { scaleY: 0 }, { scaleY: 1 / nTot, duration: .4 }, tE[0])
+    tE.slice(1).forEach((t, i) => tl.to(linha, { scaleY: (i + 2) / nTot, duration: .4 }, t))
+    tl.to(linha, { scaleY: 1, duration: .4 }, tFim)
+    // telas: ficha → triagem → leitura → conferência
+    const TL = CURTA ? [['prod-triagem', 'Produtos · Registrar entrega', null], ['prod-leitura', 'Produtos · Leitura da entrega', 'leitura']]
+      : [['prod-ficha', 'Produtos · Ficha do produto', null], ['prod-triagem', 'Produtos · Registrar entrega', 'triagem'], ['prod-leitura', 'Produtos · Leitura da entrega', 'leitura'], ['prod-conf', 'Produtos · Conferência de gênero', 'coordenacao']]
+    const CAM = { 'prod-ficha': [{ s: 1.25, x: .45, y: .32 }, { s: 1.6, x: .42, y: .45 }], 'prod-triagem': [{ s: 1.2, x: .45, y: .55 }, { s: 1.6, x: .38, y: .7 }],
+      'prod-leitura': [{ s: 1.3, x: .7, y: .3 }, { s: 1.95, x: .83, y: .45 }], 'prod-conf': [{ s: 1.25, x: .55, y: .3 }, { s: 1.65, x: .55, y: .4 }] }
+    let ant = null
+    TL.forEach(([img, url, palavra], i) => {
+      const t = tela(e, { img, ...STD, url })
+      const t0 = palavra ? wt(id, palavra) : c.ini
+      if (!ant) entradaTela(t, c.ini, c.fim); else { gsap.set(t.d, { opacity: 0 }); trocaTela(ant, t, t0) }
+      const prox = TL[i + 1] ? wt(id, TL[i + 1][2]) : c.fim
+      camera(t, [CAM[img][0], { t: t0 + .5, ...CAM[img][1], d: Math.min(2.2, Math.max(.8, prox - t0 - 1)) }])
+      ant = t
+    })
+    // nota técnica conferida + senha (cartão sobre a leitura)
+    const NT = ['Assinatura eletrônica do SEI', 'Código verificador e CRC', 'Número do contrato e do produto', 'Assinada há menos de 60 dias']
+    const nota = el(`<div class="nota-sei" style="${G('left:1290px;top:300px', 'left:330px;top:760px')}"><div class="ns-t">${ic('doc')}Nota técnica do SEI</div>
+      ${NT.map(x => `<div class="ns-l"><span>${ic('check')}</span>${x}</div>`).join('')}
+      <div class="ns-senha">${ic('chave')}<span class="ns-campo">${'<i>•</i>'.repeat(9)}</span></div><div class="ns-ok">Senha confirmada no servidor</div></div>`, e)
+    const tN = wt(id, 'nota'), tSai = CURTA ? c.fim : wt(id, 'coordenacao') - .2
+    ft(nota, { opacity: 0, y: 40, scale: .92 }, { opacity: 1, y: 0, scale: 1, duration: .5, ease: 'back.out(1.6)' }, tN - .2)
+    nota.querySelectorAll('.ns-l').forEach((l, i) => ft(l, { opacity: .25 }, { opacity: 1, duration: .2 }, tN + .15 + i * .2))
+    nota.querySelectorAll('.ns-campo i').forEach((d, i) => ft(d, { opacity: 0 }, { opacity: 1, duration: .05 }, wt(id, 'senha') + i * .06))
+    ft(nota.querySelector('.ns-ok'), { opacity: 0 }, { opacity: 1, duration: .3 }, wt(id, 'senha') + .7)
+    tl.to(nota, { opacity: 0, y: -30, duration: .35 }, tSai)
+    // regras ditas em tela
+    if (!CURTA) {
+      const reg = el(`<div class="regras"><span>${ic('cadeado')}O fornecedor registra e nunca avalia</span><span>${ic('cadeado')}Contrato com produto em conferência não encerra</span></div>`, e)
+      ;[...reg.children].forEach((r, i) => ft(r, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: .45, ease: 'back.out(1.8)' }, [wt(id, 'decide'), wt(id, 'gênero') + .2][i]))
+    }
   }
 
-  // ── 9. MAPA ─────────────────────────────────────────────────────────────────
+  // ── 7. TAREFAS — o e-mail vira comentário ──────────────────────────────────
+  if (C.tarefas) {
+    const id = 'tarefas', c = C[id], e = cena(id); janela(e, id)
+    const CURTA = !C.marca
+    const E = esquerda(e, { n: num(id), kicker: 'Painel de Tarefas', titulo: 'O e&#8209;mail vira<br><em>comentário</em>',
+      chips: CURTA ? [{ tx: 'Aviso por e-mail', ic: 'mail' }, { tx: 'Resposta com anexos', ic: 'clipe' }]
+        : [{ tx: 'Aviso por e-mail', ic: 'mail' }, { tx: 'Resposta com anexos', ic: 'clipe' }, { tx: 'Até do fornecedor', ic: 'pessoas' }, { tx: 'Agenda e presença por QR', ic: 'qr' }] })
+    const t = tela(e, { img: 'tarefa-email-coment', ...STD, url: 'Tarefas · TR-040', hl: [{ x: .505, y: .305, w: .335, h: .135 }] })
+    entradaTela(t, c.ini, c.fim)
+    const tc = CURTA ? [wt(id, 'e-mail'), wt(id, 'anexos')] : [wt(id, 'e-mail'), wt(id, 'anexos'), wt(id, 'fornecedor'), wt(id, 'agenda')]
+    entradaEsq(E, c.ini, tc)
+    camera(t, [{ s: 1.15, x: .5, y: .35 }, { t: wt(id, 'respo') + .4, s: 1.75, x: .67, y: .35, d: 1.2 }])
+    // o e-mail do fornecedor entra e pousa na tarefa
+    const mail = el(`<div class="email" style="${G('left:560px;top:600px', 'left:120px;top:1180px')}"><div class="em-cab">${ic('mail')}<b>Re: Subtarefa — Enviar o mapa corrigido</b></div>
+      <div class="em-de">De: Geoterra Consultoria Ambiental</div><p>Bom dia! Segue o mapa com a legenda revista e a escala 1:50.000.</p>
+      <div class="em-anexo">${ic('clipe')}mapa_uso_solo_v2.pdf</div><div class="em-env">${ic('seta')}Responder</div></div>`, e)
+    const tR = wt(id, 'respo'), tCom = wt(id, 'comentario')
+    ft(mail, { opacity: 0, x: -200, rotation: -4 }, { opacity: 1, x: 0, rotation: -2, duration: .6, ease: 'expo.out' }, tR - .3)
+    tl.to(mail, { x: G(560, 300), y: G(-260, -200), scale: .3, opacity: 0, rotation: 0, duration: .65, ease: 'power3.in' }, Math.max(tR + .9, tCom - .55))
+    realce(t, 0, tCom + .1, CURTA ? c.fim - .3 : wt(id, 'reunioes') - .3)
+    if (!CURTA) {
+      const t2 = tela(e, { img: 'tarefa-reuniao-qr', ...STD, url: 'Tarefas · Reunião · lista de presença' }); gsap.set(t2.d, { opacity: 0 })
+      trocaTela(t, t2, wt(id, 'reunioes'))
+      camera(t2, [{ s: 1, x: .5, y: .5 }, { t: wt(id, 'presenca') + .2, s: 1.3, x: .5, y: .55, d: 1.4 }])
+      const ics = el(`<div class="ics" style="${G('left:690px;top:110px', 'left:80px;top:640px')}">${ic('relogio')}<span><b>Convite de agenda (.ics)</b><small>atualiza ou cancela sozinho</small></span></div>`, e)
+      ft(ics, { opacity: 0, y: -20, scale: .9 }, { opacity: 1, y: 0, scale: 1, duration: .5, ease: 'back.out(2)' }, wt(id, 'agenda') - .1)
+      const cel = el(`<div class="celular mini" style="${G('left:1560px;top:250px', 'left:690px;top:820px')}"><div class="ilha"></div><div class="tela-cel"><img src="${T('presenca-cel')}"></div></div>`, e)
+      ft(cel, { opacity: 0, y: 160, rotationY: -30 }, { opacity: 1, y: 0, rotationY: -10, duration: .9, ease: 'expo.out' }, wt(id, 'presenca') - .1)
+    }
+  }
+
+  // ── 8. MATRIZ + MAPA ───────────────────────────────────────────────────────
   if (C.mapa) {
     const id = 'mapa', c = C[id], e = cena(id); janela(e, id)
-    const E = esquerda(e, { n: num(id), kicker: 'Mapa Interativo', titulo: 'O projeto<br><em>no território</em>', chips: [{ tx: 'Entregas georreferenciadas', ic: 'alvo' }, { tx: 'Camadas ambientais', ic: 'olho' }] })
-    const P = [[.456, .358], [.51, .34], [.507, .41], [.516, .48], [.449, .527], [.429, .646], [.547, .629], [.494, .714], [.526, .79], [.458, .727], [.387, .418], [.583, .635]]
-    const t = tela(e, { img: 'mapa', ...STD, url: 'Mapa Interativo · APAs', pulsos: P })
-    entradaTela(t, c.ini, c.fim, -12, -6); entradaEsq(E, c.ini, [wt(id, 'territorio') - .2, wt(id, 'onde')])
-    camera(t, [{ s: 1.05, x: .5, y: .5 }, { t: c.voz + .2, s: 2.1, x: .48, y: .55, d: 2.6, ease: 'power2.inOut' }])
-    t.pulsos.forEach((p, i) => {
-      iniciados.add(p)
-      const t0 = c.voz + .6 + i * .12
-      for (let k = 0; k < 3; k++) ft(p, { opacity: .95, scale: .6 }, { opacity: 0, scale: 3.2, duration: 1.1, ease: 'power2.out' }, t0 + k * 1.15)
-    })
+    const E = esquerda(e, { n: num(id), kicker: 'Matriz e Mapa', titulo: 'Resultados<br><em>no território</em>' })
+    const ODS = [[1, '#E5243B', 'Erradicação da pobreza'], [4, '#C5192D', 'Educação de qualidade'], [5, '#FF3A21', 'Igualdade de gênero'], [8, '#A21942', 'Trabalho decente'],
+      [13, '#3F7E44', 'Ação climática'], [15, '#56C02B', 'Vida terrestre'], [17, '#19486A', 'Parcerias'], [18, '#7B3110', 'Igualdade étnico-racial']]
+    const CH = [['Relevo em 3D', 'alvo', 'relevo'], ['Alertas de desmatamento e focos', 'olho', 'alertas'], ['Imóveis do CAR', 'lista', 'imoveis']]
+    E.box.innerHTML = `<div class="troca"><div class="ods">${ODS.map(o => `<div style="background:${o[1]}">${o[0]}<small>${o[2]}</small></div>`).join('')}</div>
+      <div class="chips">${CH.map(x => `<div class="chip"><span class="ic">${ic(x[1])}</span>${x[0]}</div>`).join('')}</div></div>`
+    const odsEl = E.box.querySelector('.ods'), chips = [...E.box.querySelectorAll('.chip')]
+    entradaEsq(E, c.ini, [])
+    E.box.querySelectorAll('.ods div').forEach((d, i) => ft(d, { opacity: 0, scale: .4, rotation: -12 }, { opacity: 1, scale: 1, rotation: 0, duration: .45, ease: 'back.out(2.2)' }, wt(id, 'objetivos') - .2 + i * .07))
+    tl.to(odsEl, { opacity: 0, y: -20, duration: .35 }, wt(id, 'mapa') - .1)
+    chips.forEach((ch, i) => ft(ch, { opacity: 0, x: -30, scale: .9 }, { opacity: 1, x: 0, scale: 1, duration: .5, ease: 'back.out(2)' }, wt(id, CH[i][2])))
+    const t = tela(e, { img: 'matriz', ...STD, url: 'Matriz de Resultados' })
+    const t2 = tela(e, { img: 'mapa-3d', ...STD, url: 'Mapa Interativo · Relevo em 3D' })
+    const t3 = tela(e, { img: 'mapa-mon', ...STD, url: 'Mapa Interativo · Monitoramento' })
+    const t4 = tela(e, { img: 'mapa', ...STD, url: 'Mapa Interativo · Catálogo de camadas' })
+    gsap.set([t2.d, t3.d, t4.d], { opacity: 0 })
+    entradaTela(t, c.ini, c.fim)
+    trocaTela(t, t2, wt(id, 'mapa')); trocaTela(t2, t3, wt(id, 'alertas')); trocaTela(t3, t4, wt(id, 'imoveis'))
+    camera(t, [{ s: 1, x: .5, y: .5 }, { t: c.voz + .3, s: 1.45, x: .55, y: .55, d: 1.6 }])
+    camera(t2, [{ s: 1.1, x: .5, y: .45 }, { t: wt(id, 'relevo'), s: 1.5, x: .45, y: .4, d: 1.4, ease: 'sine.inOut' }])
+    camera(t3, [{ s: 1.1, x: .45, y: .5 }, { t: wt(id, 'alertas') + .3, s: 1.45, x: .4, y: .5, d: 1.2 }])
+    camera(t4, [{ s: 1.2, x: .3, y: .55 }, { t: wt(id, 'imoveis') + .2, s: 1.6, x: .18, y: .62, d: 1 }])
   }
 
-  // ── 10. APP DE CAMPO ───────────────────────────────────────────────────────
+  // ── 9. CAMPO + PATRIMÔNIO ──────────────────────────────────────────────────
   if (C.campo) {
     const id = 'campo', c = C[id], e = cena(id); janela(e, id)
     el(`<div style="position:absolute;inset:0;background:url(${T('mapa')}) 60% 50%/150% no-repeat;opacity:.16;filter:blur(6px) saturate(1.2)"></div>`, e)
     const cel = el(`<div class="celular" style="${G('left:330px;top:90px', 'left:60px;top:560px')}"><div class="ilha"></div><div class="tela-cel"><img src="${T('diag-app')}"></div></div>`, e)
-    const k = el(`<div class="kicker" style="position:absolute;${G('left:880px;top:200px', 'left:72px;top:250px')}"><b>${String(num(id)).padStart(2, '0')}</b><i></i>Diagnóstico Socioambiental</div>`, e)
-    const tit = el(`<div class="titulo" style="position:absolute;${G('left:880px;top:250px;width:900px', 'left:72px;top:300px;width:940px')}">No campo,<br><em>mesmo sem internet</em></div>`, e)
-    const fs = el(`<div class="feats" style="${G('left:880px;top:500px', 'left:466px;top:640px;width:560px')}">
+    const k = el(`<div class="kicker" style="position:absolute;${G('left:880px;top:200px', 'left:72px;top:250px')}"><b>${String(num(id)).padStart(2, '0')}</b><i></i>Campo e Patrimônio</div>`, e)
+    const tit = el(`<div class="titulo" style="position:absolute;${G('left:880px;top:250px;width:900px', 'left:72px;top:300px;width:940px')}">No campo<br><em>e no almoxarifado</em></div>`, e)
+    const fs = el(`<div class="feats" style="${G('left:880px;top:500px;width:560px', 'left:466px;top:620px;width:560px')}">
       <div class="feat"><div class="ic">${ic('semRede')}</div><div><b>Funciona offline</b><span>a ficha é enviada quando o sinal volta</span></div></div>
-      <div class="feat"><div class="ic">${ic('camera')}</div><div><b>Fotos georreferenciadas</b><span>com data, hora e posição GPS</span></div></div>
-      <div class="feat"><div class="ic">${ic('cadeado')}</div><div><b>Privacidade desde a coleta</b><span>identificação separada das respostas</span></div></div></div>`, e)
+      <div class="feat"><div class="ic">${ic('qr')}</div><div><b>Placa com código QR</b><span>ficha, termo e inventário de cada bem</span></div></div></div>`, e)
+    const q = qrcode(0, 'M'); q.addData(location.origin + '/pages/patrimonio.html?bem=PAT-000143'); q.make()
+    const placa = el(`<div class="placa" style="${G('left:1420px;top:430px', 'left:640px;top:960px')}"><div class="top">Patrimônio do projeto</div><div class="qr">${q.createSvgTag({ cellSize: 6, margin: 0, scalable: true })}</div>
+      <div class="num">PAT-000143</div><div class="rod">Adquirido com recurso do projeto</div></div>`, e)
     ft(cel, { opacity: 0, y: 200, rotationY: 30, rotationZ: -6 }, { opacity: 1, y: 0, rotationY: 12, rotationZ: -3, duration: 1.2, ease: 'expo.out' }, c.ini - .1)
     tl.to(cel, { rotationY: 4, rotationZ: 0, y: -16, duration: c.fim - c.ini - 1, ease: 'sine.inOut' }, c.ini + 1.1)
     ft(k, { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: .6 }, c.ini + .15)
     ft(tit, { opacity: 0, y: 34, filter: 'blur(10px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: .8, ease: 'power3.out' }, c.ini + .3)
-    ;[...fs.children].forEach((f, i) => ft(f, { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: .55, ease: 'back.out(1.8)' }, [wt(id, 'internet'), wt(id, 'fotos'), wt(id, 'privacidade')][i] - .1))
+    ;[...fs.children].forEach((f, i) => ft(f, { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: .55, ease: 'back.out(1.8)' }, [wt(id, 'internet'), wt(id, 'placa')][i] - .1))
+    ft(placa, { opacity: 0, rotationY: -80, rotationZ: 10, x: 200, z: 200 }, { opacity: 1, rotationY: -12, rotationZ: 4, x: 0, z: 200, duration: 1.1, ease: 'expo.out' }, wt(id, 'patrimonio') - .15)
+    tl.to(placa, { rotationY: 6, rotationZ: 2, y: -20, duration: Math.max(1, c.fim - wt(id, 'patrimonio') - 1), ease: 'sine.inOut' }, wt(id, 'patrimonio') + 1)
   }
 
-  // ── 11. PATRIMÔNIO ─────────────────────────────────────────────────────────
-  if (C.patrimonio) {
-    const id = 'patrimonio', c = C[id], e = cena(id); janela(e, id)
-    const E = esquerda(e, { n: num(id), kicker: 'Patrimônio', titulo: 'Cada bem<br><em>sob controle</em>', chips: [{ tx: 'Ficha com valor e depreciação', ic: 'doc' }, { tx: 'Termo de responsabilidade', ic: 'pessoas' }, { tx: 'Inventário digital', ic: 'qr' }] })
-    const t = tela(e, { img: 'patrimonio', ...G({ x: 1160, y: 460, w: 980 }, STD), url: 'Patrimônio', ry: -10 })
-    const q = qrcode(0, 'M'); q.addData(location.origin + '/pages/patrimonio.html?bem=PAT-000143'); q.make()
-    const placa = el(`<div class="placa" style="${G('left:1480px;top:440px', 'left:700px;top:1030px')}"><div class="top">Patrimônio do projeto</div><div class="qr">${q.createSvgTag({ cellSize: 6, margin: 0, scalable: true })}</div>
-      <div class="num">PAT-000143</div><div class="rod">Adquirido com recurso do projeto</div></div>`, e)
-    entradaTela(t, c.ini, c.fim, -10, -5); entradaEsq(E, c.ini, [wt(id, 'ficha'), wt(id, 'termo'), wt(id, 'inventario')])
-    ft(placa, { opacity: 0, rotationY: -80, rotationZ: 10, x: 200, z: 200 }, { opacity: 1, rotationY: -12, rotationZ: 4, x: 0, z: 200, duration: 1.1, ease: 'expo.out' }, wt(id, 'placa') - .15)
-    tl.to(placa, { rotationY: 6, rotationZ: 2, y: -20, duration: 3, ease: 'sine.inOut' }, wt(id, 'placa') + 1)
-    camera(t, [{ s: 1, x: .5, y: .5 }, { t: c.voz + .3, s: 1.5, x: .45, y: .18, d: 1.5 }, { t: wt(id, 'inventario') - .4, s: 1.35, x: .55, y: .6, d: 1.3 }])
-  }
-
-  // ── 12. AUDITORIA IA ───────────────────────────────────────────────────────
+  // ── 10. AUDITORIA IA → tarefa ──────────────────────────────────────────────
   if (C.auditoria) {
     const id = 'auditoria', c = C[id], e = cena(id); janela(e, id)
-    const E = esquerda(e, { n: num(id), kicker: 'Auditoria IA', titulo: 'Riscos apontados<br><em>antes do problema</em>' })
+    const E = esquerda(e, { n: num(id), kicker: 'Auditoria IA', titulo: 'A IA aponta.<br><em>Uma pessoa aprova.</em>' })
     E.box.innerHTML = '<div class="sev"><div class="s-c"><b>1</b>crítico</div><div class="s-a"><b>2</b>altos</div><div class="s-m"><b>3</b>médios</div></div>'
+      + `<div class="chips" style="margin-top:18px"><div class="chip"><span class="ic">${ic('lista')}</span>Propõe a tarefa</div><div class="chip"><span class="ic">${ic('check')}</span>Só nasce com aprovação</div></div>`
     const t = tela(e, { img: 'auditoria', ...STD, url: 'Auditoria IA' })
+    const t2 = tela(e, { img: 'auditoria-chat', ...STD, url: 'Auditoria IA · Assistente', hl: [{ x: .925, y: .765, w: .062, h: .032 }] }); gsap.set(t2.d, { opacity: 0 })
     const scan = el('<div class="scan"></div>', t.d.querySelector('.dev-tela'))
     entradaTela(t, c.ini, c.fim); entradaEsq(E, c.ini, [])
     E.box.querySelectorAll('.sev div').forEach((d, i) => ft(d, { opacity: 0, y: 24, scale: .8 }, { opacity: 1, y: 0, scale: 1, duration: .45, ease: 'back.out(2)' }, wt(id, 'riscos') + i * .14))
-    for (let k = 0; k < 2; k++) ft(scan, { top: -160 }, { top: t.h + 20, duration: 1.6, ease: 'sine.inOut' }, wt(id, 'vigia') - .3 + k * 1.9)
-    camera(t, [{ s: 1, x: .5, y: .5 }, { t: c.voz + .5, s: 1.6, x: .55, y: .12 }, { t: wt(id, 'riscos') - .3, s: 1.55, x: .45, y: .55, d: 1.4 }])
-    realce(t, 0, c.voz + 1.1, wt(id, 'riscos') - .3)
+    E.box.querySelectorAll('.chip').forEach((d, i) => ft(d, { opacity: 0, x: -30, scale: .9 }, { opacity: 1, x: 0, scale: 1, duration: .5, ease: 'back.out(2)' }, [wt(id, 'propoe'), wt(id, 'aprova')][i]))
+    ft(scan, { top: -160 }, { top: t.h + 20, duration: 1.4, ease: 'sine.inOut' }, c.voz + .2)
+    trocaTela(t, t2, wt(id, 'propoe'))
+    camera(t, [{ s: 1, x: .5, y: .5 }, { t: c.voz + .4, s: 1.5, x: .5, y: .35 }])
+    camera(t2, [{ s: 1.3, x: .78, y: .4 }, { t: wt(id, 'propoe') + .5, s: 1.7, x: .8, y: .55, d: 1.2 }, { t: wt(id, 'aprova') - .3, s: 2.1, x: .88, y: .72, d: .9 }])
+    realce(t2, 0, wt(id, 'aprova') + .3, c.fim - .3)
   }
 
-  // ── 13. RELATÓRIOS ─────────────────────────────────────────────────────────
+  // ── 11. RELATÓRIOS ─────────────────────────────────────────────────────────
   if (C.relatorios) {
     const id = 'relatorios', c = C[id], e = cena(id); janela(e, id)
-    const E = esquerda(e, { n: num(id), kicker: 'Relatórios', titulo: 'Prestação de contas<br><em>em um clique</em>' })
+    const E = esquerda(e, { n: num(id), kicker: 'Relatórios A4', titulo: '55 relatórios,<br><em>um só padrão</em>' })
     E.box.innerHTML = '<div class="fmt"><div class="f-pdf">PDF<small>folha A4</small></div><div class="f-xls">XLSX<small>planilha</small></div><div class="f-ppt">PPTX<small>apresentação</small></div></div>'
     const t = tela(e, { img: 'relatorios-m1', ...STD, url: 'Relatórios · Central', ry: -10 })
     entradaTela(t, c.ini, c.fim, -10, -5); entradaEsq(E, c.ini, [])
     E.box.querySelectorAll('.fmt div').forEach((d, i) => ft(d, { opacity: 0, y: 40, rotation: -8 }, { opacity: 1, y: 0, rotation: 0, duration: .5, ease: 'back.out(2)' }, [wt(id, 'pdf'), wt(id, 'planilha'), wt(id, 'apresentacao')][i] - .1))
     camera(t, [{ s: 1.1, x: .6, y: .45 }, { t: c.voz + .2, s: 1.75, x: .67, y: .7, d: 1.6 }])
+  }
+
+  // ── 12. PAINEL PÚBLICO E API ───────────────────────────────────────────────
+  if (C.publico) {
+    const id = 'publico', c = C[id], e = cena(id); janela(e, id)
+    const CURTA = !C.marca
+    const k = el(`<div class="kicker" style="position:absolute;${G('left:96px;top:150px', 'left:72px;top:250px')}"><b>${String(num(id)).padStart(2, '0')}</b><i></i>Transparência</div>`, e)
+    const tit = el(`<div class="titulo" style="position:absolute;${G('left:96px;top:200px;width:700px', 'left:72px;top:300px;width:940px')}">Além da<br><em>plataforma</em></div>`, e)
+    const no = el(`<div class="no-plat" style="${G('left:300px;top:540px', 'left:450px;top:470px')}"><img src="../../assets/marca/icone.svg" alt=""><span>Plataforma</span></div>`, e)
+    const site = tela(e, { img: 'site-galeria', ...G({ x: 1270, y: 330, w: 820, h: 420 }, { x: 540, y: 880, w: 900, h: 360 }), url: 'Site do projeto · Galeria de Produtos', ry: -8 })
+    const api = el(`<div class="api" style="${G('left:880px;top:640px;width:780px', 'left:90px;top:1100px;width:900px')}"><div class="api-cab"><span class="get">GET</span><span class="url">/v1/resumo</span><span class="fmt2">JSON · CSV</span></div>
+      <pre class="api-json"></pre></div>`, e)
+    const sel = el(`<div class="selo-pessoal" style="${G('left:96px;top:800px', 'left:470px;top:1070px')}">${ic('escudo')}Só números · nunca dado pessoal</div>`, e)
+    const svg = el(`<svg class="fios" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs><linearGradient id="fg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#C6F36B"/><stop offset="1" stop-color="#5CE0A0"/></linearGradient></defs>
+      <path class="f1" d="${G('M480 630 C 640 600, 700 380, 860 340', 'M540 650 C 540 670, 540 680, 540 700')}"/><path class="f2" d="${G('M480 670 C 640 700, 720 770, 880 770', 'M650 600 C 1010 680, 1050 1000, 940 1100')}"/></svg>`, e)
+    const fios = [...svg.querySelectorAll('path')]
+    fios.forEach(p => { const n = p.getTotalLength ? p.getTotalLength() : 600; p.style.strokeDasharray = n; iniciados.add(p); gsap.set(p, { strokeDashoffset: n }) })
+    ft(k, { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: .6 }, c.ini + .1)
+    ft(tit, { opacity: 0, y: 34, filter: 'blur(10px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: .8, ease: 'power3.out' }, c.ini + .22)
+    ft(no, { opacity: 0, scale: .5 }, { opacity: 1, scale: 1, duration: .7, ease: 'back.out(2)' }, c.ini + .3)
+    const tSite = wt(id, 'site'), tApi = wt(id, 'api'), tNum = wt(id, 'numeros')
+    tl.to(fios[0], { strokeDashoffset: 0, duration: .7, ease: 'power2.inOut' }, tSite - .4)
+    ft(site.d, { opacity: 0, z: -300, rotationY: G(-30, -14), filter: 'blur(12px)' }, { opacity: 1, z: 0, rotationY: G(-8, -4), filter: 'blur(0px)', duration: 1, ease: 'expo.out' }, tSite)
+    camera(site, [{ s: 1.05, x: .5, y: .3 }, { t: tSite + .8, s: 1.3, x: .5, y: .45, d: 2 }])
+    tl.to(fios[1], { strokeDashoffset: 0, duration: .7, ease: 'power2.inOut' }, tApi - .5)
+    ft(api, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: .55, ease: 'expo.out' }, tApi - .1)
+    const JSON_TX = '{\n  "atividades": 12,\n  "orcamento_usd": 3346190,\n  "pago_usd": 692429,\n  "indicadores_atingidos": 3,\n  "dados_pessoais": 0\n}'
+    const jsEl = api.querySelector('.api-json'), st = { n: 0 }
+    tl.to(st, { n: JSON_TX.length, duration: CURTA ? .8 : 1.6, ease: 'none' }, tApi + .2)
+    PROC.push(() => { jsEl.textContent = JSON_TX.slice(0, Math.round(st.n)) })
+    ft(sel, { opacity: 0, scale: .7, y: 20 }, { opacity: 1, scale: 1, y: 0, duration: .5, ease: 'back.out(2.2)' }, tNum - .1)
+    // pulsos de luz correndo pelos fios (desenhados a cada quadro a partir do tempo, sem estado)
+    fios.forEach((p, i) => {
+      const pt = el('<div class="luz"></div>', e), n = p.getTotalLength(), t0 = [tSite, tApi][i] + .2
+      PROC.push(tAt => {
+        const k2 = [0, 1, 2].find(k => tAt - (t0 + k * 1.1) >= 0 && tAt - (t0 + k * 1.1) <= .9)
+        if (k2 === undefined) { pt.style.opacity = 0; return }
+        const u = (tAt - (t0 + k2 * 1.1)) / .9, q = p.getPointAtLength(n * u)
+        pt.style.transform = `translate(${q.x - 7}px,${q.y - 7}px)`; pt.style.opacity = 1 - Math.abs(u - .5) * .8
+      })
+    })
   }
 
   // ── 14. SEGURANÇA ──────────────────────────────────────────────────────────
@@ -362,7 +527,7 @@
   cv.width = W; cv.height = H
   const PT = Array.from({ length: G(110, 120) }, () => ({ x: r() * W, y: r() * H, v: 8 + r() * 26, z: .4 + r() * 1.6, f: r() * 6 }))
   const legenda = document.getElementById('legenda')
-  const LEG = L.cenas.filter(c => !['gancho', 'fecho'].includes(c.id))
+  const LEG = L.cenas.filter(c => !['pergunta', 'gancho', 'fecho'].includes(c.id))
   let legAtual = null
   function procedural(t) {
     const sx = W / 1920, sy = H / 1080
@@ -380,14 +545,25 @@
     // legenda karaokê
     const c = LEG.find(c => t >= c.voz - .15 && t <= c.fim_voz + .45)
     if (!c) { legenda.style.opacity = 0; return }
-    if (legAtual !== c.id) { legenda.innerHTML = c.palavras.map(p => `<span class="w">${p.w}</span>`).join(' '); legAtual = c.id }
+    // fala longa: a legenda mostra uma frase por vez (corta em ponto, dois-pontos ou vírgula; no máximo 14 palavras)
+    if (!c.blocos) {
+      c.blocos = [[]]
+      c.palavras.forEach((p, i) => {
+        const bl = c.blocos[c.blocos.length - 1]; bl.push(i)
+        const fimFrase = /[.:;?!]$/.test(p.w) && bl.length >= 4, virgula = /,$/.test(p.w) && bl.length >= 8
+        if ((fimFrase || virgula || bl.length >= 14) && i < c.palavras.length - 1) c.blocos.push([])
+      })
+    }
+    let bi = 0; c.blocos.forEach((bl, k) => { if (t >= c.palavras[bl[0]].ini - .12) bi = k })
+    const bloco = c.blocos[bi]
+    if (legAtual !== c.id + ':' + bi) { legenda.innerHTML = bloco.map(i => `<span class="w">${c.palavras[i].w}</span>`).join(' '); legAtual = c.id + ':' + bi }
     const ws = legenda.children
-    c.palavras.forEach((p, i) => { ws[i].className = 'w' + (t >= p.fim ? ' dito' : t >= p.ini - .05 ? ' agora' : '') })
+    bloco.forEach((i, k) => { const p = c.palavras[i]; ws[k].className = 'w' + (t >= p.fim ? ' dito' : t >= p.ini - .05 ? ' agora' : '') })
     legenda.style.opacity = Math.min(1, (t - c.voz + .15) / .2, (c.fim_voz + .45 - t) / .2)
   }
 
   window.__total = L.total
-  window.__render = t => { tl.seek(t, false); if (window.__hash) window.__hash(); procedural(t) }
+  window.__render = t => { tl.seek(t, false); PROC.forEach(f => f(t)); procedural(t) }
   await document.fonts.ready
   await Promise.all([...document.images].map(i => i.complete ? 0 : new Promise(ok => { i.onload = i.onerror = ok })))
   window.__render(0)

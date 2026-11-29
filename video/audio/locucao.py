@@ -42,6 +42,8 @@ for c in R['cenas']:
     g = gcd(sr, 16000); a16 = resample_poly(a, 16000 // g, sr // g).astype(np.float32)
     segs, _ = asr.transcribe(a16, language='pt', beam_size=5, word_timestamps=True, initial_prompt=c['texto'])
     pal = [{'w': w.word.strip(), 'ini': round(w.start, 3), 'fim': round(w.end, 3)} for s in segs for w in s.words]
+    for i in range(len(pal) - 1, 0, -1):                     # "e" + "-mail" → "e-mail"
+        if pal[i]['w'].startswith('-'): pal[i - 1]['w'] += pal[i]['w']; pal[i - 1]['fim'] = pal[i]['fim']; del pal[i]
     ouvido = ' '.join(p['w'] for p in pal)
     # palavras do texto original (com acento e pontuação certos) sobre os tempos medidos
     orig = c['texto'].split()

@@ -1,13 +1,34 @@
 {
-  "titulo": "Plataforma Inteligente de Gestão de Projetos — corte de 30 segundos (Status e anúncios)",
-  "vozes": { "alex": "pm_alex", "dora": "pf_dora" },
-  "fecho_segura": 3.6,
+  "titulo": "Plataforma Inteligente de Gestão de Projetos — corte de 30 s v2",
+  "vozes": {
+    "alex": "pm_alex",
+    "dora": "pf_dora"
+  },
   "cenas": [
-    { "id": "gancho",    "voz": "alex", "texto": "Cada real investido. Cada entrega. Cada resultado." },
-    { "id": "visao",     "voz": "dora", "texto": "O orçamento em tempo real: pago, comprometido e livre." },
-    { "id": "remanej",   "voz": "dora", "texto": "Remanejamento em cadeia, com senha e impressão digital em cada documento." },
-    { "id": "mapa",      "voz": "dora", "texto": "O Mapa Interativo mostra o território onde o projeto acontece." },
-    { "id": "auditoria", "voz": "dora", "texto": "E a Auditoria com inteligência artificial vigia tudo e aponta riscos antes do problema." },
-    { "id": "fecho",     "voz": "alex", "texto": "Transparência que se vê. Resultados que ficam." }
+    {
+      "id": "pergunta",
+      "voz": "alex",
+      "texto": "Quantas planilhas você abre para saber quanto resta no projeto?"
+    },
+    {
+      "id": "produtos",
+      "voz": "dora",
+      "texto": "Aqui, nenhuma entrega avança sem corresponder ao contratado: triagem, leitura item por item, nota técnica conferida e senha."
+    },
+    {
+      "id": "tarefas",
+      "voz": "dora",
+      "texto": "Tarefas chegam por e-mail, e a resposta vira comentário, com os anexos."
+    },
+    {
+      "id": "publico",
+      "voz": "dora",
+      "texto": "E o site público recebe só números, nunca dado pessoal."
+    },
+    {
+      "id": "fecho",
+      "voz": "alex",
+      "texto": "Transparência que se vê. Resultados que ficam."
+    }
   ]
 }

@@ -1,21 +1,84 @@
 {
-  "titulo": "Plataforma Inteligente de Gestão de Projetos — vídeo publicitário",
-  "vozes": { "alex": "pm_alex", "dora": "pf_dora" },
+  "titulo": "Plataforma Inteligente de Gestão de Projetos — vídeo publicitário v2",
+  "vozes": {
+    "alex": "pm_alex",
+    "dora": "pf_dora"
+  },
   "cenas": [
-    { "id": "gancho",     "voz": "alex", "texto": "Cada real investido. Cada entrega. Cada resultado." },
-    { "id": "marca",      "voz": "dora", "texto": "Conheça a Plataforma Inteligente de Gestão de Projetos. Tudo o que o projeto faz, em um só lugar." },
-    { "id": "visao",      "voz": "dora", "texto": "Na Visão Geral, o orçamento ganha vida: o que foi pago, o que está comprometido e o que ainda está livre." },
-    { "id": "tarefas",    "voz": "dora", "texto": "Cada pessoa começa o dia sabendo o que fazer: avaliações pendentes, prazos e editais publicados." },
-    { "id": "tdrs",       "voz": "dora", "texto": "Do termo de referência à contratação, cada fase é acompanhada, com licitação em rodadas e prazos sob controle." },
-    { "id": "contratos",  "voz": "dora", "texto": "Contratos, produtos e pagamentos conversam entre si. Nenhum valor muda de lugar sem deixar rastro." },
-    { "id": "remanej",    "voz": "dora", "texto": "Para remanejar recursos, uma cadeia de assinaturas confirmadas com senha, e cada documento com sua impressão digital." },
-    { "id": "matriz",     "voz": "dora", "texto": "A Matriz de Resultados liga cada entrega aos Objetivos de Desenvolvimento Sustentável." },
-    { "id": "mapa",       "voz": "dora", "texto": "E o Mapa Interativo mostra, no território, onde o projeto acontece." },
-    { "id": "campo",      "voz": "dora", "texto": "No campo, o aplicativo do Diagnóstico Socioambiental funciona sem internet, com fotos georreferenciadas e privacidade desde a coleta." },
-    { "id": "patrimonio", "voz": "dora", "texto": "Cada bem tem ficha, placa com código QR, termo de responsabilidade e inventário digital." },
-    { "id": "auditoria",  "voz": "dora", "texto": "A Auditoria com inteligência artificial vigia o projeto inteiro e aponta riscos antes que virem problema." },
-    { "id": "relatorios", "voz": "dora", "texto": "E os relatórios oficiais saem prontos, em PDF, planilha ou apresentação." },
-    { "id": "seguranca",  "voz": "alex", "texto": "Tudo com segurança de ponta a ponta e respeito à Lei Geral de Proteção de Dados." },
-    { "id": "fecho",      "voz": "alex", "texto": "Transparência que se vê. Resultados que ficam." }
+    {
+      "id": "pergunta",
+      "voz": "alex",
+      "texto": "Quantas planilhas você precisa abrir para saber quanto ainda resta no seu projeto?"
+    },
+    {
+      "id": "gancho",
+      "voz": "alex",
+      "texto": "Cada real investido. Cada entrega. Cada resultado. Em um só lugar."
+    },
+    {
+      "id": "marca",
+      "voz": "dora",
+      "texto": "Esta é a Plataforma Inteligente de Gestão de Projetos."
+    },
+    {
+      "id": "visao",
+      "voz": "dora",
+      "texto": "Na Visão Geral, cada gráfico responde a uma pergunta: o ritmo da execução, onde as contratações param e o que vence no mês."
+    },
+    {
+      "id": "tdrs",
+      "voz": "dora",
+      "texto": "O termo de referência nasce na plataforma, no modelo oficial, com cada revisão registrada."
+    },
+    {
+      "id": "contratos",
+      "voz": "dora",
+      "texto": "Contratos e pagamentos conversam entre si, e remanejar recursos exige uma cadeia de assinaturas com senha."
+    },
+    {
+      "id": "produtos",
+      "voz": "dora",
+      "texto": "E nenhuma entrega avança sem corresponder ao que foi contratado. A inteligência artificial propõe a ficha do produto, e o responsável confirma. No envio, a triagem barra arquivo vazio, ilegível ou repetido. Depois, a leitura automática confere a entrega item por item e mostra o trecho que comprova, mas só recomenda: quem decide é quem avalia, com nota técnica conferida e senha. Por fim, a coordenação confere a Matriz de Resultados e o gênero. Só então a entrega segue para pagamento."
+    },
+    {
+      "id": "tarefas",
+      "voz": "dora",
+      "texto": "No Painel de Tarefas, cada pessoa é avisada por e-mail. E basta responder: a resposta vira comentário na tarefa, com os anexos, até a do fornecedor. Nas reuniões, o convite vai para a agenda e a presença é assinada pelo código QR."
+    },
+    {
+      "id": "mapa",
+      "voz": "dora",
+      "texto": "A Matriz liga cada entrega aos Objetivos de Desenvolvimento Sustentável. E o mapa virou um sistema geográfico: relevo em 3D, alertas de desmatamento e imóveis do CAR."
+    },
+    {
+      "id": "campo",
+      "voz": "dora",
+      "texto": "O Diagnóstico funciona no campo sem internet, e cada bem do patrimônio tem placa com código QR."
+    },
+    {
+      "id": "auditoria",
+      "voz": "dora",
+      "texto": "A Auditoria com inteligência artificial aponta os riscos e propõe a tarefa, que só nasce quando uma pessoa aprova."
+    },
+    {
+      "id": "relatorios",
+      "voz": "dora",
+      "texto": "Os relatórios oficiais saem prontos, em PDF, planilha ou apresentação."
+    },
+    {
+      "id": "publico",
+      "voz": "dora",
+      "texto": "E a transparência vai além: alimenta o site público do projeto e entrega dados abertos por API. Só números, nunca dado pessoal."
+    },
+    {
+      "id": "seguranca",
+      "voz": "alex",
+      "texto": "Tudo com segurança de ponta a ponta e respeito à Lei Geral de Proteção de Dados."
+    },
+    {
+      "id": "fecho",
+      "voz": "alex",
+      "texto": "Transparência que se vê. Resultados que ficam."
+    }
   ]
 }

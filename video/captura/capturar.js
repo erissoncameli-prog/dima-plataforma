@@ -14,8 +14,8 @@ const BASE = `http://127.0.0.1:${PORTA}`
 fs.mkdirSync(SAIDA, { recursive: true })
 
 const STUB = fs.readFileSync(path.join(__dirname, 'stub.js'), 'utf8')
-const D = require('./extras.js')
-const TELAS = require('./telas.js')
+const D = require('./v2.js')
+const TELAS = require('./telas.js').filter(Boolean)
 
 // CDN → node_modules (a rede desta máquina não alcança jsdelivr/unpkg/cdnjs)
 function deCdn(url) {
@@ -45,7 +45,11 @@ async function abrir(nav, tela) {
     if (d.arq) return r.fulfill({ path: d.arq, contentType: d.arq.endsWith('.css') ? 'text/css' : 'application/javascript' })
     return r.fulfill({ contentType: u.endsWith('.css') ? 'text/css' : 'application/javascript', body: '' })
   })
-  await pg.route(/supabase\.co\//, r => r.fulfill({ contentType: 'application/json', body: '{}' }))
+  // Edge Functions com resposta fictícia (D.FUNCOES: 'nome/rota' → JSON); o resto responde {}
+  await pg.route(/supabase\.co\//, r => {
+    const u = r.request().url().split('?')[0], k = Object.keys(D.FUNCOES || {}).find(k => u.endsWith('/functions/v1/' + k))
+    return r.fulfill({ contentType: 'application/json', body: JSON.stringify(k ? D.FUNCOES[k] : {}) })
+  })
   // satélite do Google (bloqueado aqui) → mesmo tile do ArcGIS World Imagery
   await pg.route(/google\.com\/vt/, async r => {
     const u = r.request().url(), g = k => (u.match(new RegExp('[&?/]' + k + '=(\\d+)')) || [])[1], x = g('x'), y = g('y'), z = g('z')
@@ -80,7 +84,7 @@ async function abrir(nav, tela) {
       if (filtro.length && !filtro.includes(tela.nome)) continue
       const { ctx, pg } = await abrir(nav, tela)
       try {
-        await pg.goto(BASE + tela.url, { waitUntil: 'load' })
+        await pg.goto(BASE + (tela.urlv2 ? tela.url.replace(/TAREFA|TOKEN/, tela.urlv2(D)) : tela.url), { waitUntil: 'load' })
         await pg.waitForTimeout(tela.espera || 2500)
         if (tela.prep) await tela.prep(pg, D)
         await pg.waitForTimeout(600)

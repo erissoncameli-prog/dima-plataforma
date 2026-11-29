@@ -101,10 +101,10 @@
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
     },
     from: q,
-    rpc(nome) {
+    rpc(nome, args) {
       const p = (async () => {
         if (!(nome in RPC)) window.__LOG.push('RPC ' + nome)
-        let v = RPC[nome]; if (typeof v === 'function') v = v()
+        let v = RPC[nome]; if (typeof v === 'function') v = v(args || {})
         return { data: v === undefined ? [] : v, error: null }
       })()
       p.single = () => p; p.maybeSingle = () => p

@@ -12,15 +12,15 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 B = os.path.join(RAIZ, sys.argv[1] if len(sys.argv) > 1 else 'build')
 SEGURA = float(sys.argv[2]) if len(sys.argv) > 2 else 5.5
 COMPACTO = 'compacto' in sys.argv          # corte curto: abertura menor, cenas mais juntas, música um pouco mais baixa
-ABERTURA, FOLGA, MUS = (0.5, 0.12, 0.24) if COMPACTO else (1.0, 0.3, 0.42)
+ABERTURA, FOLGA, MUS = (0.5, 0.12, 0.19) if COMPACTO else (1.0, 0.3, 0.42)
 SR = 48000
 BPM = 120; BEAT = 60 / BPM; BAR = 4 * BEAT
 rng = np.random.default_rng(42)
 
 # ── 1. Linha do tempo: cada cena começa num tempo do compasso ─────────────────
 loc = json.load(open(os.path.join(B, 'locucao.json'), encoding='utf-8'))
-PRE = {'gancho': 0.25, 'marca': 1.1, 'fecho': 0.9}          # respiro antes da voz (marca: revelação do logo)
-if len(loc) > 1 and loc[1]['id'] != 'marca': PRE[loc[1]['id']] = 0.55   # corte sem a marca: o impacto cai na 1ª tela
+PRE = {'pergunta': 1.3, 'gancho': 0.45, 'marca': 1.1, 'fecho': 0.9}   # pergunta: o caos de planilhas aparece antes da voz          # respiro antes da voz (marca: revelação do logo)
+if len(loc) > 1 and loc[1]['id'] not in ('marca', 'gancho'): PRE[loc[1]['id']] = 0.55   # corte sem a marca: o impacto cai na 1ª tela
 cenas, t = [], ABERTURA                                      # abertura antes do gancho
 for c in loc:
     ini = t
@@ -62,7 +62,7 @@ def faixa(a, b, fade=0.05):
     k = int(fade * SR)
     if k: e = np.convolve(e, np.ones(k) / k, 'same')
     return e
-t_drop = cenas[1]['ini']; t_fim = C['fecho']['ini']
+t_drop = C['marca']['ini'] if 'marca' in C else cenas[1]['ini']; t_fim = C['fecho']['ini']
 t_break = C['seguranca']['ini'] if 'seguranca' in C else t_fim - BAR      # sem a cena de segurança: um compasso de pausa antes do fecho
 cheio = faixa(t_drop, t_break) + faixa(t_fim, min(TOTAL, t_fim + 2 * BAR)) * 0.9
 intro = faixa(0, t_drop, 0.3) + faixa(t_break, t_fim, 0.3)
@@ -141,13 +141,13 @@ def riser(d):
 def tique(f=2400): n = int(0.05 * SR); return np.sin(2 * np.pi * f * np.arange(n) / SR) * np.exp(-np.arange(n) / SR / 0.008)
 
 W = whoosh()
-for c in cenas[2:-1]:
+for c in [c for c in cenas[1:-1] if c['ini'] > t_drop]:
     put(sfx, W, c['ini'] - 0.35, 0.22)
 put(sfx, riser(3.0), t_drop - 3.0, 0.5); put(sfx, impact(), t_drop, 0.75)
 put(sfx, riser(2 * BAR), t_fim - 2 * BAR, 0.55); put(sfx, impact(), t_fim, 0.85)
-for p in C['gancho']['palavras']:                                # tique em cada frase do gancho
+for p in (C['gancho']['palavras'] if 'gancho' in C else []):                                # tique em cada frase do gancho
     if p['w'].lower().startswith('cada'): put(sfx, tique(1800), p['ini'], 0.18)
-json.dump({'whoosh': [c['ini'] for c in cenas[2:-1]]}, open(os.path.join(B, 'sfx.json'), 'w'))
+json.dump({'whoosh': [c['ini'] for c in cenas[1:-1] if c['ini'] > t_drop]}, open(os.path.join(B, 'sfx.json'), 'w'))
 
 # ── 4. voz: tratamento (ffmpeg) e posicionamento ─────────────────────────────
 voz = np.zeros(N)
@@ -166,7 +166,7 @@ duck = 1 - 0.7 * ev
 
 fade = np.ones(N); fo = int(2.5 * SR); fe = int(TOTAL * SR); fade[fe - fo:fe] = np.linspace(1, 0, fo); fade[fe:] = 0
 fi = int(0.6 * SR); fade[:fi] *= np.linspace(0, 1, fi)
-musica = (mus * duck * MUS + sfx * 0.6) * fade
+musica = (mus * duck * MUS + sfx * (0.35 if COMPACTO else 0.6)) * fade
 _v = ev > 0.5
 print('voz acima da música (dB, trechos com voz):', round(20 * math.log10(np.sqrt(np.mean(voz[_v] ** 2)) / np.sqrt(np.mean(musica[_v] ** 2))), 1))
 # leve largura estéreo: arpejo e pad com atraso curto num canal
