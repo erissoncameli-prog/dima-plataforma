@@ -24,6 +24,14 @@ const AJUDA = {
           'TDRs pendentes de aprovação ou com retorno da UNESCO.',
           'Viagens solicitadas aguardando aprovação da coordenação.',
         ]},
+        { titulo: 'Gráficos e cores', itens: [
+          'Cada gráfico traz embaixo uma frase em negrito com o que ele mostra de mais importante (por exemplo, o gargalo dos TDRs). Clique num ponto, barra ou bloco para ver o detalhe; "Ver como tabela" mostra os números.',
+          'Ritmo de execução (Financiadores): o pago acumulado comparado com o ritmo planejado do início ao fim do projeto. Precisa da data do acordo e da data prevista de encerramento em Dados do sistema.',
+          'Esteira de TDRs (Gestão operacional): quantos TDRs há em cada fase, quanto valem e há quantos dias, em média, estão parados nela. A fase com média acima de 30 dias aparece como gargalo.',
+          'Dinheiro × metas (Resultados × Financeiro): cada resultado é um ponto; abaixo da diagonal, o resultado pagou proporcionalmente mais do que confirmou de metas.',
+          'Régua de consumo (Saldo de orçamento): cada atividade é um ponto, conforme o percentual do orçamento já em TDR, com as faixas de atenção (75%), crítico (95%) e estourado (acima de 100%).',
+          'Cores dos gráficos: o seletor no alto troca a paleta (Institucional, Daltonismo, Paul Tol, Terra ou Tons de cinza). A escolha fica guardada neste aparelho. Vermelho de estourado e âmbar de atenção não mudam.',
+        ]},
         { titulo: 'Editais publicados (Minhas tarefas)', itens: [
           'Mostra os TDRs enviados para licitação ou contratação direta: objeto do TDR, rodada, modalidade, data de abertura e de encerramento (horário do Acre).',
           'Todos os usuários veem. Os botões mostram só os abertos, os dos últimos 30 dias ou todos.',

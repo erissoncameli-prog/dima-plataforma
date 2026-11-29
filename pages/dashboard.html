@@ -50,6 +50,11 @@ function D_BRLc(v){ v=parseFloat(v||0); var a=Math.abs(v); if(a>=1e6) return 'R$
 function D_PCT1(v){ return (Math.round(parseFloat(v||0)*10)/10).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%'; }
 var D = {};
 var CHARTS = {};
+// Paletas dos gráficos (css/visao-geral.css, html[data-graf-paleta]); preferência só do aparelho
+var VG_PALETAS=[['institucional','Institucional'],['okabe','Daltonismo (Okabe-Ito)'],['tol','Paul Tol'],['terra','Terra'],['cinza','Tons de cinza']];
+function vgPaleta(){ try{ var p=localStorage.getItem('dima_graf_paleta'); return VG_PALETAS.some(function(x){return x[0]===p;})?p:'institucional'; }catch(e){ return 'institucional'; } }
+function vgAplicarPaleta(p){ if(!p||p==='institucional') document.documentElement.removeAttribute('data-graf-paleta'); else document.documentElement.setAttribute('data-graf-paleta',p); }
+vgAplicarPaleta(vgPaleta());
 var _podeCobertura = false; // definido após carregarUsuario()
 var _podeSaldo = false;     // painel Saldo de Orçamento — só coordenação/super_admin
 var FASES_POS_APROVACAO = ['aprovado','em_licitacao','contratado']; // mesmas fases pós-aprovação usadas em tdrs.html
@@ -156,7 +161,7 @@ function vgRetemar(){
   vgTemaChart();
   Object.keys(CHARTS).forEach(function(k){ var c=CHARTS[k]; try{ vgPinta(c.config); c.update('none'); }catch(e){} });
 }
-new MutationObserver(function(){ vgRetemar(); }).observe(document.documentElement,{attributes:true,attributeFilter:['data-tema']});
+new MutationObserver(function(){ vgRetemar(); }).observe(document.documentElement,{attributes:true,attributeFilter:['data-tema','data-graf-paleta']});
 
 // Plugins: linha de referência (ex.: 100%) com zona de risco, total no fim da barra e texto no centro da rosca
 var vgPlugRef={id:'vgRef',afterDatasetsDraw:function(c,a,o){
@@ -185,7 +190,22 @@ var vgPlugCentro={id:'vgCentro',afterDraw:function(c,a,o){
   if(o.s){ ct.fillStyle=vgCor('--txt-3'); ct.font="11px 'DM Sans', sans-serif"; ct.fillText(o.s,cx,cy+12); }
   ct.restore();
 }};
-if(typeof Chart!=='undefined') Chart.register(vgPlugRef,vgPlugFim,vgPlugCentro);
+// linha vertical "hoje" num gráfico de linha (o = {i: índice do mês atual})
+var vgPlugHoje={id:'vgHoje',afterDatasetsDraw:function(c,a,o){
+  if(!o||o.i==null||o.i<0)return; var xs=c.scales.x,ar=c.chartArea,px=xs.getPixelForValue(o.i); if(px<ar.left||px>ar.right)return;
+  var ct=c.ctx; ct.save(); ct.strokeStyle=vgCor('--lin-forte'); ct.lineWidth=1; ct.setLineDash([3,3]); ct.beginPath(); ct.moveTo(px,ar.top); ct.lineTo(px,ar.bottom); ct.stroke();
+  ct.setLineDash([]); ct.fillStyle=vgCor('--txt-2'); ct.font="600 11px 'DM Sans', sans-serif"; ct.textAlign='left'; ct.fillText('hoje',px+5,ar.top+11);
+  ct.restore();
+}};
+// fundo nos meses que ainda vão chegar (o = {de: índice do 1º mês futuro, rotulo})
+var vgPlugFuturo={id:'vgFuturo',beforeDatasetsDraw:function(c,a,o){
+  if(!o||o.de==null||o.de<0)return; var xs=c.scales.x,ar=c.chartArea,n=(c.data.labels||[]).length; if(o.de>=n)return;
+  var passo=n>1?(xs.getPixelForValue(1)-xs.getPixelForValue(0)):(ar.right-ar.left), px=Math.max(ar.left,xs.getPixelForValue(o.de)-passo/2);
+  var ct=c.ctx; ct.save(); ct.fillStyle=vgCor('--txt',.045); ct.fillRect(px,ar.top,ar.right-px,ar.bottom-ar.top);
+  if(o.rotulo){ ct.fillStyle=vgCor('--txt-2'); ct.font="600 11px 'DM Sans', sans-serif"; ct.textAlign='left'; ct.fillText(o.rotulo,px+6,ar.top+12); }
+  ct.restore();
+}};
+if(typeof Chart!=='undefined') Chart.register(vgPlugRef,vgPlugFim,vgPlugCentro,vgPlugHoje,vgPlugFuturo);
 vgTemaChart();
 
 // Eixo em dinheiro / em número
@@ -203,18 +223,54 @@ function vgCardGraf(id,titulo,sub,altura,opts){
     +'<div class="vg-graf" id="'+id+'-wrap" style="height:'+altura+'px"><canvas id="'+id+'" role="img" aria-label="'+esc(String(titulo).replace(/<[^>]+>/g,''))+'"></canvas></div>'
     +(opts.rolar?'</div>':'')
     +(opts.leg||'')
+    +(opts.leit?'<div class="vg-leit">'+opts.leit+'</div>':'')
     +(opts.nota?'<div class="vg-nota">'+opts.nota+'</div>':'')
     +'<button type="button" class="vg-link" aria-expanded="false" onclick="vgVerTabela(\''+id+'\',this)">Ver como tabela</button>'
     +'<div class="vg-dados" id="'+id+'-dados" hidden></div>'
     +'</div>';
 }
+// Cartão de gráfico desenhado na própria página (SVG ou HTML, sem Chart.js). A tabela vem de VG_TAB[id]
+// e o clique de VG_CLICK[id] (elementos com data-vg-c="id" data-i="n"). data-vg-tab = o exportador lê a tabela.
+var VG_TAB={}, VG_CLICK={};
+function vgCardSvg(id,titulo,sub,corpo,opts){
+  opts=opts||{};
+  return '<div class="vg-card'+(opts.cls?' '+opts.cls:'')+'" data-vg-tab="'+id+'">'
+    +'<div class="vg-card-h"><div><h3 class="vg-tit">'+titulo+'</h3>'+(sub?'<div class="vg-sub">'+sub+'</div>':'')+'</div>'+(opts.extra||'')+'</div>'
+    +'<div class="vg-svg" id="'+id+'">'+corpo+'</div>'
+    +(opts.leg||'')
+    +(opts.leit?'<div class="vg-leit" id="'+id+'-leit">'+opts.leit+'</div>':'')
+    +(opts.nota?'<div class="vg-nota">'+opts.nota+'</div>':'')
+    +'<button type="button" class="vg-link" aria-expanded="false" onclick="vgVerTabela(\''+id+'\',this)">Ver como tabela</button>'
+    +'<div class="vg-dados" id="'+id+'-dados" hidden></div>'
+    +'</div>';
+}
+function vgClique(e){
+  var el=e.target&&e.target.closest&&e.target.closest('[data-vg-c]'); if(!el)return;
+  var fn=VG_CLICK[el.getAttribute('data-vg-c')]; if(!fn)return;
+  try{ var r=fn(+el.getAttribute('data-i')); if(r)POP.show(r.title,r.html,r.color,e); }catch(er){ console.error('popup',er); }
+}
+document.addEventListener('click',vgClique);
+// teclado: Enter/Espaço em ponto do SVG ou linha de tabela clicável (botão já dispara o clique sozinho)
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Enter'&&e.key!==' ')return;
+  var el=e.target&&e.target.closest&&e.target.closest('[data-vg-c]'); if(!el||el.tagName==='BUTTON')return;
+  e.preventDefault(); var b=el.getBoundingClientRect(); vgClique({target:el,clientX:b.left+b.width/2,clientY:b.top+b.height/2});
+});
+// peças de SVG (cores sempre por token: var(--…))
+function vgT(x,y,t,o){o=o||{};return '<text x="'+(+x).toFixed(1)+'" y="'+(+y).toFixed(1)+'"'+(o.a?' text-anchor="'+o.a+'"':'')+(o.n?' class="n"':'')+' style="fill:'+(o.c||'var(--txt-2)')+';font-size:'+(o.s||11)+'px'+(o.w?';font-weight:'+o.w:'')+'">'+t+'</text>';}
+function vgLn(x1,y1,x2,y2,c,o){o=o||{};return '<line x1="'+(+x1).toFixed(1)+'" y1="'+(+y1).toFixed(1)+'" x2="'+(+x2).toFixed(1)+'" y2="'+(+y2).toFixed(1)+'" style="stroke:'+c+';stroke-width:'+(o.w||1)+(o.d?';stroke-dasharray:'+o.d:'')+'"/>';}
+function vgClicavel(id,i,rot){ return ' data-pop data-vg-c="'+id+'" data-i="'+i+'" role="button" tabindex="0" aria-label="'+esc(rot)+'"'; }
+function vgTabHtml(cab,linhas){ return '<div class="vg-tbl-w"><table class="vg-tbl"><thead><tr>'+cab.map(function(c){return '<th'+(c.charAt(0)==='#'?' class="n">'+esc(c.slice(1)):'>'+esc(c))+'</th>';}).join('')+'</tr></thead><tbody>'
+  +linhas.map(function(l){return '<tr>'+l.map(function(v,i){return '<td'+(cab[i]&&cab[i].charAt(0)==='#'?' class="n"':'')+'>'+v+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>'; }
+function vgDias(d){ if(!d)return null; var t=new Date(String(d).length<=10?d+'T12:00:00':d); if(isNaN(t))return null; return Math.max(0,Math.floor((Date.now()-t.getTime())/864e5)); }
 // Tabela dos dados do gráfico (gerada do próprio gráfico; cfg._tabela substitui quando precisa)
 window.vgVerTabela=function(id,btn){
   var box=document.getElementById(id+'-dados'); if(!box)return;
   var abrir=box.hidden;
   if(abrir){
     var c=CHARTS[id], html='<div class="vg-nota">Sem dados.</div>';
-    if(c){
+    if(VG_TAB[id]) html=VG_TAB[id]();
+    else if(c){
       var cf=c.config._config||c.config;   // Chart.js 4 guarda a configuração original em config._config (_tabela, _fmt, _rotulo, _nomes)
       if(cf._tabela) html=cf._tabela();
       else {
@@ -298,6 +354,15 @@ var ABAS=[
     _bExp.type='button'; _bExp.className='vg-btn vg-exp-btn'; _bExp.innerHTML=vgIc('upload')+'Exportar';
     _bExp.addEventListener('click',function(){ VGExportar.abrir(); });
     var _tema=_topRow.querySelector('.dgm-tema'); if(_tema) _tema.parentNode.insertBefore(_bExp,_tema); else _topRow.appendChild(_bExp);
+    // Cores dos gráficos (paletas de css/visao-geral.css)
+    var _pal=document.createElement('label'); _pal.className='vg-pal'; _pal.htmlFor='vg-pal';
+    _pal.innerHTML=vgIc('grafico','p')+'<span>Cores dos gráficos</span><select id="vg-pal">'
+      +VG_PALETAS.map(function(p){return '<option value="'+p[0]+'">'+esc(p[1])+'</option>';}).join('')+'</select>';
+    // fica fora do grupo da direita (topbar-dir não quebra linha): no celular desce para uma linha própria
+    var _anc=_bExp; while(_anc.parentNode&&_anc.parentNode!==_topRow) _anc=_anc.parentNode;
+    if(_anc.parentNode===_topRow) _topRow.insertBefore(_pal,_anc); else _bExp.parentNode.insertBefore(_pal,_bExp);
+    var _selPal=_pal.querySelector('select'); _selPal.value=vgPaleta();
+    _selPal.addEventListener('change',function(){ try{ localStorage.setItem('dima_graf_paleta',_selPal.value); }catch(e){} vgAplicarPaleta(_selPal.value); });
     var abas = ABAS.slice();
     if(_podeSaldo) abas.push(['saldo','Saldo de orçamento','balanca']);
     if(_podeCobertura) abas.push(['cobertura','Cobertura de indicadores','grade']);
@@ -347,6 +412,8 @@ window.mudarAba = function(id){
   // Redimensiona os gráficos ao trocar de aba (canvas precisa estar visível)
   setTimeout(function(){
     Object.values(CHARTS).forEach(function(c){ try{ c.resize(); }catch(e){} });
+    // gráficos próprios desenhados na largura do cartão (a aba escondida mede 0)
+    Object.keys(VG_RESIZE).forEach(function(k){ try{ VG_RESIZE[k](); }catch(e){} });
   }, 30);
 };
 
@@ -354,7 +421,8 @@ window.mudarAba = function(id){
 async function loadData(){
   var r = await Promise.all([
     db.from('atividades').select('*'),
-    db.from('tdrs').select('*,atividades(codigo,responsavel:usuarios!atividades_responsavel_id_fkey(id,nome_completo))'),
+    // fases_reg: entrada em cada fase (esteira de TDRs: dias na fase atual)
+    db.from('tdrs').select('*,atividades(codigo,responsavel:usuarios!atividades_responsavel_id_fkey(id,nome_completo)),fases_reg:tdr_acoes(status_novo,criado_em)'),
     db.from('resultados').select('*'),
     db.from('vw_saldo_atividade').select('*'),
     db.from('indicadores').select('*,resultados(codigo,nome_pt)').eq('ativo',true),
@@ -367,6 +435,8 @@ async function loadData(){
     // data da entrega pela view (a entrega em si só é legível por quem vê o contrato)
     db.from('vw_matriz_contribuicoes').select('matriz_item_id,valor,status,entrega_dt').eq('status','confirmado'),
     db.from('contrato_encerramentos').select('atividade_id,tdr_id,contrato_id,tipo,valor_liberado_brl,valor_liberado_usd,status'),
+    // início e fim do projeto (Dados do sistema): ritmo planejado de execução
+    db.from('configuracoes_sistema').select('projeto_data_acordo,projeto_data_fim').eq('projeto_id','default').maybeSingle(),
   ]);
   D.atv=r[0].data||[]; D.tdrs=r[1].data||[]; D.res=r[2].data||[];
   D.sal=r[3].data||[]; D.ind=r[4].data||[]; D.lanc=r[5].data||[];
@@ -374,6 +444,7 @@ async function loadData(){
   D.matrizItens=r[8].data||[]; D.matrizProg=r[9].data||[];
   D.atvMatriz=r[10].data||[]; D.contribs=(r[11].data||[]).map(function(c){c.contratos_produtos_entregas=c.entrega_dt?{dt_entrega:c.entrega_dt}:null;return c;});
   D.encerr=r[12].data||[];
+  D.cfg=r[13].data||{};
   D.lancFilt = D.lanc.slice(); // cópia para filtros
 
   renderFinanciadores();
@@ -502,10 +573,19 @@ function _popTdrsFase(fk){
   var totalVal=tdrs.reduce(function(s,t){return s+parseFloat(t.valor_usd||0);},0);
   var html=_popRows([['Quantidade',tdrs.length+' TDR(s)'],['Valor total',D_USD(totalVal)],['Média',tdrs.length>0?D_USD(totalVal/tdrs.length):'—']]);
   html+=_popSec('TDRs ('+Math.min(tdrs.length,8)+' de '+tdrs.length+')');
-  html+=_popList(tdrs.slice(0,8).map(function(t){return _popCod(t.numero)+' '+esc(t.atividades?t.atividades.codigo:'—')+' · '+D_USD(t.valor_usd||0);}));
+  var contaDias=fk!=='contratado'&&fk!=='cancelado';
+  if(contaDias) tdrs.sort(function(a,b){return (vgDiasNaFase(b)||0)-(vgDiasNaFase(a)||0);});
+  html+=_popList(tdrs.slice(0,8).map(function(t){ var d=contaDias?vgDiasNaFase(t):null;
+    return _popCod(t.numero)+' '+esc(t.atividades?t.atividades.codigo:'—')+' · '+D_USD(t.valor_usd||0)+(d!=null?' · <span class="vg-nota">há '+d+' dia'+(d===1?'':'s')+'</span>':''); }));
   return{title:f.nome,html:html,color:f.tok};
 }
-function _popDonutTdr(idx){ return _popTdrsFase((_POP_DATA.fasesTdr||[])[idx]); }
+// dias desde a última entrada do TDR na fase atual (tdr_acoes; sem registro: criação, licitação ou contratação)
+function vgDiasNaFase(t){
+  var fk=tdrFase(t.status), ult=null;
+  (t.fases_reg||[]).forEach(function(r){ if(tdrFase(r.status_novo)===fk&&(!ult||r.criado_em>ult))ult=r.criado_em; });
+  if(!ult) ult=fk==='rascunho'?t.criado_em:fk==='em_licitacao'?t.dt_licitacao:fk==='contratado'?t.dt_contratacao:(t.atualizado_em||t.criado_em);
+  return vgDias(ult);
+}
 function _popTdrCombo(idx){ return _popTdrsFase((_POP_DATA.fluxoTdr||[])[idx]); }
 
 function _popFase(idx){
@@ -543,7 +623,7 @@ function _popAtvTdrs(idx){
 }
 
 function _popTdrResp(idx,ds,chart){
-  var respNomes=_POP_DATA.respNomes||[],nome=respNomes[idx]||chart.data.labels[idx];
+  var respNomes=_POP_DATA.respNomes||[],nome=respNomes[idx];
   var tdrs=D.tdrs.filter(function(t){var n=(t.atividades&&t.atividades.responsavel&&t.atividades.responsavel.nome_completo)||'Sem responsável';return n===nome;});
   var totalVal=tdrs.reduce(function(s,t){return s+parseFloat(t.valor_usd||0);},0);
   var html=_popRows([['Total TDRs',tdrs.length],['Valor total',D_USD(totalVal)],['Aprovados',tdrs.filter(function(t){return FASES_POS_APROVACAO.includes(t.status);}).length],['Pendentes',tdrs.filter(function(t){return !FASES_POS_APROVACAO.includes(t.status)&&t.status!=='cancelado';}).length]]);
@@ -559,14 +639,6 @@ function _popResRadar(idx,ds,chart){
   var pComp=r.orc>0?r.comp/r.orc*100:0,pPago=r.orc>0?r.pago/r.orc*100:0;
   var html=_popRows([['% comprometido',D_PCT(pComp)],['% pago',D_PCT(pPago)],['Distância',D_PCT(pComp-pPago)],['Comprometido',D_USD(r.comp||0)],['Pago',D_USD(r.pago||0)]]);
   return{title:rk+(r.nome?' — '+r.nome.substring(0,30):''),html:html,color:vgResTok(rk)};
-}
-
-function _popProjDonut(idx,ds,chart){
-  var lbls=['Pago','A pagar','Comprometido (TDR)','Saldo livre'],cors=['--vg-pago','--vg-apagar','--vg-comp','--vg-livre'];
-  var val=chart.data.datasets[0].data[idx]||0,total=chart.data.datasets[0].data.reduce(function(s,v){return s+(v||0);},0);
-  var html=_popRows([['Valor',D_USD(val)],['% do orçamento',total>0?D_PCT(val/total*100):'—']]);
-  if(idx===0){var top5=D.lanc.filter(function(l){return l.situacao==='pago';}).sort(function(a,b){return parseFloat(b.valor_usd||0)-parseFloat(a.valor_usd||0);}).slice(0,5);html+=_popSec('Maiores pagamentos (US$)');html+=_popList(top5.map(function(l){return D_USD(l.valor_usd||0)+' — '+esc((l.fornecedores&&l.fornecedores.nome||'—').substring(0,30));}));}
-  return{title:lbls[idx]||'—',html:html,color:cors[idx]};
 }
 
 function _popContrDonut(idx,ds,chart){
@@ -610,8 +682,8 @@ function _popFinAtv(idx,ds,chart){
   return{title:atvCod||'Atividade',html:html,color:'--vg-pago'};
 }
 
-function _popFinForn(idx,ds,chart){
-  var fornNome=chart.data.labels[idx];
+function _popFinForn(idx){
+  var fornNome=(_POP_DATA.fornKs||[])[idx];
   var lanc=D.lancFilt||D.lanc;
   var outros=_POP_DATA.fornOutros||[];
   var filtrados=lanc.filter(function(l){var n=l.fornecedores&&l.fornecedores.nome||'Sem fornecedor';return fornNome===_POP_DATA.fornRotOutros?outros.indexOf(n)>=0:n===fornNome;});
@@ -621,14 +693,6 @@ function _popFinForn(idx,ds,chart){
   return{title:(fornNome||'Fornecedor').substring(0,40),html:html,color:'--vg-pago'};
 }
 
-function _popSaldoStatus(idx){
-  var k=(_POP_DATA.salStatus||[])[idx]; var st=SAL_ST[k]; if(!st)return null;
-  var atvs=D.sal.filter(function(s){return (s.status_saldo||'ok')===k;});
-  var html=_popRows([['Atividades',atvs.length]]);
-  html+=_popSec('Atividades nesta faixa');
-  html+=_popList(atvs.map(function(s){return _popCod(s.codigo)+' '+D_USD(s.saldo_livre_usd||0)+' livre · '+D_PCT(s.pct_comprometido||0)+' comprometido';}));
-  return{title:st[0],html:html,color:st[3]};
-}
 function _sitPill(s){ return s==='pago'?'<span class="vg-pill vg-p-ok">Pago</span>':s==='a_pagar'?'<span class="vg-pill vg-p-al">A pagar</span>':'<span class="vg-pill vg-p-ne">Cancelado</span>'; }
 
 // Opções comuns: barras horizontais (h) e verticais (v). Cores de eixo/grade vêm do tema (vgTemaChart).
@@ -666,7 +730,6 @@ function renderFinanciadores(){
   var pago=D.sal.reduce(function(s,a){return s+parseFloat(a.pago_usd||0);},0);
   var apagar=D.sal.reduce(function(s,a){return s+parseFloat(a.a_pagar_usd||0);},0);
   var tdrResto=Math.max(0,comp-pago-apagar), livre=Math.max(0,orc-comp);
-  var taprov=D.tdrs.filter(function(t){return FASES_POS_APROVACAO.includes(t.status);}).length;
   var _mPF=D.matrizProg||[];
   var _cmF=D.matrizItens;
   var metasProg=_cmF.filter(function(i){
@@ -676,8 +739,8 @@ function renderFinanciadores(){
   var pExec=orc>0?pago/orc*100:0;
   var pComp=orc>0?comp/orc*100:0;
   var pApagar=orc>0?apagar/orc*100:0;
-  var pTdr=D.tdrs.length>0?taprov/D.tdrs.length*100:0;
   var rm=resMap(); var rks=Object.keys(rm);
+  var rit=vgRitmo();
   var partes=[pago,apagar,tdrResto,livre];
   VG_SEG.orc=function(i){ return _popDonutOrc(i,0,vgFalsoGraf(partes)); };
   var legOrc=vgLeg([['--vg-pago','Pago',D_USDc(pago)],['--vg-apagar','A pagar',D_USDc(apagar)],['--vg-comp','Comprometido (TDR)',D_USDc(tdrResto)],['--vg-livre','Livre',D_USDc(livre)]]);
@@ -694,34 +757,43 @@ function renderFinanciadores(){
   h+='<div class="vg-kpis">'
     +vgKpi('fluxo','Comprometido (TDR)',D_PCT(pComp),D_USDc(comp)+' em TDRs ativos',vgMeter([[pComp,'--vg-comp']]))
     +vgKpi('relogio','A pagar',D_PCT(pApagar),D_USDc(apagar)+' lançados a pagar',vgMeter([[pApagar,'--vg-apagar']]))
-    +vgKpi('check','TDRs aprovados',taprov+' / '+D.tdrs.length,D_PCT(pTdr)+' já passaram da aprovação',vgMeter([[pTdr,'--vg-f-aprovado']]))
+    +vgKpiRitmo(rit)
     +vgKpi('alvo','Metas com avanço',metasProg+' / '+_cmF.length,'indicadores com progresso',vgMeter([[D_P(metasProg,_cmF.length),'--pri-600']]))
     +'</div>';
 
-  h+='<div class="vg-g12">';
-  h+=vgCardGraf('ch-donut-orc','Distribuição do orçamento','Mesmos estágios, em proporção',220,{leg:legOrc});
-  h+=vgCardGraf('ch-stacked-res','Execução por resultado','Pago, a pagar, comprometido e livre · clique para detalhes',Math.max(rks.length*46+40,160),{leg:legOrc});
-  h+='</div>';
+  // Ritmo de execução: pago acumulado × ritmo planejado (datas de Dados do sistema)
+  h+=vgCardGraf('ch-ritmo','Ritmo de execução',
+    rit.temDatas?'Pago acumulado (área) × ritmo planejado do início ao fim do projeto (tracejado) · pontilhado = no ritmo dos últimos 6 meses'
+      :'Pago acumulado por mês, em US$',260,
+    {leg:vgLeg([['--vg-pago','Pago acumulado',D_USDc(rit.pagoTot)]].concat(rit.temDatas?[['--txt-3','Ritmo planejado (tracejado)'],['--vg-pago','No ritmo dos últimos meses (pontilhado)']]:[])),
+     leit:rit.leit,rolar:rit.labels.length>30});
 
-  // TDRs por fase (as 9 fases atuais; nomes antigos normalizados)
-  var fCnt={},fVal={};
-  D.tdrs.forEach(function(t){var k=tdrFase(t.status);fCnt[k]=(fCnt[k]||0)+1;fVal[k]=(fVal[k]||0)+parseFloat(t.valor_usd||0);});
-  var fasesTdr=TDR_FASES.filter(function(f){return fCnt[f[0]];});
-  _POP_DATA.fasesTdr=fasesTdr.map(function(f){return f[0];});
+  // Execução por resultado (menor % pago em destaque) e grade de atividades
+  var piorRes=rks.filter(function(k){return rm[k].orc>0;}).sort(function(a,b){return rm[a].pago/rm[a].orc-rm[b].pago/rm[b].orc;})[0];
+  var fCntA={}; D.atv.forEach(function(a){fCntA[a.fase]=(fCntA[a.fase]||0)+1;});
+  var atvOrd=D.atv.slice().sort(function(a,b){
+    var ia=ATV_FASES.findIndex(function(f){return f[0]===a.fase;}),ib=ATV_FASES.findIndex(function(f){return f[0]===b.fase;});
+    return ia-ib||String(a.codigo||'').localeCompare(String(b.codigo||''),'pt-BR',{numeric:true}); });
+  var nIni=fCntA.A_INICIAR||0;
   h+='<div class="vg-g2">';
-  h+=vgCardGraf('ch-donut-tdr','TDRs por fase','Quantidade e valor em cada fase · clique para ver os TDRs',Math.max(fasesTdr.length*30+30,120),
-    {nota:fasesTdr.length?'':'Nenhum TDR cadastrado.'});
-  h+=vgCardGraf('ch-fases-polar','Atividades por fase','Onde está cada uma das '+D.atv.length+' atividades',240);
+  h+=vgCardGraf('ch-stacked-res','Execução por resultado','Pago, a pagar, comprometido e livre · clique para detalhes',Math.max(rks.length*46+40,160),
+    {leg:legOrc,leit:piorRes?esc(piorRes)+' pagou '+D_PCT(rm[piorRes].pago/rm[piorRes].orc*100)+' do orçamento, o menor entre os resultados.':''});
+  h+=vgCardSvg('vg-grade-atv','Onde está cada atividade','Um quadrado por atividade, na cor da fase · clique para ver as atividades da fase',
+    atvOrd.length?'<div class="vg-grade" role="group" aria-label="Atividades por fase">'+atvOrd.map(function(a){
+      var fi=ATV_FASES.findIndex(function(f){return f[0]===a.fase;}), f=ATV_FASES[fi]||['','Sem fase','--vg-a-iniciar'];
+      return '<button type="button" data-pop data-vg-c="vg-grade-atv" data-i="'+fi+'" style="--c:var('+f[2]+')" title="'+esc((a.codigo||'')+' — '+(a.nome_pt||'')+' · '+f[1])+'" aria-label="'+esc((a.codigo||'')+', '+f[1])+'"></button>';
+    }).join('')+'</div>':vgVazio('Nenhuma atividade cadastrada.','info'),
+    {leg:vgLeg(ATV_FASES.map(function(f){return [f[2],f[1],String(fCntA[f[0]]||0)];})),
+     leit:!D.atv.length?'':nIni?'<span class="al">'+nIni+' atividade'+(nIni>1?'s ainda não começaram':' ainda não começou')+'.</span>':'Todas as atividades já começaram.'});
   h+='</div>';
+  VG_CLICK['vg-grade-atv']=_popFase;
+  VG_TAB['vg-grade-atv']=function(){ return vgTabHtml(['Fase','#Atividades','Códigos'],ATV_FASES.map(function(f){
+    var l=atvOrd.filter(function(a){return a.fase===f[0];}); return [esc(f[1]),String(l.length),esc(l.map(function(a){return a.codigo;}).join(', ')||'—')]; })); };
 
   document.getElementById('pane-financiadores').innerHTML = h;
 
   setTimeout(function(){
-    mkChart('ch-donut-orc',{type:'doughnut',
-      data:{labels:ORC_PARTES.map(function(p){return p[0];}),datasets:[{label:'US$',data:partes,_bg:ORC_PARTES.map(function(p){return p[1];}),_bd:'--sup',borderWidth:2}]},
-      options:{responsive:true,maintainAspectRatio:false,cutout:'66%',plugins:{vgCentro:{t:D_USDc(orc).replace('US$ ',''),s:'orçamento US$'},
-        tooltip:{callbacks:{label:function(c){return ' '+D_USD(c.raw)+' ('+D_PCT1(orc>0?c.raw/orc*100:0)+')';}}}}},
-      _fmt:function(v){return D_USD(v);},_rotulo:'Estágio'});
+    vgRitmoGraf(rit,orc);
 
     var dPago=rks.map(function(k){return rm[k].pago;});
     var dAp=rks.map(function(k){return rm[k].apagar||0;});
@@ -734,23 +806,76 @@ function renderFinanciadores(){
       tt:{label:function(c){return ' '+c.dataset.label+': '+D_USD(c.raw);},footer:function(it){var r=rm[rks[it[0].dataIndex]];return 'Orçamento '+D_USD(r.orc);}}}),
       _fmt:function(v){return D_USD(v);},_rotulo:'Resultado'});
 
-    mkChart('ch-donut-tdr',{type:'bar',data:{labels:fasesTdr.map(function(f){return f[1];}),datasets:[
-      vgDs('TDRs',fasesTdr.map(function(f){return fCnt[f[0]];}),fasesTdr.map(function(f){return f[2];}))
-    ]},options:vgOptH({xfmt:vgInteiro,padR:96,fim:function(i){var k=fasesTdr[i][0];return fCnt[k]+' · '+D_USDc(fVal[k]).replace('US$ ','');},
-      tt:{label:function(c){var k=fasesTdr[c.dataIndex][0];return ' '+fCnt[k]+' TDR(s) · '+D_USD(fVal[k]);}}}),
-      _tabela:function(){return '<div class="vg-tbl-w"><table class="vg-tbl"><thead><tr><th>Fase</th><th class="n">TDRs</th><th class="n">Valor</th></tr></thead><tbody>'
-        +fasesTdr.map(function(f){return '<tr><td>'+vgPillFase(f[0])+'</td><td class="n">'+fCnt[f[0]]+'</td><td class="n">'+D_USD(fVal[f[0]])+'</td></tr>';}).join('')+'</tbody></table></div>';}});
-
-    var fases={}; D.atv.forEach(function(a){fases[a.fase]=(fases[a.fase]||0)+1;});
-    mkChart('ch-fases-polar',{type:'bar',data:{labels:ATV_FASES.map(function(f){return f[1];}),datasets:[
-      vgDs('Atividades',ATV_FASES.map(function(f){return fases[f[0]]||0;}),ATV_FASES.map(function(f){return f[2];}),{maxBarThickness:44})
-    ]},options:vgOptV({yfmt:vgInteiro,padT:16,fim:function(i){return String(fases[ATV_FASES[i][0]]||0);}}),_rotulo:'Fase'});
-
     addPopupToChart('ch-stacked-res',_popStackedRes);
-    addPopupToChart('ch-donut-orc',_popDonutOrc);
-    addPopupToChart('ch-donut-tdr',_popDonutTdr);
-    addPopupToChart('ch-fases-polar',_popFase);
   },50);
+}
+
+// ── Ritmo de execução: pago acumulado por mês × ritmo planejado (início e fim em Dados do sistema) ──
+function vgRitmo(){
+  var NM=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  function mes(d){ var t=new Date(String(d).slice(0,10)+'T12:00:00'); return t.getFullYear()*12+t.getMonth(); }
+  var orc=D.atv.reduce(function(s,a){return s+parseFloat(a.orcamento_usd||0);},0);
+  var pagoTot=D.sal.reduce(function(s,a){return s+parseFloat(a.pago_usd||0);},0);
+  var ini=D.cfg&&D.cfg.projeto_data_acordo, fim=D.cfg&&D.cfg.projeto_data_fim;
+  var temDatas=!!(ini&&fim&&fim>ini);
+  var hoje=new Date(), mH=hoje.getFullYear()*12+hoje.getMonth();
+  var porMes={}, m0=null;
+  D.lanc.forEach(function(l){ if(l.situacao!=='pago'||!l.dt_pagamento)return; var m=mes(l.dt_pagamento);
+    porMes[m]=(porMes[m]||0)+parseFloat(l.valor_usd||0); if(m0===null||m<m0)m0=m; });
+  if(temDatas) m0=Math.min(m0===null?mes(ini):m0,mes(ini));
+  if(m0===null) m0=mH;
+  var m1=temDatas?Math.max(mes(fim),mH):mH;
+  var labels=[],pago=[],plan=[],proj=[],noMes=[],ac=0,iH=-1;
+  for(var m=m0;m<=m1;m++){
+    labels.push(NM[m%12]+'/'+String(Math.floor(m/12)).slice(2));
+    var v=porMes[m]||0; ac+=v;
+    noMes.push(m<=mH?v:null); pago.push(m<=mH?ac:null);
+    if(m===mH)iH=labels.length-1;
+    if(temDatas){ var a=mes(ini),b=mes(fim); plan.push(m<a?0:orc*Math.min(1,(m-a+1)/(b-a+1))); }
+  }
+  var r={temDatas:temDatas,labels:labels,pago:pago,plan:plan,noMes:noMes,iH:iH,orc:orc,pagoTot:pagoTot,
+    pctPago:orc>0?pagoTot/orc*100:0,pctPrazo:null,projPct:null,proj:null};
+  if(temDatas){
+    var t0=new Date(ini+'T12:00:00').getTime(), t1=new Date(fim+'T12:00:00').getTime();
+    r.pctPrazo=Math.max(0,Math.min(100,(Date.now()-t0)/(t1-t0)*100));
+    // projeção: média mensal paga nos últimos 6 meses (até o mês atual), estendida até o fim
+    var n=Math.min(6,iH+1);
+    if(iH>=2&&n>=3){
+      var base=pago[iH]-(iH-n>=0?pago[iH-n]:0), ritmoMes=base/n;
+      r.proj=labels.map(function(_,i){return i<iH?null:pago[iH]+ritmoMes*(i-iH);});
+      r.projPct=orc>0?Math.round(r.proj[r.proj.length-1]/orc*100):null;
+    }
+    var atras=r.pctPago<r.pctPrazo-10;
+    r.leit=(atras?'<span class="al">':'')+'Hoje o projeto deveria ter '+D_PCT(r.pctPrazo)+' pago (prazo decorrido) e tem '+D_PCT(r.pctPago)+'.'+(atras?'</span>':'')
+      +(r.projPct!=null?' No ritmo dos últimos '+n+' meses, termina com cerca de '+r.projPct+'% pago.':'');
+  } else {
+    r.leit='Para comparar com o ritmo planejado, preencha a data do acordo e a data prevista de encerramento em Dados do sistema.';
+  }
+  return r;
+}
+function vgKpiRitmo(r){
+  if(!r.temDatas) return vgKpi('relogio','Ritmo','—','preencha início e fim do projeto em Dados do sistema');
+  var atras=r.pctPago<r.pctPrazo-10, frente=r.pctPago>r.pctPrazo+10;
+  return vgKpi('relogio','Ritmo','<span class="'+(atras?'vg-v-alerta':'')+'">'+D_PCT(r.pctPago)+' · '+D_PCT(r.pctPrazo)+'</span>',
+    'pago × prazo decorrido · '+(atras?'atrás do ritmo':frente?'à frente do ritmo':'no ritmo'),vgMeter([[r.pctPago,'--vg-pago']]));
+}
+function vgRitmoGraf(r){
+  var wrap=document.getElementById('ch-ritmo-wrap'),rol=document.getElementById('ch-ritmo-rolar');
+  if(wrap&&rol) wrap.style.width=Math.max(r.labels.length*40,rol.clientWidth||600)+'px';
+  VG_RESIZE['ch-ritmo']=function(){ var w=document.getElementById('ch-ritmo-wrap'),sc=document.getElementById('ch-ritmo-rolar');
+    if(w&&sc&&sc.clientWidth){ w.style.width=Math.max(r.labels.length*40,sc.clientWidth)+'px'; if(CHARTS['ch-ritmo'])CHARTS['ch-ritmo'].resize(); } };
+  var ds=[{label:'Pago acumulado',data:r.pago,_bd:'--vg-pago',_bg:'--vg-pago',_bgA:.14,fill:'origin',borderWidth:2.5,tension:.25,spanGaps:false,
+    pointRadius:function(c){return c.dataIndex===r.iH?5:0;},pointHoverRadius:5,_pt:'--vg-pago',_ptb:'--sup',pointBorderWidth:2}];
+  if(r.temDatas){
+    ds.push({label:'Ritmo planejado',data:r.plan,_bd:'--txt-3',borderDash:[6,5],borderWidth:1.5,pointRadius:0,fill:false,tension:0});
+    if(r.proj) ds.push({label:'No ritmo dos últimos meses',data:r.proj,_bd:'--vg-pago',borderDash:[2,4],borderWidth:2,pointRadius:0,fill:false,tension:0,spanGaps:false});
+  }
+  var o=vgOptV({yfmt:vgEixoUSD,autoSkip:true,tt:{label:function(c){return c.raw==null?'':' '+c.dataset.label+': '+D_USD(c.raw);}}});
+  o.interaction={mode:'index',intersect:false}; o.plugins.tooltip.filter=function(it){return it.raw!=null;};
+  o.plugins.vgHoje={i:r.iH}; o.layout.padding={top:16,right:8};
+  mkChart('ch-ritmo',{type:'line',data:{labels:r.labels,datasets:ds},options:o,
+    _tabela:function(){ return vgTabHtml(['Mês','#Pago no mês','#Pago acumulado'].concat(r.temDatas?['#Planejado']:[]),
+      r.labels.map(function(l,i){ return [esc(l),r.noMes[i]==null?'—':D_USD(r.noMes[i]),r.pago[i]==null?'—':D_USD(r.pago[i])].concat(r.temDatas?[D_USD(r.plan[i])]:[]); })); }});
 }
 
 // ─────────────────────────────────────────────────────────
@@ -761,64 +886,97 @@ function renderOperacional(){
   var topComp=D.sal.filter(function(s){return parseFloat(s.comprometido_usd||0)>0;})
     .sort(function(a,b){return parseFloat(b.pct_comprometido||0)-parseFloat(a.pct_comprometido||0);}).slice(0,10);
 
-  // Fluxo de TDRs: quantos em cada fase, do rascunho ao contrato (cancelados à parte)
-  var fCnt={},fVal={};
-  D.tdrs.forEach(function(t){var k=tdrFase(t.status);fCnt[k]=(fCnt[k]||0)+1;fVal[k]=(fVal[k]||0)+parseFloat(t.valor_usd||0);});
+  // Esteira de TDRs: quantos, quanto valem e há quantos dias (média) estão em cada fase; cancelados à parte
+  var fCnt={},fVal={},fDias={};
+  D.tdrs.forEach(function(t){ var k=tdrFase(t.status); fCnt[k]=(fCnt[k]||0)+1; fVal[k]=(fVal[k]||0)+parseFloat(t.valor_usd||0);
+    if(k!=='contratado'&&k!=='cancelado'){ var d=vgDiasNaFase(t); if(d!=null)(fDias[k]=fDias[k]||[]).push(d); } });
   var fluxo=TDR_FASES.filter(function(f){return f[0]!=='cancelado';});
   _POP_DATA.fluxoTdr=fluxo.map(function(f){return f[0];});
   var nCanc=fCnt.cancelado||0;
+  function media(k){ var l=fDias[k]; return l&&l.length?Math.round(l.reduce(function(s,v){return s+v;},0)/l.length):null; }
+  var maxCnt=Math.max.apply(null,fluxo.map(function(f){return fCnt[f[0]]||0;}).concat([1]));
+  var gargalo=null;
+  // gargalo = fase do fluxo de análise (rascunho fica de fora) com a maior média acima de 30 dias
+  fluxo.forEach(function(f){ var m=media(f[0]); if(f[0]!=='rascunho'&&fCnt[f[0]]&&m!=null&&m>30&&(!gargalo||m>gargalo.m))gargalo={k:f[0],nome:f[1],m:m,n:fCnt[f[0]],v:fVal[f[0]]||0}; });
+  var esteira='<div class="vg-esteira" role="group" aria-label="TDRs por fase">'+fluxo.map(function(f,i){
+    var k=f[0],n=fCnt[k]||0,m=media(k),gar=gargalo&&gargalo.k===k;
+    var rot=f[1]+': '+n+' TDR'+(n===1?'':'s')+', '+D_USD(fVal[k]||0)+(m!=null?', '+m+' dias em média na fase':'');
+    return '<button type="button" class="vg-est'+(gar?' gar':'')+'" style="--c:var('+f[2]+')" data-pop data-vg-c="vg-esteira" data-i="'+i+'" title="'+esc(rot)+'" aria-label="'+esc(rot)+'">'
+      +'<span class="f"><i></i><span>'+esc(f[1])+'</span></span><span class="q">'+n+'</span><span class="v">'+D_USDc(fVal[k]||0)+'</span>'
+      +'<span class="b"><i style="width:'+(n/maxCnt*100).toFixed(1)+'%"></i></span>'
+      +'<span class="d">'+(k==='contratado'?'fim do fluxo':m==null?'—':m+' dia'+(m===1?'':'s')+' na fase')+'</span></button>';
+  }).join('')+'</div>';
+  VG_CLICK['vg-esteira']=_popTdrCombo;
+  VG_TAB['vg-esteira']=function(){ return vgTabHtml(['Fase','#TDRs','#Valor','#Dias em média na fase'],TDR_FASES.map(function(f){
+    var m=media(f[0]); return [vgPillFase(f[0]),String(fCnt[f[0]]||0),D_USD(fVal[f[0]]||0),m==null?'—':String(m)]; })); };
 
-  // Atividades × TDRs — cobertura por atividade
-  var _stKeys=TDR_FASES.map(function(f){return f[0];});
+  // Atividades e seus TDRs: cada atividade na cor da fase do TDR mais avançado (cancelado não conta)
+  var ordemFase={}; TDR_FASES.forEach(function(f,i){ordemFase[f[0]]=i;});
   var atvTdrs=D.atv.map(function(a){
-    var tdrsAtv=D.tdrs.filter(function(t){return t.atividade_id===a.id;});
-    var counts={}; _stKeys.forEach(function(k){counts[k]=0;});
-    tdrsAtv.forEach(function(t){var sk=tdrFase(t.status);if(counts[sk]!==undefined)counts[sk]++;});
-    return{atv:a,total:tdrsAtv.length,counts:counts};
+    var tdrsAtv=D.tdrs.filter(function(t){return t.atividade_id===a.id&&tdrFase(t.status)!=='cancelado';});
+    var mais=null; tdrsAtv.forEach(function(t){ var k=tdrFase(t.status); if(mais===null||(ordemFase[k]||0)>(ordemFase[mais]||0))mais=k; });
+    return {atv:a,total:tdrsAtv.length,mais:mais};
   });
-  atvTdrs.sort(function(a,b){
-    if(a.total===0&&b.total>0)return-1;
-    if(b.total===0&&a.total>0)return 1;
-    return a.total-b.total;
-  });
-  var _semTdr=atvTdrs.filter(function(x){return x.total===0;}).length;
-  var _comTdr=atvTdrs.length-_semTdr;
+  var nSem=atvTdrs.filter(function(x){return !x.total;}).length;
+  var grupos=[], porRes={};
+  atvTdrs.forEach(function(x,i){ var rv=D.res.find(function(r){return r.id===x.atv.resultado_id;}); var k=rv?rv.codigo:'—';
+    if(!porRes[k]){ porRes[k]={cod:k,nome:rv?rv.nome_pt:'Sem resultado',itens:[]}; grupos.push(porRes[k]); } porRes[k].itens.push(i); });
+  grupos.sort(function(a,b){return String(a.cod).localeCompare(String(b.cod),'pt-BR',{numeric:true});});
+  var etqs=grupos.map(function(g){
+    g.itens.sort(function(a,b){return String(atvTdrs[a].atv.codigo||'').localeCompare(String(atvTdrs[b].atv.codigo||''),'pt-BR',{numeric:true});});
+    return '<div class="vg-rgrupo"><div class="vg-rcab">'+(g.cod!=='—'?'<span class="vg-res" style="background:var('+vgResTok(g.cod)+')">'+esc(g.cod)+'</span>':'')
+      +'<span>'+esc(g.nome||'')+' · '+g.itens.length+' atividade'+(g.itens.length===1?'':'s')+'</span></div><div class="vg-etqs">'
+      +g.itens.map(function(i){ var x=atvTdrs[i], f=x.mais?TDR_FASE[x.mais]:null;
+        var rot=(x.atv.codigo||'')+' — '+(x.atv.nome_pt||'')+' · '+(x.total?x.total+' TDR'+(x.total>1?'s':'')+', mais avançado: '+f.nome:'nenhum TDR');
+        return '<button type="button" class="vg-etq'+(x.total?'':' sem')+'"'+(f?' style="--c:var('+f.tok+')"':'')+' data-pop data-vg-c="vg-atv-tdrs" data-i="'+i+'" title="'+esc(rot)+'" aria-label="'+esc(rot)+'">'+esc(x.atv.codigo||'—')+'</button>';
+      }).join('')+'</div></div>';
+  }).join('');
+  VG_CLICK['vg-atv-tdrs']=_popAtvTdrs;
+  VG_TAB['vg-atv-tdrs']=function(){ return vgTabHtml(['Atividade','#TDRs','Fase mais avançada'],atvTdrs.slice().sort(function(a,b){return String(a.atv.codigo||'').localeCompare(String(b.atv.codigo||''),'pt-BR',{numeric:true});})
+    .map(function(x){ return ['<span class="vg-cod">'+esc(x.atv.codigo||'—')+'</span> '+esc(x.atv.nome_pt||''),String(x.total),x.mais?vgPillFase(x.mais):'sem TDR']; })); };
 
-  // TDRs por responsável
+  // TDRs por responsável: fases e quantos estão parados há mais de 30 dias (antes do contrato)
   var respSet=new Map();
   D.tdrs.forEach(function(t){
     var nome=(t.atividades&&t.atividades.responsavel&&t.atividades.responsavel.nome_completo)||'Sem responsável';
-    if(!respSet.has(nome)){var o={};_stKeys.forEach(function(k){o[k]=0;});respSet.set(nome,o);}
-    var r=respSet.get(nome),sk=tdrFase(t.status);
-    if(r[sk]!==undefined)r[sk]++;
+    if(!respSet.has(nome)) respSet.set(nome,{fases:{},total:0,parados:0});
+    var r=respSet.get(nome),k=tdrFase(t.status); r.fases[k]=(r.fases[k]||0)+1; r.total++;
+    if(k!=='contratado'&&k!=='cancelado'){ var d=vgDiasNaFase(t); if(d!=null&&d>30)r.parados++; }
   });
-  var respNomes=[...respSet.keys()].sort(function(a,b){
-    var ta=Object.values(respSet.get(a)).reduce(function(s,v){return s+v;},0);
-    var tb=Object.values(respSet.get(b)).reduce(function(s,v){return s+v;},0);
-    return tb-ta;
-  });
-  var legFases=vgLeg(TDR_FASES.map(function(f){return [f[2],f[1]];}));
+  var respNomes=Array.from(respSet.keys()).sort(function(a,b){ var x=respSet.get(a),y=respSet.get(b); return y.parados-x.parados||y.total-x.total; });
+  var maisParado=respNomes.filter(function(n){return respSet.get(n).parados>0;})[0];
+  var tabResp=respNomes.length?'<div class="vg-tbl-w"><table class="vg-tbl"><thead><tr><th>Responsável</th><th>Fases dos TDRs</th><th class="n">TDRs</th><th class="n">Parados +30 dias</th></tr></thead><tbody>'
+    +respNomes.map(function(n,i){ var r=respSet.get(n);
+      return '<tr class="vg-clica" data-pop data-vg-c="vg-tdr-resp" data-i="'+i+'" tabindex="0" aria-label="'+esc(n+': '+r.total+' TDRs, '+r.parados+' parados há mais de 30 dias')+'">'
+        +'<td>'+esc(n)+'</td><td><div class="vg-mini" title="'+esc(TDR_FASES.filter(function(f){return r.fases[f[0]];}).map(function(f){return f[1]+' '+r.fases[f[0]];}).join(' · '))+'">'
+        +TDR_FASES.map(function(f){ var q=r.fases[f[0]]||0; return q?'<i style="width:'+(q/r.total*100).toFixed(1)+'%;background:var('+f[2]+')"></i>':''; }).join('')+'</div></td>'
+        +'<td class="n">'+r.total+'</td><td class="n'+(r.parados?' vg-v-alerta':'')+'"'+(r.parados?' style="font-weight:600"':'')+'>'+(r.parados||'—')+'</td></tr>';
+    }).join('')+'</tbody></table></div>':vgVazio('Nenhum TDR cadastrado.','info');
+  VG_CLICK['vg-tdr-resp']=_popTdrResp;
+  VG_TAB['vg-tdr-resp']=function(){ return vgTabHtml(['Responsável'].concat(TDR_FASES.map(function(f){return '#'+f[1];})).concat(['#Total','#Parados +30 dias']),
+    respNomes.map(function(n){ var r=respSet.get(n); return [esc(n)].concat(TDR_FASES.map(function(f){return String(r.fases[f[0]]||0);})).concat([String(r.total),String(r.parados)]); })); };
+  var legFases=vgLeg(TDR_FASES.filter(function(f){return f[0]!=='cancelado';}).map(function(f){return [f[2],f[1]];}));
 
-  var h='<div class="vg-g2">';
-  h+=vgCardGraf('ch-tdr-bar-combo','Fluxo de TDRs','Quantos TDRs estão em cada fase, do rascunho ao contrato'+(nCanc?' · '+nCanc+' cancelado(s) fora do fluxo':''),250);
+  var h=vgCardSvg('vg-esteira','Esteira de TDRs','Quantos TDRs, quanto valem e há quantos dias, em média, estão em cada fase · clique numa fase'+(nCanc?' · '+nCanc+' cancelado(s) fora do fluxo':''),esteira,
+    {leit:gargalo?'<span class="al">Gargalo: '+gargalo.n+' TDR'+(gargalo.n>1?'s':'')+' em '+esc(gargalo.nome)+' há '+gargalo.m+' dias em média</span> ('+D_USDc(gargalo.v)+').':(D.tdrs.length?'Nenhuma fase com média acima de 30 dias.':''),
+     nota:'Dias contados da última entrada do TDR na fase, pelo registro de ações do TDR.'});
+  h+='<div class="vg-g2">';
   h+=vgCardGraf('ch-top-comp','Atividades mais comprometidas','% do orçamento já em TDR · linha tracejada = 100% · clique para detalhes',Math.max(topComp.length*30+40,140),
-    {nota:topComp.length?'':'Nenhuma atividade com TDR.'});
+    {nota:topComp.length?'':'Nenhuma atividade com TDR.',
+     leit:topComp.length&&parseFloat(topComp[0].pct_comprometido||0)>100?'<span class="er">'+esc(topComp[0].codigo)+' passou '+D_PCT(parseFloat(topComp[0].pct_comprometido)-100)+' do orçamento.</span>':''});
+  h+=vgCardSvg('vg-tdr-resp','TDRs por responsável','Fases dos TDRs das atividades de cada responsável · clique numa linha',tabResp,
+    {leg:legFases,leit:maisParado?'<span class="al">'+esc(maisParado)+' tem '+respSet.get(maisParado).parados+' TDR'+(respSet.get(maisParado).parados>1?'s parados':' parado')+' há mais de 30 dias.</span>':(D.tdrs.length?'Nenhum TDR parado há mais de 30 dias.':'')});
   h+='</div>';
-
-  h+=vgCardGraf('ch-atv-tdrs','Atividades × TDRs cadastrados','Sem TDR primeiro · cada cor é uma fase · clique para ver os TDRs da atividade',atvTdrs.length*26+40,
-    {antes:legFases,extra:'<div style="display:flex;gap:6px;flex-wrap:wrap"><span class="vg-pill vg-p-er">'+vgIc('alerta','p')+_semTdr+' sem TDR</span><span class="vg-pill vg-p-ok">'+vgIc('check','p')+_comTdr+' com TDR</span></div>'});
-  h+=vgCardGraf('ch-tdr-resp','TDRs por responsável','Fase dos TDRs das atividades de cada responsável',Math.max(respNomes.length*34+40,140),{antes:legFases});
+  h+=vgCardSvg('vg-atv-tdrs','Atividades e seus TDRs','Cada etiqueta é uma atividade, na cor da fase do TDR mais avançado · contorno vermelho = sem TDR · clique para ver os TDRs',
+    D.atv.length?etqs:vgVazio('Nenhuma atividade cadastrada.','info'),
+    {leg:legFases,leit:nSem?'<span class="er">'+nSem+' atividade'+(nSem>1?'s':'')+' sem TDR</span>, sem dinheiro comprometido.':(D.atv.length?'Todas as atividades têm TDR.':'')});
 
   document.getElementById('pane-operacional').innerHTML = h;
+  _POP_DATA.topComp=topComp;
+  _POP_DATA.atvTdrs=atvTdrs;
+  _POP_DATA.respNomes=respNomes;
 
   setTimeout(function(){
-    mkChart('ch-tdr-bar-combo',{type:'bar',data:{labels:fluxo.map(function(f){return f[1];}),datasets:[
-      vgDs('TDRs',fluxo.map(function(f){return fCnt[f[0]]||0;}),fluxo.map(function(f){return f[2];}),{maxBarThickness:40})
-    ]},options:vgOptV({yfmt:vgInteiro,padT:16,rot:40,autoSkip:false,fim:function(i){return String(fCnt[fluxo[i][0]]||0);},
-      tt:{label:function(c){var k=fluxo[c.dataIndex][0];return ' '+(fCnt[k]||0)+' TDR(s) · '+D_USD(fVal[k]||0);}}}),
-      _tabela:function(){return '<div class="vg-tbl-w"><table class="vg-tbl"><thead><tr><th>Fase</th><th class="n">TDRs</th><th class="n">Valor</th></tr></thead><tbody>'
-        +TDR_FASES.map(function(f){return '<tr><td>'+vgPillFase(f[0])+'</td><td class="n">'+(fCnt[f[0]]||0)+'</td><td class="n">'+D_USD(fVal[f[0]]||0)+'</td></tr>';}).join('')+'</tbody></table></div>';}});
-
     var topPct=topComp.map(function(s){return parseFloat(s.pct_comprometido||0);});
     var maxPct=Math.max(120,Math.ceil(Math.max.apply(null,topPct.concat([0]))/10)*10);
     mkChart('ch-top-comp',{type:'bar',data:{labels:topComp.map(function(s){return s.codigo;}),datasets:[
@@ -828,32 +986,7 @@ function renderOperacional(){
       tt:{label:function(c){var s=topComp[c.dataIndex];return ' '+D_PCT(c.raw)+' · '+D_USD(s.comprometido_usd)+' de '+D_USD(s.orcamento_usd);}}}),
       _tabela:function(){return '<div class="vg-tbl-w"><table class="vg-tbl"><thead><tr><th>Atividade</th><th class="n">Orçamento</th><th class="n">Comprometido</th><th class="n">%</th><th>Situação</th></tr></thead><tbody>'
         +topComp.map(function(s){return '<tr><td><span class="vg-cod">'+esc(s.codigo)+'</span></td><td class="n">'+D_USD(s.orcamento_usd)+'</td><td class="n">'+D_USD(s.comprometido_usd)+'</td><td class="n">'+D_PCT(s.pct_comprometido)+'</td><td>'+vgPillSaldo(s.status_saldo)+'</td></tr>';}).join('')+'</tbody></table></div>';}});
-
-    var atvDs=_stKeys.map(function(sk){ return vgDs(TDR_FASE[sk].nome,atvTdrs.map(function(x){return x.counts[sk]||0;}),TDR_FASE[sk].tok,Object.assign({maxBarThickness:16,borderRadius:3},VG_GAP)); });
-    // barra curta vermelha para atividade sem TDR (marca a ausência)
-    atvDs.unshift(vgDs('Sem TDR',atvTdrs.map(function(x){return x.total===0?0.35:0;}),'--erro',{maxBarThickness:16,borderRadius:3,_semTabela:true}));
-    mkChart('ch-atv-tdrs',{type:'bar',data:{labels:atvTdrs.map(function(x){return x.atv.codigo;}),datasets:atvDs},
-      options:vgOptH({stacked:true,mono:true,padR:70,xfmt:vgInteiro,yCor:function(ctx){var x=atvTdrs[ctx.index];return x&&x.total===0?vgCor('--erro'):vgCor('--txt-2');},
-        fim:function(i){var x=atvTdrs[i];return x.total?x.total+' TDR'+(x.total>1?'s':''):'sem TDR';},
-        tt:{title:function(it){var x=atvTdrs[it[0].dataIndex];return x.atv.codigo+' — '+(x.atv.nome_pt||'').substring(0,50);},
-            label:function(c){ return c.dataset.label==='Sem TDR'?' Nenhum TDR cadastrado':' '+c.dataset.label+': '+c.raw; }}}),
-      _nomes:atvTdrs.map(function(x){return x.atv.codigo+' — '+(x.atv.nome_pt||'');}),_rotulo:'Atividade'});
-
-    var respDs=_stKeys.map(function(sk){ return vgDs(TDR_FASE[sk].nome,respNomes.map(function(n){return(respSet.get(n)||{})[sk]||0;}),TDR_FASE[sk].tok,Object.assign({maxBarThickness:18,borderRadius:3},VG_GAP)); });
-    var respLabels=respNomes.map(function(n){var p=n.split(' ');return p.length<=2?n:p[0]+' '+p[p.length-1];});
-    mkChart('ch-tdr-resp',{type:'bar',data:{labels:respLabels,datasets:respDs},
-      options:vgOptH({stacked:true,padR:60,xfmt:vgInteiro,
-        fim:function(i){var t=Object.values(respSet.get(respNomes[i])).reduce(function(s,v){return s+v;},0);return t+' TDR'+(t!==1?'s':'');},
-        tt:{title:function(it){return respNomes[it[0].dataIndex];},label:function(c){return ' '+c.dataset.label+': '+c.raw;}}}),
-      _nomes:respNomes,_rotulo:'Responsável'});
-
-    _POP_DATA.topComp=topComp;
-    _POP_DATA.atvTdrs=atvTdrs;
-    _POP_DATA.respNomes=respNomes;
     addPopupToChart('ch-top-comp',_popTopComp);
-    addPopupToChart('ch-tdr-bar-combo',_popTdrCombo);
-    addPopupToChart('ch-atv-tdrs',_popAtvTdrs);
-    addPopupToChart('ch-tdr-resp',_popTdrResp);
   },50);
 }
 
@@ -938,53 +1071,87 @@ function renderSaldo(){
   h+='<div class="vg-nota">Atenção ≥ 75% · Crítico ≥ 95% · Estourado acima de 100% do orçamento comprometido</div></div></div>';
   h+='</div>';
 
+  // Régua de consumo: uma marca por atividade conforme o % do orçamento já em TDR (substitui o quadrante de bolhas)
+  var nEst=statCnt.extrapolado||0, nCri=statCnt.critico||0, nAte=statCnt.atencao||0;
+  var lReg=[]; if(nEst)lReg.push('<span class="er">'+nEst+' estourada'+(nEst>1?'s':'')+'</span>'); if(nCri)lReg.push('<span class="al">'+nCri+' crítica'+(nCri>1?'s':'')+'</span>'); if(nAte)lReg.push(nAte+' em atenção');
+  h+=vgCardSvg('vg-regua','Régua de consumo','Onde cada atividade está em relação ao próprio orçamento · clique num ponto para detalhes','',
+    {leg:vgLeg(statOrder.filter(function(k){return statCnt[k];}).map(function(k){return [SAL_ST[k][3],SAL_ST[k][0],String(statCnt[k]),true];})),
+     leit:lReg.length?'Atividades acima de 75%: '+lReg.join(', ')+'.':'Nenhuma atividade acima de 75% do orçamento.'});
+  VG_CLICK['vg-regua']=function(i){ return _popSaldoRow(_saldoRows[i]); };
+  VG_TAB['vg-regua']=function(){ return vgTabHtml(['Atividade','#Orçamento','#% comprometido','#Saldo livre','Situação'],
+    rows.map(function(r){return ['<span class="vg-cod">'+esc(r.codigo)+'</span> '+esc(r.nome),D_USD(r.orc),D_PCT(r.pctComp),D_USD(r.orc-r.comp),vgPillSaldo(r.status)];})); };
+
+  // Saldo por atividade, com filtro por situação
   var legBar=vgLeg([['--vg-pago','Firmado'],['--vg-comp','A firmar'],['--vg-livre','Saldo livre'],['--vg-exc','Acima do orçamento']]);
-  h+=vgCardGraf('ch-saldo-atv','Saldo de orçamento por atividade','Firmado + a firmar + saldo livre, em US$ · ordenado por % comprometido · clique para detalhes',Math.max(rows.length*26+50,200),{leg:legBar});
-  var legQuad=vgLeg(statOrder.filter(function(k){return statCnt[k];}).map(function(k){return [SAL_ST[k][3],SAL_ST[k][0],'',true];}));
-  h+=vgCardGraf('ch-saldo-quad','Quadrante de risco','% comprometido × saldo livre (US$) · tamanho da bolha = orçamento · clique para detalhes',340,
-    {leg:legQuad,nota:'Faixa vermelha = orçamento comprometido além do previsto. Bolhas no alto à esquerda = muito saldo livre ainda a planejar.'});
+  var filtros=[['todas','Todas',rows.length]].concat(['extrapolado','critico','atencao'].filter(function(k){return statCnt[k];}).map(function(k){return [k,SAL_ST[k][0],statCnt[k]];}));
+  if(!filtros.some(function(f){return f[0]===_saldoFiltro;})) _saldoFiltro='todas';
+  h+=vgCardGraf('ch-saldo-atv','Saldo de orçamento por atividade','Firmado + a firmar + saldo livre, em US$ · ordenado por % comprometido · clique para detalhes',Math.max(rows.length*26+50,200),
+    {leg:legBar,extra:filtros.length>1?'<div class="vg-fchips" role="group" aria-label="Filtrar por situação">'+filtros.map(function(f){
+      return '<button type="button" data-f="'+f[0]+'" aria-pressed="'+(f[0]===_saldoFiltro)+'" onclick="vgSaldoFiltrar(\''+f[0]+'\')">'+esc(f[1])+' <span class="mono">'+f[2]+'</span></button>';}).join('')+'</div>':''});
 
   if(!rows.length) h='<div class="empty-state"><div class="empty-state-msg">Nenhuma atividade com orçamento cadastrado.</div></div>';
   document.getElementById('pane-saldo').innerHTML=h;
   if(!rows.length)return;
+  vgReguaDesenhar();
+  VG_RESIZE['vg-regua']=vgReguaDesenhar;
 
-  setTimeout(function(){
-    var dsFirm=rows.map(function(r){return Math.min(r.firmado,r.orc);});
-    var dsAfirm=rows.map(function(r){return Math.max(0,Math.min(r.comp,r.orc)-Math.min(r.firmado,r.orc));});
-    var dsLivre=rows.map(function(r){return Math.max(0,r.orc-r.comp);});
-    var dsExc=rows.map(function(r){return Math.max(0,r.comp-r.orc);});
-    var g=Object.assign({maxBarThickness:16,borderRadius:3},VG_GAP);
-    mkChart('ch-saldo-atv',{type:'bar',data:{labels:rows.map(function(r){return r.codigo;}),datasets:[
-      vgDs('Firmado',dsFirm,'--vg-pago',g),vgDs('A firmar',dsAfirm,'--vg-comp',g),
-      vgDs('Saldo livre',dsLivre,'--vg-livre',g),vgDs('Excedente',dsExc,'--vg-exc',g)
-    ]},options:vgOptH({stacked:true,mono:true,padR:120,
-      fim:function(i){var r=rows[i];return D_PCT(r.pctComp)+'  '+(SAL_ST[r.status]||SAL_ST.ok)[0];},
-      tt:{label:function(c){return ' '+c.dataset.label+': '+D_USD(c.raw);},
-        footer:function(it){var r=rows[it[0].dataIndex];return 'Orçamento '+D_USD(r.orc)+' · comprometido '+D_PCT(r.pctComp);}}}),
-      _fmt:function(v){return D_USD(v);},_rotulo:'Atividade',_nomes:rows.map(function(r){return r.codigo+' — '+r.nome;})});
-    addPopupToChart('ch-saldo-atv',function(idx){return _popSaldoRow(rows[idx]);});
-
-    // Quadrante de risco (bolhas por situação)
-    var maxOrc=Math.max.apply(null,rows.map(function(r){return r.orc;}).concat([1]));
-    function bub(r){ return Math.max(6,Math.min(24,Math.sqrt(r.orc/maxOrc)*24)); }
-    var maxX=Math.max(120,Math.ceil(Math.max.apply(null,rows.map(function(r){return r.pctComp;}).concat([0]))/10)*10+10);
-    var quadDs=statOrder.filter(function(k){return statCnt[k];}).map(function(k){
-      return {label:SAL_ST[k][0],
-        data:rows.filter(function(r){return r.status===k;}).map(function(r){return {x:r.pctComp,y:r.orc-r.comp,r:bub(r),_row:r};}),
-        _bg:SAL_ST[k][3],_bgA:.72,_bd:'--sup',borderWidth:2,hoverBorderWidth:2};
-    });
-    mkChart('ch-saldo-quad',{type:'bubble',data:{datasets:quadDs},
-      options:{responsive:true,maintainAspectRatio:false,animation:{duration:400},
-        plugins:{vgRef:{x:100,zona:true,rotulo:'acima do orçamento'},
-          tooltip:{callbacks:{title:function(it){var r=it[0].raw._row;return r.codigo+' — '+(r.nome||'').substring(0,40);},
-            label:function(c){var r=c.raw._row;return ' '+D_PCT(r.pctComp)+' comprometido · livre '+D_USD(r.orc-r.comp)+' · orçamento '+D_USD(r.orc);}}}},
-        scales:{x:{min:0,max:maxX,title:{display:true,text:'% comprometido'},border:{display:false},ticks:{callback:function(v){return v+'%';}}},
-          y:{title:{display:true,text:'Saldo livre (US$)'},border:{display:false},ticks:{callback:vgEixoUSD,maxTicksLimit:6}}}},
-      _tabela:function(){return '<div class="vg-tbl-w"><table class="vg-tbl"><thead><tr><th>Atividade</th><th class="n">Orçamento</th><th class="n">% comprometido</th><th class="n">Saldo livre</th><th>Situação</th></tr></thead><tbody>'
-        +rows.map(function(r){return '<tr><td><span class="vg-cod">'+esc(r.codigo)+'</span> '+esc(r.nome)+'</td><td class="n">'+D_USD(r.orc)+'</td><td class="n">'+D_PCT(r.pctComp)+'</td><td class="n">'+D_USD(r.orc-r.comp)+'</td><td>'+vgPillSaldo(r.status)+'</td></tr>';}).join('')+'</tbody></table></div>';}});
-    addPopupToChart('ch-saldo-quad',function(idx,ds,chart){var pt=chart.data.datasets[ds].data[idx];return _popSaldoRow(pt._row);});
-  },50);
+  setTimeout(vgSaldoBarras,50);
 }
+
+var _saldoFiltro='todas';
+window.vgSaldoFiltrar=function(k){
+  _saldoFiltro=k;
+  document.querySelectorAll('#pane-saldo .vg-fchips button').forEach(function(b){ b.setAttribute('aria-pressed',String(b.dataset.f===k)); });
+  vgSaldoBarras();
+};
+function vgSaldoBarras(){
+  var rows=_saldoFiltro==='todas'?_saldoRows:_saldoRows.filter(function(r){return r.status===_saldoFiltro;});
+  var wrap=document.getElementById('ch-saldo-atv-wrap'); if(!wrap)return;
+  wrap.style.height=Math.max(rows.length*26+50,120)+'px';
+  var dsFirm=rows.map(function(r){return Math.min(r.firmado,r.orc);});
+  var dsAfirm=rows.map(function(r){return Math.max(0,Math.min(r.comp,r.orc)-Math.min(r.firmado,r.orc));});
+  var dsLivre=rows.map(function(r){return Math.max(0,r.orc-r.comp);});
+  var dsExc=rows.map(function(r){return Math.max(0,r.comp-r.orc);});
+  var g=Object.assign({maxBarThickness:16,borderRadius:3},VG_GAP);
+  mkChart('ch-saldo-atv',{type:'bar',data:{labels:rows.map(function(r){return r.codigo;}),datasets:[
+    vgDs('Firmado',dsFirm,'--vg-pago',g),vgDs('A firmar',dsAfirm,'--vg-comp',g),
+    vgDs('Saldo livre',dsLivre,'--vg-livre',g),vgDs('Excedente',dsExc,'--vg-exc',g)
+  ]},options:vgOptH({stacked:true,mono:true,padR:120,
+    fim:function(i){var r=rows[i];return D_PCT(r.pctComp)+'  '+(SAL_ST[r.status]||SAL_ST.ok)[0];},
+    tt:{label:function(c){return ' '+c.dataset.label+': '+D_USD(c.raw);},
+      footer:function(it){var r=rows[it[0].dataIndex];return 'Orçamento '+D_USD(r.orc)+' · comprometido '+D_PCT(r.pctComp);}}}),
+    _fmt:function(v){return D_USD(v);},_rotulo:'Atividade',_nomes:rows.map(function(r){return r.codigo+' — '+r.nome;})});
+  addPopupToChart('ch-saldo-atv',function(idx){return _popSaldoRow(rows[idx]);});
+}
+// desenha a régua na largura do cartão (redesenha ao mudar o tamanho da janela)
+function vgReguaDesenhar(){
+  var el=document.getElementById('vg-regua'); if(!el||!_saldoRows.length)return;
+  var rows=_saldoRows, W=Math.max(320,Math.round(el.clientWidth||900)), L=12, R=22;
+  var com=[]; rows.forEach(function(r,i){ if(r.pctComp>0)com.push(i); });
+  var zero=rows.length-com.length;
+  var maxP=Math.max(130,Math.ceil(Math.max.apply(null,com.map(function(i){return rows[i].pctComp;}).concat([0]))/10)*10+10);
+  function X(p){ return L+Math.min(p,maxP)/maxP*(W-L-R); }
+  var passo=13, pilha={}, pos=[];
+  com.slice().sort(function(a,b){return rows[a].pctComp-rows[b].pctComp;}).forEach(function(i){
+    var b=Math.round(X(rows[i].pctComp)/passo); pilha[b]=(pilha[b]||0)+1; pos.push([i,pilha[b]-1]); });
+  var maxPilha=Math.max(1,Math.max.apply(null,Object.keys(pilha).map(function(k){return pilha[k];}).concat([1])));
+  var top=34, base=top+maxPilha*passo+6, H=base+44, s='';
+  s+='<rect x="'+X(75).toFixed(1)+'" y="18" width="'+(X(95)-X(75)).toFixed(1)+'" height="'+(base-18)+'" style="fill:var(--vg-s-atencao);opacity:.09"/>';
+  s+='<rect x="'+X(95).toFixed(1)+'" y="18" width="'+(X(100)-X(95)).toFixed(1)+'" height="'+(base-18)+'" style="fill:var(--vg-s-critico);opacity:.14"/>';
+  s+='<rect x="'+X(100).toFixed(1)+'" y="18" width="'+(X(maxP)-X(100)).toFixed(1)+'" height="'+(base-18)+'" style="fill:var(--vg-s-estourado);opacity:.09"/>';
+  if(W>=520){ s+=vgT((X(75)+X(95))/2,31,'atenção',{a:'middle',c:'var(--vg-s-atencao)',w:600}); s+=vgT((X(100)+X(maxP))/2,31,'estourado',{a:'middle',c:'var(--vg-s-estourado)',w:600}); }
+  pos.forEach(function(p){ var r=rows[p[0]], st=SAL_ST[r.status]||SAL_ST.ok;
+    s+='<circle cx="'+X(r.pctComp).toFixed(1)+'" cy="'+(base-8-p[1]*passo)+'" r="6"'+vgClicavel('vg-regua',p[0],r.codigo+': '+D_PCT(r.pctComp)+' do orçamento em TDR, '+st[0])
+      +' style="fill:var('+st[3]+');stroke:var(--sup);stroke-width:1.5"><title>'+esc(r.codigo+' — '+(r.nome||'').substring(0,60)+' · '+D_PCT(r.pctComp))+'</title></circle>'; });
+  s+=vgLn(L,base,W-R,base,'var(--lin-forte)');
+  [0,25,50,75,100,maxP].concat(W>=640?[95]:[]).forEach(function(p){ s+=vgT(X(p),base+16,p+'%',{a:'middle',n:true,c:'var(--txt-3)'}); });
+  s+=vgT(L,base+36,'cada ponto é uma atividade · posição = % do orçamento já em TDR'+(zero?' · '+zero+' sem nada comprometido fora da régua':''),{c:'var(--txt-3)'});
+  el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Régua de consumo do orçamento por atividade">'+s+'</svg>';
+}
+// gráficos desenhados na largura do cartão: redesenha ao mudar o tamanho da janela
+var VG_RESIZE={}, _vgResizeT=null;
+window.addEventListener('resize',function(){ clearTimeout(_vgResizeT); _vgResizeT=setTimeout(function(){
+  Object.keys(VG_RESIZE).forEach(function(k){ try{ VG_RESIZE[k](); }catch(e){} }); },150); });
 
 function _popSaldoRow(row){
   if(!row)return null;
@@ -1179,36 +1346,39 @@ window.exportSaldoExcel = exportSaldoExcel;
 // ─────────────────────────────────────────────────────────
 function vgPctMeta(p){ return p>=80?['vg-p-ok','check','--ok']:p>=40?['vg-p-al','alerta','--alerta']:['vg-p-er','alerta','--erro']; }
 
-// Distância entre % pago e % comprometido por resultado (pontos ligados; SVG próprio)
-function vgHalteres(rks,rm){
-  var W=460,lw=40,rw=40,pw=W-lw-rw,bh=34,top=24,H=top+rks.length*bh+8,s='';
-  var maxV=Math.max(100,Math.ceil(Math.max.apply(null,rks.map(function(k){var r=rm[k];return r.orc>0?r.comp/r.orc*100:0;}).concat([0]))/25)*25);
-  function X(v){return lw+pw*Math.min(v,maxV)/maxV;}
-  for(var t=0;t<=maxV;t+=25){ s+='<line x1="'+X(t)+'" x2="'+X(t)+'" y1="'+(top-8)+'" y2="'+(H-4)+'" style="stroke:var(--vg-grade)"/><text x="'+X(t)+'" y="12" text-anchor="middle" style="fill:var(--txt-3);font-size:11px">'+t+'%</text>'; }
-  rks.forEach(function(k,j){
-    var r=rm[k],y=top+j*bh+bh/2,pp=r.orc>0?r.pago/r.orc*100:0,pc=r.orc>0?r.comp/r.orc*100:0,xp=X(pp),xc=X(pc);
-    s+='<g data-pop role="button" tabindex="0" aria-label="'+esc(k+': '+D_PCT(pp)+' pago, '+D_PCT(pc)+' comprometido')+'" style="cursor:pointer" onclick="vgPopSeg(\'res\','+j+',event)" onkeydown="if(event.key===\'Enter\')vgPopSeg(\'res\','+j+',event)">'
-      +'<rect x="0" y="'+(y-bh/2)+'" width="'+W+'" height="'+bh+'" style="fill:transparent"/>'
-      +'<text x="0" y="'+(y+4)+'" style="fill:var(--txt);font-family:var(--font-mono);font-size:12px">'+esc(k)+'</text>'
-      +'<line x1="'+xp+'" x2="'+xc+'" y1="'+y+'" y2="'+y+'" style="stroke:var(--lin-forte);stroke-width:4;stroke-linecap:round"/>'
-      +'<circle cx="'+xc+'" cy="'+y+'" r="7" style="fill:var(--vg-comp);stroke:var(--sup);stroke-width:2"/>'
-      +'<circle cx="'+xp+'" cy="'+y+'" r="7" style="fill:var(--vg-pago);stroke:var(--sup);stroke-width:2"/>'
-      +'<text x="'+(Math.max(xc,xp)+12)+'" y="'+(y+4)+'" style="fill:var(--txt);font-family:var(--font-mono);font-size:11px">'+D_PCT(pc)+'</text>'
-      +(xc-xp>34?'<text x="'+(xp-12)+'" y="'+(y+4)+'" text-anchor="end" style="fill:var(--txt);font-family:var(--font-mono);font-size:11px">'+D_PCT(pp)+'</text>':'')
-      +'</g>';
+// Dinheiro × metas (SVG na largura do cartão): x = % do orçamento pago, y = % médio das metas confirmado
+var _dmDados=[];
+function vgDinMetasDesenhar(){
+  var el=document.getElementById('vg-din-metas'); if(!el)return;
+  var pts=_dmDados.filter(function(d){return d.pMeta!=null&&d.orc>0;});
+  if(!pts.length){ el.innerHTML=vgVazio('Sem resultados com orçamento e metas para comparar.','info'); return; }
+  var W=Math.max(300,Math.round(el.clientWidth||520)), H=Math.round(Math.min(340,Math.max(240,W*.6)));
+  var L=44,B=H-34,T=16,R=18;
+  var mx=Math.min(100,Math.max(40,Math.ceil(Math.max.apply(null,pts.map(function(d){return Math.max(d.pPago,d.pMeta);}))/20)*20+10));
+  function X(v){return L+Math.min(v,mx)/mx*(W-L-R);} function Y(v){return B-Math.min(v,mx)/mx*(B-T);}
+  var s='<path d="M'+X(0)+','+Y(0)+' L'+X(mx)+','+Y(mx)+' L'+X(mx)+','+Y(0)+'Z" style="fill:var(--erro);opacity:.06"/>';
+  var passo=mx<=60?10:20;
+  for(var v=0;v<=mx;v+=passo){ s+=vgLn(L,Y(v),W-R,Y(v),'var(--vg-grade)')+vgT(L-6,Y(v)+4,v+'%',{a:'end',n:true,c:'var(--txt-3)'})+vgT(X(v),B+16,v+'%',{a:'middle',n:true,c:'var(--txt-3)'}); }
+  s+=vgLn(X(0),Y(0),X(mx),Y(mx),'var(--txt-3)',{d:'4 4'});
+  if(W>=420){ s+=vgT(X(mx)-6,Y(mx*.06),'gastou mais do que entregou',{a:'end',c:'var(--erro)',w:600}); s+=vgT(X(mx*.03),Y(mx*.93),'entregou mais do que gastou',{c:'var(--txt-2)',w:600}); }
+  pts.forEach(function(d){ var i=_dmDados.indexOf(d);
+    s+='<circle cx="'+X(d.pPago).toFixed(1)+'" cy="'+Y(d.pMeta).toFixed(1)+'" r="10"'+vgClicavel('vg-din-metas',i,d.k+': '+D_PCT(d.pPago)+' do orçamento pago, '+D_PCT(d.pMeta)+' das metas confirmado')
+      +' style="fill:var('+vgResTok(d.k)+');stroke:var(--sup);stroke-width:2"><title>'+esc(d.k+' · '+D_PCT(d.pPago)+' pago · '+D_PCT(d.pMeta)+' das metas')+'</title></circle>'
+      +vgT(X(d.pPago)+14,Y(d.pMeta)+4,esc(d.k),{c:'var(--txt)',w:700,s:12});
   });
-  return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block;overflow:visible" role="img" aria-label="Percentual pago e comprometido por resultado">'+s+'</svg>';
+  s+=vgT(L,H-2,'% do orçamento pago →',{c:'var(--txt-3)'})+vgT(L+2,T-4,'↑ % das metas confirmado',{c:'var(--txt-3)'});
+  el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Percentual pago e percentual das metas por resultado">'+s+'</svg>';
+}
+function _popDinMetas(i){
+  var d=_dmDados[i]; if(!d)return null;
+  var html=_popRows([['Orçamento',D_USD(d.orc)],['Pago',D_USD(d.pago)+' ('+D_PCT(d.pPago)+')'],['Metas confirmadas',d.pMeta==null?'—':D_PCT(d.pMeta)+' em média'],['Indicadores com meta',d.nInd]]);
+  return {title:d.k+(d.nome?' — '+d.nome.substring(0,30):''),html:html,color:vgResTok(d.k)};
 }
 
 function renderResultados(){
   var rm=resMap(); var rks=Object.keys(rm);
-  var pago=D.lanc.filter(function(l){return l.situacao==='pago';}).reduce(function(s,l){return s+parseFloat(l.valor_usd||0);},0);
-  var orc=D.atv.reduce(function(s,a){return s+parseFloat(a.orcamento_usd||0);},0);
   var mProgR=D.matrizProg||[];
-  var comMetaR=D.matrizItens;
   function progDe(id){ return mProgR.find(function(x){return x.id===id;})||{pct_confirmado:0,realizado_pendente:0}; }
-  var metasProg=comMetaR.filter(function(i){return parseFloat(progDe(i.id).pct_confirmado||0)>0;}).length;
-  var emRiscoGlobal=comMetaR.filter(function(i){return parseFloat(progDe(i.id).pct_confirmado||0)<40;}).length;
 
   var h='';
   // ── Matriz de Resultados ───────────────────────────────
@@ -1252,44 +1422,48 @@ function renderResultados(){
       +'</div>';
   }
 
-  h+='<div class="vg-kpis">'
-    +vgKpi('alvo','Metas com progresso',metasProg+' / '+comMetaR.length,'indicadores com progresso',vgMeter([[D_P(metasProg,comMetaR.length),'--pri-600']]))
-    +vgKpi('moeda','Financeiro vs metas',D_PCT1(orc>0?pago/orc*100:0),'pago vs. orçamento total',vgMeter([[orc>0?pago/orc*100:0,'--vg-pago']]))
-    +vgKpi('alerta','Indicadores em risco','<span class="'+(emRiscoGlobal>0?'vg-v-erro':'')+'">'+emRiscoGlobal+'</span>','com progresso abaixo de 40%')
-    +vgKpi('grade','Resultados ativos',String(rks.length),'com atividades e orçamento')
-    +'</div>';
-
+  // Dinheiro × metas: % do orçamento pago × % das metas confirmado, por resultado
+  _dmDados=rks.map(function(k){ var r=rm[k], cm=r.ind.filter(function(i){return parseFloat(i.meta_numerica||0)>0;});
+    return {k:k,nome:r.nome||'',orc:r.orc,pago:r.pago,pPago:r.orc>0?r.pago/r.orc*100:0,
+      pMeta:cm.length?cm.reduce(function(s,i){return s+Math.min(parseFloat(progDe(i.id).pct_confirmado||0),100);},0)/cm.length:null,nInd:cm.length}; });
+  var dmGap=_dmDados.filter(function(d){return d.pMeta!=null&&d.pPago-d.pMeta>10;}).sort(function(a,b){return (b.pPago-b.pMeta)-(a.pPago-a.pMeta);})[0];
+  var maxComp=rks.filter(function(k){return rm[k].orc>0;}).sort(function(a,b){return rm[b].comp/rm[b].orc-rm[a].comp/rm[a].orc;})[0];
   VG_SEG.res=function(i){ return _popResRadar(i,0,{data:{labels:rks}}); };
+  VG_CLICK['vg-din-metas']=_popDinMetas;
+  VG_TAB['vg-din-metas']=function(){ return vgTabHtml(['Resultado','Nome','#Orçamento','#Pago','#% pago','#% das metas','#Indicadores com meta'],
+    _dmDados.map(function(d){ return [esc(d.k),esc(d.nome),D_USD(d.orc),D_USD(d.pago),D_PCT(d.pPago),d.pMeta==null?'—':D_PCT(d.pMeta),String(d.nInd)]; })); };
   h+='<div class="vg-g2">';
+  h+=vgCardSvg('vg-din-metas','Dinheiro × metas','Cada ponto é um resultado: quanto do orçamento foi pago × quanto das metas foi confirmado · clique num ponto','',
+    {leit:dmGap?'<span class="er">'+esc(dmGap.k)+' pagou '+D_PCT(dmGap.pPago)+' do orçamento e confirmou '+D_PCT(dmGap.pMeta)+' das metas.</span>'
+      :(_dmDados.length?'Pagamentos e metas andam juntos em todos os resultados.':''),
+     nota:'Abaixo da diagonal, o resultado gastou proporcionalmente mais do que entregou.'});
   h+=vgCardGraf('ch-res-grouped','Orçamento × comprometido × pago','Trilho = orçamento · barra = comprometido · núcleo = pago · clique para detalhes',Math.max(rks.length*56+40,160),
-    {leg:vgLeg([['--vg-livre','Orçamento'],['--vg-comp','Comprometido'],['--vg-pago','Pago']])});
-  h+='<div class="vg-card"><div class="vg-card-h"><div><h3 class="vg-tit">Distância entre comprometido e pago</h3><div class="vg-sub">Quanto do comprometido já virou pagamento · clique para detalhes</div></div></div>'
-    +(rks.length?vgHalteres(rks,rm):'<div class="vg-nota">Sem resultados.</div>')
-    +vgLeg([['--vg-pago','% pago','',true],['--vg-comp','% comprometido','',true]])+'</div>';
+    {leg:vgLeg([['--vg-livre','Orçamento'],['--vg-comp','Comprometido'],['--vg-pago','Pago']]),
+     leit:maxComp?esc(maxComp)+' já comprometeu '+D_PCT(rm[maxComp].comp/rm[maxComp].orc*100)+' do orçamento.':''});
   h+='</div>';
 
-  // Indicadores por resultado
+  // Indicadores por resultado, em lista recolhível
   if(rks.length){
-    h+='<div class="vg-g3">';
-    rks.forEach(function(k){
-      var rv=rm[k],tot=Math.max(rv.orc,1);
-      var pP=rv.pago/tot*100,pC=Math.max(0,rv.comp-rv.pago)/tot*100;
-      h+='<div class="vg-card"><div style="display:flex;gap:8px;align-items:flex-start"><span class="vg-res" style="background:var('+vgResTok(k)+')">'+esc(k)+'</span><h3 class="vg-tit" style="min-width:0">'+esc((rv.nome||'').substring(0,80))+'</h3></div>'
-        +vgMeter([[pP,'--vg-pago'],[pC,'--vg-comp']])
-        +'<div class="vg-leg"><span>Pago <b>'+D_USDc(rv.pago)+'</b></span><span>Comprom. <b>'+D_USDc(rv.comp)+'</b></span><span>Orçamento <b>'+D_USDc(rv.orc)+'</b></span></div>';
-      rv.ind.slice(0,5).forEach(function(i){
-        var pct=Math.min(parseFloat(progDe(i.id).pct_confirmado||0),100),m=vgPctMeta(pct);
-        h+='<div class="vg-indrow"><span class="vg-pill '+m[0]+'">'+vgIc(m[1],'p')+Math.round(pct)+'%</span><span class="nm" title="'+esc(i.indicador||'')+'">'+esc(i.indicador||'—')+'</span><span class="mt">meta '+esc(String(i.meta_numerica||'—'))+'</span></div>';
-      });
-      if(rv.ind.length>5)h+='<div class="vg-nota">+ '+(rv.ind.length-5)+' indicadores</div>';
-      if(!rv.ind.length)h+='<div class="vg-nota">Sem indicadores na matriz.</div>';
-      h+='</div>';
-    });
-    h+='</div>';
+    var comInd=rks.filter(function(k){return rm[k].ind.length;});
+    VG_TAB['vg-ind-res']=function(){ var l=[]; rks.forEach(function(k){ rm[k].ind.forEach(function(i){
+      l.push([esc(k),esc(i.indicador||'—'),D_PCT(Math.min(parseFloat(progDe(i.id).pct_confirmado||0),100)),esc(String(i.meta_numerica||'—'))]); }); });
+      return vgTabHtml(['Resultado','Indicador','#Progresso','#Meta'],l); };
+    h+=vgCardSvg('vg-ind-res','Indicadores por resultado','Progresso confirmado de cada indicador · clique num resultado para abrir',
+      comInd.length?comInd.map(function(k,j){ var rv=rm[k];
+        var cm=rv.ind.filter(function(i){return parseFloat(i.meta_numerica||0)>0;});
+        var med=cm.length?Math.round(cm.reduce(function(s,i){return s+Math.min(parseFloat(progDe(i.id).pct_confirmado||0),100);},0)/cm.length):null;
+        return '<details class="vg-det"'+(j===0?' open':'')+'><summary><span class="vg-res" style="background:var('+vgResTok(k)+')">'+esc(k)+'</span>'
+          +'<span class="nm">'+esc(rv.nome||'')+'</span><span class="vg-nota" style="white-space:nowrap">'+rv.ind.length+' indicador'+(rv.ind.length===1?'':'es')+(med!=null?' · '+med+'% médio':'')+'</span>'+vgIc('chev','vg-chev')+'</summary>'
+          +rv.ind.map(function(i){ var pct=Math.min(parseFloat(progDe(i.id).pct_confirmado||0),100),m=vgPctMeta(pct);
+            return '<div class="vg-indrow"><span class="vg-pill '+m[0]+'">'+vgIc(m[1],'p')+Math.round(pct)+'%</span><span class="nm" title="'+esc(i.indicador||'')+'">'+esc(i.indicador||'—')+'</span><span class="mt">meta '+esc(String(i.meta_numerica||'—'))+'</span></div>'; }).join('')
+          +'</details>';
+      }).join(''):vgVazio('Nenhum indicador ligado aos resultados.','info'));
   } else {
     h+='<div class="empty-state"><div class="empty-state-msg">Nenhum resultado com atividades cadastradas.</div></div>';
   }
   document.getElementById('pane-resultados').innerHTML=h;
+  vgDinMetasDesenhar();
+  VG_RESIZE['vg-din-metas']=vgDinMetasDesenhar;
 
   setTimeout(function(){
     // Gráfico de bala: as três barras na mesma linha, uma dentro da outra
@@ -1313,17 +1487,7 @@ function renderExecucao(){
   var contrOpts=D.contr.map(function(c){return '<option value="'+c.id+'">'+esc(c.numero)+'</option>';}).join('');
   var atvOpts=D.atv.slice().sort(function(a,b){return (a.codigo||'').localeCompare(b.codigo||'');}).map(function(a){return '<option value="'+a.id+'">'+esc(a.codigo+' — '+(a.nome_pt||'').substring(0,40))+'</option>';}).join('');
 
-  // Projeto em US$ (usa D.sal, independente de filtros)
-  var _orc=D.sal.reduce(function(s,a){return s+parseFloat(a.orcamento_usd||0);},0);
-  var _comp=D.sal.reduce(function(s,a){return s+parseFloat(a.comprometido_usd||0);},0);
-  var _pago=D.sal.reduce(function(s,a){return s+parseFloat(a.pago_usd||0);},0);
-  var _apagar=D.sal.reduce(function(s,a){return s+parseFloat(a.a_pagar_usd||0);},0);
-  var _tdr=Math.max(0,_comp-_pago-_apagar);
-  var _livre=Math.max(0,_orc-_comp);
-  var projPartes=[_pago,_apagar,_tdr,_livre];
-  VG_SEG.proj=function(i){ return _popProjDonut(i,0,vgFalsoGraf(projPartes)); };
-
-  // Contratos em R$
+  // Contratos em R$ (o orçamento em US$ fica no topo de Financiadores)
   var _brl_contratado=D.contr.reduce(function(s,c){return s+parseFloat(c.valor_total_brl||0);},0);
   var _brl_pago=D.lanc.filter(function(l){return l.situacao==='pago';}).reduce(function(s,l){return s+parseFloat(l.valor_brl||0);},0);
   var _brl_apagar=D.lanc.filter(function(l){return l.situacao==='a_pagar';}).reduce(function(s,l){return s+parseFloat(l.valor_brl||0);},0);
@@ -1343,23 +1507,15 @@ function renderExecucao(){
 
   h+='<div id="fin-kpis" class="vg-kpis c5"></div>';
 
+  var legMes=vgLeg([['--vg-pago','Pago'],['--vg-apagar','A pagar']]);
+  h+=vgCardGraf('ch-acumulado-mensal','Pagamentos por mês','Pago e a pagar no mês, em R$ (data de pagamento ou de vencimento) · fundo cinza = meses que ainda vão chegar · clique num mês',240,
+    {leg:legMes,rolar:true,extra:'<div id="acum-btns" class="vg-seg" role="group" aria-label="Período"></div>',leit:'<span id="acum-leit"></span>'});
+
+  // Contratos em R$ e, ao lado, o dólar oficial (PTAX do Banco Central, cotacoes_ptax) dos últimos 5 dias úteis, compacto
   h+='<div class="vg-g2">';
-  h+='<div class="vg-card"><div class="vg-card-h"><div><h3 class="vg-tit">Projeto em US$</h3><div class="vg-sub">Orçamento '+D_USDc(_orc)+' · não muda com os filtros · clique num trecho</div></div></div>'
-    +vgCompBar([[_pago,'--vg-pago','Pago'],[_apagar,'--vg-apagar','A pagar'],[_tdr,'--vg-comp','Comprometido (TDR)']],_orc,'proj','Projeto em US$')
-    +vgLeg([['--vg-pago','Pago',D_USDc(_pago)],['--vg-apagar','A pagar',D_USDc(_apagar)],['--vg-comp','Comprometido (TDR)',D_USDc(_tdr)],['--vg-livre','Livre',D_USDc(_livre)]])+'</div>';
   h+='<div class="vg-card"><div class="vg-card-h"><div><h3 class="vg-tit">Contratos em R$</h3><div class="vg-sub">Contratado '+D_BRLc(_brl_contratado)+' · pago × a pagar × saldo · clique num trecho</div></div></div>'
     +vgCompBar([[_brl_pago,'--vg-pago','Pago',D_BRL],[_brl_apagar,'--vg-apagar','A pagar',D_BRL],[_brl_saldo,'--vg-comp','Saldo a executar',D_BRL]],_brl_contratado,'contr','Contratos em R$')
     +vgLeg([['--vg-pago','Pago',D_BRLc(_brl_pago)],['--vg-apagar','A pagar',D_BRLc(_brl_apagar)],['--vg-comp','Saldo a executar',D_BRLc(_brl_saldo)]])+'</div>';
-  h+='</div>';
-
-  var legMes=vgLeg([['--vg-pago','Pago'],['--vg-apagar','A pagar']]);
-  h+=vgCardGraf('ch-acumulado-mensal','Pagamentos por mês','Pago e a pagar no mês, em R$ (data de pagamento ou de vencimento) · clique num mês',240,
-    {leg:legMes,rolar:true,extra:'<div id="acum-btns" class="vg-seg" role="group" aria-label="Período"></div>'});
-
-  // Acumulado e, ao lado, o dólar oficial (PTAX do Banco Central, cotacoes_ptax) dos últimos 5 dias úteis, compacto
-  h+='<div class="vg-g2 vg-g2-igual">';
-  h+=vgCardGraf('ch-acum-linha','Acumulado','Linha cheia = pago · tracejada = somando o que está a pagar',270,
-    {leg:vgLeg([['--vg-pago','Pago acumulado'],['--vg-apagar','Com o que está a pagar']]),rolar:true});
   h+=vgCardGraf('ch-dolar','Dólar oficial (PTAX)','<span id="dolar-sub">Últimos 5 dias úteis · carregando…</span>',104,{cls:'vg-dolar-card',
     antes:'<div id="dolar-topo" class="vg-dolar" aria-live="polite"></div>',
     leg:'<div class="vg-dolar-var-t">Variação de cada dia</div><div class="vg-graf" id="ch-dolar-var-wrap" style="height:52px"><canvas id="ch-dolar-var" role="img" aria-label="Variação diária do dólar"></canvas></div>',
@@ -1368,7 +1524,8 @@ function renderExecucao(){
 
   h+='<div class="vg-g2">';
   h+=vgCardGraf('ch-fin-atv','Valor por atividade','8 maiores nos lançamentos filtrados, em US$ · clique para detalhes',300,{leg:legMes});
-  h+=vgCardGraf('ch-fin-forn','Por fornecedor','8 maiores nos lançamentos filtrados · demais somados em "Outros"',300,{leg:legMes});
+  h+=vgCardSvg('vg-fin-forn','Concentração por fornecedor','Área = valor (pago + a pagar) de cada fornecedor nos lançamentos filtrados · 8 maiores e "Outros" · clique num bloco','',
+    {leit:'<span id="vg-fin-forn-txt"></span>'});
   h+='</div>';
 
   h+='<div class="vg-card"><div class="vg-card-h"><div><h3 class="vg-tit">Lançamentos financeiros</h3><div class="vg-sub" id="fin-tab-sub"></div></div></div><div id="fin-tabela-wrap"><div class="empty-state"><div class="spinner"></div></div></div></div>';
@@ -1525,15 +1682,24 @@ function renderAcumuladoMensal(modo){
     labels=nmMeses.slice();
   }
 
-  // Acumulado: só pago, e pago + a pagar (linha tracejada a partir do último mês com pagamento)
-  var acPago=[],acTot=[],sp=0,st=0,ultPago=-1;
-  for(var j=0;j<labels.length;j++){ sp+=pagoArr[j]; st+=pagoArr[j]+apagarArr[j]; acPago.push(sp); acTot.push(st); if(pagoArr[j]>0)ultPago=j; }
-  var linhaPago=acPago.map(function(v,j){return j<=ultPago?v:null;});
-  var linhaTot=acTot.map(function(v,j){return j>=Math.max(ultPago,0)?(j===ultPago?acPago[j]:v):null;});
+  // 1º mês que ainda vai chegar (fundo cinza: o que vence pela frente)
+  var hj=new Date(), futuro=-1;
+  if(modo==='todos'){ var mAt=hj.getFullYear()*100+hj.getMonth();
+    if(keys&&keys.length){ var c0=keys[0],idx=0; while(c0<=keys[keys.length-1]){ if(c0>mAt){futuro=idx;break;} var mm=c0%100+1,aa=Math.floor(c0/100); if(mm>11){mm=0;aa++;} c0=aa*100+mm; idx++; } } }
+  else { var aSel=parseInt(modo,10); futuro=aSel>hj.getFullYear()?0:aSel===hj.getFullYear()?hj.getMonth()+1:-1; }
+  // frase: o que vence nos próximos 90 dias (lançamentos filtrados)
+  var h0=hj.toISOString().slice(0,10), h90=new Date(hj.getTime()+90*864e5).toISOString().slice(0,10);
+  var prox=lanc.filter(function(l){return l.situacao==='a_pagar'&&l.dt_vencimento&&l.dt_vencimento>=h0&&l.dt_vencimento<=h90;});
+  var venc=lanc.filter(function(l){return l.situacao==='a_pagar'&&l.dt_vencimento&&l.dt_vencimento<h0;});
+  var lt=document.getElementById('acum-leit');
+  if(lt) lt.innerHTML=(prox.length?'Vencem '+D_BRLc(prox.reduce(function(s,l){return s+parseFloat(l.valor_brl||0);},0))+' nos próximos 90 dias ('+prox.length+' lançamento'+(prox.length>1?'s':'')+').':'Nada vence nos próximos 90 dias.')
+    +(venc.length?' <span class="al">'+venc.length+' a pagar com vencimento já passado ('+D_BRLc(venc.reduce(function(s,l){return s+parseFloat(l.valor_brl||0);},0))+').</span>':'');
 
-  // Largura dinâmica: 56px por mês quando há muitos meses (rola na horizontal)
+  // Largura dinâmica: 56px por mês quando há muitos meses (rola na horizontal); refeita ao mostrar a guia
   var nCols=labels.length;
-  ['ch-acumulado-mensal','ch-acum-linha'].forEach(function(id){
+  VG_RESIZE['ch-acumulado-mensal']=function(){ var w=document.getElementById('ch-acumulado-mensal-wrap'),sc=document.getElementById('ch-acumulado-mensal-rolar');
+    if(w&&sc&&modo==='todos'&&sc.clientWidth){ w.style.width=Math.max(nCols*56,sc.clientWidth)+'px'; if(CHARTS['ch-acumulado-mensal'])CHARTS['ch-acumulado-mensal'].resize(); } };
+  ['ch-acumulado-mensal'].forEach(function(id){
     var wrap=document.getElementById(id+'-wrap'),scroll=document.getElementById(id+'-rolar');
     if(!wrap)return;
     var minW=modo==='todos'?Math.max(nCols*56,scroll?scroll.clientWidth:600):null;
@@ -1541,22 +1707,14 @@ function renderAcumuladoMensal(modo){
   });
 
   var mesTab={_rotulo:'Mês',_fmt:function(v){return v==null?'—':D_BRL(v);}};
+  var oM=vgOptV({stacked:true,yfmt:vgEixoBRL,autoSkip:false,rot:nCols>14?45:0,padT:16,
+      tt:{label:function(c){return ' '+c.dataset.label+': '+D_BRL(c.raw);}}});
+  oM.plugins.vgFuturo={de:futuro,rotulo:futuro>=0&&futuro<labels.length?'a vencer':''};
   mkChart('ch-acumulado-mensal',Object.assign({type:'bar',data:{labels:labels,datasets:[
       vgDs('Pago',pagoArr,'--vg-pago',Object.assign({stack:'m',maxBarThickness:32},VG_GAPV)),
       vgDs('A pagar',apagarArr,'--vg-apagar',Object.assign({stack:'m',maxBarThickness:32},VG_GAPV))
-    ]},options:vgOptV({stacked:true,yfmt:vgEixoBRL,autoSkip:false,rot:nCols>14?45:0,
-      tt:{label:function(c){return ' '+c.dataset.label+': '+D_BRL(c.raw);}}})},mesTab));
-  var oL=vgOptV({yfmt:vgEixoBRL,autoSkip:false,rot:nCols>14?45:0,tt:{label:function(c){return c.raw==null?'':' '+c.dataset.label+': '+D_BRL(c.raw);}}});
-  oL.interaction={mode:'index',intersect:false};
-  oL.plugins.tooltip.filter=function(it){return it.raw!=null;};
-  mkChart('ch-acum-linha',Object.assign({type:'line',data:{labels:labels,datasets:[
-      {label:'Pago acumulado',data:linhaPago,_bd:'--vg-pago',_bg:'--vg-pago',_bgA:.12,fill:'origin',borderWidth:2,tension:.25,
-        pointRadius:function(c){return c.dataIndex===ultPago?5:(nCols>24?0:3);},_pt:'--vg-pago',_ptb:'--sup',pointBorderWidth:2,spanGaps:false},
-      {label:'Com o que está a pagar',data:linhaTot,_bd:'--vg-apagar',borderDash:[5,4],borderWidth:2,tension:.25,pointRadius:nCols>24?0:3,
-        _pt:'--vg-apagar',_ptb:'--sup',pointBorderWidth:2,fill:false,spanGaps:false}
-    ]},options:oL},mesTab));
+    ]},options:oM},mesTab));
   addPopupToChart('ch-acumulado-mensal',_popAcumulado);
-  addPopupToChart('ch-acum-linha',_popAcumulado);
 }
 window.renderAcumuladoMensal=renderAcumuladoMensal;
 
@@ -1596,7 +1754,10 @@ function renderFinTabela(){
   var pagoUSD=lanc.filter(function(l){return l.situacao==='pago';}).reduce(function(s,l){return s+parseFloat(l.valor_usd||0);},0);
   var apagarUSD=lanc.filter(function(l){return l.situacao==='a_pagar';}).reduce(function(s,l){return s+parseFloat(l.valor_usd||0);},0);
   var nPago=lanc.filter(function(l){return l.situacao==='pago';}).length, nAp=lanc.filter(function(l){return l.situacao==='a_pagar';}).length;
-  var nForn=(new Set(lanc.filter(function(l){return l.fornecedores;}).map(function(l){return l.fornecedores.id;}))).size;
+  // vencem nos próximos 30 dias (e quantos a pagar já passaram do vencimento)
+  var _h0=new Date().toISOString().slice(0,10), _h30=new Date(Date.now()+30*864e5).toISOString().slice(0,10);
+  var v30=lanc.filter(function(l){return l.situacao==='a_pagar'&&l.dt_vencimento&&l.dt_vencimento>=_h0&&l.dt_vencimento<=_h30;});
+  var nVencido=lanc.filter(function(l){return l.situacao==='a_pagar'&&l.dt_vencimento&&l.dt_vencimento<_h0;}).length;
 
   var kEl=document.getElementById('fin-kpis');
   if(kEl){
@@ -1605,7 +1766,8 @@ function renderFinTabela(){
       vgKpi('moeda','Total (US$)',D_USDc(totUSD),'mesmos lançamentos')+
       vgKpi('check','Pago',D_USDc(pagoUSD),nPago+' lançamento(s)',vgMeter([[totUSD>0?pagoUSD/totUSD*100:0,'--vg-pago']]))+
       vgKpi('relogio','A pagar',D_USDc(apagarUSD),nAp+' lançamento(s)',vgMeter([[totUSD>0?apagarUSD/totUSD*100:0,'--vg-apagar']]))+
-      vgKpi('fluxo','Fornecedores',String(nForn),'com lançamento');
+      vgKpi('alerta','Vencem em 30 dias',D_BRLc(v30.reduce(function(s,l){return s+parseFloat(l.valor_brl||0);},0)),
+        v30.length+' lançamento(s)'+(nVencido?' · <span class="vg-v-alerta">'+nVencido+' com vencimento passado</span>':''));
   }
 
   var tbody='';
@@ -1651,23 +1813,53 @@ function renderFinTabela(){
     var fornKs=fornTodos.slice(0,8), outros=fornTodos.slice(8);
     var rotOutros='Outros ('+outros.length+')';
     if(outros.length){ fornMap[rotOutros]=outros.reduce(function(s,k){return {p:s.p+fornMap[k].p,a:s.a+fornMap[k].a};},{p:0,a:0}); fornKs.push(rotOutros); }
-    _POP_DATA.fornOutros=outros; _POP_DATA.fornRotOutros=rotOutros;
-    mkChart('ch-fin-forn',{type:'bar',data:{labels:fornKs,datasets:[
-      vgDs('Pago',fornKs.map(function(k){return fornMap[k].p;}),'--vg-pago',g),vgDs('A pagar',fornKs.map(function(k){return fornMap[k].a;}),'--vg-apagar',g)
-    ]},options:vgOptH({stacked:true,padR:72,fim:function(i){var x=fornMap[fornKs[i]];return D_USDc(x.p+x.a);},
-      tt:{label:function(c){return ' '+c.dataset.label+': '+D_USD(c.raw);}}}),_fmt:function(v){return D_USD(v);},_rotulo:'Fornecedor'});
-    // nomes longos no eixo: corta, o nome inteiro fica na dica e na tabela
-    if(CHARTS['ch-fin-forn']){ CHARTS['ch-fin-forn'].options.scales.y.ticks.callback=function(v,i){var n=fornKs[i]||'';return n.length>24?n.substring(0,23)+'…':n;}; CHARTS['ch-fin-forn'].update('none'); }
+    _POP_DATA.fornOutros=outros; _POP_DATA.fornRotOutros=rotOutros; _POP_DATA.fornKs=fornKs;
+    _fornMapa={ks:fornKs,mapa:fornMap,tot:fornTodos.reduce(function(s,k){return s+fornMap[k].p+fornMap[k].a;},0)};
+    vgFornDesenhar();
+    VG_RESIZE['vg-fin-forn']=vgFornDesenhar;
+    VG_CLICK['vg-fin-forn']=_popFinForn;
+    VG_TAB['vg-fin-forn']=function(){ var t=_fornMapa.tot||1; return vgTabHtml(['Fornecedor','#Pago','#A pagar','#Total','#% do total'],
+      _fornMapa.ks.map(function(k){ var x=_fornMapa.mapa[k]; return [esc(k),D_USD(x.p),D_USD(x.a),D_USD(x.p+x.a),D_PCT1((x.p+x.a)/t*100)]; })); };
 
     _acumPopularBtns();
     addPopupToChart('ch-fin-atv',_popFinAtv);
-    addPopupToChart('ch-fin-forn',_popFinForn);
   },50);
 }
 
 // ─────────────────────────────────────────────────────────
 // GUIA 5 — ALERTAS
 // ─────────────────────────────────────────────────────────
+// Concentração por fornecedor (mapa de áreas, SVG na largura do cartão; divide sempre ao meio do valor)
+var _fornMapa={ks:[],mapa:{},tot:0};
+function vgFornDesenhar(){
+  var el=document.getElementById('vg-fin-forn'), txt=document.getElementById('vg-fin-forn-txt'); if(!el)return;
+  var ks=_fornMapa.ks, mp=_fornMapa.mapa, tot=_fornMapa.tot;
+  if(!ks.length||!(tot>0)){ el.innerHTML=vgVazio('Nenhum lançamento para os filtros escolhidos.','info'); if(txt)txt.textContent=''; return; }
+  var W=Math.max(300,Math.round(el.clientWidth||520)), H=Math.round(Math.min(320,Math.max(220,W*.55))), caixas=[];
+  var itens=ks.map(function(k,i){return {i:i,k:k,v:mp[k].p+mp[k].a};}).filter(function(x){return x.v>0;});
+  (function partir(lista,x,y,w,h){
+    if(lista.length===1){ caixas.push([lista[0],x,y,w,h]); return; }
+    var soma=lista.reduce(function(s,d){return s+d.v;},0), ac=0, k=0;
+    for(;k<lista.length-1;k++){ if(k>0&&ac+lista[k].v>soma/2)break; ac+=lista[k].v; }
+    var a=lista.slice(0,k), b=lista.slice(k), f=ac/soma;
+    if(w>=h){ partir(a,x,y,w*f,h); partir(b,x+w*f,y,w*(1-f),h); } else { partir(a,x,y,w,h*f); partir(b,x,y+h*f,w,h*(1-f)); }
+  })(itens,0,0,W,H);
+  var rotOutros=_POP_DATA.fornRotOutros, s='';
+  caixas.forEach(function(c){
+    var d=c[0], outros=d.k===rotOutros, cor=outros?'--vg-livre':d.i<3?'--vg-pago':'--vg-apagar', tc=outros?'var(--txt)':'var(--sup)';
+    var pct=d.v/tot*100, x=c[1]+1.5, y=c[2]+1.5, w=c[3]-3, h=c[4]-3;
+    s+='<g'+vgClicavel('vg-fin-forn',d.i,d.k+': '+D_USD(d.v)+', '+D_PCT1(pct)+' do total')+'><title>'+esc(d.k+' · '+D_USD(d.v)+' · '+D_PCT1(pct))+'</title>'
+      +'<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+Math.max(0,w).toFixed(1)+'" height="'+Math.max(0,h).toFixed(1)+'" rx="6" style="fill:var('+cor+')"/>';
+    if(w>74&&h>38){ var n=d.k, max=Math.floor((w-16)/6.4); if(n.length>max)n=n.substring(0,Math.max(4,max-1))+'…';
+      var l2=D_PCT(pct)+' · '+D_USDc(d.v); if(l2.length*6.4>w-16)l2=D_PCT(pct);
+      s+=vgT(x+8,y+18,esc(n),{c:tc,w:600,s:11.5})+vgT(x+8,y+33,l2,{c:tc,n:true,s:10.5}); }
+    s+='</g>';
+  });
+  el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Valor por fornecedor como áreas proporcionais">'+s+'</svg>';
+  if(txt){ var top3=ks.filter(function(k){return k!==rotOutros;}).slice(0,3), v3=top3.reduce(function(s,k){return s+mp[k].p+mp[k].a;},0);
+    txt.textContent=top3.length>=3?'Os 3 maiores fornecedores ficam com '+D_PCT(v3/tot*100)+' do valor.':top3.length?'Só '+top3.length+' fornecedor(es) nos lançamentos filtrados.':''; }
+}
+
 var ALERTA_NIVEL={
   alto:['Crítico','vg-p-er','octa','--erro','--erro-bg','Requerem ação imediata'],
   medio:['Atenção','vg-p-se','alerta','--vg-serio','--vg-serio-bg','Monitorar de perto'],
@@ -1704,13 +1896,6 @@ function renderAlertas(){
       +'<div class="vg-kpi-l"><span class="vg-pill '+n[1]+'">'+vgIc(n[2],'p')+n[0]+'</span></div>'
       +'<div class="vg-kpi-v'+(cnt[k]&&k==='alto'?' vg-v-erro':'')+'">'+cnt[k]+'</div><div class="vg-kpi-s">'+n[5]+'</div></button>';}).join('')+'</div>';
 
-  var salKeys=['ok','atencao','critico','extrapolado','sem_orcamento'];
-  var salCnt={}; salKeys.forEach(function(k){salCnt[k]=0;});
-  D.sal.forEach(function(s){var k=s.status_saldo||'ok'; if(salCnt[k]===undefined)salCnt[k]=0; salCnt[k]++;});
-  var salUsados=salKeys.filter(function(k){return salCnt[k];});
-  _POP_DATA.salStatus=salUsados;
-  h+=vgCardGraf('ch-saldo-status','Situação do saldo das atividades',D.sal.length+' atividades por faixa de consumo do orçamento · clique para ver quais',Math.max(salUsados.length*32+30,100));
-
   h+='<div class="vg-card"><div class="vg-card-h"><div><h3 class="vg-tit">Todos os alertas ('+alertas.length+')</h3><div class="vg-sub" id="al-filtro-txt">Clique num contador acima para filtrar</div></div></div>';
   if(alertas.length===0){
     h+=vgVazio('Nenhum alerta ativo. Projeto em conformidade.');
@@ -1730,12 +1915,6 @@ function renderAlertas(){
   h+='</div>';
   document.getElementById('pane-alertas').innerHTML=h;
 
-  setTimeout(function(){
-    mkChart('ch-saldo-status',{type:'bar',data:{labels:salUsados.map(function(k){return SAL_ST[k][0];}),datasets:[
-      vgDs('Atividades',salUsados.map(function(k){return salCnt[k];}),salUsados.map(function(k){return SAL_ST[k][3];}),{maxBarThickness:18})
-    ]},options:vgOptH({xfmt:vgInteiro,padR:40,fim:function(i){return String(salCnt[salUsados[i]]);}}),_rotulo:'Situação'});
-    addPopupToChart('ch-saldo-status',_popSaldoStatus);
-  },50);
 }
 window.vgFiltrarAlertas=function(k){
   var bs=document.querySelectorAll('#pane-alertas button.vg-kpi');
@@ -2379,9 +2558,8 @@ window.VGExp={
   // guias exportáveis (Minhas tarefas e Cobertura ficam de fora)
   abas:function(){ return ABAS.filter(function(a){return a[0]!=='tarefas';}).concat(_podeSaldo?[['saldo','Saldo de orçamento','balanca']]:[]); },
   pronto:function(){ return !!D.atv && Object.keys(CHARTS).length>0; },
-  // dados do gráfico "Distância entre comprometido e pago" (SVG próprio, sem Chart.js)
-  halteres:function(){ var rm=resMap(); return Object.keys(rm).map(function(k){ var r=rm[k];
-    return [k, r.nome||'', r.orc>0?r.pago/r.orc*100:0, r.orc>0?r.comp/r.orc*100:0]; }); },
+  // tabela de um gráfico desenhado na própria página (cartão com data-vg-tab)
+  tabela:function(id){ return VG_TAB[id]?VG_TAB[id]():''; },
   acumModo:function(){ return _acumModoAtual; }
 };
 

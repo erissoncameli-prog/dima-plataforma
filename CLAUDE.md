@@ -1958,24 +1958,42 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
   Claro/Escuro no topo via `seletorTema()`) e componentes em `css/visao-geral.css` (prefixo `vg-`). A página não tem
   `<style>` próprio: estilo novo vai no CSS, nunca cor solta no JS. Ícones SVG por `vgIc()`, sem emoji.
 - **Cores dos gráficos = tokens** `--vg-*` no topo de `css/visao-geral.css`. No Chart.js o dataset guarda o token em
-  `_bg`/`_bd`/`_pt` e `mkChart()` resolve por `vgCor()`; trocar o tema redesenha tudo (`vgRetemar`, observa `data-tema`).
+  `_bg`/`_bd`/`_pt` e `mkChart()` resolve por `vgCor()`; trocar o tema redesenha tudo (`vgRetemar`, observa `data-tema` e `data-graf-paleta`).
   Dinheiro em uma rampa só: livre → comprometido (TDR) → a pagar → pago. Fases do TDR = mesmas cores de `css/tdrs.css`
   (`TDR_FASES`; nomes antigos normalizados por `tdrFase()`). Situação do saldo = `SAL_ST` (selo com ícone e rótulo).
-- Sem pizza, radar, área polar nem eixo duplo. Gráfico novo entra por `vgCardGraf()` (traz "Ver como tabela");
-  plugins `vgRef` (linha de 100% + zona de risco), `vgFim` (total no fim da barra), `vgCentro` (texto da rosca).
+- Sem pizza, rosca, radar, área polar, bolhas nem eixo duplo. Gráfico novo entra por `vgCardGraf()` (Chart.js) ou `vgCardSvg()` (desenhado
+  na página, SVG/HTML), os dois com "Ver como tabela" e a **frase de leitura** (`opts.leit` → `.vg-leit`: o que decidir, texto colorido, nunca caixa).
+  Plugins `vgRef` (linha de 100% + zona de risco), `vgFim` (total no fim da barra), `vgHoje` (linha "hoje"), `vgFuturo` (fundo dos meses a vencer).
+- **Gráficos próprios (29/11/2026, Solução 3 "painel de perguntas")**: `vgCardSvg(id,…)` + `VG_TAB[id]` (tabela) + `VG_CLICK[id]` (detalhe: elementos com
+  `data-vg-c=id data-i=n`, `vgClicavel()`; Enter/Espaço também) + `VG_RESIZE[id]` (SVG desenhado na largura do cartão; refeito ao trocar de guia e ao
+  redimensionar). Peças `vgT`/`vgLn`/`vgTabHtml`, cor só `var(--token)`. Financiadores: **Ritmo de execução** (`vgRitmo`/`vgRitmoGraf`: pago acumulado por
+  `dt_pagamento` em US$ × reta de `projeto_data_acordo` a `projeto_data_fim` (Dados do sistema, migração `20261203_projeto_data_fim`); projeção = média dos
+  últimos 6 meses; sem as duas datas, só o acumulado) + número "Ritmo" (`vgKpiRitmo`: atrás se pago < prazo − 10 pontos) + **grade** de atividades por fase.
+  Operacional: **Esteira de TDRs** (dias na fase = `vgDiasNaFase`: última entrada em `tdr_acoes`, embutida como `fases_reg`; sem registro = criação/licitação/
+  contratação/`atualizado_em`; gargalo = fase do fluxo, menos rascunho, com maior média > 30 dias), tabela **TDRs por responsável** (parados > 30 dias antes do
+  contrato) e **Atividades e seus TDRs** (etiqueta na cor da fase do TDR mais avançado, contorno vermelho = sem TDR). Resultados: **Dinheiro × metas**
+  (`vgDinMetasDesenhar`: % pago × média do % confirmado das metas com meta numérica) e indicadores em lista recolhível. Execução: mensal com **meses a
+  vencer** e frase dos próximos 90 dias, número "Vencem em 30 dias", **mapa de fornecedores** (`vgFornDesenhar`). Saldo: **Régua de consumo**
+  (`vgReguaDesenhar`, faixas 75/95/100) e filtro por situação no saldo por atividade (`vgSaldoFiltrar`). Saíram por repetir outra guia: rosca do orçamento,
+  TDRs por fase, Projeto em US$, Acumulado, halteres e situação do saldo em Alertas. Conferir: `NODE_PATH=<siguc-ac>/node_modules PW_CANAL=msedge node
+  tests/visao-geral/conferir.js` (banco falso; o Chart.js vem do cdnjs).
+- **Paletas dos gráficos** (seletor "Cores dos gráficos" no topo, `VG_PALETAS`, `localStorage dima_graf_paleta`, `html[data-graf-paleta]`): Institucional (sem
+  atributo), Daltonismo (Okabe-Ito), Paul Tol, Terra e Tons de cinza, cada uma com bloco claro e escuro em `css/visao-geral.css`. Trocam só a rampa do
+  dinheiro, `--vg-r*` e `--vg-a-*`; situação do saldo, alertas, erro e as fases do TDR (iguais às da tela de TDRs) não mudam. Resultados: tom escuro no claro
+  (texto branco do `.vg-res`) e claro no escuro. Paleta nova = 2 blocos no CSS + item em `VG_PALETAS`.
 - Popup de detalhe (`#chart-popup`, classe `.vg-ov` no seletor de escopo da mesa): clique no gráfico (`addPopupToChart`)
   ou num trecho de barra de composição (`vgCompBar(..., 'nome')` + `VG_SEG.nome = idx => {title,html,color}`).
 - Guias com contador (`vgContador`): Minhas tarefas, Alertas, Cobertura. Os números gerais ficam só em Financiadores.
 - **Abre em Minhas tarefas** para todos (desenhada já no início, sem esperar `loadData`). Editais abertos: botão `#vg-saud-ed` na faixa
   de saudação (leva ao painel, filtro Abertos) e selo `.vg-cnt-ed` na guia (amarelo se algum encerra em ≤ 2 dias), por `vgEdIndicar()`.
-- **Dólar oficial** (28/11/2026, guia Execução financeira, `vgDolar()`; cartão compacto em meia largura, na mesma linha do "Acumulado", `.vg-g2-igual`): lê as 6 últimas linhas de `cotacoes_ptax` (PTAX de fechamento do BCB,
+- **Dólar oficial** (28/11/2026, guia Execução financeira, `vgDolar()`; cartão compacto em meia largura, ao lado de "Contratos em R$"): lê as 6 últimas linhas de `cotacoes_ptax` (PTAX de fechamento do BCB,
   gravada pela `cotacao-ptax`) e mostra os 5 dias úteis: cotação do último dia, variação no dia e no período, mínima/máxima/amplitude, linha da venda
   (`#ch-dolar`) e barras da variação diária (`#ch-dolar-var`, mesmo eixo de dias: largura do eixo fixa e `autoPadding` desligado). Alta/queda em
   azul/cinza (`--vg-dolar`/`--vg-dolar-baixa`) — direção, nunca vermelho/verde. Mais de 3 dias úteis sem cotação ⇒ aviso de atualização parada.
   Nunca usar `cotacoes_usd` (AwesomeAPI) aqui. "Ver como tabela" lê `_tabela/_fmt/_rotulo/_nomes` de `chart.config._config` (Chart.js 4).
 - **Exportar** (botão no topo, `js/visao-geral-exportar.js`, `VGExportar.abrir()`): PDF (FolhaA4, paisagem), Excel (ExcelJS: Resumo + uma
-  aba por guia, imagem do gráfico + dados em número), PowerPoint (PptxGenJS, gráficos **nativos**; bolhas e o SVG de distância vão como
-  imagem) ou HTML (arquivo único, sem internet). A pessoa desmarca guias; Minhas tarefas e Cobertura nunca entram (`VGExp.abas()`).
+  aba por guia, imagem do gráfico + dados em número), PowerPoint (PptxGenJS, gráficos **nativos**; os SVG desenhados na página vão como
+  imagem com a tabela de `VGExp.tabela(id)`; cartão com `data-vg-tab` sem SVG vira tabela) ou HTML (arquivo único, sem internet). A pessoa desmarca guias; Minhas tarefas e Cobertura nunca entram (`VGExp.abas()`).
   Lê o que a tela desenhou (`#pane-<guia>`: `.vg-kpi`, `.vg-card` com canvas/`.vg-comp`/`.vg-tbl`/`.vg-item`…) e os gráficos pela ponte
   `window.VGExp` (fim do script de `dashboard.html`); cada gráfico é redesenhado fora da tela no **tema claro** (`comTemaClaro`) e a cor do
   PowerPoint vem do token (`_bg`/`_bd`), não da cor pintada na tela. Componente novo numa guia ⇒ ensinar `lerGuia()` a ler, senão fica fora.

@@ -4,7 +4,7 @@
 // redesenhados fora da tela, no tema claro, em alta resolução — o arquivo sai igual com a tela clara ou escura.
 //   PDF        = folha A4 padrão (FolhaA4), texto pesquisável; gráfico = imagem + tabela de dados
 //   Excel      = ExcelJS: aba Resumo + uma aba por guia (imagem do gráfico + dados em número)
-//   PowerPoint = PptxGenJS: gráficos nativos (editáveis); bolhas e o SVG de distância viram imagem
+//   PowerPoint = PptxGenJS: gráficos nativos (editáveis); os gráficos desenhados em SVG viram imagem
 //   HTML       = arquivo único, abre sem internet (imagens embutidas)
 // Nada sai do navegador. Minhas tarefas e Cobertura de indicadores não entram (VGExp.abas()).
 ;(function () {
@@ -48,7 +48,6 @@
     const n = (numerica || /^(US\$|R\$)|%$/.test(t)) ? numDe(t) : null
     return n ? { t, v: n.v, f: n.f } : cel(t)
   }
-  const celPct = v => ({ t: Math.round(v) + '%', v: Math.round(v * 10) / 10, f: '0.0"%"' })
 
   // Tabela HTML → { cab, linhas, rodape } (colspan vira células vazias)
   function tabelaDe (tbl) {
@@ -215,7 +214,7 @@
       return nome + ': ' + val
     }).filter(Boolean)
     return 'Filtros dos lançamentos: ' + (f.length ? f.join(' · ') : 'nenhum (todos os lançamentos)') +
-      '. "Projeto em US$" e "Contratos em R$" não mudam com os filtros.'
+      '. "Contratos em R$" não muda com os filtros.'
   }
   function legendaItens (card) {
     return [...card.querySelectorAll('.vg-leg > span')].map(s => {
@@ -245,11 +244,23 @@
       if (card.classList.contains('vg-hero-n')) {
         addKpis([{ l: txt(card.querySelector('.vg-eyebrow')), v: txt(card.querySelector('.vg-big')), s: txt(card.querySelector('.vg-sub')) }]); return
       }
+      // frase de leitura + nota do cartão
+      const nt = [txt(card.querySelector(':scope > .vg-leit')), txt(card.querySelector(':scope > .vg-nota'))].filter(Boolean).join(' ')
+      // gráfico desenhado na página (SVG ou HTML, sem Chart.js): imagem do SVG, se houver, e a tabela de VGExp.tabela
+      const tid = card.dataset.vgTab
+      if (tid) {
+        const tab = tabelaDeHtml(VGExp.tabela(tid) || '')
+        const svg = card.querySelector('.vg-svg svg[role="img"]')
+        if (svg) blocos.push({ t: 'svg', el: svg, titulo, sub, nota: nt, tabela: tab })
+        else if (tab) blocos.push(Object.assign({ t: 'tabela', titulo, sub, nota: nt }, tab))
+        else blocos.push({ t: 'nota', titulo, texto: nt || txt(card.querySelector('.vg-vazio')) })
+        return
+      }
       const cv = card.querySelector('canvas')
       if (cv) {
         let s = sub
         if (cv.id === 'ch-acumulado-mensal') { const m = VGExp.acumModo(); s += ' · Período: ' + (m === 'todos' ? 'todos os meses' : m) }
-        blocos.push({ t: 'graf', id: cv.id, titulo, sub: s, nota: txt(card.querySelector(':scope > .vg-nota')) }); return
+        blocos.push({ t: 'graf', id: cv.id, titulo, sub: s, nota: nt }); return
       }
       if (card.querySelector('.vg-ind')) {   // Matriz de Resultados
         const k = card.querySelector('.vg-kpis'); if (k) addKpis(kpisDe(k), titulo)
@@ -258,14 +269,6 @@
           linhas: [...card.querySelectorAll('.vg-ind')].map(b => [cel(txt(b.querySelector('.vg-res'))), cel(txt(b.querySelector('.vg-sub'))),
             celTexto(txt(b.querySelector('.vg-ring span')), true), cel(txt(b.querySelector('.vg-nota'))),
             cel(b.querySelector('.vg-pill') ? 'aguarda confirmação' : '')]), rodape: [] })
-        return
-      }
-      const svg = card.querySelector('svg[role="img"]')
-      if (svg) {
-        const halt = /Percentual pago e comprometido/.test(svg.getAttribute('aria-label') || '')
-        blocos.push({ t: 'svg', el: svg, titulo, sub,
-          tabela: halt ? { cab: ['Resultado', 'Nome', '% pago', '% comprometido'],
-            linhas: VGExp.halteres().map(r => [cel(r[0]), cel(r[1]), celPct(r[2]), celPct(r[3])]), rodape: [] } : null })
         return
       }
       if (card.querySelector('.vg-indrow') || card.querySelector(':scope > .vg-meter')) {   // card de um resultado

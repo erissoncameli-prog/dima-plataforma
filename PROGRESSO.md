@@ -5,6 +5,16 @@
 
 ## Estado atual — 28/11/2026
 
+- **Visão Geral: gráficos revistos e paletas de cor (29/11).** Proposta com 3 caminhos e prévia navegável aprovadas pelo dono (Solução 3,
+  "painel de perguntas", desenho próprio em SVG; artifacts "Gráficos da Visão Geral" e "Prévia da Visão Geral"). Saíram 6 gráficos que repetiam
+  outra guia (rosca do orçamento, TDRs por fase, Projeto em US$, Acumulado, halteres, situação do saldo em Alertas); entraram Ritmo de execução,
+  grade de atividades, Esteira de TDRs (dias na fase e gargalo), TDRs por responsável em tabela (parados > 30 dias), Atividades e seus TDRs em
+  etiquetas, Dinheiro × metas, mapa de fornecedores, meses a vencer no mensal, "Vencem em 30 dias" e Régua de consumo (no lugar das bolhas). Cada
+  gráfico tem uma frase de leitura. Seletor "Cores dos gráficos" com 5 paletas (Institucional, Okabe-Ito, Paul Tol, Terra, cinza), claro e escuro.
+  Migração `20261203_projeto_data_fim` **aplicada** (coluna em Dados do sistema). Teste `tests/visao-geral/conferir.js` ok (6 guias × computador/
+  celular × claro/escuro, 5 paletas, cliques). **Falta:** preencher em Dados do sistema a data do acordo (hoje vazia em produção) e a data prevista
+  de encerramento — sem elas o Ritmo mostra só o pago acumulado; olhar com login real depois do deploy; exportar (PDF/Excel/PowerPoint) com dados reais.
+
 - **Painel do imóvel do CAR no estilo da mesa (28/11, noite).** Maquete aprovada pelo dono; aplicada às seis abas: cabeçalho claro com
   o nome/tipo do imóvel, abas só texto, números sem caixa colorida (filete em cima), listas rótulo × valor, notas cinza, ícones SVG,
   tema claro/escuro e celular em tela cheia. O nome do titular agora só aparece no botão "Ver titular e documento" (antes era buscado

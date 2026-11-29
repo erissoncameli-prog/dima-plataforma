@@ -40,6 +40,60 @@ html[data-tema="escuro"] body.dgm :is(.main-content, .vg-ov) {
   --vg-grade: rgba(255, 255, 255, .07); --vg-eixo: rgba(255, 255, 255, .16); --vg-zona-risco: rgba(240, 122, 110, .10);
 }
 
+/* ── Paletas dos gráficos (seletor "Cores dos gráficos", html[data-graf-paleta], localStorage dima_graf_paleta) ──
+   Trocam só a rampa do dinheiro, as cores dos resultados e as fases da atividade. Cores com significado
+   (situação do saldo, alertas, erro) e as fases do TDR (as mesmas da tela de TDRs) não mudam.
+   Resultados no claro levam texto branco e no escuro texto escuro (.vg-res): os tons respeitam isso.
+   Sem atributo = Institucional (blocos acima). O bloco escuro de cada paleta tem 2 atributos e vence o claro. */
+html[data-graf-paleta="okabe"] body.dgm :is(.main-content, .vg-ov) {
+  --vg-pago: #0B4F8A; --vg-apagar: #3A86C8; --vg-comp: #A8CDEB; --vg-livre: #E4EBF2;
+  --vg-r1: #0072B2; --vg-r2: #B86E00; --vg-r3: #00795A; --vg-r4: #C04F00; --vg-rx: #6B7780;
+  --vg-a-iniciar: #9AA3AB; --vg-a-elaboracao: #56B4E9; --vg-a-licitacao: #E69F00; --vg-a-elaborado: #CC79A7;
+  --vg-a-contratado: #0072B2; --vg-a-concluido: #009E73;
+}
+html[data-graf-paleta="okabe"][data-tema="escuro"] body.dgm :is(.main-content, .vg-ov) {
+  --vg-pago: #8CC4F2; --vg-apagar: #4A90CF; --vg-comp: #1F4A70; --vg-livre: rgba(140, 196, 242, .10);
+  --vg-r1: #56B4E9; --vg-r2: #E69F00; --vg-r3: #2DB88A; --vg-r4: #F07A3A; --vg-rx: #A3ADB5;
+  --vg-a-iniciar: #6E7880; --vg-a-elaboracao: #9AD3F5; --vg-a-licitacao: #E69F00; --vg-a-elaborado: #E09AC2;
+  --vg-a-contratado: #56B4E9; --vg-a-concluido: #2DB88A;
+}
+html[data-graf-paleta="tol"] body.dgm :is(.main-content, .vg-ov) {
+  --vg-pago: #332288; --vg-apagar: #6E5CC4; --vg-comp: #C2B9EC; --vg-livre: #ECEAF5;
+  --vg-r1: #4477AA; --vg-r2: #C8475A; --vg-r3: #1E7A2E; --vg-r4: #AA3377; --vg-rx: #7A7A8C;
+  --vg-a-iniciar: #A5A5B5; --vg-a-elaboracao: #66CCEE; --vg-a-licitacao: #CCBB44; --vg-a-elaborado: #AA3377;
+  --vg-a-contratado: #4477AA; --vg-a-concluido: #228833;
+}
+html[data-graf-paleta="tol"][data-tema="escuro"] body.dgm :is(.main-content, .vg-ov) {
+  --vg-pago: #B9AEF2; --vg-apagar: #7C6BD4; --vg-comp: #3A2F72; --vg-livre: rgba(185, 174, 242, .10);
+  --vg-r1: #6699CC; --vg-r2: #EE7788; --vg-r3: #44AA55; --vg-r4: #CC5599; --vg-rx: #A3A3B5;
+  --vg-a-iniciar: #6E6E80; --vg-a-elaboracao: #77DDEE; --vg-a-licitacao: #DDCC66; --vg-a-elaborado: #CC5599;
+  --vg-a-contratado: #6699CC; --vg-a-concluido: #44AA55;
+}
+html[data-graf-paleta="terra"] body.dgm :is(.main-content, .vg-ov) {
+  --vg-pago: #7A3B12; --vg-apagar: #C46A2B; --vg-comp: #EDC39A; --vg-livre: #F1ECE6;
+  --vg-r1: #B5541C; --vg-r2: #2F6B7A; --vg-r3: #6B3FA0; --vg-r4: #2E7D4F; --vg-rx: #7D6F64;
+  --vg-a-iniciar: #A89C92; --vg-a-elaboracao: #2F6B7A; --vg-a-licitacao: #8A6D00; --vg-a-elaborado: #A23B5E;
+  --vg-a-contratado: #6B3FA0; --vg-a-concluido: #2E7D4F;
+}
+html[data-graf-paleta="terra"][data-tema="escuro"] body.dgm :is(.main-content, .vg-ov) {
+  --vg-pago: #F2B27E; --vg-apagar: #C9743A; --vg-comp: #6A3A1C; --vg-livre: rgba(242, 178, 126, .10);
+  --vg-r1: #E07F45; --vg-r2: #5FA3B3; --vg-r3: #A787D8; --vg-r4: #5DBB84; --vg-rx: #B5A79C;
+  --vg-a-iniciar: #7D7168; --vg-a-elaboracao: #5FA3B3; --vg-a-licitacao: #D1B23A; --vg-a-elaborado: #D9708F;
+  --vg-a-contratado: #A787D8; --vg-a-concluido: #5DBB84;
+}
+html[data-graf-paleta="cinza"] body.dgm :is(.main-content, .vg-ov) {
+  --vg-pago: #1E1E1E; --vg-apagar: #5C5C5C; --vg-comp: #A3A3A3; --vg-livre: #E6E6E6;
+  --vg-r1: #1E1E1E; --vg-r2: #4A4A4A; --vg-r3: #6B6B6B; --vg-r4: #5A5A5A; --vg-rx: #7A7A7A;
+  --vg-a-iniciar: #C4C4C4; --vg-a-elaboracao: #9E9E9E; --vg-a-licitacao: #7A7A7A; --vg-a-elaborado: #5C5C5C;
+  --vg-a-contratado: #3D3D3D; --vg-a-concluido: #1E1E1E;
+}
+html[data-graf-paleta="cinza"][data-tema="escuro"] body.dgm :is(.main-content, .vg-ov) {
+  --vg-pago: #F2F2F2; --vg-apagar: #B8B8B8; --vg-comp: #6E6E6E; --vg-livre: rgba(255, 255, 255, .08);
+  --vg-r1: #F2F2F2; --vg-r2: #CFCFCF; --vg-r3: #A8A8A8; --vg-r4: #8A8A8A; --vg-rx: #BDBDBD;
+  --vg-a-iniciar: #4A4A4A; --vg-a-elaboracao: #6E6E6E; --vg-a-licitacao: #8F8F8F; --vg-a-elaborado: #B0B0B0;
+  --vg-a-contratado: #D0D0D0; --vg-a-concluido: #F2F2F2;
+}
+
 /* ── Guias no topo ───────────────────────────────────────────────────── */
 /* a linha de guias rola sozinha: sem min-width:0 ela alargaria a página inteira */
 body.dgm .main-content, body.dgm .main-content > .topbar { min-width: 0; }
@@ -318,6 +372,78 @@ body.dgm .cpop-empty { font-size: 12px; color: var(--txt-3); padding: 6px 0; fon
 @media (prefers-reduced-motion: reduce) {
   body.dgm :is(.vg-tab, .vg-chev, button.vg-kpi) { transition: none; }
 }
+
+/* ── Gráficos próprios (29/11/2026): seletor de paleta, frase de leitura, esteira, grade, etiquetas, régua ── */
+body.dgm .vg-pal { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--txt-2); }
+body.dgm .vg-pal select { font: inherit; font-size: 12px; color: var(--txt); background: var(--sup); border: 1px solid var(--lin-forte);
+  border-radius: var(--r-ctl); padding: 6px 8px; cursor: pointer; }
+body.dgm .vg-pal select:focus-visible { outline: 2px solid var(--pri-600); outline-offset: 1px; }
+body.dgm .vg-top > .vg-pal { margin-left: auto; }
+@media (max-width: 600px) { body.dgm .vg-pal > span { display: none; } body.dgm .vg-top > .vg-pal { margin-left: 0; order: 9; } }
+/* frase de leitura: o que decidir a partir do gráfico (texto, nunca caixa colorida) */
+body.dgm .vg-leit { font-size: 13px; font-weight: 500; color: var(--txt); }
+body.dgm .vg-leit .al { color: var(--alerta); } body.dgm .vg-leit .er { color: var(--erro); }
+body.dgm .vg-svg svg { display: block; width: 100%; height: auto; overflow: visible; }
+body.dgm .vg-svg text { font-family: 'DM Sans', system-ui, sans-serif; } body.dgm .vg-svg text.n { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+body.dgm .vg-svg [data-i] { cursor: pointer; }
+body.dgm .vg-svg [data-i]:focus-visible { outline: 2px solid var(--txt); outline-offset: 2px; }
+/* Esteira de TDRs: uma caixa por fase, clicável */
+body.dgm .vg-esteira { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+body.dgm .vg-est { font: inherit; text-align: left; background: var(--sup-2); border: 1px solid var(--lin); border-radius: 12px; padding: 10px 11px;
+  display: flex; flex-direction: column; gap: 3px; min-width: 0; cursor: pointer; color: var(--txt); }
+body.dgm .vg-est:hover { border-color: var(--lin-forte); }
+body.dgm .vg-est:focus-visible { outline: 2px solid var(--pri-600); outline-offset: 1px; }
+body.dgm .vg-est.gar { border: 2px solid var(--alerta); padding: 9px 10px; }
+body.dgm .vg-est .f { font-size: 12px; font-weight: 600; display: flex; gap: 6px; align-items: center; min-width: 0; }
+body.dgm .vg-est .f i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--c); }
+body.dgm .vg-est .f span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.dgm .vg-est .q { font-family: var(--font-mono); font-size: 22px; font-weight: 500; line-height: 1.15; }
+body.dgm .vg-est .v { font-family: var(--font-mono); font-size: 11px; color: var(--txt-3); }
+body.dgm .vg-est .b { height: 4px; border-radius: 2px; background: var(--vg-livre); margin: 4px 0 2px; overflow: hidden; }
+body.dgm .vg-est .b > i { display: block; height: 100%; background: var(--c); border-radius: 2px; }
+body.dgm .vg-est .d { font-family: var(--font-mono); font-size: 11px; color: var(--txt-2); }
+body.dgm .vg-est.gar .d { color: var(--alerta); font-weight: 600; }
+@media (max-width: 1100px) { body.dgm .vg-esteira { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 520px) { body.dgm .vg-esteira { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Grade de atividades: um quadrado por atividade */
+body.dgm .vg-grade { display: flex; flex-wrap: wrap; gap: 5px; }
+body.dgm .vg-grade button { width: 24px; height: 24px; border: 0; border-radius: 5px; padding: 0; cursor: pointer; background: var(--c); }
+body.dgm .vg-grade button:hover { box-shadow: 0 0 0 2px var(--sup), 0 0 0 4px var(--c); }
+body.dgm .vg-grade button:focus-visible { outline: 2px solid var(--txt); outline-offset: 2px; }
+/* Atividades e seus TDRs: etiquetas agrupadas por resultado */
+body.dgm .vg-rgrupo { display: flex; flex-direction: column; gap: 8px; }
+body.dgm .vg-rgrupo + .vg-rgrupo { border-top: 1px solid var(--lin); padding-top: 12px; }
+body.dgm .vg-rcab { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--txt-2); min-width: 0; }
+body.dgm .vg-rcab > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.dgm .vg-etqs { display: flex; flex-wrap: wrap; gap: 6px; }
+body.dgm .vg-etq { font: inherit; font-family: var(--font-mono); font-size: 11.5px; padding: 4px 8px; border-radius: 7px; border: 0; cursor: pointer;
+  min-width: 52px; text-align: center; color: var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); }
+body.dgm .vg-etq:hover { background: color-mix(in srgb, var(--c) 24%, transparent); }
+body.dgm .vg-etq.sem { color: var(--erro); background: transparent; box-shadow: inset 0 0 0 1.5px var(--erro); }
+body.dgm .vg-etq:focus-visible { outline: 2px solid var(--txt); outline-offset: 1px; }
+/* barrinha dentro da tabela (TDRs por responsável) */
+body.dgm .vg-mini { display: flex; height: 8px; border-radius: 4px; overflow: hidden; min-width: 90px; gap: 1px; background: var(--vg-livre); }
+body.dgm .vg-mini > i { display: block; height: 100%; }
+body.dgm .vg-tbl tr.vg-clica { cursor: pointer; }
+body.dgm .vg-tbl tr.vg-clica:focus-visible { outline: 2px solid var(--pri-600); outline-offset: -2px; }
+/* filtro em pílulas (saldo por atividade) */
+body.dgm .vg-fchips { display: flex; gap: 6px; flex-wrap: wrap; }
+body.dgm .vg-fchips button { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: var(--r-pill); border: 1px solid var(--lin-forte);
+  background: var(--sup); color: var(--txt-2); cursor: pointer; }
+body.dgm .vg-fchips button[aria-pressed="true"] { border-color: var(--pri-600); color: var(--pri-700); background: var(--pri-100); font-weight: 600; }
+html[data-tema="escuro"] body.dgm .vg-fchips button[aria-pressed="true"] { color: var(--pri-400); }
+body.dgm .vg-fchips button:focus-visible { outline: 2px solid var(--pri-600); outline-offset: 1px; }
+/* indicadores por resultado, em lista recolhível */
+body.dgm .vg-det { border-top: 1px solid var(--lin); }
+body.dgm .vg-det:first-of-type { border-top: 0; }
+body.dgm .vg-det > summary { cursor: pointer; display: flex; gap: 8px; align-items: center; padding: 10px 0; font-size: 13px; font-weight: 600;
+  color: var(--txt); list-style: none; min-width: 0; }
+body.dgm .vg-det > summary::-webkit-details-marker { display: none; }
+body.dgm .vg-det > summary .vg-chev { margin-left: auto; transition: transform var(--dur-1) var(--ease); color: var(--txt-3); }
+body.dgm .vg-det[open] > summary .vg-chev { transform: rotate(180deg); }
+body.dgm .vg-det > summary .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.dgm .vg-det > summary:focus-visible { outline: 2px solid var(--pri-600); outline-offset: 2px; border-radius: 6px; }
+body.dgm .vg-det .vg-indrow:last-child { margin-bottom: 10px; }
 
 /* selo na cor de uma fase (--c = token da fase) */
 body.dgm :is(.main-content, .vg-ov) .vg-pf { color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
