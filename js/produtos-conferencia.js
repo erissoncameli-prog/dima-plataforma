@@ -9,6 +9,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 var ConfProd=(function(){
   var resumo=null, mapa={}, conferentes=[], det=null, parteAtual='', estado=null, enviando=false;
+  var histSo=null;   // fila "Completar histórico" só com o que falta numa parte (vindo da Auditoria: ?conferencia=historico&parte=matriz)
   var NOME={matriz:'Matriz de Resultados',genero:'gênero'};
   var MARC=[
     [0,'Não se aplica','O produto não trata de igualdade de gênero.'],
@@ -78,7 +79,7 @@ var ConfProd=(function(){
     el.innerHTML='<div class="pr-conf-barra-t">'+prIc('escudo','p')+'<span><b>Conferência da coordenação</b>'
       +(partes.length?' · você confere '+esc(partes.join(' e ')):'')+'</span></div>'
       +'<div class="pr-conf-barra-ac">'
-      +'<button type="button" class="pr-btn peq" onclick="ConfProd.abrirHistorico()">'+prIc('relogio','p')+'Completar histórico <span class="mono">'+comp+' de '+apr+'</span></button>'
+      +'<button type="button" class="pr-btn peq" onclick="ConfProd.abrirHistorico(false,\'\')">'+prIc('relogio','p')+'Completar histórico <span class="mono">'+comp+' de '+apr+'</span></button>'
       +(appState.perfil==='super_admin'?'<button type="button" class="pr-btn peq" onclick="ConfProd.abrirQuem()">'+prIc('pessoas','p')+'Quem confere</button>':'')
       +'</div>';
   }
@@ -495,14 +496,18 @@ var ConfProd=(function(){
   }
 
   // ── completar histórico (entregas aprovadas antes da conferência) ─────────
-  async function abrirHistorico(soAtualizar){
+  async function abrirHistorico(soAtualizar,so){
+    if(so!==undefined)histSo=(so==='matriz'||so==='genero')?so:null;
     var body=$('cfh-body');
     body.innerHTML=prSpin();
     if(!soAtualizar)prAbrir('modal-conf-hist');
     var r=await db.rpc('fn_conf_fila',{p_modo:'historico'});
     var l=(r&&r.data)||[];
-    $('cfh-sub').textContent=(resumo.aprovadas_completas||0)+' de '+(resumo.aprovadas||0)+' entregas aprovadas já têm as duas conferências · faltam '+l.length;
-    if(!l.length){body.innerHTML='<div class="pr-vazio">'+prIc('check')+'<span>Todas as entregas aprovadas têm Matriz e gênero conferidos.</span></div>';return;}
+    if(histSo)l=l.filter(function(x){return !(x.partes&&x.partes[histSo]);});
+    $('cfh-sub').textContent=histSo
+      ?(l.length+' entrega'+(l.length===1?'':'s')+' aprovada'+(l.length===1?'':'s')+' sem a conferência '+(histSo==='matriz'?'da Matriz de Resultados':'de gênero'))
+      :(resumo.aprovadas_completas||0)+' de '+(resumo.aprovadas||0)+' entregas aprovadas já têm as duas conferências · faltam '+l.length;
+    if(!l.length){body.innerHTML='<div class="pr-vazio">'+prIc('check')+'<span>'+(histSo?'Todas as entregas aprovadas têm '+(histSo==='matriz'?'a Matriz conferida.':'o gênero conferido.'):'Todas as entregas aprovadas têm Matriz e gênero conferidos.')+'</span></div>';return;}
     body.innerHTML='<p class="pr-conf-txt">Produtos aprovados antes de a conferência existir. Registrar aqui completa a Matriz e o gênero, sem mudar a situação nem o pagamento.</p>'
       +'<div class="pr-cfh-lista">'+l.map(function(x){
         var bts=['matriz','genero'].map(function(pt){

@@ -377,3 +377,13 @@ body.dgm .ach-input::placeholder { color: var(--txt-3); }
 .au-ctx a { color: var(--pri-600); text-decoration: none; }
 .au-ctx a:hover { text-decoration: underline; }
 @media (max-width: 560px) { .au-ctx { grid-template-columns: minmax(0, 1fr); gap: 2px; } .au-ctx dd { margin-bottom: 6px; } }
+
+/* Conferência da Matriz a partir do achado (texto colorido, sem caixa tingida) */
+.au-confbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 14px;
+  background: var(--sup); border: 1px solid var(--lin); border-radius: var(--r-card); font-size: 13px; color: var(--txt-forte-2); }
+.au-confbar > span { min-width: 0; line-height: 1.5; }
+.au-confbar > span .au-ic { vertical-align: -2px; margin-right: 6px; }
+.au-confbar .au-ic { color: var(--pri-600); }
+.au-conf-n { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12.5px; color: var(--txt-2); line-height: 1.5; }
+.au-conf-n .au-ic { flex: none; margin-top: 2px; }
+.au-conf-n.ok { color: var(--ok); }

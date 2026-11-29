@@ -24,6 +24,7 @@ let _modal        = null       // { id, modo: 'resolver' | 'ignorar' }
 let _execAtual    = null       // execução exibida
 let _trat         = {}         // tratamento de cada achado (fn_auditoria_tratamento), por id
 let _ctx          = {}         // contrato, fornecedor, produto, atividade e TDR de cada achado (fn_auditoria_contexto)
+let _confM        = {}         // achados "sem mapeamento na Matriz": quem confere e se a pessoa pode (fn_auditoria_conf_matriz)
 let _ultimaId     = null       // execução concluída mais recente
 let _rodando      = false
 
@@ -31,6 +32,7 @@ let _rodando      = false
 
 // ── Ícones (SVG, sem emoji) ────────────────────────────────────
 const AU_IC = {
+  alvo: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   busca: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
@@ -123,6 +125,7 @@ function domDe(a) {
     '<div class="au-kpis" id="au-kpis"></div>' +
     '<div class="au-g">' +
       '<div class="au-lista">' +
+        '<div class="au-confbar" id="au-confbar" hidden></div>' +
         '<div class="au-filtros" id="au-filtros" hidden></div>' +
         '<div id="lista-achados" class="au-lista"></div>' +
       '</div>' +
@@ -271,9 +274,10 @@ async function carregarAchados(execucaoId) {
 
   _achados = data || []
   // Tratamento (tarefa aberta, voltou a aparecer, proposta pendente) e propostas da lateral
-  const [{ data: tr }, { data: cx }] = await Promise.all([
+  const [{ data: tr }, { data: cx }, { data: cm }] = await Promise.all([
     db.rpc('fn_auditoria_tratamento', { p_execucao: execucaoId }),
     db.rpc('fn_auditoria_contexto', { p_execucao: execucaoId }),
+    db.rpc('fn_auditoria_conf_matriz', { p_execucao: execucaoId }),
     carregarPropostasPendentes(),
     carregarAcompanhamento(),
   ])
@@ -281,6 +285,9 @@ async function carregarAchados(execucaoId) {
   ;(tr || []).forEach(function (t) { if (t.situacao) _trat[t.registro_id] = t })
   _ctx = {}
   ;(cx || []).forEach(function (c) { _ctx[c.registro_id] = c })
+  _confM = {}
+  ;(cm || []).forEach(function (c) { _confM[c.registro_id] = c })
+  renderConfBarra()
   renderTudo()
 }
 function renderTudo() { renderKpis(); renderFiltros(); renderAchados(); renderDomChart() }
@@ -419,7 +426,9 @@ function renderAchadoCard(a) {
         (a.comentario_resolucao
           ? '<div class="au-res"><small>' + (a.status === 'ignorado' ? 'Motivo para ignorar' : 'Resolução') + '</small>' + esc(a.comentario_resolucao) + '</div>'
           : '') +
+        confNota(a) +
         '<div class="au-ac">' +
+          confBotao(a) +
           (aberto
             ? '<button type="button" class="btn btn-secondary btn-sm" onclick="abrirModal(\'' + esc(a.id) + '\',\'resolver\')">' + auIc('check', 'p') + 'Marcar como resolvido</button>' +
               '<button type="button" class="btn btn-secondary btn-sm" onclick="abrirModal(\'' + esc(a.id) + '\',\'ignorar\')">Ignorar…</button>'
@@ -432,6 +441,35 @@ function renderAchadoCard(a) {
       '</div>' +
     '</div>'
   )
+}
+
+// ── Conferência da Matriz a partir do achado "sem mapeamento na Matriz" ──
+// A conferência acontece em Produtos Entregues (mesma janela e mesmas travas). Concluída, o banco
+// resolve o achado sozinho (trg_conferencia_resolve_achado) e o auditor não o aponta de novo.
+function confBotao(a) {
+  const m = _confM[a.id]
+  if (!m || !ehAberto(a) || m.conferida_por || !m.pode) return ''
+  return '<a class="btn btn-primary btn-sm" href="produtos.html?conferencia=' + esc(m.entrega_id) + '&parte=matriz">' + auIc('alvo', 'p') + 'Conferir na Matriz</a>'
+}
+function confNota(a) {
+  const m = _confM[a.id]
+  if (!m || !ehAberto(a)) return ''
+  if (m.conferida_por) {
+    return '<p class="au-conf-n ok">' + auIc('check', 'p') + 'Matriz conferida por ' + esc(m.conferida_por) + ' em ' +
+      new Date(m.conferida_em).toLocaleDateString('pt-BR') + (m.sem_contribuicao ? ': não contribui.' : '.') + '</p>'
+  }
+  if (m.pode) return ''
+  return '<p class="au-conf-n">' + auIc('alvo', 'p') + 'A conferência da Matriz é feita por ' + esc(m.conferente || 'quem foi designado em "Quem confere"') +
+    '. Para encaminhar, use "Propor tarefa".' + (m.motivo && /avalia/.test(m.motivo) ? ' ' + esc(m.motivo) : '') + '</p>'
+}
+function renderConfBarra() {
+  const el = document.getElementById('au-confbar')
+  if (!el) return
+  const meus = _achados.filter(function (a) { const m = _confM[a.id]; return m && ehAberto(a) && m.pode && !m.conferida_por })
+  el.hidden = !meus.length
+  if (!meus.length) return
+  el.innerHTML = '<span>' + auIc('alvo', 'p') + '<b>' + plural(meus.length, 'produto aprovado', 'produtos aprovados') + '</b> sem a conferência da Matriz esperando você.</span>' +
+    '<a class="btn btn-secondary btn-sm" href="produtos.html?conferencia=historico&parte=matriz">Conferir em sequência</a>'
 }
 
 // Contexto do achado (fn_auditoria_contexto): na lista, contrato e fornecedor; aberto, tudo completo

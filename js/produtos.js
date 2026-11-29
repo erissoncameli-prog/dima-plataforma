@@ -184,6 +184,8 @@ var SEL_PROD='*,contratos(id,numero,objeto_pt,atividade_id,fornecedores(id,nome)
   // Ler parâmetros da URL
   var params=new URLSearchParams(window.location.search);
   var entregaParam=params.get('entrega');
+  // vindo da Auditoria: ?conferencia=<entrega>&parte=matriz abre a conferência; ?conferencia=historico&parte=matriz abre a fila
+  var confParam=params.get('conferencia'), confParte=params.get('parte')==='genero'?'genero':'matriz';
   var notifId=params.get('notif');
   if(notifId) notifPendenteId=notifId;
 
@@ -215,6 +217,10 @@ var SEL_PROD='*,contratos(id,numero,objeto_pt,atividade_id,fornecedores(id,nome)
   seletorTema();
   await carregar();
   if(entregaParam) await abrirModalPorEntrega(entregaParam);
+  if(confParam&&window.ConfProd){
+    if(confParam==='historico') await ConfProd.abrirHistorico(false,confParte);
+    else if(/^[0-9a-f-]{36}$/i.test(confParam)) await ConfProd.abrir(confParam,confParte);
+  }
 })();
 
 // Tema claro/escuro: mesmo 'diag_tema' da mesa do Diagnóstico e das demais guias (componente .dgm-tema)

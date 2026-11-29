@@ -5,6 +5,12 @@
 
 ## Estado atual — 29/11/2026
 
+- **Auditoria → conferência da Matriz (29/11).** Nos 45 achados "aprovado sem mapeamento na Matriz", quem confere (Luciana) vê o botão
+  "Conferir na Matriz" (abre a conferência em Produtos Entregues) e "Conferir em sequência" (fila só com a Matriz pendente); os demais veem
+  quem confere. Concluir a conferência resolve o achado sozinho; "não contribui" também conta e o auditor (v29) não o aponta de novo.
+  Migração `20261129_auditoria_conferencia_matriz` **aplicada** (testada em transação desfeita). A abertura pela tela de Produtos não foi
+  conferida no navegador (só a sintaxe); a Auditoria foi, com dados falsos.
+
 - **Auditoria: contrato, fornecedor e produto completos em cada achado (29/11).** Linha "Contrato · Fornecedor" na lista e, ao abrir,
   quadro com produto (descrição inteira), contrato (objeto), fornecedor, atividade e TDR, com links (`fn_auditoria_contexto`, migração
   `20261129_auditoria_contexto` **aplicada**). O `auditor-ia` (v28) também deixou de cortar o texto das descrições com "..." (vale da próxima auditoria em diante).

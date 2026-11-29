@@ -6,6 +6,7 @@
  * todos os achados brutos, interpreta, prioriza e escreve o resumo executivo.
  *
  * Descrições levam o texto inteiro (objeto, produto, objetivo, indicador): sem corte com "..." (29/11/2026).
+ * Entrega com a conferência da Matriz concluída (inclusive "não contribui") não é apontada como "sem mapeamento" (v29).
  * Domínios: tdr_contrato | financeiro | produtos | viagens | matriz | qualidade_dados
  * O agente de orçamento (razão, cobertura de contrato, cadeia de remanejamento,
  * PTAX) grava como 'financeiro' — o check de auditoria_registros.dominio não
@@ -243,10 +244,18 @@ async function auditarProdutos(db: any): Promise<Achado[]> {
     .eq('situacao', 'aprovada')
     .limit(50)
 
+  // Conferência da Matriz concluída (contribui ou "não contribui", com justificativa) = decisão tomada:
+  // não é mais "sem mapeamento". Mesma regra que resolve o achado no banco (trg_conferencia_resolve_achado).
+  const { data: confMatriz } = await db
+    .from('entrega_conferencias')
+    .select('entrega_id')
+    .eq('parte', 'matriz').eq('decisao', 'concluida').eq('ativo', true)
+  const conferidas = new Set((confMatriz || []).map((c: any) => c.entrega_id))
+
   for (const entrega of entregasAprovadas || []) {
     const cp = entrega.contratos_produtos
     const temContribuicao = entrega.produto_matriz_contribuicao?.length > 0
-    if (!temContribuicao) {
+    if (!temContribuicao && !conferidas.has(entrega.id)) {
       achados.push({
         dominio: 'produtos',
         severidade: 'alto',

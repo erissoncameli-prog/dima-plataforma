@@ -1527,6 +1527,12 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   registro apontado (`referencia_tabela/referencia_id`), contrato (número e objeto), fornecedor, produto (número e descrição **completa**),
   entrega, atividade e TDR. Na lista: linha "Contrato · Fornecedor" (`ctxLinha`); aberto: quadro com tudo e links (`ctxBloco`). Desde o
   `auditor-ia` v28 (29/11/2026) as descrições levam o texto inteiro (objeto, produto, objetivo, indicador): não voltar a cortar com "...".
+- **Achado "sem mapeamento na Matriz" → conferência** (migração `20261129_auditoria_conferencia_matriz`; `auditor-ia` v29):
+  `fn_auditoria_conf_matriz(execucao)` diz, por achado, a entrega, se quem vê pode conferir (`fn_conf_bloqueio`), quem confere e se já
+  conferiu. Quem pode vê o botão **"Conferir na Matriz"** (`produtos.html?conferencia=<entrega>&parte=matriz` abre `ConfProd.abrir`) e a
+  barra "Conferir em sequência" (`?conferencia=historico&parte=matriz` = fila "Completar histórico" só com a Matriz pendente, `histSo`);
+  os demais leem quem confere e usam "Propor tarefa". Concluir a conferência da Matriz resolve o achado (`trg_conferencia_resolve_achado`,
+  com "contribui com N indicadores" ou "não contribui — justificativa"), e o auditor não aponta mais entrega com a Matriz conferida.
 - **Orçamento** é domínio virtual da tela (`domDe`): achado `financeiro` com título "Orçamento: …" (o check de
   `auditoria_registros.dominio` não tem `orcamento`) — filtro e barra próprios, banco igual.
 - **Resolver e ignorar exigem texto** (mesma janela `#au-modal`): grava `status`, `resolvido_por`, `resolvido_em` e
