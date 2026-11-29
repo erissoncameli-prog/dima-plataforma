@@ -1291,6 +1291,36 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   `fn_auditoria_conferencia()` (só service_role), domínio `produtos`, título "Conferência: …" — aprovado sem conferência (crítico), parado
   > 7/15 dias (médio/alto), parte sem ninguém designado (alto), sem reserva (baixo), gênero a rever, soma por sexo ≠ indicador (médio),
   aprovadas antigas sem as duas (info, uma linha). Regra nova da conferência entra na função SQL.
+- **Leitura da entrega contra o contrato e o TDR** (migrações `20261201_produto_aderencia` + `_b_ropa` + `_c_calibracao` + `_d_triagem` + `_e_auditor`; Edge Function
+  **`aderencia-produto`**; ROPA TRAT-014; testes `supabase/tests/produtos/30_aderencia.sql`, `node tests/produtos-aderencia/impressao.js` e
+  `tests/produtos-aderencia/conferir.js`). Três camadas, todas só **recomendam** (quem avalia decide):
+  - **Ficha do produto** (`produto_fichas`, versões só de inclusão; 1 `confirmada` por produto): título, itens `{id,texto,tipo,obrigatorio,fonte:{doc,pagina,trecho,conferido}}`,
+    formatos, `exige_assinatura`, anexos (planilha|mapa|fotos|lista_presenca|outro), palavras-chave, prazo. A IA propõe (`acao:'ficha'`: lê o arquivo do TDR + o PDF do
+    contrato, uma chamada para todos os produtos do contrato, trecho de cada item conferido no texto) ou sai do quadro de produtos do TDR no modelo oficial
+    (`pf1.produtos`/`pj2.produtos`, sem IA). Grava como `proposta` (`fn_ficha_registrar_ia`, service_role); **só vale confirmada** por `fn_ficha_salvar`
+    (quem avalia o contrato ou coordenação com o módulo, nunca o fornecedor; mudar a confirmada pede motivo ≥ 10; base desatualizada ⇒ `DOCUMENTO_ALTERADO`).
+    Normalização única `fn_ficha_normalizar`. Permissões em `fn_aderencia_permissoes(contrato)` (ver_ficha, editar_ficha, ver_parecer, gerar_parecer,
+    refazer_parecer, avaliar, fornecedor) — a Edge Function pergunta com o cliente da pessoa.
+  - **Triagem no envio** (navegador, sem IA): `js/produtos-aderencia.js` (`Aderencia`, carregado depois de `js/impressao-texto.js` e antes de `produtos.js`) lê cada
+    PDF (pdf.js 4.7.76) ou .docx (JSZip) ao anexar e avisa: protocolo de e-mail, cita outro produto, sem número/título do produto, escaneado, poucas páginas,
+    sem assinatura (dicionário /Sig ou texto de assinatura eletrônica), formato e anexos da ficha, igual/parecido a arquivo já entregue (`fn_triagem_comparar`).
+    Níveis bloqueio | forte | aviso | info: **bloqueio** só arquivo vazio, ilegível ou idêntico a outro produto/entrega aceita; forte/aviso pedem justificativa ≥ 20.
+    `fn_triagem_registrar` grava `entrega_triagens` + `entrega_impressoes` (origem navegador) e recusa de novo arquivo repetido (`TRIAGEM_ARQUIVO_REPETIDO`).
+    `trg_entrega_exige_triagem`: entrega nova só vai a `em_analise` com triagem (`TRIAGEM_OBRIGATORIA`; sistema/service_role passam).
+  - **Impressão digital** = SHA-256 + MinHash (128 × int4, trechos de 5 palavras, texto sem acento e números como 0) em `js/impressao-texto.js` **e cópia gerada**
+    em `supabase/functions/_shared/impressao.ts` — mudou um, gera o outro e roda `tests/produtos-aderencia/impressao.js`. Parecença = `fn_minhash_sim`.
+  - **Parecer de aderência** (`acao:'parecer'`, pedido em segundo plano logo após o envio e por "Ler a entrega agora"/"Ler de novo"): lê os arquivos da entrega
+    (texto por página; PDF escaneado vai como documento para leitura visual), grava as impressões do **servidor**, soma conferências sem IA (repetido/parecido
+    `fn_impressao_repetidos`, outro produto, protocolo, assinatura, formato, anexos, prazo) e pede à IA o veredito de cada item da ficha confirmada
+    (atende | parcial | nao_atende | nao_encontrado | humano) + objeto (dentro | fora | duvida) com trecho, arquivo e página. **O trecho é conferido** no texto
+    (exato, outra página, aproximado ≥ 80% das janelas de 6 palavras); atende/parcial sem trecho achado vira `humano`. Grava `entrega_pareceres`
+    (`fn_parecer_registrar`, só inclusão, 1 ativo; custo por `fn_ia_preco`). Sem ficha confirmada ⇒ `SEM_FICHA` (não chama a IA).
+    Tela: quadro "Leitura da entrega" na avaliação e no histórico (`fn_parecer_entrega`; **fornecedor não vê**), concordância por item
+    (`fn_parecer_avaliar`, discordar exige nota ≥ 10; `entrega_parecer_avaliacoes`) e "Usar no despacho de devolução".
+  - **Teste com o histórico**: fila `aderencia_calibracao_fila` (só o SQL Editor preenche: tipos impressoes | ficha | parecer) processada pela
+    `aderencia-produto` `{acao:'calibrar'}` chamada pelo banco com a chave pública (como os "drenar"); fichas `origem='calibracao'` (propostas que o responsável
+    pode confirmar) e pareceres `calibracao=true`. Auditor: `fn_auditoria_aderencia()` (agente 12 do `auditor-ia`, domínio produtos, título "Aderência: …").
+    Regra nova da leitura entra na função SQL ou na Edge Function, nunca só na tela.
 - A **Matriz** é aberta a todos e não lê a entrega direto: `vw_matriz_progresso` testa "entrega aprovada" por `fn_entrega_aprovada()`
   (SECURITY DEFINER) e Matriz/Visão Geral leem a contribuição por `vw_matriz_contribuicoes` (dono postgres, só SELECT; expõe só
   nº, data, situação e tipo da entrega). Nunca embutir `contratos_produtos_entregas(...)` em consulta de tela aberta a todos.
@@ -2094,11 +2124,12 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 
 | Slug | Propósito | `verify_jwt` |
 |------|-----------|-------------|
-| `auditor-ia` | Auditoria automática em 6 domínios + agentes de orçamento (`fn_auditoria_orcamento`), patrimônio (`fn_auditoria_patrimonio`), acessos (`fn_auditoria_acessos`), documento do TDR (`fn_auditoria_tdr_documento`) e conferência dos produtos (`fn_auditoria_conferencia`) + supervisor Claude | ✅ |
+| `auditor-ia` | Auditoria automática em 6 domínios + agentes de orçamento (`fn_auditoria_orcamento`), patrimônio (`fn_auditoria_patrimonio`), acessos (`fn_auditoria_acessos`), documento do TDR (`fn_auditoria_tdr_documento`) e conferência dos produtos (`fn_auditoria_conferencia`) e leitura da entrega (`fn_auditoria_aderencia`) + supervisor Claude | ✅ |
 | `chat-auditor` | Assistente da Auditoria (v6): conversa gravada em `ia_conversas`/`ia_mensagens` e limite por pessoa; só super_admin/coordenação; Claude com ferramentas **somente leitura** pelo cliente do usuário (RLS) — achados, saldo, extrato, contrato, TDR, execução direta, remanejamentos, produtos, viagens | ✅ |
 | `analisar-tdr` | Análise IA de TDR submetido, lendo o texto da revisão vigente do documento (sem documento, o .docx); a fase sai de `fn_tdr_fase_agente` | ❌ |
 | `corrigir-tdr` | Pede correções à IA e grava como **propostas pendentes** no documento do TDR (`fn_tdr_doc_propor_agente`); nunca altera o TDR | ❌ |
 | `sugerir-correcoes-tdr` | Sugestões de melhoria de TDR | ❌ |
+| `aderencia-produto` | Leitura da entrega contra o contrato e o TDR: `ficha` (IA propõe o que cada produto deve conter, do TDR + contrato), `parecer` (compara os arquivos da entrega com a ficha confirmada, trecho conferido no arquivo; só recomenda), `impressoes` (SHA-256 + MinHash) e `calibrar` (fila do teste com o histórico); permissões de `fn_aderencia_permissoes` | ✅ |
 | `sugerir-conferencia` | Conferência da coordenação dos produtos: lê os arquivos da entrega (sem CPF/CNPJ/e-mail/telefone) e sugere indicadores da Matriz ou marcador de gênero + pessoas por sexo; só sugere, nada grava; só quem pode conferir a parte | ✅ |
 | `traduzir-contrato` | Tradução de contrato PT→EN | ❌ |
 | `enviar-email-tarefa` | E-mails do Painel de Tarefas (atribuição, prazo, comentário, subtarefa, revisão, reunião .ics, edital) chamados pela tela; `{acao:'drenar'}` (cron `tarefas-emails`) envia a fila `tarefa_email_fila` das tarefas criadas pelo sistema | ✅ |

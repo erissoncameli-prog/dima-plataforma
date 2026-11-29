@@ -1,7 +1,7 @@
 /**
  * auditor-ia — Agente auditor multi-domínio do projeto DIMA UNESCO
  *
- * Arquitetura: 11 "agentes especialistas" (cada um responsável por um domínio)
+ * Arquitetura: 12 "agentes especialistas" (cada um responsável por um domínio)
  * executam queries SQL para detectar anomalias. O "supervisor" (Claude) recebe
  * todos os achados brutos, interpreta, prioriza e escreve o resumo executivo.
  *
@@ -52,6 +52,8 @@ Achados com título iniciado por "Acessos:" vêm do controle de acesso da plataf
 Achados com título iniciado por "TDR (documento):" vêm do documento do TDR na plataforma (revisões do texto, propostas de alteração, marco do texto enviado à UNESCO, SHA-256 dos arquivos). Os de severidade "info" são registro do que veio antes da ferramenta ou lembrete de adoção do modelo oficial, não risco atual.
 
 Achados com título iniciado por "Conferência:" vêm da conferência da coordenação dos produtos antes do pagamento (Matriz de Resultados e gênero: produto aprovado sem a conferência, conferência parada, ninguém designado, pessoas por sexo que não batem com o indicador). O de severidade "info" sobre produtos antigos é pendência de registro histórico, não risco de pagamento.
+
+Achados com título iniciado por "Aderência:" vêm da leitura dos produtos entregues contra o contrato e o TDR (ficha do que o produto deve conter, avisos da leitura dos arquivos no envio, parecer da IA item a item): arquivo idêntico entregue em produtos diferentes, produto aprovado com item que o parecer apontou sem nota de quem avaliou, produtos sem ficha confirmada, avisos ignorados com frequência. O parecer é recomendação; quem decide é quem avalia.
 
 Achados com título iniciado por "Viagem: aprovação" tratam da segregação de funções na aprovação de viagens (quem pediu ou viaja não pode aprovar). Os marcados "antes da trava" são histórico informativo — a regra passou a ser barrada no banco em 16/10/2026; não os trate como risco atual. "Aprovação fora do fluxo com senha" é sempre crítica.
 
@@ -603,6 +605,24 @@ async function auditarConferencia(db: any): Promise<Achado[]> {
   }))
 }
 
+// ── AGENTE 12: Leitura da entrega contra o contrato e o TDR (ficha, triagem, parecer de aderência) ──
+// Regras em fn_auditoria_aderencia (só service_role; migração 20261201_produto_aderencia).
+// Domínio produtos, título "Aderência: …".
+async function auditarAderencia(db: any): Promise<Achado[]> {
+  const { data, error } = await db.rpc('fn_auditoria_aderencia')
+  if (error) throw error
+  return (data || []).map((r: any) => ({
+    dominio: 'produtos' as Dominio,
+    severidade: r.severidade as Severidade,
+    titulo: r.titulo,
+    descricao: r.descricao,
+    recomendacao: r.recomendacao || undefined,
+    referencia_tabela: r.referencia_tabela || undefined,
+    referencia_id: r.referencia_id || undefined,
+    referencia_label: r.referencia_label || undefined,
+  }))
+}
+
 async function executarSupervisor(
   anthropic: Anthropic,
   achados: Achado[],
@@ -718,6 +738,7 @@ Deno.serve(async (req) => {
       achadosAcessos,
       achadosDocTDR,
       achadosConferencia,
+      achadosAderencia,
     ] = await Promise.all([
       auditarTDRContratos(supabase).catch(e => { console.error('Agente TDR falhou:', e); return [] as Achado[] }),
       auditarFinanceiro(supabase).catch(e => { console.error('Agente Financeiro falhou:', e); return [] as Achado[] }),
@@ -730,6 +751,7 @@ Deno.serve(async (req) => {
       auditarAcessos(supabase).catch(e => { console.error('Agente Acessos falhou:', e); return [] as Achado[] }),
       auditarDocumentoTDR(supabase).catch(e => { console.error('Agente Documento do TDR falhou:', e); return [] as Achado[] }),
       auditarConferencia(supabase).catch(e => { console.error('Agente Conferência falhou:', e); return [] as Achado[] }),
+      auditarAderencia(supabase).catch(e => { console.error('Agente Aderência falhou:', e); return [] as Achado[] }),
     ])
 
     // Orçamento primeiro: o supervisor só recebe os 40 primeiros achados.
@@ -743,6 +765,7 @@ Deno.serve(async (req) => {
       ...achadosOrcamento.filter(a => a.severidade !== 'critico'),
       ...achadosProdutos,
       ...achadosConferencia.filter(a => a.severidade !== 'info'),
+      ...achadosAderencia.filter(a => a.severidade !== 'info'),
       ...achadosViagens.filter(a => !historicoViagem(a)),
       ...achadosMatriz,
       ...achadosQualidade,
@@ -751,6 +774,7 @@ Deno.serve(async (req) => {
       ...achadosViagens.filter(historicoViagem),
       ...achadosDocTDR.filter(a => a.severidade === 'info'),
       ...achadosConferencia.filter(a => a.severidade === 'info'),
+      ...achadosAderencia.filter(a => a.severidade === 'info'),
     ]
 
     console.log(`[auditor-ia] ${todosAchados.length} achados brutos coletados`)
@@ -803,6 +827,7 @@ Deno.serve(async (req) => {
         acessos: achadosAcessos.length,
         documento_tdr: achadosDocTDR.length,
         conferencia: achadosConferencia.length,
+        aderencia: achadosAderencia.length,
       },
     }, { headers: CORS })
 

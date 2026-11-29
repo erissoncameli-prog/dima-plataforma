@@ -554,6 +554,15 @@ const AJUDA = {
           'Aprovar exige confirmar com a sua senha de login, conferida no servidor. Depois de 5 senhas erradas, a aprovação fica bloqueada por 30 minutos. Devolver não pede senha.',
           'A leitura é feita no servidor do projeto, sem inteligência artificial e sem custo; o conteúdo da nota não é enviado a nenhum serviço externo.',
         ]},
+        { titulo: 'Leitura da entrega: contrato e TDR', itens: [
+          'Cada produto pode ter uma ficha: o que ele deve conter segundo o TDR e o contrato (itens de conteúdo, formato, assinatura e anexos pedidos). O botão "Ficha" fica no topo da janela do produto.',
+          'Quem monta a ficha é o responsável ou substituto da atividade, ou a coordenação. "Montar com a IA" lê o arquivo do TDR e o PDF do contrato e propõe a ficha de cada produto do contrato, com o trecho do documento que sustenta cada item. A proposta só vale depois que alguém revisa e clica em "Confirmar ficha". Mudar uma ficha já confirmada pede o motivo e cria uma versão nova.',
+          'Ao registrar a entrega, cada arquivo é lido no próprio navegador antes do envio. Aparece um aviso quando o arquivo parece ser outro produto, parece um e-mail ou recibo de envio, não tem assinatura, é escaneado (sem texto), tem poucas páginas, é muito parecido com outro produto já entregue, ou quando falta um anexo que a ficha pede.',
+          'Arquivo vazio, que não abre ou idêntico a um já entregue em outro produto não pode ser enviado. Com os outros avisos dá para enviar, explicando o motivo (fica registrado para quem avalia).',
+          'Depois do envio, a IA compara os arquivos com a ficha, item por item: atende, atende em parte, não atende, não encontrado ou precisa de uma pessoa. Cada resposta mostra o trecho e a página do arquivo; o sistema confere se o trecho existe mesmo no arquivo e, se não achar, o item vira "precisa de uma pessoa".',
+          'O parecer aparece no quadro "Leitura da entrega" da avaliação. Ele só recomenda: quem decide é quem avalia. Marque se concorda com cada item; para discordar, escreva o motivo. Na devolução, "Usar no despacho de devolução" coloca no despacho os itens que faltaram.',
+          'O fornecedor vê a ficha confirmada (para saber o que entregar) e os avisos no envio, mas não vê o parecer da IA. CPF, CNPJ, e-mail e telefone são tirados do texto antes do envio ao Claude (Anthropic).',
+        ]},
         { titulo: 'Conferência da coordenação (antes do pagamento)', itens: [
           'Aprovar a entrega não manda mais direto para o pagamento. O produto fica "Em conferência" e passa por duas conferências da coordenação, que podem acontecer em qualquer ordem.',
           'Conferência da Matriz de Resultados: confirmar, ajustar o valor ou rejeitar cada indicador ligado à entrega, incluir o indicador que faltou, ou marcar que o produto não contribui para a Matriz (com justificativa).',

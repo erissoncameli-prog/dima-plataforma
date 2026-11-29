@@ -141,7 +141,7 @@
       ],
     },
     {
-      slug: 'avaliar-entrega', pagina: 'produtos', versao: 4, icone: 'entrega',
+      slug: 'avaliar-entrega', pagina: 'produtos', versao: 5, icone: 'entrega',
       perfis: ['super_admin', 'coordenacao', 'tecnico'],
       titulo: 'Avaliar uma entrega', resumo: 'Conferir o que o fornecedor entregou e dizer se está bom',
       passos: [
@@ -156,6 +156,9 @@
           texto: 'No fim da linha, clique em **Avaliar**. Abre uma janela.' },
         { titulo: 'Passo 1: olhe o trabalho', icone: 'doc',
           texto: 'Abra os **Documentos** e as **Fotos**. Leia antes de decidir.' },
+        { titulo: 'A leitura da entrega', icone: 'busca',
+          texto: 'Ao lado, o quadro **Leitura da entrega** compara os arquivos com o que o TDR pede, item por item, e mostra o trecho de onde tirou cada resposta.',
+          nota: 'É só uma ajuda: **quem decide é você**. Discorda de um item? Clique em **Discordo** e escreva o motivo. Vai devolver? **Usar no despacho de devolução** já escreve o que faltou.' },
         { titulo: 'Passo 2: marque a caixa', icone: 'check',
           texto: 'Marque a caixa amarela que diz que o produto é o que foi contratado.' },
         { titulo: 'Passo 3: escolha', icone: 'entrega', texto: 'Escolha uma opção:',

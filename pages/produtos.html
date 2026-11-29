@@ -183,6 +183,21 @@
   </div>
 </div>
 
+<!-- Ficha do produto: o que deve conter (do TDR e do contrato) — js/produtos-aderencia.js -->
+<div class="modal-overlay pr-ov pr-sobre" id="modal-ficha" role="dialog" aria-modal="true" aria-labelledby="fx-titulo">
+  <div class="modal pr-cf-modal">
+    <div class="modal-header">
+      <div class="min0">
+        <div class="modal-title" id="fx-titulo">Ficha do produto</div>
+        <div class="modal-sub" id="fx-sub"></div>
+      </div>
+      <button type="button" class="modal-close" onclick="prFechar('modal-ficha')" aria-label="Fechar"><i data-ic="x"></i></button>
+    </div>
+    <div class="modal-body" id="fx-body"></div>
+    <div class="modal-footer pr-cf-footer" id="fx-footer"></div>
+  </div>
+</div>
+
 <!-- Completar histórico: entregas aprovadas antes da conferência -->
 <div class="modal-overlay pr-ov" id="modal-conf-hist" role="dialog" aria-modal="true" aria-labelledby="cfh-titulo">
   <div class="modal" style="max-width:900px">
@@ -225,6 +240,8 @@
 <script src="../js/diag-tema.js"></script>
 <script src="../js/kpi-graficos.js"></script>
 <script src="../js/produtos-conferencia.js"></script>
+<script src="../js/impressao-texto.js"></script>
+<script src="../js/produtos-aderencia.js"></script>
 <script src="../js/produtos.js"></script>
 <script>document.querySelectorAll('i[data-ic]').forEach(function(e){e.outerHTML=prIc(e.dataset.ic);});</script>
 </body>

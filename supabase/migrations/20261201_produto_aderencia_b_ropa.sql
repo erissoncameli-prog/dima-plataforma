@@ -1,0 +1,25 @@
+-- ROPA: leitura da entrega contra o contrato e o TDR (ficha do produto, triagem no envio, parecer de aderência por IA)
+insert into public.lgpd_tratamentos (codigo, nome, modulo, finalidade, controlador, operadores, base_legal, base_legal_detalhe,
+  categorias_titulares, categorias_dados, dado_sensivel, dado_de_menor, tabelas, compartilhamento, transferencia_internacional,
+  retencao_prazo, retencao_criterio, medidas_seguranca, ativo)
+select 'TRAT-014',
+  'Leitura dos produtos entregues contra o contrato e o TDR (ficha, triagem e parecer de aderência)',
+  'produtos',
+  'Conferir, ao receber um produto, se os arquivos entregues correspondem ao produto contratado e ao que o Termo de Referência pede (itens de conteúdo, formato, assinatura, anexos), para não aceitar produto fora do padrão. A triagem roda no navegador de quem envia; o parecer é uma recomendação da IA para quem avalia, que decide.',
+  'SEMA/AC',
+  'Supabase (banco, armazenamento e funções); Anthropic (lê o texto do TDR, do contrato e dos arquivos da entrega para propor a ficha e o parecer, sem guardar para treino); Vercel (hospedagem)',
+  'art7_iii_politica_publica',
+  'Art. 7º, III (execução de políticas públicas — gestão dos contratos do Projeto) e art. 7º, V (execução de contrato, para fornecedores e consultores PF). Não usa consentimento.',
+  array['consultores e fornecedores que entregam produtos', 'servidores que avaliam e confirmam as fichas', 'pessoas citadas nos arquivos entregues'],
+  array['identificação de quem enviou, confirmou a ficha ou avaliou (por id), data e hora', 'impressão digital dos arquivos (SHA-256 e MinHash, sem o texto)',
+        'avisos da triagem e justificativa de quem enviou', 'texto do TDR, do contrato e dos arquivos da entrega enviado à IA (pode conter nomes)',
+        'parecer da IA (trechos curtos dos arquivos) e a concordância de quem avaliou'],
+  false, false,
+  array['produto_fichas', 'entrega_triagens', 'entrega_impressoes', 'entrega_pareceres', 'entrega_parecer_avaliacoes'],
+  'Anthropic recebe o texto com CPF, CNPJ, e-mail e telefone retirados antes do envio; nomes podem seguir no texto. A triagem no envio lê os arquivos só no navegador. O fornecedor não vê o parecer.',
+  'Supabase/Vercel/Anthropic (art. 33) — pendência geral do DIMA',
+  null,
+  'Guardado com o processo do contrato até o encerramento do projeto e a prestação de contas; revisar prazo com o Encarregado. O texto completo dos arquivos não é guardado pela plataforma (só a impressão digital e trechos curtos citados no parecer).',
+  'Escrita só por funções do banco (sem policy nem grant de escrita); registros só de inclusão; o fornecedor não confirma a ficha nem vê o parecer; trecho citado pela IA conferido no texto do arquivo; redação de CPF/CNPJ/e-mail/telefone antes do envio à IA.',
+  true
+where not exists (select 1 from public.lgpd_tratamentos where codigo = 'TRAT-014');

@@ -129,6 +129,7 @@ const TIPO_GEO='Planilha de Geolocalização';
 // ── Ícones (SVG, sem emoji) ───────────────────────────────────
 var PR_IC={
   check:'<path d="M20 6 9 17l-5-5"/>',
+  lista:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   x:'<path d="M18 6 6 18M6 6l12 12"/>',
   alerta:'<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
@@ -607,6 +608,8 @@ async function abrirModal(prodId){
   if(!contratoVisivel(p.contrato_id)){toast('Este produto é de uma atividade em que você não é responsável.','warning');return;}
   produtoAtual=p;
   docsEntrega=[];notaTecnicaFile=null;fotosNovas=[];
+  // leitura dos arquivos no envio (js/produtos-aderencia.js): redesenha a lista quando termina de ler
+  if(window.Aderencia)Aderencia.iniciarRegistro(p,renderListaDocs);
 
   var entregas=p.contratos_produtos_entregas||[];
   entregas.sort(function(a,b){return a.numero_entrega-b.numero_entrega;});
@@ -672,6 +675,9 @@ async function abrirModal(prodId){
     +'</div>'
     +(pctAprov>0?'</div><div style="width:100%;padding:0 0 2px"><div class="prog-produto" style="height:4px"><div class="prog-fill" style="width:'+pctAprov+'%;background:var(--ia)"></div></div>':'')
     +'</div>';
+
+  // Ficha do produto (o que deve conter, do TDR e do contrato) — js/produtos-aderencia.js
+  if(window.Aderencia)html+='<div id="pr-ad-ficha" hidden></div>';
 
   // Histórico de entregas anteriores
   if(entregas.length){
@@ -773,6 +779,7 @@ async function abrirModal(prodId){
       +'<input type="file" id="inp-arq" style="display:none" accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,.jpg,.png" onchange="adicionarDoc(this.files[0]);this.value=\'\'">'
       +'</div>'
       +'<div id="lista-docs"><div style="font-size:11px;color:var(--cinza-400);padding:6px 0">Nenhum documento adicionado ainda.</div></div>'
+      +'<div id="pr-ad-triagem" class="pr-conf-bloco pr-ad-tri" aria-live="polite" hidden></div>'
       +'<div style="font-size:10px;color:var(--cinza-400);margin-top:4px">PDF, Word, Excel, ZIP, Imagem · até 20MB por arquivo · ou selecione <b>Planilha de Geolocalização</b> para importar CSV com coordenadas</div>'
       +'</div>'
       +'<div class="form-group">'
@@ -992,6 +999,9 @@ async function abrirModal(prodId){
     // ── COLUNA DIREITA: decisão ───────────────────────────────────
     html+='<div class="aval-col-direita">';
 
+    // Leitura da entrega contra a ficha (parecer de aderência) — js/produtos-aderencia.js
+    if(window.Aderencia)html+='<div id="pr-ad-parecer" data-entrega="'+esc(entregaAtual.id)+'" hidden></div>';
+
     // O que foi contratado
     html+='<div style="background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);padding:12px 14px;margin-bottom:12px">'
       +'<div style="font-size:11px;font-weight:700;color:var(--info-txt);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">'+prIc('despacho','p')+' O que foi contratado</div>'
@@ -1076,6 +1086,8 @@ async function abrirModal(prodId){
     var entConf=entregas.filter(function(e){return e.situacao==='em_conferencia'||e.situacao==='aprovada';})
       .sort(function(a,b){return b.numero_entrega-a.numero_entrega;})[0];
     if(entConf&&window.ConfProd)html+='<div id="pr-conf-bloco" data-entrega="'+esc(entConf.id)+'" data-sit="'+esc(entConf.situacao)+'"></div>';
+    var entLeit=entConf||entregas.filter(function(e){return e.situacao==='em_analise'||e.situacao==='devolvida';}).sort(function(a,b){return b.numero_entrega-a.numero_entrega;})[0];
+    if(entLeit&&window.Aderencia)html+='<div id="pr-ad-parecer" data-entrega="'+esc(entLeit.id)+'" hidden></div>';
     html+=await renderLinhaTempo(p);
     document.getElementById('mp-footer').innerHTML='<button class="btn btn-secondary" onclick="fecharModal()">Fechar</button>';
   } else {
@@ -1087,6 +1099,11 @@ async function abrirModal(prodId){
   if(entregaAtual&&document.getElementById('nt-conf'))ntCarregarEstado();
   var blocoConf=document.getElementById('pr-conf-bloco');
   if(blocoConf&&window.ConfProd)ConfProd.blocoProduto(blocoConf,blocoConf.dataset.entrega);
+  if(window.Aderencia){
+    Aderencia.blocoFicha(document.getElementById('pr-ad-ficha'),p.id);
+    var blocoPar=document.getElementById('pr-ad-parecer');
+    if(blocoPar)Aderencia.blocoParecer(blocoPar,blocoPar.dataset.entrega,p.id);
+  }
   assinarImagens(document.getElementById('mp-body'));
   prAbrir('modal-prod');
 }
@@ -1211,14 +1228,16 @@ function adicionarDoc(file){
   if(!file)return;
   if(docsEntrega.length>=10){toast('Máximo 10 documentos.','error');return;}
   var tipo=document.getElementById('sel-tipo-doc')&&document.getElementById('sel-tipo-doc').value||'Relatório Técnico';
-  docsEntrega.push({file:file,tipo:tipo,nome:file.name,size:file.size});
+  var novo={file:file,tipo:tipo,nome:file.name,size:file.size};
+  docsEntrega.push(novo);
+  if(window.Aderencia)Aderencia.analisar(novo);
   renderListaDocs();
 }
 
 function renderListaDocs(){
   var el=document.getElementById('lista-docs');
   if(!el)return;
-  if(!docsEntrega.length){el.innerHTML='<div style="font-size:11px;color:var(--cinza-400);padding:6px 0">Nenhum documento adicionado ainda.</div>';renderAvisoGeo();return;}
+  if(!docsEntrega.length){el.innerHTML='<div style="font-size:11px;color:var(--cinza-400);padding:6px 0">Nenhum documento adicionado ainda.</div>';renderAvisoGeo();if(window.Aderencia)Aderencia.renderResumo(docsEntrega,fotosNovas.length);return;}
   el.innerHTML=docsEntrega.map(function(d,i){
     if(d.isGeo){
       return '<div style="display:flex;align-items:center;gap:8px;padding:7px 10px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);margin-bottom:4px">'
@@ -1230,14 +1249,15 @@ function renderListaDocs(){
         +'<button onclick="removerDoc('+i+')" style="width:22px;height:22px;border:1px solid var(--pr-ok-borda);border-radius:50%;background:var(--ok-bg);color:var(--ok-txt);cursor:pointer;font-size:11px">'+prIc('x','p')+'</button>'
         +'</div>';
     }
-    return '<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);margin-bottom:4px">'
+    return '<div class="pr-ad-doc"><div style="display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);margin-bottom:4px">'
       +'<span>'+prIc('clipe','p')+'</span>'
       +'<div style="flex:1;min-width:0"><div style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(d.nome)+'</div>'
       +'<div style="font-size:10px;color:var(--cinza-500)">'+esc(d.tipo)+' · '+Math.round(d.size/1024)+'KB</div></div>'
       +'<button onclick="removerDoc('+i+')" style="width:22px;height:22px;border:1px solid var(--pr-erro-borda);border-radius:50%;background:var(--erro-bg);color:var(--erro);cursor:pointer;font-size:11px">'+prIc('x','p')+'</button>'
-      +'</div>';
+      +'</div>'+(window.Aderencia?Aderencia.htmlDoc(d):'')+'</div>';
   }).join('');
   renderAvisoGeo();
+  if(window.Aderencia)Aderencia.renderResumo(docsEntrega,fotosNovas.length);
 }
 
 function renderAvisoGeo(){
@@ -1549,6 +1569,7 @@ function adicionarFotos(files){
     fotosNovas.push(f);
   });
   renderFotosGrid();
+  if(window.Aderencia)Aderencia.renderResumo(docsEntrega,fotosNovas.length);
 }
 
 function renderFotosGrid(){
@@ -1647,6 +1668,12 @@ async function registrarEntrega(numEntrega,pctRest,valorRest){
     return;
   }
 
+  // leitura dos arquivos (js/produtos-aderencia.js): espera terminar; bloqueio ou aviso sem justificativa param aqui
+  if(window.Aderencia){
+    var tri=await Aderencia.validar(docsEntrega,fotosNovas.length);
+    if(!tri.ok){toast(tri.msg,'error',8000);return;}
+  }
+
   var fotosUrls=[],fotosNomes=[];
   if(fotosNovas.length){
     toast('Enviando '+fotosNovas.length+' foto(s)...','info');
@@ -1670,7 +1697,7 @@ async function registrarEntrega(numEntrega,pctRest,valorRest){
   // Upload dos documentos ANTES de criar qualquer registro no banco — se algum
   // arquivo falhar, a entrega inteira é abortada (nada fica salvo pela metade).
   var docsReais=docsEntrega.filter(function(d){return !d.isGeo&&d.file;});
-  var docsUpload=[];
+  var docsUpload=[],paresTri=[];
   if(docsReais.length){
     toast('Enviando '+docsReais.length+' documento(s)...','info');
     for(var j=0;j<docsReais.length;j++){
@@ -1683,6 +1710,7 @@ async function registrarEntrega(numEntrega,pctRest,valorRest){
       }
       var dUrl=db.storage.from('entregas-docs').getPublicUrl(dpath);
       docsUpload.push({tipo_documento:doc.tipo,arquivo_url:dUrl.data.publicUrl,arquivo_nome:doc.nome,arquivo_tamanho:doc.size});
+      paresTri.push({doc:doc,arquivo_url:dUrl.data.publicUrl});
     }
   }
 
@@ -1726,6 +1754,16 @@ async function registrarEntrega(numEntrega,pctRest,valorRest){
       return;
     }
     toast(contribs.length+' contribuição(ões) à Matriz de Resultados registrada(s) — aguarda confirmação técnica.','info');
+  }
+
+  // Leitura dos arquivos registrada (avisos, justificativa, impressão digital); o banco recusa de novo arquivo repetido
+  if(window.Aderencia){
+    var trR=await Aderencia.registrar(entrega.id,paresTri,docsEntrega,fotosNovas.length);
+    if(trR.error){
+      await db.from('contratos_produtos_entregas').delete().eq('id',entrega.id);
+      toast(String(trR.error.message||'').replace(/^[A-Z_]+:\s*/,'')+' Nenhuma entrega foi registrada.','error',9000);
+      return;
+    }
   }
 
   // Só agora, com os documentos/contribuições já confirmados no banco, a entrega
@@ -1782,6 +1820,7 @@ async function registrarEntrega(numEntrega,pctRest,valorRest){
     }
   }
 
+  if(window.Aderencia)Aderencia.pedirParecer(entrega.id);
   var qtd=docsEntrega.length;docsEntrega=[];geoCSVPontos=[];
   toast('Entrega com '+qtd+' documento(s) registrada e enviada para avaliação!','success');
   enviarEmailProduto(produtoAtual.id,entrega.id,'entregue');

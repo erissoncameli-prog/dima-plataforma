@@ -5,6 +5,18 @@
 
 ## Estado atual — 28/11/2026
 
+- **Produtos — leitura da entrega contra o contrato e o TDR (29/11):** (1) **ficha do produto** (o que deve conter: itens, formato,
+  assinatura, anexos) que a IA propõe do TDR + contrato e o responsável confirma; (2) **triagem no envio**, no navegador (produto errado,
+  protocolo de e-mail, sem assinatura, escaneado, parecido/igual a outro produto, anexo da ficha faltando; bloqueia só vazio/ilegível/repetido,
+  o resto pede justificativa); (3) **parecer de aderência** da IA item a item com trecho conferido no arquivo, concordância de quem avalia e
+  "Usar no despacho de devolução" (fornecedor não vê). Migrações `20261201_produto_aderencia` (+ `_b_ropa` TRAT-014, `_c_calibracao`,
+  `_d_triagem` — exige triagem nas entregas criadas a partir de 29/11 05:00 UTC, `_e_auditor`), Edge Function `aderencia-produto` v2,
+  `auditor-ia` v27 (agente 12). Testes: banco (transação desfeita, `supabase/tests/produtos/30_aderencia.sql`), impressão navegador × servidor
+  (`tests/produtos-aderencia/impressao.js`) e telas com banco falso (`tests/produtos-aderencia/conferir.js`). Pesquisa no GitHub: não há
+  verificador pronto; ideias de CheckEval/ARCCS (lista sim/não, 4 vereditos) e langextract (trecho conferido); docling/marker descartados (Python).
+  **Falta:** (1) teste com o histórico — fila `aderencia_calibracao_fila` + `aderencia-produto {acao:calibrar}` (amostra rodada ou não: ver
+  abaixo); (2) teste com login real (montar ficha com a IA, registrar entrega, ver o parecer); (3) responsáveis confirmarem as fichas
+  (100 produtos a entregar em 27 contratos sem ficha).
 - **Mapa: relevo em 3D (29/11).** Botão "3D" abre o enquadramento numa visão 3D à parte (MapLibre GL 5.6.0, terreno Terrain Tiles da AWS,
   imagem Esri, sombreamento, exagero 1×–6×, altitude no cursor, camadas ligadas por cima, "Voltar ao mapa" no mesmo lugar). Conferido na
   Serra do Divisor. Manual atualizado. **Falta:** olhar com login real.
