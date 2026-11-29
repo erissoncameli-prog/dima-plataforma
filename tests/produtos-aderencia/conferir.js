@@ -103,6 +103,7 @@ const banco = montar({
     fn_triagem_comparar: [{ chave: 'a', identicos: [], semelhantes: [{ rotulo: 'Produto 2 · contrato 4500-EXEMPLO-01 · entrega 1', situacao: 'aprovada', mesmo_produto: false, similaridade: 0.9 }] }],
     fn_triagem_registrar: 'tri-1', fn_ficha_salvar: 'fi-3', fn_parecer_avaliar: null,
     fn_parecer_entrega: PARECER,
+    fn_aderencia_tarefa: { situacao: 'feito', tipo: 'parecer', resultado: { ok: true, parecer_id: 'par-1', fichas: 2 } },
   },
 })
 
@@ -133,7 +134,7 @@ const larguraOk = async (pg, nome) => {
       const chamadas = []
       await pg.route(/functions\/v1\/aderencia-produto/, r => {
         const c = JSON.parse(r.request().postData() || '{}'); chamadas.push(c)
-        r.fulfill({ contentType: 'application/json', body: JSON.stringify(c.acao === 'ficha' ? { ok: true, fichas: 2, origem: 'ia', nao_lidos: [] } : { ok: true, parecer_id: 'par-1' }) })
+        r.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ ok: true, tarefa_id: 'tar-' + c.acao, iniciado: true }) })
       })
       await pg.addInitScript(t => { try { localStorage.setItem('dima_ultima_atividade', String(Date.now())); localStorage.setItem('diag_tema', t); localStorage.setItem('siguc_guia_plataforma', '{"visto":true}') } catch (e) {} }, tema)
       await pg.goto(`${BASE}/pages/produtos.html`)

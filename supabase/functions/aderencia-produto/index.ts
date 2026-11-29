@@ -12,8 +12,13 @@
 //                     repetido, assinatura, anexos, produto citado, protocolo de e-mail, prazo).
 //                     Só recomenda: nada aprova nem devolve.
 // acao 'impressoes' → só calcula e grava a impressão digital (SHA-256 + MinHash) dos arquivos.
-// acao 'calibrar'   → teste com o histórico: processa a fila aderencia_calibracao_fila (que só o SQL
-//                     Editor preenche), em segundo plano; chamada pelo banco com a chave pública, como os "drenar".
+// acao 'calibrar'   → processa o próximo item da fila aderencia_calibracao_fila (teste com o histórico, que só o
+//                     SQL Editor preenche, e tarefas que ficaram para trás); chamada com a chave pública, como os "drenar".
+//
+// Limites da Edge Function: 2 s de CPU e 150 s para responder. Por isso 'ficha' e 'parecer' pedidos pela tela viram
+// uma TAREFA na fila (resposta 202 com tarefa_id, processada em segundo plano, um item por chamada) que a tela
+// acompanha por fn_aderencia_tarefa; a IA responde em streaming; PDF escaneado vai à IA por link assinado de 15 min
+// (sem converter o arquivo aqui); PDF lido até 60 páginas; TDR e contrato não ganham impressão digital.
 //
 // Quem pode: as regras de fn_aderencia_permissoes (perguntadas com o cliente da própria pessoa).
 // Com a chave service_role (teste com o histórico): calibracao = true, usa a ficha proposta.
@@ -37,7 +42,7 @@ const resp = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: 
 
 const MODELO = 'claude-opus-5-5'
 const MAX_ARQ_BYTES = 25 * 1024 * 1024
-const MAX_VISUAL_BYTES = 8 * 1024 * 1024    // PDF escaneado enviado como documento (leitura visual)
+const MAX_VISUAL_BYTES = 20 * 1024 * 1024   // PDF escaneado: a IA baixa pelo link assinado (leitura visual)
 // Edge Function tem 2 s de CPU por chamada: o PDF é lido só até 60 páginas (o mesmo que a triagem no navegador)
 const MAX_PAGINAS = 60
 const MAX_POR_FONTE = 70000                 // caracteres por arquivo
@@ -57,7 +62,7 @@ function caminhoDe(url: string): { bucket: string; path: string } | null {
 }
 const extDe = (nome: string) => (String(nome || '').split('?')[0].split('.').pop() || '').toLowerCase()
 
-type Lido = { nome: string; url: string; ext: string; bytes: Uint8Array; paginas: string[]; paginasTotal: number; escaneado: boolean; assinado: boolean; sha256: string; minhash: number[] | null }
+type Lido = { nome: string; url: string; bucket: string; path: string; ext: string; bytes: Uint8Array; paginas: string[]; paginasTotal: number; escaneado: boolean; assinado: boolean; sha256: string; minhash: number[] | null }
 
 async function paginasDe(bytes: Uint8Array, ext: string, total?: { n: number }): Promise<string[]> {
   const ehPdf = bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46
@@ -110,7 +115,8 @@ async function paginasDe(bytes: Uint8Array, ext: string, total?: { n: number }):
   return []
 }
 
-async function lerArquivo(admin: any, nome: string, url: string): Promise<Lido | { nome: string; motivo: string }> {
+// leve = TDR e contrato: sem impressão digital nem busca de assinatura (poupa CPU)
+async function lerArquivo(admin: any, nome: string, url: string, leve = false): Promise<Lido | { nome: string; motivo: string }> {
   const c = caminhoDe(url)
   if (!c) return { nome, motivo: 'endereço fora dos arquivos da plataforma' }
   const { data: blob, error } = await admin.storage.from(c.bucket).download(c.path)
@@ -127,10 +133,10 @@ async function lerArquivo(admin: any, nome: string, url: string): Promise<Lido |
   const escaneado = ehPdf && paginas.length > 0 && total / paginas.length < 80
   const texto = paginas.join('\n')
   return {
-    nome, url, ext, bytes, paginas, paginasTotal: tot.n || paginas.length, escaneado,
-    assinado: (ehPdf && Imp.temAssinaturaDigital(bytes)) || Imp.temTextoAssinatura(texto),
+    nome, url, bucket: c.bucket, path: c.path, ext, bytes, paginas, paginasTotal: tot.n || paginas.length, escaneado,
+    assinado: leve ? false : ((ehPdf && Imp.temAssinaturaDigital(bytes)) || Imp.temTextoAssinatura(texto)),
     sha256: await Imp.sha256Hex(bytes),
-    minhash: Imp.minhash(texto),
+    minhash: leve ? null : Imp.minhash(texto),
   }
 }
 const ehLido = (x: any): x is Lido => !!x && Array.isArray(x.paginas)
@@ -146,10 +152,11 @@ function blocoTexto(l: Lido, rotuloPag: string, restante: number): { txt: string
   }
   return { txt, cortado, paginasRed }
 }
-function b64(bytes: Uint8Array): string {
-  let s = ''
-  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 8192)))
-  return btoa(s)
+// PDF sem texto: a IA lê a imagem das páginas, baixando o arquivo por um link assinado de 15 minutos
+async function docVisual(admin: any, l: Lido, titulo: string): Promise<any | null> {
+  if (l.ext !== 'pdf' || l.bytes.length > MAX_VISUAL_BYTES) return null
+  const { data } = await admin.storage.from(l.bucket).createSignedUrl(l.path, 900)
+  return data?.signedUrl ? { type: 'document', source: { type: 'url', url: data.signedUrl }, title: titulo } : null
 }
 
 // O trecho citado está mesmo no arquivo? exato na página, exato em outra página, aproximado (80% das janelas de 6 palavras)
@@ -169,7 +176,8 @@ function conferirTrecho(trecho: string, paginas: string[], pagina: number | null
 
 async function chamarIA(system: string, conteudo: any[], esquema: any, maxTokens = 16000): Promise<{ dados: any; r: any }> {
   const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY')! })
-  const r: any = await (client.beta.messages.create as any)({
+  // streaming: resposta longa (ficha de todos os produtos) passa do limite de uma chamada simples
+  const r: any = await (client.beta.messages as any).stream({
     model: MODELO,
     max_tokens: maxTokens,
     betas: ['server-side-fallback-2026-07-01'],
@@ -177,7 +185,7 @@ async function chamarIA(system: string, conteudo: any[], esquema: any, maxTokens
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: esquema } },
     system,
     messages: [{ role: 'user', content: conteudo }],
-  })
+  }).finalMessage()
   if (r.stop_reason === 'refusal') throw new Error('A IA não conseguiu analisar estes arquivos.')
   if (r.stop_reason === 'max_tokens') throw new Error('A resposta da IA ficou incompleta.')
   const texto = (r.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('')
@@ -291,13 +299,12 @@ async function acaoFicha(admin: any, corpo: any, quem: { id: string | null; cali
   let total = 0
   const pegar = async (doc: 'tdr' | 'contrato', nome: string, url: string | null) => {
     if (!url) return
-    const l = await lerArquivo(admin, nome, url)
+    const l = await lerArquivo(admin, nome, url, true)
     if (!ehLido(l)) { naoLidos.push(l); return }
     if (l.escaneado || !l.paginas.length) {
-      if (l.ext === 'pdf' && l.bytes.length <= MAX_VISUAL_BYTES) {
-        conteudo.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64(l.bytes) }, title: `${doc.toUpperCase()}: ${nome}` })
-        fontes.push({ doc, nome, paginas: [], sha256: l.sha256 })
-      } else naoLidos.push({ nome, motivo: 'sem texto legível' })
+      const dv = await docVisual(admin, l, `${doc.toUpperCase()}: ${nome}`)
+      if (dv) { conteudo.push(dv); fontes.push({ doc, nome, paginas: [], sha256: l.sha256 }) }
+      else naoLidos.push({ nome, motivo: 'sem texto legível' })
       return
     }
     const rot = l.ext === 'docx' ? 'parte' : 'página'
@@ -475,10 +482,9 @@ async function acaoParecer(admin: any, corpo: any, quem: { id: string | null; ca
   let total = 0
   for (const l of lidos) {
     if (l.escaneado || !l.paginas.length) {
-      if (l.ext === 'pdf' && l.bytes.length <= MAX_VISUAL_BYTES) {
-        conteudo.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64(l.bytes) }, title: l.nome })
-        lidosMeta.push({ nome: l.nome, paginas: l.paginas.length, visual: true })
-      } else naoLidos.push({ nome: l.nome, motivo: 'sem texto legível' })
+      const dv = await docVisual(admin, l, l.nome)
+      if (dv) { conteudo.push(dv); lidosMeta.push({ nome: l.nome, paginas: l.paginasTotal, visual: true }) }
+      else naoLidos.push({ nome: l.nome, motivo: 'sem texto legível' })
       continue
     }
     if (total >= MAX_TOTAL) { naoLidos.push({ nome: l.nome, motivo: 'limite de texto da leitura atingido' }); continue }
@@ -546,22 +552,27 @@ ARQUIVOS DA ENTREGA:`) })
   return { ok: true, parecer_id: id }
 }
 
-// ── Teste com o histórico: UM item por chamada (cada chamada tem os seus 2 s de CPU) ──
+// ── Fila: UM item por chamada (cada chamada tem os seus 2 s de CPU) ───────────────────
+async function processar(admin: any, item: any) {
+  let ok = false, resultado: any = null
+  try {
+    const quem = { id: item.solicitado_por || null, calibracao: item.calibracao !== false }
+    if (item.tipo === 'ficha') resultado = await acaoFicha(admin, { contrato_id: item.alvo_id, produto_id: item.produto_id }, quem)
+    else if (item.tipo === 'parecer') resultado = await acaoParecer(admin, { entrega_id: item.alvo_id, refazer: !!item.opcoes?.refazer }, quem)
+    else { const { lidos, naoLidos } = await lerEntrega(admin, item.alvo_id); await gravarImpressoes(admin, item.alvo_id, lidos); resultado = { ok: true, arquivos: lidos.length, nao_lidos: naoLidos } }
+    ok = !!resultado?.ok
+  } catch (e) { resultado = { erro: (e as Error).message } }
+  await admin.rpc('fn_calibracao_concluir', { p_id: item.id, p_ok: ok, p_resultado: resultado })
+}
 async function calibrar(admin: any) {
-  {
-    const { data } = await admin.rpc('fn_calibracao_pegar')
-    const item = Array.isArray(data) ? data[0] : data
-    if (!item?.id) return
-    let ok = false, resultado: any = null
-    try {
-      const quem = { id: null, calibracao: true }
-      if (item.tipo === 'ficha') resultado = await acaoFicha(admin, { contrato_id: item.alvo_id }, quem)
-      else if (item.tipo === 'parecer') resultado = await acaoParecer(admin, { entrega_id: item.alvo_id }, quem)
-      else { const { lidos, naoLidos } = await lerEntrega(admin, item.alvo_id); await gravarImpressoes(admin, item.alvo_id, lidos); resultado = { ok: true, arquivos: lidos.length, nao_lidos: naoLidos } }
-      ok = !!resultado?.ok
-    } catch (e) { resultado = { erro: (e as Error).message } }
-    await admin.rpc('fn_calibracao_concluir', { p_id: item.id, p_ok: ok, p_resultado: resultado })
-  }
+  const { data } = await admin.rpc('fn_aderencia_fila_pegar')
+  const item = Array.isArray(data) ? data[0] : data
+  if (item?.id) await processar(admin, item)
+}
+function segundoPlano(tarefa: Promise<unknown>): boolean {
+  const er = (globalThis as any).EdgeRuntime
+  if (er?.waitUntil) { er.waitUntil(tarefa); return true }
+  return false
 }
 
 // ── Entrada ──────────────────────────────────────────────────────────────────
@@ -575,8 +586,7 @@ Deno.serve(async (req) => {
     if (acao === 'calibrar') {
       // sem login: só processa o que o SQL Editor pôs na fila (nada a escolher por quem chama)
       const tarefa = calibrar(admin)
-      const er = (globalThis as any).EdgeRuntime
-      if (er?.waitUntil) { er.waitUntil(tarefa); return resp({ ok: true, iniciado: true }, 202) }
+      if (segundoPlano(tarefa)) return resp({ ok: true, iniciado: true }, 202)
       await tarefa; return resp({ ok: true })
     }
     if (!['ficha', 'parecer', 'impressoes'].includes(acao)) return resp({ ok: false, erro: 'Ação inválida.' }, 400)
@@ -603,14 +613,22 @@ Deno.serve(async (req) => {
       quem = { id: u.id, calibracao: false }
     }
 
-    if (acao === 'ficha') return resp(await acaoFicha(admin, corpo, quem))
     if (acao === 'impressoes') {
       const { lidos, naoLidos } = await lerEntrega(admin, corpo.entrega_id)
       await gravarImpressoes(admin, corpo.entrega_id, lidos)
       return resp({ ok: true, arquivos: lidos.length, nao_lidos: naoLidos })
     }
-    const r = await acaoParecer(admin, corpo, quem)
-    return resp(r, r.ok || r.codigo === 'SEM_FICHA' ? 200 : 422)
+    // ficha e parecer: tarefa na fila, processada em segundo plano; a tela acompanha por fn_aderencia_tarefa
+    const { data: item, error: eFila } = await admin.from('aderencia_calibracao_fila').insert({
+      tipo: acao, alvo_id: acao === 'ficha' ? contratoId : corpo.entrega_id, produto_id: corpo.produto_id || null,
+      calibracao: quem.calibracao, solicitado_por: quem.id, opcoes: { refazer: !!corpo.refazer },
+      situacao: 'processando', iniciado_em: new Date().toISOString(),
+    }).select('*').single()
+    if (eFila || !item) throw new Error('não foi possível registrar a tarefa (' + (eFila?.message || '') + ')')
+    const tarefa = processar(admin, item)
+    if (segundoPlano(tarefa)) return resp({ ok: true, tarefa_id: item.id, iniciado: true }, 202)
+    await tarefa
+    return resp({ ok: true, tarefa_id: item.id })
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     if (!(e instanceof SemAcesso)) console.error('aderencia-produto', msg)

@@ -52,8 +52,8 @@ export function temAssinaturaDigital(bytes) {
   const max = Math.min(bytes.length, 40 * 1024 * 1024)
   let s = ''
   // o dicionário de assinatura costuma estar no fim do arquivo (atualização incremental); lê fim e começo
-  const fim = bytes.subarray(Math.max(0, max - 2 * 1024 * 1024), max)
-  const ini = bytes.subarray(0, Math.min(max, 2 * 1024 * 1024))
+  const fim = bytes.subarray(Math.max(0, max - 1024 * 1024), max)
+  const ini = bytes.subarray(0, Math.min(max, 256 * 1024))
   for (const parte of [fim, ini]) {
     for (let i = 0; i < parte.length; i += 8192) s += String.fromCharCode.apply(null, Array.from(parte.subarray(i, i + 8192)))
     if (/\/ByteRange\s*\[/.test(s) && /\/(Type\s*\/Sig|SubFilter\s*\/(adbe|ETSI))/.test(s)) return true

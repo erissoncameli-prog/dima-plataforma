@@ -41,6 +41,19 @@ var Aderencia = (function () {
       body: JSON.stringify(corpo) })
     return r.json().catch(function () { return { ok: false, erro: 'Resposta inválida do servidor (' + r.status + ').' } })
   }
+  // "Montar com a IA" e "Ler a entrega" viram tarefa na fila (a Edge Function só tem 150 s para responder):
+  // a função devolve tarefa_id e a tela acompanha até terminar (no máximo 6 minutos)
+  async function resultadoDe(r) {
+    if (!r || !r.ok || !r.tarefa_id) return r || { ok: false, erro: 'Sem resposta do servidor.' }
+    var ini = Date.now()
+    while (Date.now() - ini < 360000) {
+      await new Promise(function (ok) { setTimeout(ok, 4000) })
+      var t = await db.rpc('fn_aderencia_tarefa', { p_id: r.tarefa_id })
+      var d = t && t.data
+      if (d && (d.situacao === 'feito' || d.situacao === 'erro')) return Object.assign({ ok: d.situacao === 'feito' }, d.resultado || {})
+    }
+    return { ok: false, erro: 'A leitura está demorando mais que o normal. Feche a janela e volte em alguns minutos.' }
+  }
   async function carregarFicha(produtoId, forcar) {
     if (!forcar && cache[produtoId]) return cache[produtoId]
     var r = await db.rpc('fn_ficha_produto', { p_produto: produtoId })
@@ -117,7 +130,7 @@ var Aderencia = (function () {
   function desenharFicha() {
     var d = fx.d, p = d.permissoes || {}, v = d.vigente, h = ''
     if (fx.carregandoIA) {
-      document.getElementById('fx-body').innerHTML = '<p class="pr-conf-txt pr-ad-esp"><span class="pr-spin pr-spin-p"></span> A IA está lendo o TDR e o contrato para propor a ficha de cada produto deste contrato. Isso leva até dois minutos; pode continuar com a janela aberta.</p>'
+      document.getElementById('fx-body').innerHTML = '<p class="pr-conf-txt pr-ad-esp"><span class="pr-spin pr-spin-p"></span> A IA está lendo o TDR e o contrato para propor a ficha de cada produto deste contrato. Isso leva até quatro minutos; deixe esta janela aberta.</p>'
       document.getElementById('fx-footer').innerHTML = ''
       return
     }
@@ -214,7 +227,7 @@ var Aderencia = (function () {
     var d = fx.d
     if (fx.modo === 'editar' && !(await prConfirmar('Pedir uma proposta nova à IA? O que você mudou nesta tela e ainda não salvou será perdido.'))) return
     fx.carregandoIA = true; desenharFicha()
-    var r = await chamar({ acao: 'ficha', contrato_id: d.produto.contrato_id, produto_id: fx.produtoId })
+    var r = await resultadoDe(await chamar({ acao: 'ficha', contrato_id: d.produto.contrato_id, produto_id: fx.produtoId }))
     fx.carregandoIA = false
     if (!r.ok) { toast(r.erro || 'Não foi possível montar a ficha.', 'error', 8000); await recarregarFicha(); return }
     toast('Ficha proposta para ' + r.fichas + ' produto(s) deste contrato. Revise e confirme.' + (r.nao_lidos && r.nao_lidos.length ? ' Não lido: ' + r.nao_lidos.map(function (x) { return x.nome }).join(', ') + '.' : ''), 'success', 8000)
@@ -414,7 +427,7 @@ var Aderencia = (function () {
       h += '<span class="pr-ad-cont">' + Object.keys(VER).filter(function (k) { return c[k] }).map(function (k) { return '<span class="pr-pill ' + VER[k][1] + '">' + ic(VER[k][2]) + c[k] + ' ' + VER[k][0].toLowerCase() + '</span>' }).join('') + '</span>'
     }
     h += '</div>'
-    if (par.gerando) h += '<p class="pr-conf-txt pr-ad-esp"><span class="pr-spin pr-spin-p"></span> A IA está lendo os arquivos e comparando com a ficha do produto. Isso leva até dois minutos.</p>'
+    if (par.gerando) h += '<p class="pr-conf-txt pr-ad-esp"><span class="pr-spin pr-spin-p"></span> A IA está lendo os arquivos e comparando com a ficha do produto. Isso leva até três minutos; deixe esta janela aberta.</p>'
     else if (!pr) {
       if (!d.ficha_vigente) h += '<p class="pr-conf-txt">Este produto não tem ficha confirmada, então a IA não tem com o que comparar. ' + (p.refazer_parecer ? 'Monte a ficha (botão “Ficha” no topo desta janela) e depois peça a leitura.' : '') + '</p>'
       else h += '<p class="pr-conf-txt">A leitura desta entrega ainda não foi feita.</p>'
@@ -469,7 +482,7 @@ var Aderencia = (function () {
   }
   async function gerar(refazer) {
     par.gerando = true; desenharParecer()
-    var r = await chamar({ acao: 'parecer', entrega_id: par.entrega, refazer: !!refazer })
+    var r = await resultadoDe(await chamar({ acao: 'parecer', entrega_id: par.entrega, refazer: !!refazer }))
     par.gerando = false
     if (!r.ok && r.codigo !== 'SEM_FICHA') toast(r.erro || 'A leitura não terminou.', 'error', 8000)
     else if (r.codigo === 'SEM_FICHA') toast(r.erro, 'warning', 8000)

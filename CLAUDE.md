@@ -1291,7 +1291,7 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   `fn_auditoria_conferencia()` (só service_role), domínio `produtos`, título "Conferência: …" — aprovado sem conferência (crítico), parado
   > 7/15 dias (médio/alto), parte sem ninguém designado (alto), sem reserva (baixo), gênero a rever, soma por sexo ≠ indicador (médio),
   aprovadas antigas sem as duas (info, uma linha). Regra nova da conferência entra na função SQL.
-- **Leitura da entrega contra o contrato e o TDR** (migrações `20261201_produto_aderencia` + `_b_ropa` + `_c_calibracao` + `_d_triagem` + `_e_auditor` + `_f_fila`; Edge Function
+- **Leitura da entrega contra o contrato e o TDR** (migrações `20261201_produto_aderencia` + `_b_ropa` + `_c_calibracao` + `_d_triagem` + `_e_auditor` + `_f_fila` + `_g_fila_leitura`; Edge Function
   **`aderencia-produto`**; ROPA TRAT-014; testes `supabase/tests/produtos/30_aderencia.sql`, `node tests/produtos-aderencia/impressao.js` e
   `tests/produtos-aderencia/conferir.js`). Três camadas, todas só **recomendam** (quem avalia decide):
   - **Ficha do produto** (`produto_fichas`, versões só de inclusão; 1 `confirmada` por produto): título, itens `{id,texto,tipo,obrigatorio,fonte:{doc,pagina,trecho,conferido}}`,
@@ -1312,6 +1312,10 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
     **Edge Function tem 2 s de CPU por chamada** ("CPU Time exceeded" mata a chamada sem aviso): o PDF é lido página a página só até
     **60 páginas** (`MAX_PAGINAS`, igual no navegador), MinHash nas primeiras **40 mil palavras**, leitura visual só de PDF escaneado ≤ 8 MB, e a fila
     do teste processa **um item por chamada**. Não voltar a ler o PDF inteiro nem processar vários arquivos/itens grandes numa chamada.
+    **E 150 s para responder**: "Montar com a IA" e "Ler a entrega" viram **tarefa** em `aderencia_calibracao_fila` (`calibracao=false`,
+    `solicitado_por`), processada em segundo plano (`EdgeRuntime.waitUntil`); a função devolve `tarefa_id` (202) e a tela acompanha por
+    `fn_aderencia_tarefa(id)` (só quem pediu) até 6 min. A IA responde em **streaming**; PDF escaneado vai à IA por **link assinado de 15 min**
+    (`source.type=url`, sem converter o arquivo na função); TDR e contrato são lidos sem impressão digital.
   - **Parecer de aderência** (`acao:'parecer'`, pedido em segundo plano logo após o envio e por "Ler a entrega agora"/"Ler de novo"): lê os arquivos da entrega
     (texto por página; PDF escaneado vai como documento para leitura visual), grava as impressões do **servidor**, soma conferências sem IA (repetido/parecido
     `fn_impressao_repetidos`, outro produto, protocolo, assinatura, formato, anexos, prazo) e pede à IA o veredito de cada item da ficha confirmada
