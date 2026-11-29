@@ -564,7 +564,7 @@ async function desenharPropostas(msgEl, lista) {
     el._proposta = p
     caixa.appendChild(el)
   }
-  rolarChat()
+  if (corpo.closest('#chat-panel')) rolarChat()
 }
 
 async function acaoProposta(btn) {
@@ -586,6 +586,7 @@ async function acaoProposta(btn) {
     if (error) { btn.disabled = false; mostrarErro(erroProposta(error.message)); return }
     p.status = 'descartada'
     card.outerHTML = cartaoPropostaHtml(p, null)
+    if (typeof _execAtual !== 'undefined' && _execAtual && typeof carregarAchados === 'function') carregarAchados(_execAtual.id)
     return
   }
 

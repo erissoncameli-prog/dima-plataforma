@@ -3,7 +3,15 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
-## Estado atual — 28/11/2026
+## Estado atual — 29/11/2026
+
+- **Auditoria → Tarefas, Fase 2 (29/11).** Botão "Propor tarefa" em cada achado (abre o cartão numa janela; nada é criado sem o ok),
+  quadro "Propostas aguardando o ok" na lateral, linha "Em tratamento na TR-… · responsável · prazo" / "Voltou a aparecer depois da
+  TR-…" / "Proposta aguardando o ok" em cada achado; achado repetido numa auditoria nova já nasce ligado à tarefa aberta. Prazo em
+  dias úteis. A regra de propor saiu do TypeScript para `fn_ia_propor_tarefas` (mesma para o assistente e o botão).
+  Migração `20261129_ia_propostas_fase2` **aplicada** e testada em produção (transação desfeita); `chat-auditor` v10 no ar
+  (deploy 21); tela conferida com dados falsos (claro e escuro). **Próximo:** Fase 3 (o assistente acompanha o tratamento: cobra
+  prazo vencido, avisa achado que voltou).
 
 - **Assistente da Auditoria (27–28/11).** `chat-auditor` v9 no ar (deploy 20): só super_admin/coordenação (antes a chave
   pública abria contratos com CPF/CNPJ); ferramentas só de leitura pelo login da pessoa (achados, saldo, extrato, contratos, TDRs,
@@ -12,9 +20,7 @@
   estilo Gemini com streaming, tabelas, links e avaliação (`js/auditoria-assistente.js`). **Auditoria → Tarefas, Fase 1:** o
   assistente só PROPÕE (cartão no chat); a tarefa nasce só por `fn_ia_proposta_aprovar` com a sessão de quem pediu, ligada à
   atividade e ao TDR, uma subtarefa por achado; concluir a tarefa resolve os achados. Migrações `20261128_ia_*` **aplicadas**;
-  testado em produção pelo dono (28/11). Os testes consumiram TR-092 e TR-093. **Próximo:** Fase 2 (botão "Propor tarefa" em
-  cada achado, quadro de propostas pendentes, "Em tratamento: TR-…" na lista, achado que volta a aparecer) e Fase 3 (assistente
-  acompanha o tratamento).
+  testado em produção pelo dono (28/11). Os testes consumiram TR-092 e TR-093. Fase 2 feita em 29/11 (acima).
 
 - **Viagens: prestação de contas por viajante e bloqueio no banco (29/11).** Num protocolo com vários viajantes, cada um fica em
   dia sozinho (relatório + cartões de embarque se houve passagem comprada; comprovante de devolução das diárias enviado, se não

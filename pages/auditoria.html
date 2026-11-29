@@ -38,6 +38,18 @@
   </div>
 </div>
 
+<!-- Janela das propostas de tarefa (botão "Propor tarefa" do achado e lista da lateral); cartões de js/auditoria-assistente.js -->
+<div class="modal-overlay au-ov" id="au-prop" role="dialog" aria-modal="true" aria-labelledby="au-prop-tit">
+  <div class="modal au-modal au-prop-modal">
+    <div class="modal-header">
+      <div style="flex:1;min-width:0"><div class="modal-title" id="au-prop-tit">Proposta de tarefa</div>
+        <div class="au-modal-sub">Nada é criado até você aprovar. Revise o responsável, o prazo e o TDR.</div></div>
+      <button type="button" class="modal-close" onclick="fecharPropostas()" aria-label="Fechar"><i data-ic="x"></i></button>
+    </div>
+    <div class="modal-body" id="au-prop-corpo"></div>
+  </div>
+</div>
+
 <!-- Painel do assistente (não bloqueia a página; Esc fecha). Lógica em js/auditoria-assistente.js -->
 <aside class="au-chat au-ov" id="chat-panel" aria-label="Assistente de auditoria" aria-hidden="true">
   <nav class="ach-lado" aria-label="Conversas">

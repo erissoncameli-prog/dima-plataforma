@@ -22,6 +22,7 @@ let _filtroStatus = 'aberto'   // aberto (inclui em_analise) | resolvido | ignor
 let _filtroDom    = ''
 let _modal        = null       // { id, modo: 'resolver' | 'ignorar' }
 let _execAtual    = null       // execução exibida
+let _trat         = {}         // tratamento de cada achado (fn_auditoria_tratamento), por id
 let _ultimaId     = null       // execução concluída mais recente
 let _rodando      = false
 
@@ -125,6 +126,7 @@ function domDe(a) {
         '<div id="lista-achados" class="au-lista"></div>' +
       '</div>' +
       '<div class="au-side">' +
+        '<div class="au-card" id="painel-propostas" hidden><h4 id="prop-tit">Propostas de tarefa</h4><div id="prop-lista"></div></div>' +
         '<div class="au-card" id="painel-dominios" hidden><h4>Abertos por domínio</h4><div id="dom-chart"></div></div>' +
         '<div class="au-card"><h4 id="hist-tit">Execuções</h4><div id="historico-execucoes"><div class="au-mini">Nenhuma execução ainda</div></div></div>' +
         '<div class="au-card" id="painel-consumo">' +
@@ -149,7 +151,18 @@ function domDe(a) {
 
 function ligarEventos() {
   document.getElementById('au-modal').addEventListener('click', function (e) { if (e.target.id === 'au-modal') fecharModal() })
+  const prop = document.getElementById('au-prop')
+  prop.addEventListener('click', function (e) {
+    if (e.target.id === 'au-prop') { fecharPropostas(); return }
+    const pa = e.target.closest('[data-prop-acao]')
+    if (pa) acaoProposta(pa)
+  })
   document.addEventListener('keydown', function (e) {
+    if (prop.classList.contains('aberto')) {
+      if (e.key === 'Escape') { e.preventDefault(); fecharPropostas() }
+      else if (e.key === 'Tab') prenderTab(e, prop)
+      return
+    }
     const modal = document.getElementById('au-modal')
     if (modal.classList.contains('aberto')) {
       if (e.key === 'Escape') { e.preventDefault(); fecharModal() }
@@ -255,6 +268,13 @@ async function carregarAchados(execucaoId) {
     .order('severidade')
 
   _achados = data || []
+  // Tratamento (tarefa aberta, voltou a aparecer, proposta pendente) e propostas da lateral
+  const [{ data: tr }] = await Promise.all([
+    db.rpc('fn_auditoria_tratamento', { p_execucao: execucaoId }),
+    carregarPropostasPendentes(),
+  ])
+  _trat = {}
+  ;(tr || []).forEach(function (t) { if (t.situacao) _trat[t.registro_id] = t })
   renderTudo()
 }
 function renderTudo() { renderKpis(); renderFiltros(); renderAchados(); renderDomChart() }
@@ -371,6 +391,8 @@ function renderAchados() {
 
 function renderAchadoCard(a) {
   const aberto = ehAberto(a)
+  const t = _trat[a.id]
+  const podePropor = aberto && (!t || t.situacao === 'voltou' || t.situacao === 'tratado')
   const d = domDe(a)
   return (
     '<div class="au-ach s-' + esc(a.severidade) + '" id="card-' + esc(a.id) + '">' +
@@ -381,7 +403,7 @@ function renderAchadoCard(a) {
             '<span class="au-pill dom">' + esc(DOMINIOS[d] || d) + '</span>' +
             (a.referencia_label ? '<span class="au-ref">' + esc(a.referencia_label) + '</span>' : '') +
             '<span class="au-pill st-' + esc(a.status) + '">' + labelStatus(a.status) + '</span>' +
-          '</span></span>' +
+          '</span>' + tratLinha(t) + '</span>' +
         '<span class="au-chev">' + auIc('chev') + '</span>' +
       '</button>' +
       '<div class="au-ach-b">' +
@@ -395,11 +417,94 @@ function renderAchadoCard(a) {
             ? '<button type="button" class="btn btn-secondary btn-sm" onclick="abrirModal(\'' + esc(a.id) + '\',\'resolver\')">' + auIc('check', 'p') + 'Marcar como resolvido</button>' +
               '<button type="button" class="btn btn-secondary btn-sm" onclick="abrirModal(\'' + esc(a.id) + '\',\'ignorar\')">Ignorar…</button>'
             : '') +
+          (t && t.tarefa_id ? '<a class="btn btn-secondary btn-sm" href="tarefas.html?tarefa=' + esc(t.tarefa_id) + '">' + auIc('tarefa', 'p') + 'Abrir ' + esc(t.tarefa_codigo || 'tarefa') + '</a>' : '') +
+          (t && t.situacao === 'proposta' ? '<button type="button" class="btn btn-secondary btn-sm" onclick="verProposta(\'' + esc(t.proposta_id) + '\')">' + auIc('tarefa', 'p') + 'Ver proposta</button>' : '') +
+          (podePropor ? '<button type="button" class="btn btn-secondary btn-sm" onclick="proporTarefa(\'' + esc(a.id) + '\', this)">' + auIc('tarefa', 'p') + 'Propor tarefa</button>' : '') +
           '<button type="button" class="btn btn-secondary btn-sm" onclick="perguntarSobre(\'' + esc(a.id) + '\')">' + auIc('ia', 'p') + 'Perguntar ao assistente</button>' +
         '</div>' +
       '</div>' +
     '</div>'
   )
+}
+
+// Linha de tratamento no cabeçalho do achado (texto colorido, sem caixa)
+function tratLinha(t) {
+  if (!t) return ''
+  const dt = function (d) { return d ? String(d).slice(0, 10).split('-').reverse().join('/') : '' }
+  const cod = esc(t.tarefa_codigo || 'tarefa')
+  if (t.situacao === 'em_tratamento') {
+    return '<span class="au-trat em">' + auIc('tarefa', 'p') + 'Em tratamento na ' + cod +
+      (t.responsavel ? ' · ' + esc(t.responsavel) : '') + (t.tarefa_prazo ? ' · prazo ' + dt(t.tarefa_prazo) : '') + '</span>'
+  }
+  if (t.situacao === 'voltou') {
+    return '<span class="au-trat volta">' + auIc('volta', 'p') + 'Voltou a aparecer depois da ' + cod +
+      (t.tarefa_concluida_em ? ' (concluída em ' + dt(t.tarefa_concluida_em) + ')' : '') + '</span>'
+  }
+  if (t.situacao === 'tratado') return '<span class="au-trat ok">' + auIc('check', 'p') + 'Tratado na ' + cod + '</span>'
+  if (t.situacao === 'proposta') return '<span class="au-trat prop">' + auIc('tarefa', 'p') + 'Proposta de tarefa aguardando o ok</span>'
+  return ''
+}
+
+// ── Propor tarefa a partir do achado (mesma regra do assistente: fn_ia_propor_tarefas) ──
+async function proporTarefa(id, btn) {
+  if (btn) { btn.disabled = true; btn.dataset.rot = btn.innerHTML; btn.textContent = 'Preparando…' }
+  const volta = function () { if (btn && document.contains(btn)) { btn.disabled = false; btn.innerHTML = btn.dataset.rot } }
+  const { data, error } = await db.rpc('fn_ia_propor_tarefas', {
+    p_registros: [id], p_agrupar: 'achado', p_titulo: null, p_justificativa: null, p_conversa: null,
+  })
+  if (error) { volta(); toast(erroProposta(error.message), 'error'); return }
+  const ids = ((data && data.propostas) || []).map(function (p) { return p.id })
+  if (!ids.length) {
+    volta()
+    const ign = (data && data.ignorados && data.ignorados[0]) || null
+    toast(ign ? ign.motivo.charAt(0).toUpperCase() + ign.motivo.slice(1) + '.' : ((data && data.aviso) || 'Nada a propor.'), 'info')
+    return
+  }
+  await abrirPropostas(ids, 'Proposta de tarefa')
+  if (_execAtual) carregarAchados(_execAtual.id)
+}
+
+async function verProposta(id) { await abrirPropostas([id], 'Proposta de tarefa') }
+
+let _propVolta = null
+async function abrirPropostas(ids, titulo) {
+  const { data, error } = await db.from('ia_propostas_tarefa').select(PROP_COLUNAS).in('id', ids).order('criado_em')
+  if (error || !data || !data.length) { toast('Não foi possível abrir a proposta' + (error ? ': ' + error.message : '.'), 'error'); return }
+  const corpo = document.getElementById('au-prop-corpo')
+  corpo.innerHTML = ''
+  document.getElementById('au-prop-tit').textContent = titulo || 'Propostas de tarefa'
+  _propVolta = document.activeElement
+  document.getElementById('au-prop').classList.add('aberto')
+  await desenharPropostas(corpo, data)
+  const f = corpo.querySelector('input, select, button')
+  if (f) f.focus()
+}
+
+function fecharPropostas() {
+  document.getElementById('au-prop').classList.remove('aberto')
+  if (_propVolta && document.contains(_propVolta)) _propVolta.focus({ preventScroll: true })
+  _propVolta = null
+}
+
+// Lateral: propostas aguardando o ok (a própria pessoa; super_admin vê as de todos).
+// Roda antes de js/auditoria-assistente.js carregar: não usar as constantes de lá aqui.
+async function carregarPropostasPendentes() {
+  const painel = document.getElementById('painel-propostas')
+  if (!painel) return
+  const { data } = await db.from('ia_propostas_tarefa')
+    .select('id, titulo, prioridade, dt_prazo, criado_em, atividade:atividades(codigo)')
+    .eq('status', 'pendente').order('criado_em', { ascending: false }).limit(20)
+  const lista = data || []
+  painel.hidden = !lista.length
+  if (!lista.length) return
+  document.getElementById('prop-tit').textContent = 'Propostas aguardando o ok (' + lista.length + ')'
+  document.getElementById('prop-lista').innerHTML = lista.map(function (p) {
+    return '<button type="button" class="au-pr" onclick="verProposta(\'' + esc(p.id) + '\')">' +
+      '<span class="t">' + esc(p.titulo) + '</span>' +
+      '<span class="m">' + (p.atividade ? 'Atividade ' + esc(p.atividade.codigo) + ' · ' : '') +
+        esc(({ baixa: 'Baixa', media: 'Média', alta: 'Alta', urgente: 'Urgente' })[p.prioridade] || p.prioridade) + (p.dt_prazo ? ' · prazo ' + String(p.dt_prazo).split('-').reverse().join('/') : '') + '</span>' +
+    '</button>'
+  }).join('')
 }
 
 function labelSev(s) {

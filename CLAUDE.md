@@ -1570,7 +1570,16 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   `trg_auditoria_tarefa_fluxo`: tarefa concluída ⇒ achados `resolvido` ("Tratado na tarefa TR-…"); cancelada ⇒ `aberto`;
   reaberta ⇒ `em_analise`. Tela: cartão no chat (`desenharPropostas`/`acaoProposta`): título, responsável (da atividade ou
   outra pessoa), prazo, prioridade, TDR da atividade, descrição, achados marcáveis; "Aprovar e criar" chama o e-mail
-  `enviar-email-tarefa` (`atribuicao`). Prazo sugerido: crítico 3, alto 7, médio 15, baixo 30 dias corridos.
+  `enviar-email-tarefa` (`atribuicao`). Prazo sugerido: crítico 3, alto 7, médio 15, baixo 30 **dias úteis** (seg–sex, sem feriado).
+  **Fase 2** (migração `20261129_ia_propostas_fase2`; `chat-auditor` v10): a regra de propor mora **só no banco** —
+  `fn_ia_propor_tarefas(registros, agrupar, titulo, justificativa, conversa)` (super_admin/coordenação, sessão da pessoa; até 80
+  achados e 15 propostas; prazo por `fn_ia_somar_dias_uteis`; texto por `fn_ia_redigir`, a mesma redação de `_shared/redigir.ts`),
+  chamada pela ferramenta do assistente e pelo botão **"Propor tarefa"** do achado (`proporTarefa`, um achado = uma proposta, janela
+  `#au-prop`). Regra nova de propor entra na função SQL. `fn_auditoria_tratamento(execucao)` dá a situação de cada achado
+  (`em_tratamento` | `voltou` = a tarefa da mesma chave foi concluída e o achado reapareceu | `tratado` | `proposta`), mostrada na
+  linha `.au-trat` do cabeçalho (`tratLinha`) com "Abrir TR-…"/"Ver proposta"; lateral "Propostas aguardando o ok"
+  (`carregarPropostasPendentes`; roda antes de `auditoria-assistente.js` carregar — não usar as constantes de lá nela).
+  `trg_auditoria_herda_tarefa`: achado novo cuja chave tem tarefa aberta já nasce ligado a ela e `em_analise`.
 - Janela com classe **`au-ov`** (no seletor de escopo de `diagnostico-mesa.css`): Esc fecha, Tab preso, foco volta. O painel
   do assistente (`.au-chat`, também `au-ov`) não bloqueia a página; Esc fecha. "Perguntar ao assistente" no achado preenche a
   pergunta com título e referência.

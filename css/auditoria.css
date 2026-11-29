@@ -329,3 +329,20 @@ body.dgm .ach-input::placeholder { color: var(--txt-3); }
   .au-cont { margin-left: 0; }
   .au-ach-b { padding-left: 14px; }
 }
+
+/* Tratamento do achado (Auditoria → Tarefas, Fase 2): texto colorido, sem caixa */
+.au-trat { display: flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 12px; font-weight: 500; line-height: 1.35; }
+.au-trat .au-ic { width: 13px; height: 13px; flex: none; }
+.au-trat.em { color: var(--pri-600); }
+.au-trat.volta { color: var(--alerta); }
+.au-trat.ok { color: var(--ok); }
+.au-trat.prop { color: var(--txt-2); }
+.au-prop-modal { max-width: 640px; }
+.au-prop-modal .modal-body { max-height: calc(100vh - 180px); overflow: auto; }
+.au-prop-modal .ach-props { margin: 0; }
+.au-pr { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 8px; border-radius: 9px;
+  background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.au-pr:hover { background: var(--sup-2); }
+.au-pr:focus-visible { outline: 0; box-shadow: var(--anel); }
+.au-pr .t { font-size: 12.5px; font-weight: 600; line-height: 1.35; }
+.au-pr .m { font-size: 11.5px; color: var(--txt-3); }
