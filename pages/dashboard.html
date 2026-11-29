@@ -311,6 +311,7 @@ var ABAS=[
   ['financiadores','Financiadores','moeda'],
   ['operacional','Gestão operacional','fluxo'],
   ['resultados','Resultados × Financeiro','alvo'],
+  ['ligacoes','Ligações ODS e KM','link'],
   ['execucao','Execução financeira','grafico'],
   ['alertas','Alertas','sino']
 ];
@@ -327,6 +328,7 @@ var ABAS=[
     <div id="pane-financiadores" class="dash-pane" role="tabpanel" aria-labelledby="aba-financiadores"><div class="empty-state"><div class="spinner"></div></div></div>
     <div id="pane-operacional" class="dash-pane" role="tabpanel" aria-labelledby="aba-operacional"></div>
     <div id="pane-resultados" class="dash-pane" role="tabpanel" aria-labelledby="aba-resultados"></div>
+    <div id="pane-ligacoes" class="dash-pane" role="tabpanel" aria-labelledby="aba-ligacoes"></div>
     <div id="pane-execucao" class="dash-pane" role="tabpanel" aria-labelledby="aba-execucao"></div>
     <div id="pane-saldo" class="dash-pane" role="tabpanel" aria-labelledby="aba-saldo"></div>
     <div id="pane-alertas" class="dash-pane" role="tabpanel" aria-labelledby="aba-alertas"></div>
@@ -429,7 +431,7 @@ async function loadData(){
     db.from('execucao_financeira').select('*,atividades(id,codigo,nome_pt),fornecedores(id,nome),contratos(id,numero)'),
     db.rpc('fn_fornecedores_diretorio'),
     db.from('contratos').select('id,numero,objeto_pt,valor_total_brl,status,tdr_id,fornecedor_id'),
-    db.from('matriz_itens').select('id,resultado,produto_codigo,produto_titulo,indicador,meta_numerica,unidade').eq('ativo',true).order('ordem'),
+    db.from('matriz_itens').select('id,resultado,produto_codigo,produto_titulo,indicador,meta_numerica,unidade,ordem,ods,metas_km').eq('ativo',true).order('ordem'),
     db.from('vw_matriz_progresso').select('*'),
     db.from('atividade_matriz').select('atividade_id,matriz_item_id'),
     // data da entrega pela view (a entrega em si só é legível por quem vê o contrato)
@@ -437,6 +439,9 @@ async function loadData(){
     db.from('contrato_encerramentos').select('atividade_id,tdr_id,contrato_id,tipo,valor_liberado_brl,valor_liberado_usd,status'),
     // início e fim do projeto (Dados do sistema): ritmo planejado de execução
     db.from('configuracoes_sistema').select('projeto_data_acordo,projeto_data_fim').eq('projeto_id','default').maybeSingle(),
+    // nomes e cores dos ODS e das metas Kunming-Montreal (teia de ligações da guia Resultados)
+    db.from('ods_refs').select('numero,titulo,cor'),
+    db.from('metas_km_refs').select('numero,titulo'),
   ]);
   D.atv=r[0].data||[]; D.tdrs=r[1].data||[]; D.res=r[2].data||[];
   D.sal=r[3].data||[]; D.ind=r[4].data||[]; D.lanc=r[5].data||[];
@@ -445,11 +450,14 @@ async function loadData(){
   D.atvMatriz=r[10].data||[]; D.contribs=(r[11].data||[]).map(function(c){c.contratos_produtos_entregas=c.entrega_dt?{dt_entrega:c.entrega_dt}:null;return c;});
   D.encerr=r[12].data||[];
   D.cfg=r[13].data||{};
+  D.odsRefs={}; (r[14].data||[]).forEach(function(o){ D.odsRefs[String(o.numero)]=o; });
+  D.kmRefs={}; (r[15].data||[]).forEach(function(k){ D.kmRefs[String(k.numero)]=k; });
   D.lancFilt = D.lanc.slice(); // cópia para filtros
 
   renderFinanciadores();
   renderOperacional();
   renderResultados();
+  renderLigacoes();
   renderExecucao();
   renderAlertas();
   if(_podeSaldo) renderSaldo();
@@ -1373,6 +1381,211 @@ function _popDinMetas(i){
   var d=_dmDados[i]; if(!d)return null;
   var html=_popRows([['Orçamento',D_USD(d.orc)],['Pago',D_USD(d.pago)+' ('+D_PCT(d.pPago)+')'],['Metas confirmadas',d.pMeta==null?'—':D_PCT(d.pMeta)+' em média'],['Indicadores com meta',d.nInd]]);
   return {title:d.k+(d.nome?' — '+d.nome.substring(0,30):''),html:html,color:vgResTok(d.k)};
+}
+
+// ── Ligações das atividades: atividade → indicador da Matriz → ODS e metas Kunming-Montreal ──
+// Teia em colunas (computador) ou lista que se abre (celular e quem preferir). Só leitura: as ligações vêm
+// de atividade_matriz e os vínculos ODS/KM de matriz_itens. Nó = data-tv="a:<id>|i:<id>|o:<n>|k:<n>".
+var TEIA={sel:null,piv:'a',modo:null,d:null};
+function teiaModo(){ if(TEIA.modo)return TEIA.modo; var m=null; try{ m=localStorage.getItem('vg_teia_modo'); }catch(e){}
+  return m==='teia'||m==='lista'?m:(window.innerWidth<760?'lista':'teia'); }
+function teiaNum(a,b){ return String(a||'').localeCompare(String(b||''),'pt-BR',{numeric:true}); }
+function teiaDados(){
+  var atv=(D.atv||[]).filter(function(a){return a.ativo!==false;}).sort(function(a,b){return teiaNum(a.codigo,b.codigo);});
+  var its=(D.matrizItens||[]).slice().sort(function(a,b){return (a.ordem||0)-(b.ordem||0);});
+  var pos={}; its.forEach(function(i){ var k=i.produto_codigo||'—'; pos[k]=(pos[k]||0)+1; i._cod=k+'·'+pos[k]; });
+  var I={},A={},aI={},iA={},odsN={},kmN={};
+  its.forEach(function(i){ I[i.id]=i; iA[i.id]=[]; (i.ods||[]).forEach(function(o){odsN[o]=1;}); (i.metas_km||[]).forEach(function(k){kmN[k]=1;}); });
+  atv.forEach(function(a){ A[a.id]=a; aI[a.id]=[]; });
+  (D.atvMatriz||[]).forEach(function(l){ if(!I[l.matriz_item_id]||!A[l.atividade_id])return; aI[l.atividade_id].push(l.matriz_item_id); iA[l.matriz_item_id].push(l.atividade_id); });
+  atv.forEach(function(a){ aI[a.id].sort(function(x,y){return (I[x].ordem||0)-(I[y].ordem||0);}); });
+  its.forEach(function(i){ iA[i.id].sort(function(x,y){return teiaNum(A[x].codigo,A[y].codigo);}); });
+  var num=function(o){return Object.keys(o).sort(function(a,b){return a-b;});};
+  return {atv:atv,its:its,I:I,A:A,aI:aI,iA:iA,ods:num(odsN),km:num(kmN)};
+}
+function teiaOdsCor(n){ var o=D.odsRefs&&D.odsRefs[n], c=o&&o.cor; return /^#[0-9a-f]{6}$/i.test(c||'')?c:'var(--vg-rx)'; }
+function teiaOdsNome(n){ var o=D.odsRefs&&D.odsRefs[n]; return o&&o.titulo?o.titulo:'ODS '+n; }
+function teiaKmNome(n){ var k=D.kmRefs&&D.kmRefs[n]; return k&&k.titulo?k.titulo:'Meta '+n; }
+function teiaOdsChip(n){ return '<span class="vg-ods" style="background:'+teiaOdsCor(n)+'" title="'+esc('ODS '+n+' · '+teiaOdsNome(n))+'">'+esc(n)+'</span>'; }
+function teiaKmChip(n){ return '<span class="vg-kmc" title="'+esc('Meta Kunming-Montreal '+n+' · '+teiaKmNome(n))+'">KM '+esc(n)+'</span>'; }
+function teiaResTok(r){ return r?vgResTok('R'+r):'--vg-rx'; }
+// tudo o que está no caminho do nó escolhido
+function teiaCaminho(id){
+  var T=TEIA.d, s={}, t=id.charAt(0), v=id.slice(2); s[id]=1;
+  function ind(iid,comAtv){ var i=T.I[iid]; s['i:'+iid]=1; (i.ods||[]).forEach(function(o){s['o:'+o]=1;}); (i.metas_km||[]).forEach(function(k){s['k:'+k]=1;});
+    if(comAtv) T.iA[iid].forEach(function(a){s['a:'+a]=1;}); }
+  if(t==='a') (T.aI[v]||[]).forEach(function(iid){ ind(iid,false); });
+  else if(t==='i') ind(v,true);
+  else T.its.forEach(function(i){ if(((t==='o'?i.ods:i.metas_km)||[]).indexOf(v)>=0){ s['i:'+i.id]=1; T.iA[i.id].forEach(function(a){s['a:'+a]=1;}); } });
+  return s;
+}
+function teiaNome(id){ var T=TEIA.d, t=id.charAt(0), v=id.slice(2);
+  if(t==='a'){ var a=T.A[v]; return (a.codigo||'')+' '+(a.nome_pt||''); }
+  if(t==='i'){ var i=T.I[v]; return i._cod+' '+(i.indicador||''); }
+  return t==='o'?'ODS '+v+' · '+teiaOdsNome(v):'Meta KM '+v+' · '+teiaKmNome(v); }
+function teiaLeitura(){
+  var el=document.getElementById('vg-teia-leit'), T=TEIA.d; if(!el||!T)return;
+  if(TEIA.sel&&teiaModo()==='teia'){
+    var s=teiaCaminho(TEIA.sel), k=Object.keys(s), c=function(p){return k.filter(function(x){return x.charAt(0)===p;});};
+    var ods=c('o').map(function(x){return x.slice(2);}).sort(function(a,b){return a-b;}), km=c('k').map(function(x){return x.slice(2);}).sort(function(a,b){return a-b;});
+    var ext='ok'.indexOf(TEIA.sel.charAt(0))>=0;   // partiu de um ODS ou meta: o caminho é indicadores e atividades
+    el.innerHTML=esc(teiaNome(TEIA.sel))+' → '+c('i').length+' indicador(es) · '+c('a').length+' atividade(s)'
+      +(ext?'':' · '+(ods.length?'ODS '+ods.join(', '):'nenhum ODS')+' · '+(km.length?'metas KM '+km.join(', '):'nenhuma meta KM'))
+      +' <button type="button" class="vg-link" data-teia-limpar>Limpar</button>';
+    return;
+  }
+  var aLig=T.atv.filter(function(a){return T.aI[a.id].length;}).length, iLig=T.its.filter(function(i){return T.iA[i.id].length;}).length;
+  var sem=T.its.filter(function(i){return !T.iA[i.id].length;});
+  el.innerHTML=aLig+' de '+T.atv.length+' atividades alimentam '+iLig+' dos '+T.its.length+' indicadores da Matriz.'
+    +(sem.length?' <span class="al">Sem atividade: '+sem.map(function(i){return esc(i._cod+' '+(i.indicador||''));}).join('; ')+'.</span>':'');
+}
+// Teia em colunas, desenhada na largura do cartão
+function teiaDesenhar(){
+  var el=document.getElementById('vg-teia'); if(!el)return;
+  var T=TEIA.d=teiaDados();
+  document.querySelectorAll('[data-teia-modo]').forEach(function(b){ b.setAttribute('aria-pressed',String(b.dataset.teiaModo===teiaModo())); });
+  if(!T.its.length){ el.innerHTML=vgVazio('Nenhum indicador na Matriz de Resultados.','info'); teiaLeitura(); return; }
+  var card=el.closest('.vg-card'); if(card) card.classList.toggle('vg-teia-lista',teiaModo()==='lista');
+  if(teiaModo()==='lista'){ el.innerHTML=teiaLista(T); teiaLeitura(); return; }
+  var W=Math.max(640,Math.round(el.clientWidth||900)), RH=18, TOP=34;
+  var nR=Math.max(T.its.length,T.atv.length,T.ods.length+T.km.length+2);
+  var H=TOP+nR*RH+6, base=H-6;
+  var xAd=Math.round(W*.25)+6, xId=Math.round(W*.32)+6, wI=Math.round(W*.34), xIo=xId+8+wI+4, xR=Math.round(W*.80), wR=W-xR-26;
+  var cA=Math.floor((xAd-12)/6.1), cI=Math.floor(wI/6.1), cR=Math.floor(wR/6.1);
+  function corta(t,n){ t=String(t||''); return t.length>n?t.slice(0,Math.max(1,n-1)).trimEnd()+'…':t; }
+  function yDe(k,n,ini,fim){ return n<=1?ini:ini+k*(fim-ini)/(n-1); }
+  var Y={}, s='', ls='';
+  var y0=TOP+RH/2, yF=base-RH/2;
+  T.atv.forEach(function(a,k){ Y['a:'+a.id]=yDe(k,T.atv.length,y0,yF); });
+  T.its.forEach(function(i,k){ Y['i:'+i.id]=yDe(k,T.its.length,y0,yF); });
+  T.ods.forEach(function(o,k){ Y['o:'+o]=y0+k*RH; });
+  var yK0=y0+(T.ods.length+2)*RH;
+  T.km.forEach(function(m,k){ Y['k:'+m]=yK0+k*RH; });
+  function no(id,rot,x,w,y,corpo){ return '<g class="n" data-tv="'+id+'" tabindex="0" role="button" aria-pressed="false" aria-label="'+esc(rot)+'">'
+    +'<rect class="fx" x="'+x+'" y="'+(y-RH/2+1).toFixed(1)+'" width="'+w+'" height="'+(RH-2)+'" rx="3"/>'+corpo+'<title>'+esc(rot)+'</title></g>'; }
+  function txt(x,y,t,o){ o=o||{}; return '<text x="'+x+'" y="'+(y+4).toFixed(1)+'"'+(o.a?' text-anchor="'+o.a+'"':'')+' style="fill:'+(o.c||'var(--txt-2)')+';font-size:11.5px'+(o.w?';font-weight:'+o.w:'')+'">'+t+'</text>'; }
+  function curva(id1,x1,id2,x2,cor){ var y1=Y[id1],y2=Y[id2],m=(x1+x2)/2;
+    return '<path class="l" data-a="'+id1+'" data-b="'+id2+'" style="--lc:'+cor+'" d="M'+x1+' '+y1.toFixed(1)+'C'+m+' '+y1.toFixed(1)+','+m+' '+y2.toFixed(1)+','+x2+' '+y2.toFixed(1)+'"/>'; }
+  // cabeçalhos
+  s+=txt(0,14,'Atividades',{c:'var(--txt)',w:600})+txt(xId-4,14,'Indicadores da Matriz',{c:'var(--txt)',w:600})+txt(xR,14,'ODS',{c:'var(--txt)',w:600})
+    +txt(xR,yK0-RH-6,'Metas Kunming-Montreal',{c:'var(--txt)',w:600});
+  // atividades
+  T.atv.forEach(function(a){ var id='a:'+a.id, y=Y[id], lig=T.aI[a.id].length, rot=(a.codigo||'')+' '+(a.nome_pt||'')+(lig?'':' — sem indicador ligado');
+    s+=no(id,rot,0,xAd+6,y,txt(0,y,'<tspan style="fill:var(--txt);font-weight:600">'+esc(a.codigo||'')+'</tspan> '+esc(corta(a.nome_pt,cA-String(a.codigo||'').length-1)),{c:lig?'var(--txt-2)':'var(--txt-3)'})
+      +'<circle cx="'+xAd+'" cy="'+y.toFixed(1)+'" r="3.5" style="'+(lig?'fill:var(--txt-3)':'fill:none;stroke:var(--txt-3);stroke-dasharray:2 2')+'"/>');
+    T.aI[a.id].forEach(function(iid){ ls+=curva(id,xAd+4,'i:'+iid,xId-4,'var('+teiaResTok(T.I[iid].resultado)+')'); }); });
+  // indicadores
+  T.its.forEach(function(i){ var id='i:'+i.id, y=Y[id], lig=T.iA[i.id].length, tok=teiaResTok(i.resultado), rot=i._cod+' '+(i.indicador||'')+(lig?'':' — sem atividade');
+    s+=no(id,rot,xId-6,wI+16,y,'<circle cx="'+xId+'" cy="'+y.toFixed(1)+'" r="3.5" style="'+(lig?'fill:var('+tok+')':'fill:none;stroke:var('+tok+');stroke-width:1.5')+'"/>'
+      +txt(xId+8,y,'<tspan style="font-family:var(--font-mono);fill:var(--txt-3)">'+esc(i._cod)+'</tspan> '+esc(corta(i.indicador,cI-i._cod.length-1)),{c:lig?'var(--txt-2)':'var(--alerta)'}));
+    (i.ods||[]).forEach(function(o){ ls+=curva(id,xIo,'o:'+o,xR-4,teiaOdsCor(o)); });
+    (i.metas_km||[]).forEach(function(m){ ls+=curva(id,xIo,'k:'+m,xR-4,'var(--vg-km)'); }); });
+  // ODS (cor oficial) e metas KM
+  T.ods.forEach(function(o){ var y=Y['o:'+o];
+    s+=no('o:'+o,'ODS '+o+' · '+teiaOdsNome(o),xR-2,wR+28,y,'<rect x="'+xR+'" y="'+(y-7).toFixed(1)+'" width="22" height="14" rx="3" style="fill:'+teiaOdsCor(o)+'"/>'
+      +'<text x="'+(xR+11)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" style="fill:#fff;font-size:10.5px;font-weight:700">'+esc(o)+'</text>'
+      +txt(xR+28,y,esc(corta(teiaOdsNome(o),cR)))); });
+  T.km.forEach(function(m){ var y=Y['k:'+m];
+    s+=no('k:'+m,'Meta Kunming-Montreal '+m+' · '+teiaKmNome(m),xR-2,wR+28,y,'<rect x="'+xR+'" y="'+(y-7).toFixed(1)+'" width="22" height="14" rx="3" style="fill:var(--vg-km)"/>'
+      +'<text x="'+(xR+11)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" style="fill:var(--vg-km-tx);font-size:10.5px;font-weight:700">'+esc(m)+'</text>'
+      +txt(xR+28,y,esc(corta(teiaKmNome(m),cR)))); });
+  el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Ligações das atividades com os indicadores da Matriz, os ODS e as metas Kunming-Montreal">'
+    +'<g class="ls">'+ls+'</g>'+s+'</svg>';
+  teiaMarcar();
+}
+function teiaMarcar(){
+  var svg=document.querySelector('#vg-teia svg'); if(!svg){ teiaLeitura(); return; }
+  if(TEIA.sel&&!svg.querySelector('[data-tv="'+TEIA.sel+'"]')) TEIA.sel=null;
+  var s=TEIA.sel?teiaCaminho(TEIA.sel):null;
+  svg.classList.toggle('tem-sel',!!s);
+  svg.querySelectorAll('.n').forEach(function(g){ var id=g.getAttribute('data-tv'); g.classList.toggle('on',!!(s&&s[id])); g.setAttribute('aria-pressed',String(id===TEIA.sel)); });
+  svg.querySelectorAll('.l').forEach(function(p){ p.classList.toggle('on',!!(s&&s[p.getAttribute('data-a')]&&s[p.getAttribute('data-b')])); });
+  teiaLeitura();
+}
+// Lista que se abre (organograma): por atividade, por ODS ou por meta KM
+function teiaLista(T){
+  var h='<div class="vg-seg vg-teia-piv" role="group" aria-label="Começar por">'+[['a','Por atividade'],['o','Por ODS'],['k','Por meta KM']].map(function(p){
+    return '<button type="button" data-teia-piv="'+p[0]+'" aria-pressed="'+(TEIA.piv===p[0])+'">'+p[1]+'</button>'; }).join('')+'</div>';
+  function chips(i){ return '<span class="ch">'+(i.ods||[]).map(teiaOdsChip).join('')+(i.metas_km||[]).map(teiaKmChip).join('')+'</span>'; }
+  function det(cab,cnt,corpo,aberto){ return '<details class="vg-det"'+(aberto?' open':'')+'><summary>'+cab+'<span class="vg-nota" style="white-space:nowrap">'+cnt+'</span>'+vgIc('chev','vg-chev')+'</summary>'+corpo+'</details>'; }
+  function atvCods(iid){ var l=T.iA[iid]; return l.length?l.map(function(a){return '<span class="vg-teia-cod">'+esc(T.A[a].codigo||'')+'</span>';}).join(' · '):'<span class="vg-teia-sem">sem atividade</span>'; }
+  if(TEIA.piv==='a'){
+    var grupos={}, ordem=[];
+    T.atv.forEach(function(a){ var r=(D.res||[]).find(function(x){return x.id===a.resultado_id;}), k=r?r.codigo:'—';
+      if(!grupos[k]){ grupos[k]={nome:r?r.nome_pt:'',l:[]}; ordem.push(k); } grupos[k].l.push(a); });
+    ordem.sort(teiaNum).forEach(function(k){
+      h+='<div class="vg-teia-grp">'+esc(k==='—'?'Sem resultado':k+' do plano de atividades')+(grupos[k].nome?' · '+esc(grupos[k].nome):'')+'</div>';
+      grupos[k].l.forEach(function(a){ var l=T.aI[a.id];
+        if(!l.length){ h+='<div class="vg-teia-ln sem-ind"><span class="tx"><span class="vg-teia-cod">'+esc(a.codigo||'')+'</span> '+esc(a.nome_pt||'')+'</span><span class="vg-nota">sem indicador ligado</span></div>'; return; }
+        var o={},m={}; l.forEach(function(iid){ (T.I[iid].ods||[]).forEach(function(x){o[x]=1;}); (T.I[iid].metas_km||[]).forEach(function(x){m[x]=1;}); });
+        h+=det('<span class="vg-teia-cod">'+esc(a.codigo||'')+'</span><span class="nm">'+esc(a.nome_pt||'')+'</span>',
+          l.length+' indicador'+(l.length===1?'':'es')+' · '+Object.keys(o).length+' ODS · '+Object.keys(m).length+' KM',
+          l.map(function(iid){ var i=T.I[iid]; return '<div class="vg-teia-ln"><span class="tx"><span class="vg-teia-cod">'+esc(i._cod)+'</span> '+esc(i.indicador||'')+'</span>'+chips(i)+'</div>'; }).join(''),false);
+      });
+    });
+    var sem=T.its.filter(function(i){return !T.iA[i.id].length;});
+    if(sem.length) h+='<div class="vg-teia-grp">Indicadores sem atividade</div>'+sem.map(function(i){
+      return '<div class="vg-teia-ln"><span class="tx vg-teia-sem"><span class="vg-teia-cod">'+esc(i._cod)+'</span> '+esc(i.indicador||'')+'</span>'+chips(i)+'</div>'; }).join('');
+    return h;
+  }
+  var lista=TEIA.piv==='o'?T.ods:T.km;
+  lista.forEach(function(v){
+    var is=T.its.filter(function(i){return ((TEIA.piv==='o'?i.ods:i.metas_km)||[]).indexOf(v)>=0;}), at={};
+    is.forEach(function(i){ T.iA[i.id].forEach(function(a){at[a]=1;}); });
+    var cab=TEIA.piv==='o'?teiaOdsChip(v)+'<span class="nm">'+esc(teiaOdsNome(v))+'</span>':teiaKmChip(v)+'<span class="nm">'+esc(teiaKmNome(v))+'</span>';
+    h+=det(cab,is.length+' indicador'+(is.length===1?'':'es')+' · '+Object.keys(at).length+' atividade'+(Object.keys(at).length===1?'':'s'),
+      is.map(function(i){ return '<div class="vg-teia-ln"><span class="tx"><span class="vg-teia-cod">'+esc(i._cod)+'</span> '+esc(i.indicador||'')+'</span><span class="ch">'+atvCods(i.id)+'</span></div>'; }).join(''),false);
+  });
+  return h;
+}
+function teiaCard(){
+  VG_TAB['vg-teia']=function(){ var T=TEIA.d||teiaDados(), l=[];
+    T.atv.forEach(function(a){ var lig=T.aI[a.id];
+      if(!lig.length) l.push([esc(a.codigo||''),esc(a.nome_pt||''),'—','—','—','—']);
+      lig.forEach(function(iid){ var i=T.I[iid]; l.push([esc(a.codigo||''),esc(a.nome_pt||''),esc(i._cod),esc(i.indicador||''),esc((i.ods||[]).join(', ')||'—'),esc((i.metas_km||[]).join(', ')||'—')]); }); });
+    T.its.filter(function(i){return !T.iA[i.id].length;}).forEach(function(i){ l.push(['—','sem atividade',esc(i._cod),esc(i.indicador||''),esc((i.ods||[]).join(', ')||'—'),esc((i.metas_km||[]).join(', ')||'—')]); });
+    return vgTabHtml(['Atividade','Nome','Código','Indicador','ODS','Metas KM'],l); };
+  var res=[]; (D.matrizItens||[]).forEach(function(i){ if(i.resultado&&res.indexOf(i.resultado)<0)res.push(i.resultado); }); res.sort();
+  var modo='<div class="vg-seg" role="group" aria-label="Mostrar como">'+[['teia','Teia'],['lista','Lista']].map(function(m){
+    return '<button type="button" data-teia-modo="'+m[0]+'" aria-pressed="'+(teiaModo()===m[0])+'">'+m[1]+'</button>'; }).join('')+'</div>';
+  return vgCardSvg('vg-teia','Ligações das atividades','Cada atividade ligada aos indicadores da Matriz, e cada indicador aos ODS e às metas Kunming-Montreal · clique para ver o caminho','',
+    {cls:'vg-teia-card',extra:modo,leit:' ',
+     leg:vgLeg(res.map(function(r){return [vgResTok('R'+r),'Indicador do R'+r];}).concat([['--vg-km','Meta Kunming-Montreal']])),
+     nota:'O ODS aparece na cor oficial. Ponto vazado = sem ligação. As ligações são feitas na guia Cobertura de indicadores; os ODS e as metas, na Matriz.'});
+}
+// cliques e teclado (uma vez só; o cartão é redesenhado a cada carga)
+document.addEventListener('click',function(e){
+  var t=e.target; if(!t.closest||!t.closest('.vg-teia-card'))return;
+  var b=t.closest('[data-teia-modo]');
+  if(b){ TEIA.modo=b.dataset.teiaModo; try{ localStorage.setItem('vg_teia_modo',TEIA.modo); }catch(er){} teiaDesenhar(); return; }
+  b=t.closest('[data-teia-piv]'); if(b){ TEIA.piv=b.dataset.teiaPiv; teiaDesenhar(); return; }
+  if(t.closest('[data-teia-limpar]')){ TEIA.sel=null; teiaMarcar(); return; }
+  var n=t.closest('[data-tv]'); if(n){ var id=n.getAttribute('data-tv'); TEIA.sel=TEIA.sel===id?null:id; teiaMarcar(); }
+});
+document.addEventListener('keydown',function(e){
+  var n=e.target&&e.target.closest&&e.target.closest('.vg-teia-card [data-tv]'); if(!n)return;
+  if(e.key==='Escape'&&TEIA.sel){ TEIA.sel=null; teiaMarcar(); return; }
+  if(e.key!=='Enter'&&e.key!==' ')return;
+  e.preventDefault(); var id=n.getAttribute('data-tv'); TEIA.sel=TEIA.sel===id?null:id; teiaMarcar();
+});
+
+// Guia Ligações ODS e KM: números do topo + teia (atividade → indicador → ODS e metas Kunming-Montreal)
+function renderLigacoes(){
+  var box=document.getElementById('pane-ligacoes'); if(!box)return;
+  if(!(D.matrizItens||[]).length){ box.innerHTML=vgVazio('Nenhum indicador na Matriz de Resultados.','info'); return; }
+  var T=TEIA.d=teiaDados();
+  var aLig=T.atv.filter(function(a){return T.aI[a.id].length;}).length, iLig=T.its.filter(function(i){return T.iA[i.id].length;}).length;
+  // ODS e metas alcançados = ligados a algum indicador que tem atividade
+  var oA={},kA={}; T.its.forEach(function(i){ if(!T.iA[i.id].length)return; (i.ods||[]).forEach(function(o){oA[o]=1;}); (i.metas_km||[]).forEach(function(k){kA[k]=1;}); });
+  var nO=Object.keys(oA).length, nK=Object.keys(kA).length, pct=function(a,b){return b?a/b*100:0;};
+  box.innerHTML='<div class="vg-kpis">'
+    +vgKpi('fluxo','Atividades ligadas',aLig+' / '+T.atv.length,(T.atv.length-aLig)?(T.atv.length-aLig)+' sem indicador':'todas ligadas',vgMeter([[pct(aLig,T.atv.length),'--pri-600']]))
+    +vgKpi('alvo','Indicadores com atividade',iLig+' / '+T.its.length,(T.its.length-iLig)?(T.its.length-iLig)+' sem atividade':'todos cobertos',vgMeter([[pct(iLig,T.its.length),'--pri-600']]))
+    +vgKpi('grade','ODS com atividade',nO+' / '+T.ods.length,'ODS da Matriz alcançados por alguma atividade',vgMeter([[pct(nO,T.ods.length),'--pri-600']]))
+    +vgKpi('link','Metas Kunming-Montreal com atividade',nK+' / '+T.km.length,'metas da Matriz alcançadas por alguma atividade',vgMeter([[pct(nK,T.km.length),'--vg-km']]))
+    +'</div>'+teiaCard();
+  teiaDesenhar();
+  VG_RESIZE['vg-teia']=teiaDesenhar;
 }
 
 function renderResultados(){
@@ -2537,7 +2750,7 @@ window.vincularInd=async function(atvId, sel){
   if(error){toast('Erro ao vincular: '+error.message,'error');return;}
   var r=await db.from('atividade_matriz').select('atividade_id,matriz_item_id');
   D.atvMatriz=r.data||[];
-  renderCobertura();
+  renderCobertura(); renderLigacoes();
   toast('Indicador vinculado','success');
 };
 
@@ -2547,7 +2760,7 @@ window.desvincularInd=async function(atvId, matrizItemId){
   if(error){toast('Erro ao remover: '+error.message,'error');return;}
   var r=await db.from('atividade_matriz').select('atividade_id,matriz_item_id');
   D.atvMatriz=r.data||[];
-  renderCobertura();
+  renderCobertura(); renderLigacoes();
   toast('Vínculo removido','success');
 };
 

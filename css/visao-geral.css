@@ -25,6 +25,8 @@ body.dgm :is(.main-content, .vg-ov) {
   --vg-serio: #C2410C; --vg-serio-bg: #FFEDE3; --vg-serio-txt: #7C2D12;
   /* desenho dos gráficos */
   --vg-grade: rgba(16, 32, 24, .07); --vg-eixo: rgba(16, 32, 24, .18); --vg-zona-risco: rgba(180, 35, 24, .07);
+  /* metas Kunming-Montreal: o mesmo roxo da Matriz (--mz-km); texto do selo sobre ele */
+  --vg-km: #6D28D9; --vg-km-tx: #FFFFFF;
 }
 html[data-tema="escuro"] body.dgm :is(.main-content, .vg-ov) {
   --vg-pago: #6FD3A0; --vg-apagar: #3E9E6E; --vg-comp: #245C42; --vg-livre: rgba(255, 255, 255, .08); --vg-exc: #F07A6E;
@@ -38,6 +40,7 @@ html[data-tema="escuro"] body.dgm :is(.main-content, .vg-ov) {
   --vg-s-ok: #4CC389; --vg-s-atencao: #F2B54A; --vg-s-critico: #F08A4B; --vg-s-estourado: #F07A6E; --vg-s-sem: #6E7D74;
   --vg-serio: #F08A4B; --vg-serio-bg: rgba(240, 138, 75, .14); --vg-serio-txt: #F7C29F;
   --vg-grade: rgba(255, 255, 255, .07); --vg-eixo: rgba(255, 255, 255, .16); --vg-zona-risco: rgba(240, 122, 110, .10);
+  --vg-km: #B79BF7; --vg-km-tx: #0B120E;
 }
 
 /* ── Paletas dos gráficos (seletor "Cores dos gráficos", html[data-graf-paleta], localStorage dima_graf_paleta) ──
@@ -537,3 +540,37 @@ body.dgm .vg-dolar-n dd { margin: 1px 0 0; font-size: 13px; color: var(--txt); f
 body.dgm .vg-g2.vg-g2-igual { align-items: stretch; }
 body.dgm .vg-dolar-var-t { font-size: 11px; color: var(--txt-2); margin: 6px 0 0; }
 @media (max-width: 560px) { body.dgm .vg-dolar-n { gap: 12px; } body.dgm .vg-dolar-v { font-size: 20px; } }
+
+/* ── Ligações das atividades (guia Resultados): teia em colunas e lista que se abre ──
+   Atividade → indicador da Matriz → ODS (cor oficial, no DB) e metas Kunming-Montreal (--vg-km).
+   Escolher um nó apaga o resto (svg.tem-sel) e acende o caminho (.on); cor da linha acesa = --lc. */
+body.dgm .vg-teia-card .vg-svg { overflow-x: auto; }
+body.dgm .vg-teia-card svg .l { fill: none; stroke: var(--vg-eixo); stroke-width: .8; transition: opacity var(--dur-1) var(--ease); }
+body.dgm .vg-teia-card svg.tem-sel .l { opacity: .06; }
+body.dgm .vg-teia-card svg.tem-sel .l.on { opacity: 1; stroke: var(--lc); stroke-width: 1.8; }
+body.dgm .vg-teia-card svg .n { cursor: pointer; outline: none; transition: opacity var(--dur-1) var(--ease); }
+body.dgm .vg-teia-card svg.tem-sel .n:not(.on) { opacity: .18; }
+body.dgm .vg-teia-card svg .n .fx { fill: transparent; }
+body.dgm .vg-teia-card svg .n:hover .fx { fill: var(--vg-grade); }
+body.dgm .vg-teia-card svg .n:focus-visible .fx { stroke: var(--txt); stroke-width: 1.5; }
+body.dgm .vg-teia-card svg .n[aria-pressed="true"] .fx { fill: var(--vg-grade); }
+body.dgm .vg-teia-card .vg-leit .vg-link { margin: 0 0 0 6px; padding: 0; }
+body.dgm .vg-teia-piv { margin: 0 0 8px; }
+body.dgm .vg-teia-grp { font-size: 12px; font-weight: 600; color: var(--txt-3); margin: 14px 0 4px; }
+body.dgm .vg-teia-card .vg-det > summary .vg-teia-cod { flex: none; }
+body.dgm .vg-teia-ln { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 0 6px 22px; border-top: 1px solid var(--lin); font-size: 12.5px; color: var(--txt-2); }
+body.dgm .vg-teia-ln.sem-ind { padding-left: 0; color: var(--txt-3); }
+body.dgm .vg-teia-ln .tx { flex: 1 1 280px; min-width: 0; }
+body.dgm .vg-teia-ln .ch { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+body.dgm .vg-teia-cod { font-family: var(--font-mono); font-size: 11.5px; color: var(--txt-3); }
+body.dgm .vg-teia-sem { color: var(--alerta); }
+body.dgm .vg-ods, body.dgm .vg-kmc { display: inline-flex; align-items: center; justify-content: center; height: 20px; border-radius: 4px; font-size: 11px; font-weight: 700; flex: none; }
+body.dgm .vg-ods { min-width: 22px; padding: 0 4px; color: #FFFFFF; font-variant-numeric: tabular-nums; }
+body.dgm .vg-kmc { padding: 0 6px; background: var(--vg-km); color: var(--vg-km-tx); }
+body.dgm .vg-teia-card.vg-teia-lista > .vg-leg, body.dgm .vg-teia-card.vg-teia-lista > .vg-nota { display: none; }
+@media (max-width: 560px) {
+  body.dgm .vg-teia-card .vg-det > summary { flex-wrap: wrap; row-gap: 2px; }
+  body.dgm .vg-teia-card .vg-det > summary .nm { white-space: normal; flex: 1 1 70%; }
+  body.dgm .vg-teia-card .vg-det > summary .vg-nota { order: 3; flex-basis: 100%; }
+  body.dgm .vg-teia-ln { padding-left: 8px; }
+}

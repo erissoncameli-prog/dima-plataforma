@@ -2034,6 +2034,14 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
   (`vgReguaDesenhar`, faixas 75/95/100) e filtro por situação no saldo por atividade (`vgSaldoFiltrar`). Saíram por repetir outra guia: rosca do orçamento,
   TDRs por fase, Projeto em US$, Acumulado, halteres e situação do saldo em Alertas. Conferir: `NODE_PATH=<siguc-ac>/node_modules PW_CANAL=msedge node
   tests/visao-geral/conferir.js` (banco falso; o Chart.js vem do cdnjs).
+- **Guia Ligações ODS e KM** (29/11/2026, aba própria `ligacoes` depois de Resultados; `renderLigacoes`: 4 números — atividades ligadas, indicadores com
+  atividade, ODS e metas KM alcançados por alguma atividade — e o cartão `vg-teia`; código `teia*` em `pages/dashboard.html`, CSS `vg-teia-*`,
+  `vg-ods`, `vg-kmc`): atividade → indicador da Matriz (`atividade_matriz`) → ODS e metas Kunming-Montreal (`matriz_itens.ods/metas_km`; nomes e cor de
+  `ods_refs`/`metas_km_refs`, carregados em `D.odsRefs`/`D.kmRefs`). Dois modos (botões Teia/Lista, `localStorage vg_teia_modo`; sem escolha, tela < 760 px =
+  Lista): **Teia** = colunas em SVG (atividades | indicadores na cor do resultado | ODS na cor oficial e metas KM em `--vg-km`), clicar num nó apaga o resto e
+  acende o caminho (`teiaCaminho`, Esc ou "Limpar" desfaz); **Lista** = organograma que se abre, por atividade, por ODS ou por meta KM. Ponto vazado = sem
+  ligação; indicador sem atividade em texto âmbar e na frase de leitura. Código do indicador = `produto_codigo·posição` (como na Matriz). Só leitura: ligar
+  continua na guia Cobertura (que redesenha a guia) e ODS/KM na Matriz. "Ver como tabela" = uma linha por atividade × indicador (o exportador usa).
 - **Paletas dos gráficos** (seletor "Cores dos gráficos" no topo, `VG_PALETAS`, `localStorage dima_graf_paleta`, `html[data-graf-paleta]`): Institucional (sem
   atributo), Daltonismo (Okabe-Ito), Paul Tol, Terra e Tons de cinza, cada uma com bloco claro e escuro em `css/visao-geral.css`. Trocam só a rampa do
   dinheiro, `--vg-r*` e `--vg-a-*`; situação do saldo, alertas, erro e as fases do TDR (iguais às da tela de TDRs) não mudam. Resultados: tom escuro no claro
