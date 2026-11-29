@@ -18,7 +18,7 @@ const CHAT_FERRAMENTAS = {
   achados_auditoria: 'achados da auditoria', saldo_atividades: 'saldo das atividades',
   extrato_orcamento_atividade: 'extrato do orçamento', consultar_contrato: 'contratos', consultar_tdr: 'TDRs',
   execucao_direta_tdr: 'execução direta', remanejamentos: 'remanejamentos', produtos_contratos: 'produtos', viagens: 'viagens',
-  pessoas: 'pessoas', tarefas: 'tarefas', propor_tarefas: 'propostas de tarefa',
+  pessoas: 'pessoas', tarefas: 'tarefas', propor_tarefas: 'propostas de tarefa', acompanhar_tratamento: 'acompanhamento do tratamento',
 }
 
 // Únicos links que a resposta pode abrir (os que as ferramentas devolvem)

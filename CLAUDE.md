@@ -1580,6 +1580,12 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   linha `.au-trat` do cabeçalho (`tratLinha`) com "Abrir TR-…"/"Ver proposta"; lateral "Propostas aguardando o ok"
   (`carregarPropostasPendentes`; roda antes de `auditoria-assistente.js` carregar — não usar as constantes de lá nela).
   `trg_auditoria_herda_tarefa`: achado novo cuja chave tem tarefa aberta já nasce ligado a ela e `em_analise`.
+  **Fase 3** (migração `20261129_ia_acompanhamento`; `chat-auditor` v11): `fn_auditoria_acompanhamento()` (super_admin/coordenação;
+  só tarefas que a pessoa vê, `fn_pode_ver_tarefa`) = tarefas ligadas a achados (abertas + concluídas há ≤ 30 dias) com dias de atraso,
+  **dias sem movimento** (último histórico ou comentário; "parada" = aberta, no prazo, ≥ 7 dias), achados abertos; achados que voltaram
+  na última auditoria; propostas pendentes há > 3 dias. Lida pela ferramenta `acompanhar_tratamento` e pelo quadro "Acompanhamento das
+  tarefas" da lateral (`carregarAcompanhamento`). **Cobrar** = comentário na tarefa escrito e enviado pela pessoa (`abrirCobranca` /
+  `enviarCobranca` → `fn_comentar_tarefa` + e-mail `comentario`; texto sugerido, editável); o assistente só redige, nunca envia.
 - Janela com classe **`au-ov`** (no seletor de escopo de `diagnostico-mesa.css`): Esc fecha, Tab preso, foco volta. O painel
   do assistente (`.au-chat`, também `au-ov`) não bloqueia a página; Esc fecha. "Perguntar ao assistente" no achado preenche a
   pergunta com título e referência.

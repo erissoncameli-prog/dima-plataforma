@@ -126,6 +126,7 @@ function domDe(a) {
         '<div id="lista-achados" class="au-lista"></div>' +
       '</div>' +
       '<div class="au-side">' +
+        '<div class="au-card" id="painel-acomp" hidden><h4>Acompanhamento das tarefas</h4><div id="acomp-corpo"></div></div>' +
         '<div class="au-card" id="painel-propostas" hidden><h4 id="prop-tit">Propostas de tarefa</h4><div id="prop-lista"></div></div>' +
         '<div class="au-card" id="painel-dominios" hidden><h4>Abertos por domínio</h4><div id="dom-chart"></div></div>' +
         '<div class="au-card"><h4 id="hist-tit">Execuções</h4><div id="historico-execucoes"><div class="au-mini">Nenhuma execução ainda</div></div></div>' +
@@ -272,6 +273,7 @@ async function carregarAchados(execucaoId) {
   const [{ data: tr }] = await Promise.all([
     db.rpc('fn_auditoria_tratamento', { p_execucao: execucaoId }),
     carregarPropostasPendentes(),
+    carregarAcompanhamento(),
   ])
   _trat = {}
   ;(tr || []).forEach(function (t) { if (t.situacao) _trat[t.registro_id] = t })
@@ -486,6 +488,94 @@ function fecharPropostas() {
   _propVolta = null
 }
 
+// ── Acompanhamento (fn_auditoria_acompanhamento): o que exige ação nas tarefas da Auditoria ──
+let _acomp = null
+async function carregarAcompanhamento() {
+  const painel = document.getElementById('painel-acomp')
+  if (!painel) return
+  const { data, error } = await db.rpc('fn_auditoria_acompanhamento')
+  if (error || !data) { painel.hidden = true; return }
+  _acomp = data
+  const r = data.resumo || {}
+  const tarefas = data.tarefas || []
+  painel.hidden = !(tarefas.length || (data.voltaram || []).length || (data.propostas_paradas || []).length)
+  if (painel.hidden) return
+  const num = function (v, rot, cls) { return '<span class="au-ac-n' + (v && cls ? ' ' + cls : '') + '"><b>' + (v || 0) + '</b>' + rot + '</span>' }
+  // O que pede ação: atrasadas, paradas (7+ dias sem movimento) e em revisão
+  const acao = tarefas.filter(function (t) {
+    return t.aberta && (t.dias_atraso > 0 || t.status === 'em_revisao' || t.dias_sem_movimento >= 7)
+  }).slice(0, 6)
+  const motivo = function (t) {
+    if (t.dias_atraso > 0) return '<span class="au-ac-m atraso">' + plural(t.dias_atraso, 'dia', 'dias') + ' de atraso</span>'
+    if (t.status === 'em_revisao') return '<span class="au-ac-m rev">entregue, aguarda aprovação</span>'
+    return '<span class="au-ac-m parada">' + plural(t.dias_sem_movimento, 'dia', 'dias') + ' sem movimento</span>'
+  }
+  document.getElementById('acomp-corpo').innerHTML =
+    '<div class="au-ac-nums">' + num(r.em_tratamento, 'em tratamento') + num(r.atrasadas, 'atrasadas', 'atraso') +
+      num(r.paradas, 'paradas', 'parada') + num(r.voltaram, 'voltaram', 'atraso') + '</div>' +
+    (acao.length ? '<div class="au-ac-lista">' + acao.map(function (t) {
+      const cobra = t.status !== 'em_revisao'
+      return '<div class="au-ac-it">' +
+        '<a class="t" href="tarefas.html?tarefa=' + esc(t.tarefa_id) + '"><span class="mono">' + esc(t.codigo) + '</span> ' + esc(t.titulo) + '</a>' +
+        '<span class="m">' + motivo(t) + (t.responsavel ? ' · ' + esc(t.responsavel) : '') +
+          (t.achados_abertos ? ' · ' + plural(t.achados_abertos, 'achado aberto', 'achados abertos') : '') + '</span>' +
+        (cobra ? '<button type="button" class="btn btn-secondary btn-sm" onclick="abrirModal(\'' + esc(t.tarefa_id) + '\',\'cobrar\')">Cobrar</button>' : '') +
+      '</div>'
+    }).join('') + '</div>' : '<div class="au-mini">Nada atrasado nem parado.</div>') +
+    ((data.propostas_paradas || []).length ? '<div class="au-ac-nota">' + plural(data.propostas_paradas.length, 'proposta espera', 'propostas esperam') + ' o ok há mais de 3 dias.</div>' : '') +
+    '<button type="button" class="btn btn-secondary btn-sm au-ac-ia" onclick="perguntarAcompanhamento()">' + auIc('ia', 'p') + 'Pedir um resumo ao assistente</button>'
+}
+
+function perguntarAcompanhamento() {
+  toggleChat(true)
+  enviarSugestao('Como está o tratamento dos achados? O que está atrasado ou parado e quem devo cobrar?')
+}
+
+// Cobrar = comentário na tarefa, escrito e enviado pela própria pessoa (avisa no sino e por e-mail)
+function abrirCobranca(tarefaId) {
+  const t = ((_acomp && _acomp.tarefas) || []).find(function (x) { return x.tarefa_id === tarefaId })
+  if (!t) return
+  _modal = { id: tarefaId, modo: 'cobrar' }
+  const nome = (t.responsavel || '').split(' ')[0]
+  document.getElementById('au-modal-tit').textContent = 'Cobrar andamento'
+  document.getElementById('au-modal-sub').textContent = t.codigo + ' · ' + (t.titulo || '')
+  document.getElementById('au-modal-lbl').textContent = 'Comentário na tarefa (o responsável é avisado no sino e por e-mail) *'
+  const txt = document.getElementById('au-modal-txt')
+  txt.placeholder = ''
+  txt.value = (nome ? 'Olá, ' + nome + '. ' : 'Olá. ') +
+    (t.dias_atraso > 0
+      ? 'O prazo desta tarefa venceu há ' + plural(t.dias_atraso, 'dia', 'dias') + '.'
+      : 'Esta tarefa está sem movimento há ' + plural(t.dias_sem_movimento, 'dia', 'dias') + '.') +
+    ' Ela trata ' + plural(t.achados || 0, 'achado', 'achados') + ' da Auditoria. Pode registrar aqui como está o andamento' +
+    (t.dias_atraso > 0 ? ' e a nova previsão de conclusão' : '') + '? Obrigado.'
+  document.getElementById('au-modal-ok').textContent = 'Enviar comentário'
+  _modalVolta = document.activeElement
+  document.getElementById('au-modal').classList.add('aberto')
+  requestAnimationFrame(function () { txt.focus() })
+}
+
+async function enviarCobranca() {
+  const corpo = (document.getElementById('au-modal-txt').value || '').trim()
+  if (!corpo) { toast('Escreva o comentário.', 'warning'); return }
+  const btn = document.getElementById('au-modal-ok')
+  btn.disabled = true; btn.textContent = 'Enviando…'
+  const tarefaId = _modal.id
+  const { data: comentarioId, error } = await db.rpc('fn_comentar_tarefa', { p_tarefa_id: tarefaId, p_corpo: corpo })
+  btn.disabled = false; btn.textContent = 'Enviar comentário'
+  if (error) { toast('Não foi possível comentar: ' + error.message, 'error'); return }
+  try {
+    const { data: { session } } = await db.auth.getSession()
+    fetch(SUPABASE_URL + '/functions/v1/enviar-email-tarefa', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (session?.access_token || ''), 'apikey': SUPABASE_ANON_KEY },
+      body: JSON.stringify({ tarefa_id: tarefaId, evento: 'comentario', autor_id: appState.usuario?.id, comentario_id: comentarioId }),
+    }).catch(function (e) { console.warn('[cobrar] e-mail', e) })
+  } catch (e) { console.warn('[cobrar] e-mail', e) }
+  fecharModal()
+  toast('Comentário enviado na tarefa.', 'success')
+  carregarAcompanhamento()
+}
+
 // Lateral: propostas aguardando o ok (a própria pessoa; super_admin vê as de todos).
 // Roda antes de js/auditoria-assistente.js carregar: não usar as constantes de lá aqui.
 async function carregarPropostasPendentes() {
@@ -665,6 +755,7 @@ async function dispararAuditoria() {
 // ── Resolver / ignorar (motivo obrigatório nos dois) ───────────
 let _modalVolta = null
 function abrirModal(id, modo) {
+  if (modo === 'cobrar') { abrirCobranca(id); return }
   const a = _achados.find(function (x) { return x.id === id })
   if (!a) return
   _modal = { id: id, modo: modo }
@@ -692,6 +783,7 @@ function fecharModal() {
 
 async function confirmarModal() {
   if (!_modal) return
+  if (_modal.modo === 'cobrar') { enviarCobranca(); return }
   const ign = _modal.modo === 'ignorar'
   const comentario = (document.getElementById('au-modal-txt').value || '').trim()
   if (!comentario) { toast(ign ? 'Informe por que o achado será ignorado.' : 'Informe o que foi feito para resolver o achado.', 'warning'); return }

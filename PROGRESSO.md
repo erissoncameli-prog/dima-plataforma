@@ -5,6 +5,12 @@
 
 ## Estado atual — 29/11/2026
 
+- **Auditoria → Tarefas, Fase 3 (29/11).** Quadro "Acompanhamento das tarefas" na lateral da Auditoria: em tratamento, atrasadas,
+  paradas (7+ dias sem movimento), voltaram; lista do que pede ação com botão **Cobrar** (abre um comentário sugerido para a tarefa,
+  a pessoa revisa e envia; o responsável recebe sino e e-mail). Assistente (`chat-auditor` v11, deploy 22) com a ferramenta
+  `acompanhar_tratamento` e o cartão "Como está o tratamento dos achados?" (no lugar de "Remanejamentos em aprovação").
+  Migração `20261129_ia_acompanhamento` **aplicada** (testada em transação desfeita); tela conferida com dados falsos.
+
 - **Auditoria → Tarefas, Fase 2 (29/11).** Botão "Propor tarefa" em cada achado (abre o cartão numa janela; nada é criado sem o ok),
   quadro "Propostas aguardando o ok" na lateral, linha "Em tratamento na TR-… · responsável · prazo" / "Voltou a aparecer depois da
   TR-…" / "Proposta aguardando o ok" em cada achado; achado repetido numa auditoria nova já nasce ligado à tarefa aberta. Prazo em
