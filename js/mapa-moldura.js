@@ -215,7 +215,14 @@ function _wgListaMontar() {
     const v = r.parentElement.querySelector('output'); if (v) v.textContent = r.value + '%'
   })
   // arrastar para mudar a ordem
+  // arrastar a ordem só pela alça (os pontinhos): o cartão inteiro arrastável roubava o arrasto da barra de opacidade
+  ul.addEventListener('pointerdown', e => {
+    const li = e.target.closest('.wg-cam'); if (!li) return
+    li.draggable = !!e.target.closest('.wg-cam-alca')
+  })
+  ul.addEventListener('pointerup', e => { const li = e.target.closest('.wg-cam'); if (li && !_wg.arrastando) li.draggable = false })
   ul.addEventListener('dragstart', e => {
+    if (!e.target.closest || !e.target.closest('.wg-cam') || e.target.closest('input')) { e.preventDefault(); return }
     const li = e.target.closest('.wg-cam'); if (!li) return
     _wg.arrastando = li.dataset.id; li.classList.add('arrastando')
     try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', li.dataset.id) } catch (_) {}
@@ -230,6 +237,7 @@ function _wgListaMontar() {
   })
   ul.addEventListener('drop', e => { e.preventDefault() })
   ul.addEventListener('dragend', () => {
+    ul.querySelectorAll('.wg-cam[draggable="true"]').forEach(li => { li.draggable = false })
     if (!_wg.arrastando) return
     _wg.arrastando = null
     _wgDefinirOrdem([...ul.querySelectorAll('.wg-cam')].map(li => li.dataset.id))
@@ -319,7 +327,7 @@ function wgRenderAtivas() {
     const leg = on ? _wgLegendaHTML(d.legenda && (() => { try { return d.legenda() } catch (e) { return [] } })()) : ''
     const conf = WG_TEMA(d.id) || WG_PROJETO(d.id)
     const nomeGrupo = MapaCatalogo.GRUPOS[d.grupo] || ''
-    return `<li class="wg-cam${on ? '' : ' oculta'}" data-id="${esc(d.id)}" draggable="true">
+    return `<li class="wg-cam${on ? '' : ' oculta'}" data-id="${esc(d.id)}">
       <div class="wg-cam-cab">
         <span class="wg-cam-alca" title="Arraste para mudar a ordem">${wgIc('alca')}</span>
         <button type="button" class="wg-btn-ic" data-acao="olho" aria-pressed="${on}" title="${on ? 'Esconder' : 'Mostrar'} ${esc(d.nome)}" aria-label="${on ? 'Esconder' : 'Mostrar'} ${esc(d.nome)}">${wgIc(on ? 'olho' : 'olhoFechado')}</button>

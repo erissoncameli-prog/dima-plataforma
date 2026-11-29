@@ -345,6 +345,15 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     await pg.click('.wg-trilho [data-wg="ativas"]'); await pg.waitForTimeout(400)
     const at1 = await pg.evaluate(() => ({ ids: [...document.querySelectorAll('#wg-ativas .wg-cam')].map(li => li.dataset.id), leg: document.querySelectorAll('#wg-ativas .wg-cam[data-id="uc"] .wg-cam-leg li').length,
       n: document.getElementById('wg-n-ativas').textContent, legSolta: getComputedStyle(document.getElementById('cart-legenda-ctrl')).display }))
+    // a barra de opacidade corre com o mouse e não arrasta o cartão (o arrasto da ordem é só pela alça)
+    const barraOp = await pg.evaluate(() => { const r = document.querySelector('#wg-ativas .wg-cam[data-id="uc"] input[data-acao="opacidade"]').getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width } })
+    const ordemAntes = await pg.evaluate(() => [...document.querySelectorAll('#wg-ativas .wg-cam')].map(li => li.dataset.id).join())
+    const opAntes = await pg.evaluate(() => MapaCatalogo.opacidade('uc'))
+    await pg.mouse.move(barraOp.x + barraOp.w * opAntes, barraOp.y); await pg.mouse.down()
+    await pg.mouse.move(barraOp.x + barraOp.w * 0.5, barraOp.y, { steps: 5 }); await pg.mouse.move(barraOp.x + barraOp.w * 0.9, barraOp.y, { steps: 8 }); await pg.mouse.up(); await pg.waitForTimeout(300)
+    const opDepois = await pg.evaluate(() => ({ op: MapaCatalogo.opacidade('uc'), ucOp: _ucOpacity, ordem: [...document.querySelectorAll('#wg-ativas .wg-cam')].map(li => li.dataset.id).join(), arrastando: _wg.arrastando, saida: document.querySelector('#wg-ativas .wg-cam[data-id="uc"] output')?.textContent }))
+    confere(opDepois.op >= 0.8 && Math.abs(opDepois.ucOp - opDepois.op) < 0.01 && opDepois.ordem === ordemAntes && !opDepois.arrastando,
+      `camadas ativas: a barra de opacidade corre com o mouse (${Math.round(opAntes * 100)}% → ${opDepois.saida}) sem mover o cartão`)
     const subir = (await pg.evaluate(() => { const ids = [...document.querySelectorAll('#wg-ativas .wg-cam')].map(li => li.dataset.id); return ids.indexOf('pa') > ids.indexOf('uc') ? 'pa' : 'uc' }))
     const outra = subir === 'pa' ? 'uc' : 'pa'
     while (await pg.evaluate(([a, b]) => { const ids = [...document.querySelectorAll('#wg-ativas .wg-cam')].map(li => li.dataset.id); return ids.indexOf(a) > ids.indexOf(b) }, [subir, outra])) {
