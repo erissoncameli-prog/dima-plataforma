@@ -9,6 +9,8 @@
 body.dgm :is(.main-content, .vg-ov) {
   /* estágios do dinheiro: uma rampa só (livre → comprometido → a pagar → pago) */
   --vg-pago: #1D5A3C; --vg-apagar: #3E9468; --vg-comp: #9FD0B4; --vg-livre: #E3E8E5; --vg-exc: #B42318;
+  /* dólar oficial (PTAX): azul neutro para a alta, cinza para a queda — direção, não "bom/ruim" */
+  --vg-dolar: #2A6FB8; --vg-dolar-baixa: #8C9A92;
   /* resultados R1, R2, R3 (categórico validado para daltonismo) e demais */
   --vg-r1: #1BAF7A; --vg-r2: #2A78D6; --vg-r3: #EB6834; --vg-r4: #8A6D00; --vg-rx: #56655C;
   /* fases do TDR — mesmos valores de css/tdrs.css */
@@ -26,6 +28,7 @@ body.dgm :is(.main-content, .vg-ov) {
 }
 html[data-tema="escuro"] body.dgm :is(.main-content, .vg-ov) {
   --vg-pago: #6FD3A0; --vg-apagar: #3E9E6E; --vg-comp: #245C42; --vg-livre: rgba(255, 255, 255, .08); --vg-exc: #F07A6E;
+  --vg-dolar: #7FAEF5; --vg-dolar-baixa: #6E7D74;
   --vg-r1: #199E70; --vg-r2: #3987E5; --vg-r3: #D95926; --vg-r4: #C9A227; --vg-rx: #A3B2A9;
   --vg-f-rascunho: #A3B2A9; --vg-f-submetido: #7FAEF5; --vg-f-pendente: #F2B54A; --vg-f-avaliacao: #5EC8BC;
   --vg-f-unesco: #A5B0F7; --vg-f-aprovado: #4CC389; --vg-f-licitacao: #5CC6DE; --vg-f-contratado: #B79BF7;
@@ -392,3 +395,17 @@ body.dgm .vg-ed-ac { display: flex; flex-wrap: wrap; align-items: center; gap: 8
   body.dgm .vg-ed-mais { justify-self: end; }
 }
 body.dgm .vg-ed-ac .vg-btn { text-decoration: none; }
+
+/* Dólar oficial (PTAX) — guia Execução financeira (vgDolar em pages/dashboard.html) */
+body.dgm .vg-dolar { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 24px; flex-wrap: wrap; margin: 10px 0 4px; }
+body.dgm .vg-dolar-v { font-size: 26px; font-weight: 600; color: var(--txt); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+body.dgm .vg-dolar-v span { font-size: 13px; font-weight: 400; color: var(--txt-2); margin-left: 8px; letter-spacing: 0; }
+body.dgm .vg-dolar-mv { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--txt); margin-top: 2px; }
+body.dgm .vg-dolar-mv .vg-ic { width: 16px; height: 16px; stroke: var(--vg-dolar); }
+body.dgm .vg-dolar-aviso { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--alerta); margin-top: 6px; }
+body.dgm .vg-dolar-aviso .vg-ic { width: 14px; height: 14px; stroke: currentColor; }
+body.dgm .vg-dolar-n { display: flex; gap: 20px; margin: 0; }
+body.dgm .vg-dolar-n dt { font-size: 12px; color: var(--txt-2); }
+body.dgm .vg-dolar-n dd { margin: 2px 0 0; font-size: 14px; color: var(--txt); font-variant-numeric: tabular-nums; }
+body.dgm .vg-dolar-var-t { font-size: 12px; color: var(--txt-2); margin: 10px 0 2px; }
+@media (max-width: 560px) { body.dgm .vg-dolar-n { gap: 14px; } body.dgm .vg-dolar-v { font-size: 22px; } }
