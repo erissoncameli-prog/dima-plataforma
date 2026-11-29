@@ -101,7 +101,9 @@ async function w3dAbrir() {
     style: {
       version: 8,
       sources: {
-        sat: { type: 'raster', tiles: [W3D_SAT], tileSize: 256, maxzoom: 19, attribution: 'Esri World Imagery' },
+        // nível 17 no máximo: acima disso a Esri não tem imagem na maior parte do Acre e devolve quadros
+        // cinza ("Map data not yet available"); com o 3D inclinado, a parte perto da câmera pedia esses níveis
+        sat: { type: 'raster', tiles: [W3D_SAT], tileSize: 256, maxzoom: 17, attribution: 'Esri World Imagery' },
         dem: { type: 'raster-dem', tiles: [W3D_DEM], tileSize: 256, maxzoom: 15, encoding: 'terrarium', attribution: 'Terrain Tiles: Mapzen, AWS Open Data' },
         demSombra: { type: 'raster-dem', tiles: [W3D_DEM], tileSize: 256, maxzoom: 15, encoding: 'terrarium' },
       },

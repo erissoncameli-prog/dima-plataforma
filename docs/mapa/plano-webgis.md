@@ -76,7 +76,7 @@ Cada etapa termina com `tests/mapa/conferir.js` passando, o guia "Mapa" do Apren
 - **Analisar área** (decisão do dono 28/11: entra, sem guardar): desenho, arquivo ou feição; faixa de 500 m a 10 km; UC, TI,
   assentamentos, municípios, ZEE II e III, PRODES por ano, alertas e focos, embargos e ASV, CAR; relatório A4.
 - Criação de desenho pela função `fn_mapa_geometria_criar` (migração `20261129_mapa_geometria_criar`, registra `criar` no histórico).
-  **A aplicar no Supabase** (sem DELETE/DROP: vai pelo `apply_migration`); teste em `supabase/tests/mapa/10_geometria_criar.sql`.
+  **Aplicada no Supabase em 29/11/2026**; teste `supabase/tests/mapa/10_geometria_criar.sql` (9 passos ok, em transação desfeita).
 
 ## Bibliotecas
 

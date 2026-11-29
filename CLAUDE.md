@@ -1692,6 +1692,7 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   AWS Open Data, aberto, CORS liberado), imagem Esri e sombreamento; exagero 1×–6× (o Acre é plano); altitude no cursor =
   `queryTerrainElevation ÷ exagero`. Camadas desenhadas ligadas vão com a cor da 1ª linha da legenda (Acre e municípios só contorno).
   O CSS da MapLibre põe `.maplibregl-map` relativo: a regra `#w3d .maplibregl-map` absoluta mantém o tamanho. Zoom MapLibre = Leaflet − 1.
+  Imagem Esri com `maxzoom: 17`: acima disso a Esri devolve quadros cinza ("Map data not yet available") na maior parte do Acre.
 - **Senha do mapa no servidor** (migração `20261128_mapa_etapa1_a` + `_b_sql_editor`): `_confirmarComSenha(desc, cb, acao)` chama a
   Edge Function **`mapa-confirmar`** (bloqueio `fn_rem_senha_bloqueada_ate`), que emite confirmação de uso único (5 min,
   `mapa_confirmacoes`); a gravação é por RPC que a consome e grava `mapa_pontos_log` pelo banco (`fn_mapa_log`):

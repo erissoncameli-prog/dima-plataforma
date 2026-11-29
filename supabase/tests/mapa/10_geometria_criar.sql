@@ -21,14 +21,13 @@ insert into zz_teste_mapa select 1, not has_function_privilege('anon', 'public.f
 set local role authenticated;
 do $$ declare e uuid; begin select editor into e from zz_teste_mapa_ids; perform set_config('request.jwt.claims', json_build_object('sub', e, 'role', 'authenticated')::text, true); end $$;
 
--- 2. editor cria a área (3 vértices) e o registro sai em mapa_pontos_log
-do $$ declare c uuid; n int; lg int; begin
+-- 2. editor cria a área (3 vértices); o registro em mapa_pontos_log é conferido no passo 9 (só super_admin lê a tabela)
+do $$ declare c uuid; n int; begin
   select c1 into c from zz_teste_mapa_ids;
   perform fn_mapa_geometria_criar(c, 'poligono', '{"nome_local":"ZZ teste área","apa":"Igarapé São Francisco","tipo_atividade":"Teste"}',
     '[{"lat":-9.95,"lng":-67.80},{"lat":-9.95,"lng":-67.79},{"lat":-9.96,"lng":-67.795}]', null, '[]');
   select count(*) into n from produto_pontos_mapa where geometry_group = 'ZZ teste área' and geometry_type = 'poligono';
-  select count(*) into lg from mapa_pontos_log where acao = 'criar' and geometry_group = 'ZZ teste área' and usuario_id = auth.uid();
-  insert into zz_teste_mapa values (2, n = 3 and lg = 1, 'vértices ' || n || ', registros ' || lg);
+  insert into zz_teste_mapa values (2, n = 3, 'vértices ' || n);
 exception when others then insert into zz_teste_mapa values (2, false, sqlerrm); end $$;
 
 -- 3. a mesma confirmação não vale duas vezes
@@ -84,3 +83,9 @@ do $$ declare t uuid; c uuid; begin
   insert into zz_teste_mapa values (8, false, 'passou');
 exception when others then insert into zz_teste_mapa values (8, sqlerrm like 'MAPA_SEM_PERMISSAO%', sqlerrm); end $$;
 reset role;
+
+-- 9. o banco registrou as duas criações (área e trilha) em nome do editor
+insert into zz_teste_mapa
+  select 9, count(*) = 2 and bool_and(l.usuario_id = i.editor), 'registros criar: ' || count(*)
+    from mapa_pontos_log l, zz_teste_mapa_ids i
+   where l.acao = 'criar' and l.geometry_group in ('ZZ teste área', 'ZZ teste trilha');

@@ -5,6 +5,8 @@
 
 ## Estado atual — 28/11/2026
 
+- **Mapa (29/11, depois):** migração `20261129_mapa_geometria_criar` **aplicada** no Supabase (teste de 9 passos em transação desfeita:
+  todos ok; nada ficou no banco). 3D cinza corrigido: a imagem Esri fica no nível 17 (acima disso a Esri devolve quadros cinza).
 - **Produtos — leitura da entrega contra o contrato e o TDR (29/11):** (1) **ficha do produto** (o que deve conter: itens, formato,
   assinatura, anexos) que a IA propõe do TDR + contrato e o responsável confirma; (2) **triagem no envio**, no navegador (produto errado,
   protocolo de e-mail, sem assinatura, escaneado, parecido/igual a outro produto, anexo da ficha faltando; bloqueia só vazio/ilegível/repetido,
@@ -24,7 +26,7 @@
   nova (coordenação, salvar com senha) e **Analisar área** (desenho, arquivo ou feição + faixa; UC, TI, PA, municípios, ZEE II/III, PRODES,
   alertas, focos, embargos, ASV, CAR; relatório A4; nada guardado — dono aprovou em 28/11). Guia v5 e Manual. Plano A–D concluído.
   **Falta:** testar com login real (salvar desenho novo, análise com SIGUC/SICAR de verdade); etapa E só se houver lentidão.
-  **A aplicar no banco:** `supabase/migrations/20261129_mapa_geometria_criar.sql` (função `fn_mapa_geometria_criar`, registra a
+  **Aplicada em 29/11:** `supabase/migrations/20261129_mapa_geometria_criar.sql` (função `fn_mapa_geometria_criar`, registra a
   criação de desenho no histórico; a tela já chama e, sem ela, usa a inclusão direta) e rodar `supabase/tests/mapa/10_geometria_criar.sql`
   em transação desfeita (`begin; <migração>; <teste>; select * from zz_teste_mapa order by passo; rollback;`).
 - **Mapa → WebGIS, etapa C (28/11): dados.** Painel "Neste ponto" à direita (todas as camadas no ponto clicado, com PRODES/IBGE pelo
