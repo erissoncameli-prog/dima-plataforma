@@ -76,11 +76,28 @@ sem corresponder ao que foi contratado.* Mostrar o caminho como uma esteira com 
 - Identidade nova: **ícone da marca da plataforma** (`assets/marca/icone.svg`), menu de vidro (cor Petróleo, 6 cores à escolha).
 - Relatórios A4: os 55 conferidos e padronizados.
 
+**3.4 Painel público dedicado e API de dados abertos — cena própria (~10–12 s), antes de Segurança/LGPD.**
+Mensagem: *a plataforma pode ser ligada a um painel público dedicado e a outras plataformas pela API, sem expor dado pessoal.*
+- **Painel público dedicado** (site do projeto, `site-publico/`): página inicial com os números do projeto, mapa, resultados,
+  transparência financeira agregada, **Linha do Tempo** (só produtos aprovados com texto publicado pelo responsável) e **Galeria de
+  Produtos** (só arquivos aprovados e liberados um a um no Acervo, lidos no próprio site, sem download). O site lê apenas funções
+  públicas próprias, nunca as tabelas: nada de nome, CPF, valor de contrato ou nota técnica.
+- **API de dados abertos** (`api-dados`, ver `docs/api/README.md`): somente leitura e **só números agregados** (resumo, atividades e
+  Matriz de Resultados), em JSON ou CSV, para painéis de BI e outras plataformas. A chave é pedida por e-mail, aprovada com senha
+  pelo super admin e **nunca vai por e-mail** (link de retirada de uso único); tem validade e pode ser revogada; cada acesso fica
+  registrado.
+- Visual sugerido: a plataforma no centro, com uma linha de luz levando os dados ao site público (home e Galeria) e a um painel
+  externo; um trecho animado de `GET /v1/resumo` → JSON com números (fictícios) digitando na tela.
+- Narração sugerida (Dora, ajuste ao tempo): "E a transparência vai além da plataforma: ela alimenta um painel público dedicado e
+  entrega dados abertos por API — só números, nunca dado pessoal."
+- **Autoria**: o site público é obra de outro autor. Mostre as telas dele sem crédito de autoria sobre elas; o crédito da plataforma
+  continua só no fecho.
+
 ## 4. Roteiro e duração
 
 - Horizontal 1920×1080 e vertical 1080×1920 completos, alvo **2:00 a 2:20**. Para caber, condense cenas da v1 (ex.: juntar Matriz e
   Mapa; encurtar Remanejamento, Patrimônio e Relatórios); não corte Segurança/LGPD nem o fecho com logos e crédito.
-- **Corte de 30 s vertical** novo: pergunta → produtos (as travas) → tarefas por e-mail → fecho.
+- **Corte de 30 s vertical** novo: pergunta → produtos (as travas) → tarefas por e-mail → painel público e API (uma frase) → fecho.
 - Mesmas vozes (Dora narra; Alex faz a pergunta, o gancho, a segurança e o fecho), mesmo tratamento de voz, legenda palavra a palavra.
 
 ## 5. Telas novas a capturar (dados fictícios)
@@ -88,7 +105,9 @@ sem corresponder ao que foi contratado.* Mostrar o caminho como uma esteira com 
 Produtos: janela da ficha do produto, avisos da triagem ao anexar, quadro "Leitura da entrega" com itens e trechos, janela da
 conferência da coordenação. Tarefas: tarefa com comentário vindo de e-mail e anexo, subtarefa de fornecedor, aba Presenças, QR em
 tela cheia e `pages/presenca.html` (celular). TDR: aba Documento com revisões e propostas. Auditoria: cartão de proposta de tarefa no
-chat. Mapa: 3D, Monitoramento, Analisar área. Visão Geral nova e um ou dois números do topo com mini gráfico. Além disso, recapture as
+chat. Mapa: 3D, Monitoramento, Analisar área. Visão Geral nova e um ou dois números do topo com mini gráfico. Site público:
+`site-publico/index.html` (inclui a seção "Dados abertos"), `produtos.html` (Galeria) e `linha-do-tempo.html` — o `capturar.js` já troca
+o supabase-js da pasta `vendor` pelo banco em memória (RPCs `fn_publico_*`). Integrações (API) em `pages/integracoes.html`. Além disso, recapture as
 telas da v1 (o visual mudou).
 
 O banco em memória (`video/captura/stub.js`) registra cada tabela/RPC sem dado ("faltou: …"): acrescente dados fictícios em
