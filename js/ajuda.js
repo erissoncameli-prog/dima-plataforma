@@ -1068,6 +1068,11 @@ Object.assign(AJUDA, {
         '"Analisar" mostra o que há dentro: Unidades de Conservação, Terras Indígenas, assentamentos, municípios, ZEE Fase II e Fase III, desmatamento do PRODES por ano, alertas DETER dos últimos 90 dias, focos de calor (7 dias e por ano), embargos, autorizações de supressão (ASV) e imóveis do CAR, com hectares e porcentagem da área.',
         '"Relatório (A4)" faz a folha com o mapa (satélite, grade UTM, escala) e as tabelas. A análise é orientativa (cruza desenhos de escalas diferentes) e não fica guardada em lugar nenhum.',
       ]},
+      { titulo: 'Relevo em 3D', itens: [
+        'O botão "3D", no alto (ou "Relevo em 3D" em Ferramentas), abre o lugar que está na tela com o terreno em três dimensões e a imagem de satélite por cima. As camadas ligadas (UCs, assentamentos, área analisada, pontos do projeto) vão junto.',
+        'Arraste para mover; com o botão direito (ou segurando Ctrl) arraste para inclinar e girar; a rodinha aproxima. Os botões no canto direito também giram e voltam o norte para cima.',
+        'O Acre é quase todo plano: use "Exagero do relevo" (1× a 6×) para o terreno aparecer. Passe o mouse para ver a altitude, que é orientativa (cerca de 30 m de resolução). "Voltar ao mapa" (ou Esc) retorna ao mapa normal no mesmo lugar.',
+      ]},
       { titulo: 'Desenhar no mapa (coordenação)', itens: [
         'Em Projeto, "Desenhar área" e "Desenhar trilha" criam um desenho novo: clique nos vértices; a área fecha no primeiro ponto e a trilha termina com duplo clique. O desenho encaixa nos desenhos vizinhos. Depois preencha os dados e salve (pede a senha).',
         'Para mudar uma área ou trilha que já existe, abra "Editar polígono/trilha", vá em "Vértices e medidas" e clique em "Editar no mapa": arraste os vértices, clique no meio de um lado para criar um vértice e clique com o botão direito num vértice para apagar. "Concluir" volta para a janela; confira e salve (pede a senha).',

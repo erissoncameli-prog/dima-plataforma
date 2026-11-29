@@ -5,6 +5,9 @@
 
 ## Estado atual — 28/11/2026
 
+- **Mapa: relevo em 3D (29/11).** Botão "3D" abre o enquadramento numa visão 3D à parte (MapLibre GL 5.6.0, terreno Terrain Tiles da AWS,
+  imagem Esri, sombreamento, exagero 1×–6×, altitude no cursor, camadas ligadas por cima, "Voltar ao mapa" no mesmo lugar). Conferido na
+  Serra do Divisor. Manual atualizado. **Falta:** olhar com login real.
 - **Mapa → WebGIS, etapa D (28/11): desenho e análise.** "Editar no mapa" das áreas/trilhas (Geoman, com encaixe), "Desenhar área/trilha"
   nova (coordenação, salvar com senha) e **Analisar área** (desenho, arquivo ou feição + faixa; UC, TI, PA, municípios, ZEE II/III, PRODES,
   alertas, focos, embargos, ASV, CAR; relatório A4; nada guardado — dono aprovou em 28/11). Guia v5 e Manual. Plano A–D concluído.

@@ -1657,6 +1657,11 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   assentamentos, municípios (arquivos de `data/`), ZEE II (`_zeeCarregar`) e III (`zim*`), PRODES (`_fetchProdesCAR`), SIGUC (`_crSiguc`,
   `/v1/alertas` 90 d, `/v1/focos` 7 d) e CAR (`carBuscarSICAR` por BBOX, até 3.000 km²). Nada é gravado (decisão do dono: entra, mas sem
   guardar projeto como no SIGUC). Relatório A4 `wanRelatorio` (FolhaA4 + Carta.mapa).
+- **Relevo em 3D (etapa E, 29/11/2026)**: `js/mapa-3d.js` (`w3d*`, botão `#btn-3d` e Ferramentas). Janela `#w3d` sobre a área do mapa (o 2D
+  fica intacto por baixo) com MapLibre GL JS 5.6.0 (versão de script comum, jsDelivr, 1º uso; NOTICE), terreno Terrain Tiles (terrarium,
+  AWS Open Data, aberto, CORS liberado), imagem Esri e sombreamento; exagero 1×–6× (o Acre é plano); altitude no cursor =
+  `queryTerrainElevation ÷ exagero`. Camadas desenhadas ligadas vão com a cor da 1ª linha da legenda (Acre e municípios só contorno).
+  O CSS da MapLibre põe `.maplibregl-map` relativo: a regra `#w3d .maplibregl-map` absoluta mantém o tamanho. Zoom MapLibre = Leaflet − 1.
 - **Senha do mapa no servidor** (migração `20261128_mapa_etapa1_a` + `_b_sql_editor`): `_confirmarComSenha(desc, cb, acao)` chama a
   Edge Function **`mapa-confirmar`** (bloqueio `fn_rem_senha_bloqueada_ate`), que emite confirmação de uso único (5 min,
   `mapa_confirmacoes`); a gravação é por RPC que a consome e grava `mapa_pontos_log` pelo banco (`fn_mapa_log`):

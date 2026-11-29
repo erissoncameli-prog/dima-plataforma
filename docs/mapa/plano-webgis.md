@@ -28,7 +28,7 @@ Celular: painel de baixo com abas Camadas · Detalhes · Tabela · Ferramentas.
 | B | Nova tela (trilho, catálogo, camadas ativas, status, busca, fundo; celular) | **feita 28/11/2026** |
 | C | Painel de detalhes único ao clicar (com GetFeatureInfo), tabela de atributos (Tabulator), seleção por área, exportar GeoJSON/KML/CSV, link da vista e vistas salvas | **feita 28/11/2026** |
 | D | Desenhar/editar geometria do projeto no mapa (Leaflet-Geoman Free), Analisar área, entorno (buffer) | **feita 28/11/2026** |
-| E | Camadas pesadas em PMTiles/FlatGeobuf, mapa de calor, visão 3D à parte | se fizer falta |
+| E | Camadas pesadas em PMTiles/FlatGeobuf, mapa de calor, visão 3D à parte | **visão 3D feita 29/11/2026** (MapLibre + Terrain Tiles); o resto, se fizer falta |
 
 Cada etapa termina com `tests/mapa/conferir.js` passando, o guia "Mapa" do Aprender refeito e o Manual atualizado.
 

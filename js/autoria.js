@@ -64,7 +64,7 @@
   // Mesma lista do arquivo NOTICE — biblioteca nova entra nos dois
   const TERCEIROS = [
     ['Supabase JS', 'MIT'], ['Chart.js', 'MIT'], ['Leaflet', 'BSD-2-Clause'], ['Leaflet.markercluster', 'MIT'],
-    ['Turf.js', 'MIT'], ['Tabulator', 'MIT'], ['Leaflet-Geoman', 'MIT'], ['shpjs', 'MIT'], ['ExcelJS', 'MIT'], ['SheetJS (xlsx)', 'Apache-2.0'],
+    ['Turf.js', 'MIT'], ['Tabulator', 'MIT'], ['Leaflet-Geoman', 'MIT'], ['MapLibre GL JS', 'BSD-3-Clause'], ['shpjs', 'MIT'], ['ExcelJS', 'MIT'], ['SheetJS (xlsx)', 'Apache-2.0'],
     ['PptxGenJS', 'MIT'], ['jsPDF', 'MIT'], ['html2canvas', 'MIT'], ['JSZip', 'MIT'], ['Mammoth', 'BSD-2-Clause'],
     ['Quill', 'BSD-3-Clause'], ['PDF.js', 'Apache-2.0'], ['Transformers.js', 'Apache-2.0'], ['qrcode-generator', 'MIT'], ['jsQR', 'Apache-2.0'],
     ['proj4js', 'MIT'], ['@tmcw/togeojson', 'BSD-2-Clause'],

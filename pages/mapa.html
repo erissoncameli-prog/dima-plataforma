@@ -68,6 +68,7 @@
 <script src="../js/mapa-vista.js"></script>
 <script src="../js/mapa-desenho.js"></script>
 <script src="../js/mapa-analise.js"></script>
+<script src="../js/mapa-3d.js"></script>
 <script src="../js/mapa-car-relatorio.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
@@ -379,6 +380,7 @@ const MP_IC = {
   poligono: '<path d="M12 3 21 9l-3.5 11h-11L3 9z"/>',
   comparar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M8 10l-2 2 2 2M16 10l2 2-2 2"/>',
   relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  montanha: '<path d="m3 20 6-10 4 6 3-4 5 8z"/><path d="m8.2 11.4 1.8 1.6 1.3-1.2"/>',
   tabela: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   busca: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
@@ -607,6 +609,7 @@ function _mpHtmlTopoMapa({ ehAdmin, ehEditor, tiposHtml }){
           <ul class="wg-busca-res" id="wg-busca-res" role="listbox" aria-label="Resultados da busca" hidden></ul>
         </div>
         <div class="wg-acoes" role="toolbar" aria-label="Ações do mapa">
+          <button type="button" id="btn-3d" onclick="w3dAbrir()" title="Ver o relevo em 3D (terreno com a imagem de satélite)">${mpIc('montanha')}<span>3D</span></button>
           <button type="button" id="btn-link-vista" onclick="wvCopiarLink()" title="Copiar o link desta vista (enquadramento e camadas ligadas)">${mpIc('link')}<span>Copiar link</span></button>
           <button type="button" id="btn-imprimir-mapa" onclick="mapaImprimirAbrir()" title="Imprimir o mapa da tela numa folha A4 com legenda, grade, escala e norte">${mpIc('impressora')}<span>Imprimir</span></button>
           <button type="button" onclick="abrirRelatorioAmbiental()" title="Relatório analítico ambiental da área">${mpIc('grafico')}<span>Relatório</span></button>
@@ -646,6 +649,7 @@ function _mpHtmlFerramentas({ ehAdmin, ehEditor, tiposHtml }){
               <h3>Imagens no tempo</h3>
               ${f("wgFerramenta('comparar')", 'comparar', 'Comparar imagens', 'Cortina entre duas datas ou fontes')}
               ${f("wgFerramenta('tempo')", 'relogio', 'Linha do tempo', 'Desmatamento e focos ano a ano')}
+              ${f('w3dAbrir()', 'montanha', 'Relevo em 3D', 'Terreno inclinável com a imagem de satélite')}
             </div>
             <div class="wg-ferr-grupo">
               <h3>Dados</h3>

@@ -32,6 +32,7 @@ Leaflet 1.9.4 ........................ BSD-2-Clause Vladimir Agafonkin, CloudMad
 Leaflet.markercluster 1.5.3 .......... MIT          Dave Leaver
 Tabulator 6.3.1 ...................... MIT          Oli Folkerd
 Leaflet-Geoman Free 2.17.0 ........... MIT          Geoman.io, Sumit Kumar e colaboradores
+MapLibre GL JS 5.6.0 ................. BSD-3-Clause MapLibre contributors
 Turf.js 6.5.0 ........................ MIT          Morgan Herlocker e colaboradores
 shpjs 4.0.4 .......................... MIT          Calvin Metcalf
 SheetJS (xlsx) 0.18.5 ................ Apache-2.0   SheetJS LLC

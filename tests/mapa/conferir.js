@@ -508,6 +508,23 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     await pg.screenshot({ path: path.join(SAIDA, 'analise.png') })
     confere(/1 km/.test(aArea) && an.r.km === 1 && an.r.ha > 1500 && an.r.mun.includes('Rio Branco') && an.r.uc >= 1 && an.r.zee2 >= 1 && an.r.prodes > 0 && /Nada desta análise fica guardado/.test(an.txt),
       `analisar área: ${Math.round(an.r.ha)} ha com a faixa; UCs ${an.r.uc}, municípios ${an.r.mun}, ZEE II ${JSON.stringify(an.r.zee2)}, ZEE III ${JSON.stringify(an.r.zee3)}, PRODES ${an.r.prodes?.toFixed?.(1)} ha, CAR ${JSON.stringify(an.r.car)}`)
+    // ── Etapa E: relevo em 3D (MapLibre + Terrain Tiles de verdade; a imagem da Esri vem em branco no teste)
+    await pg.evaluate(() => { wgFechar(); mapaL.setView([-7.43, -73.66], 12, { animate: false }) })
+    await pg.click('#btn-3d')
+    await pg.waitForFunction(() => _w3d.mapa && _w3d.mapa.loaded() && _w3d.mapa.queryTerrainElevation(_w3d.mapa.getCenter()) != null, null, { timeout: 60000 }).catch(() => {})
+    await pg.waitForTimeout(1500)
+    const t3d = await pg.evaluate(() => { const m = _w3d.mapa, cv = document.querySelector('#w3d-mapa canvas').getBoundingClientRect(), cont = document.getElementById('wg').getBoundingClientRect()
+      return { pitch: m.getPitch(), ex: m.getTerrain() && m.getTerrain().exaggeration, alt: m.queryTerrainElevation(m.getCenter()) / m.getTerrain().exaggeration,
+        cobre: Math.abs(cv.width - cont.width) < 2 && Math.abs(cv.height - cont.height) < 2, trilho: getComputedStyle(document.querySelector('.wg-trilho')).visibility,
+        camadas: m.getStyle().layers.filter(l => l.metadata && l.metadata.w3d).length } })
+    await pg.screenshot({ path: path.join(SAIDA, 'relevo-3d.png') })
+    await pg.fill('#w3d-exagero', '4'); await pg.dispatchEvent('#w3d-exagero', 'input'); await pg.waitForTimeout(300)
+    const ex2 = await pg.evaluate(() => _w3d.mapa.getTerrain().exaggeration)
+    await pg.click('#w3d-fechar'); await pg.waitForTimeout(300)
+    const volta = await pg.evaluate(() => ({ fechado: document.getElementById('w3d').hidden, trilho: getComputedStyle(document.querySelector('.wg-trilho')).visibility, lat: mapaL.getCenter().lat }))
+    confere(t3d.pitch === 60 && t3d.ex === 2 && t3d.alt > 150 && t3d.alt < 900 && t3d.cobre && t3d.trilho === 'hidden' && t3d.camadas >= 1,
+      `relevo 3D: terreno inclinado sobre a área do mapa, altitude ${Math.round(t3d.alt)} m na Serra do Divisor, ${t3d.camadas} camada(s) do mapa por cima`)
+    confere(ex2 === 4 && volta.fechado && volta.trilho === 'visible' && Math.abs(volta.lat + 7.43) < 0.05, `relevo 3D: exagero ajustável (${ex2}×) e "Voltar ao mapa" devolve o 2D no mesmo lugar`)
     // Celular: trilho embaixo, gaveta como folha de baixo
     await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(500)
     await pg.evaluate(() => wgAbrir('catalogo')); await pg.waitForTimeout(300)
