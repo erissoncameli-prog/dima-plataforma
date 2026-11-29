@@ -5,6 +5,17 @@
 
 ## Estado atual — 28/11/2026
 
+- **Assistente da Auditoria (27–28/11).** `chat-auditor` v9 no ar (deploy 20): só super_admin/coordenação (antes a chave
+  pública abria contratos com CPF/CNPJ); ferramentas só de leitura pelo login da pessoa (achados, saldo, extrato, contratos, TDRs,
+  execução direta, remanejamentos, produtos, viagens, tarefas, pessoas com nome aproximado); conversas gravadas (`ia_conversas`/
+  `ia_mensagens`, retenção 1 ano, TRAT-009), limite 30/h e 150/dia, quadro "Consumo do assistente" (custo estimado), painel novo
+  estilo Gemini com streaming, tabelas, links e avaliação (`js/auditoria-assistente.js`). **Auditoria → Tarefas, Fase 1:** o
+  assistente só PROPÕE (cartão no chat); a tarefa nasce só por `fn_ia_proposta_aprovar` com a sessão de quem pediu, ligada à
+  atividade e ao TDR, uma subtarefa por achado; concluir a tarefa resolve os achados. Migrações `20261128_ia_*` **aplicadas**;
+  testado em produção pelo dono (28/11). Os testes consumiram TR-092 e TR-093. **Próximo:** Fase 2 (botão "Propor tarefa" em
+  cada achado, quadro de propostas pendentes, "Em tratamento: TR-…" na lista, achado que volta a aparecer) e Fase 3 (assistente
+  acompanha o tratamento).
+
 - **Viagens: prestação de contas por viajante e bloqueio no banco (29/11).** Num protocolo com vários viajantes, cada um fica em
   dia sozinho (relatório + cartões de embarque se houve passagem comprada; comprovante de devolução das diárias enviado, se não
   viajou). Bloqueia novas viagens com 1 protocolo a mais de 15 dias de atraso depois do prazo (retorno + 5) ou com 2 protocolos em
