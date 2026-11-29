@@ -17,10 +17,14 @@
   (`tests/produtos-conferencia/conferir.js`). Protótipo aprovado: artifact "Conferência do produto".
   **Sugestão por IA no ar (28/11):** Edge Function `sugerir-conferencia` v1 (Claude Opus 5.5) lê os arquivos da entrega e sugere
   indicadores/valores ou marcador + pessoas por sexo (nunca pelo nome); "Usar a sugestão" preenche, a conferente decide; ROPA TRAT-013.
-  Testada só com resposta simulada e recusa sem login (401). **Falta:** (1) teste com login real (aprovar um produto, Luciana e Larisse
-  conferirem e pedirem a sugestão; olhar os logs da `sugerir-conferencia` na primeira chamada); (2) escolher as reservas em "Quem confere";
-  (3) relatórios de gênero e regras do Auditor (pago sem conferência, conferência parada); (4) recorte de jovens nos indicadores que pedem
-  (decisão do dono); (5) PDF escaneado não é lido pela IA (só texto).
+  Testada só com resposta simulada e recusa sem login (401).
+  **Relatórios e Auditor no ar (28/11):** G1 Gênero nos produtos, G2 Pessoas por sexo nos indicadores (grupo Matriz), G3 Conferência da
+  coordenação (`fn_rel_conferencias`); `auditor-ia` v26 com o agente 11 (`fn_auditoria_conferencia`). Hoje o Auditor acha 3: sem reserva
+  para Matriz e para gênero (baixo) e 97 aprovadas sem as duas conferências (info). Testes no banco (transação desfeita) e folha A4 em retrato
+  e paisagem (`tests/relatorios/rodar.js --semente sementes/conferencia.js --ids G1,G2,G3`; nesta máquina o `python3` não existe — subir um
+  servidor de arquivos em Node e passar `--porta`). **Falta:** (1) teste com login real (aprovar um produto, Luciana e Larisse conferirem e
+  pedirem a sugestão; olhar os logs da `sugerir-conferencia` na primeira chamada; rodar a auditoria); (2) escolher as reservas em
+  "Quem confere"; (3) recorte de jovens nos indicadores que pedem (decisão do dono); (4) PDF escaneado não é lido pela IA (só texto).
 
 - **TDRs — cartão redesenhado (29/11):** linha do tempo com a data de cada fase (de `tdr_acoes`), valores numa faixa sem caixas e
   contrato em uma linha compacta com barra fina. Só tela (`pages/tdrs.html`, `css/tdrs.css`), nada no banco. Conferido com banco falso

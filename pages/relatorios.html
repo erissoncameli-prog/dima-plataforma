@@ -197,6 +197,12 @@ const RELATORIOS = [
   { id:'P5', tema:'produtos', titulo:'Auditoria de Documentação de Entregas',
     desc:'Visão tabular de todas as entregas com rastreabilidade completa: quem carregou, aprovou, data de pagamento e links para documentos.',
     filtros:['atividade','fornecedor','situacao_entrega','situacao_produto','tem_nota_tecnica','tem_despacho','periodo'], paisagem:true },
+  { id:'G1', paisagem:true, tema:'produtos', temas:['produtos','matriz'], titulo:'Gênero nos produtos',
+    desc:'Marcador de gênero de cada produto conferido (0 a 3), distribuição pelo marcador e pessoas alcançadas por sexo, com a justificativa da conferente.',
+    filtros:['atividade','resultado','periodo','marcador_genero'] },
+  { id:'G3', paisagem:true, tema:'produtos', titulo:'Conferência da coordenação',
+    desc:'Produtos em conferência (há quantos dias, o que falta), conferências por pessoa, uso da sugestão da IA e aprovadas que ainda não têm Matriz e gênero conferidos.',
+    filtros:['atividade','periodo'] },
   // ── TDRs ──────────────────────────────────────────────────
   { id:'T1', tema:'tdrs', titulo:'Pipeline de TDRs',
     desc:'Quantidade e valor por status — visualização de gargalos no fluxo.',
@@ -278,6 +284,9 @@ const RELATORIOS = [
   { id:'M4', paisagem:true, tema:'matriz', titulo:'Indicadores abaixo da meta',
     desc:'Todos os indicadores com meta numérica que ainda não a atingiram, do mais distante ao mais próximo.',
     filtros:['resultado'] },
+  { id:'G2', paisagem:true, tema:'matriz', temas:['matriz','produtos'], titulo:'Pessoas por sexo nos indicadores',
+    desc:'Para cada indicador da Matriz que conta pessoas: meta, confirmado, quantas são mulheres, homens, outro e não informado, e quanto ainda não tem contagem por sexo.',
+    filtros:['resultado','atividade'] },
   // ── VIAGENS ───────────────────────────────────────────────
   { id:'Vi1', tema:'viagens', titulo:'Protocolos por Período',
     desc:'Todos os protocolos com status, viajantes, datas e valores.',
@@ -647,6 +656,17 @@ function renderFiltros(lista){
           <select class="config-select" id="fil-atividade">
             <option value="">Todas</option>
             ${_atividades.map(a=>`<option value="${a.id}">${esc(a.codigo)} — ${esc((a.nome_pt||'').substring(0,30))}</option>`).join('')}
+          </select>
+        </div>`;
+      case 'marcador_genero': return `
+        <div class="config-grupo">
+          <span class="config-lbl">Marcador de gênero</span>
+          <select class="config-select" id="fil-marcador">
+            <option value="">Todos</option>
+            <option value="0">0 · Não se aplica</option>
+            <option value="1">1 · Limitado</option>
+            <option value="2">2 · Significativo</option>
+            <option value="3">3 · Principal</option>
           </select>
         </div>`;
       case 'resultado': return `
@@ -1126,6 +1146,9 @@ async function gerarRelatorio(id){
       case 'M1': html = await relM1(); break;
       case 'M2': html = await relM2(); break;
       case 'M4': html = await relM4(); break;
+      case 'G1': html = await relG1(); break;
+      case 'G2': html = await relG2(); break;
+      case 'G3': html = await relG3(); break;
       case 'Vi2': html = await relVi2(); break;
       case 'Vi3': html = await relVi3(); break;
       case 'Vi4': html = await relVi4(); break;
@@ -3743,6 +3766,203 @@ async function relM4(){
         </tr>`).join('')}
       </tbody>
     </table>`}
+  </div>`;
+}
+
+// ══════════════════════════════════════════════════════════════
+// G1–G3 — GÊNERO E CONFERÊNCIA DA COORDENAÇÃO (migração 20261130_produto_conferencia_c)
+// Dados de fn_rel_conferencias: uma linha por entrega em conferência ou aprovada, com a conferência vigente
+// de Matriz e de gênero. Pessoas por sexo são só totais (ninguém identificado).
+// ══════════════════════════════════════════════════════════════
+const G_MARC = [['Não se aplica','rb-cinza'],['Limitado','rb-azul'],['Significativo','rb-ouro'],['Principal','rb-verde']];
+const gMarcSelo = m => m==null ? '<span class="rep-badge rb-cinza">—</span>'
+  : `<span class="rep-badge ${G_MARC[m][1]}">${m} · ${G_MARC[m][0]}</span>`;
+const gN = v => v==null ? '—' : Number(v).toLocaleString('pt-BR');
+const gPct = (a,b) => b>0 ? fmtPct1(a/b*100) : '—';
+const gTot = g => g && g.mulheres!=null ? (g.mulheres||0)+(g.homens||0)+(g.outro||0)+(g.nao_informado||0) : null;
+const G_IA = {aceita:'aceita', alterada:'alterada', descartada:'descartada', sem_ia:'sem IA'};
+
+async function confDados(){
+  const ini = filVal('fil-dt-ini')||null, fim = filVal('fil-dt-fim')||null;
+  const { data, error } = await db.rpc('fn_rel_conferencias', { p_ini: ini, p_fim: fim });
+  if(error) throw error;
+  let rows = data||[];
+  const ativ = filVal('fil-atividade'), res = filVal('fil-resultado');
+  if(ativ) rows = rows.filter(r=>r.atividade_id===ativ);
+  if(res) rows = rows.filter(r=>resNum(r.resultado)===res);
+  return rows;
+}
+const gProduto = r => `<span class="mono">${esc(r.contrato_numero||'—')}</span> · prod. ${esc(r.numero_produto??'—')}`;
+
+async function relG1(){
+  let rows = await confDados();
+  const total = rows.length;
+  let conf = rows.filter(r=>r.genero);
+  const marcFil = filVal('fil-marcador');
+  if(marcFil!=='' && marcFil!=null) conf = conf.filter(r=>String(r.genero.marcador)===marcFil);
+  const dist = [0,1,2,3].map(m=>conf.filter(r=>r.genero.marcador===m).length);
+  const comPes = conf.filter(r=>gTot(r.genero)!=null);
+  const S = k => comPes.reduce((s,r)=>s+(r.genero[k]||0),0);
+  const pM=S('mulheres'), pH=S('homens'), pO=S('outro'), pN=S('nao_informado'), pT=pM+pH+pO+pN;
+  const relevantes = dist[2]+dist[3];
+  return `
+  <div class="rep-stats rep-stats-4">
+    <div class="rep-stat"><div class="rep-stat-lbl">Produtos com gênero conferido</div><div class="rep-stat-val">${conf.length}</div><div class="rep-stat-sub">de ${total} entrega${total!==1?'s':''} aprovada${total!==1?'s':''} ou em conferência</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Marcador 2 ou 3</div><div class="rep-stat-val">${relevantes}</div><div class="rep-stat-sub">${gPct(relevantes,conf.length)} dos conferidos</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Pessoas alcançadas</div><div class="rep-stat-val">${gN(pT)}</div><div class="rep-stat-sub">em ${comPes.length} produto${comPes.length!==1?'s':''} com contagem por sexo</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Mulheres</div><div class="rep-stat-val">${gPct(pM, pM+pH+pO)}</div><div class="rep-stat-sub">das pessoas com sexo informado</div></div>
+  </div>
+  <div class="rep-secao">
+    <div class="rep-secao-titulo">Distribuição pelo marcador de gênero</div>
+    <table class="rep-tbl">
+      <thead><tr><th>Marcador</th><th>O que significa</th><th class="c-min" style="text-align:right">Produtos</th><th class="c-min" style="text-align:right">%</th><th style="min-width:90px">Proporção</th></tr></thead>
+      <tbody>${[0,1,2,3].map(m=>`<tr>
+        <td>${gMarcSelo(m)}</td>
+        <td>${['O produto não trata de igualdade de gênero.','Considera gênero de forma pontual.','Igualdade de gênero é um objetivo importante, mas não o principal.','Igualdade de gênero é o objetivo do produto.'][m]}</td>
+        <td class="mono" style="text-align:right">${dist[m]}</td>
+        <td class="mono" style="text-align:right">${gPct(dist[m],conf.length)}</td>
+        <td><div class="rep-barra"><div class="rep-barra-fill" style="width:${conf.length?(dist[m]/conf.length*100).toFixed(0):0}%"></div></div></td>
+      </tr>`).join('')}</tbody>
+    </table>
+  </div>
+  <div class="rep-secao">
+    <div class="rep-secao-titulo">Pessoas alcançadas por sexo</div>
+    <table class="rep-tbl">
+      <thead><tr><th class="c-min" style="text-align:right">Mulheres</th><th class="c-min" style="text-align:right">Homens</th><th class="c-min" style="text-align:right">Outro</th><th class="c-min" style="text-align:right">Não informado</th><th class="c-min" style="text-align:right">Total</th><th class="c-min" style="text-align:right">% mulheres</th></tr></thead>
+      <tbody><tr>
+        <td class="mono" style="text-align:right">${gN(pM)}</td><td class="mono" style="text-align:right">${gN(pH)}</td>
+        <td class="mono" style="text-align:right">${gN(pO)}</td><td class="mono" style="text-align:right">${gN(pN)}</td>
+        <td class="mono" style="text-align:right">${gN(pT)}</td><td class="mono" style="text-align:right">${gPct(pM, pM+pH+pO)}</td>
+      </tr></tbody>
+    </table>
+    <div class="rep-sm" style="color:var(--cinza-500);margin-top:6px">% de mulheres calculado sobre quem tem o sexo informado. Os números vêm da conferência de gênero de cada produto (contagem escrita no documento ou lista com coluna de sexo).</div>
+  </div>
+  <div class="rep-secao">
+    <div class="rep-secao-titulo">Produtos conferidos</div>
+    ${conf.length ? `<table class="rep-tbl">
+      <thead><tr><th>Contrato · produto</th><th>Atividade</th><th>Marcador</th>
+        <th class="c-min" style="text-align:right">Mulh.</th><th class="c-min" style="text-align:right">Hom.</th><th class="c-min" style="text-align:right">Outro</th><th class="c-min" style="text-align:right">Não inf.</th><th class="c-min" style="text-align:right">Total</th>
+        <th>Conferido por</th></tr></thead>
+      ${conf.map(r=>{ const g=r.genero; return `<tbody class="rep-grupo"><tr class="rep-mae">
+        <td>${gProduto(r)}</td>
+        <td class="mono">${esc(r.atividade_codigo||'—')}</td>
+        <td>${gMarcSelo(g.marcador)}</td>
+        <td class="mono" style="text-align:right">${gN(g.mulheres)}</td><td class="mono" style="text-align:right">${gN(g.homens)}</td>
+        <td class="mono" style="text-align:right">${gN(g.outro)}</td><td class="mono" style="text-align:right">${gN(g.nao_informado)}</td>
+        <td class="mono" style="text-align:right">${gN(gTot(g))}</td>
+        <td>${esc(g.por||'—')}<span class="rep-sub">${fmtData(g.em)}${g.retroativa?' · retroativa':''}</span></td>
+      </tr>${linhaDet(9,'Produto',r.descricao)}${linhaDet(9,'Justificativa',g.justificativa)}</tbody>`; }).join('')}
+    </table>` : '<div class="rep-sm" style="color:var(--cinza-500)">Nenhum produto com a conferência de gênero nesta seleção.</div>'}
+  </div>`;
+}
+
+async function relG2(){
+  const [rows, itens] = await Promise.all([confDados(), matrizBase()]);
+  const pes = itens.filter(i=>String(i.unidade||'').toLowerCase()==='pessoas');
+  const aprov = rows.filter(r=>r.situacao==='aprovada');
+  const linhas = pes.map(i=>{
+    const o = { conf:0, m:0, h:0, o:0, n:0, sem:0, prods:0 };
+    aprov.forEach(r=>{
+      (r.indicadores||[]).filter(c=>c.matriz_item_id===i.id).forEach(c=>{
+        const v = Number(c.valor||0); o.conf += v; o.prods++;
+        const g = r.genero, t = gTot(g);
+        // a contagem por sexo só vale para o indicador quando soma o mesmo número de pessoas
+        if(t!=null && t===v){ o.m+=g.mulheres||0; o.h+=g.homens||0; o.o+=g.outro||0; o.n+=g.nao_informado||0; }
+        else o.sem += v;
+      });
+    });
+    return { i, ...o };
+  });
+  const T = k => linhas.reduce((s,l)=>s+l[k],0);
+  const tConf=T('conf'), tSem=T('sem'), tM=T('m'), tH=T('h'), tO=T('o');
+  return `
+  <div class="rep-stats rep-stats-4">
+    <div class="rep-stat"><div class="rep-stat-lbl">Indicadores de pessoas</div><div class="rep-stat-val">${pes.length}</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Pessoas confirmadas</div><div class="rep-stat-val">${gN(tConf)}</div><div class="rep-stat-sub">entregas aprovadas</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Com contagem por sexo</div><div class="rep-stat-val">${gPct(tConf-tSem,tConf)}</div><div class="rep-stat-sub">${gN(tSem)} sem desagregação</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Mulheres</div><div class="rep-stat-val">${gPct(tM,tM+tH+tO)}</div><div class="rep-stat-sub">das pessoas com sexo informado</div></div>
+  </div>
+  <div class="rep-secao">
+    <div class="rep-secao-titulo">Pessoas por sexo em cada indicador</div>
+    ${pes.length ? `<table class="rep-tbl">
+      <thead><tr><th>Código</th><th>Indicador</th><th>Res.</th>
+        <th class="c-min" style="text-align:right">Meta</th><th class="c-min" style="text-align:right">Confirmado</th>
+        <th class="c-min" style="text-align:right">Mulh.</th><th class="c-min" style="text-align:right">Hom.</th><th class="c-min" style="text-align:right">Outro</th><th class="c-min" style="text-align:right">Não inf.</th>
+        <th class="c-min" style="text-align:right">Sem desagr.</th><th class="c-min" style="text-align:right">% mulheres</th></tr></thead>
+      <tbody>${linhas.map(l=>`<tr>
+        <td class="mono">${esc(l.i._cod)}</td>
+        <td>${esc(l.i.indicador||'—')}<span class="rep-sub">${l.prods} contribuição${l.prods!==1?'ões':''}</span></td>
+        <td><span class="rep-badge rb-verde">R${esc(l.i.resultado||'?')}</span></td>
+        <td class="mono" style="text-align:right">${l.i._meta>0?gN(l.i._meta):'—'}</td>
+        <td class="mono" style="text-align:right">${gN(l.conf)}</td>
+        <td class="mono" style="text-align:right">${gN(l.m)}</td><td class="mono" style="text-align:right">${gN(l.h)}</td>
+        <td class="mono" style="text-align:right">${gN(l.o)}</td><td class="mono" style="text-align:right">${gN(l.n)}</td>
+        <td class="mono" style="text-align:right">${gN(l.sem)}</td>
+        <td class="mono" style="text-align:right">${gPct(l.m,l.m+l.h+l.o)}</td>
+      </tr>`).join('')}</tbody>
+    </table>` : '<div class="rep-sm" style="color:var(--cinza-500)">Nenhum indicador da Matriz com unidade "pessoas" nesta seleção.</div>'}
+    <div class="rep-sm" style="color:var(--cinza-500);margin-top:6px">Confirmado = soma das contribuições confirmadas de entregas aprovadas. A contagem por sexo de um produto só entra no indicador quando soma o mesmo número de pessoas; o resto aparece em "Sem desagr.".</div>
+  </div>`;
+}
+
+async function relG3(){
+  const rows = await confDados();
+  const hoje = Date.now();
+  const emConf = rows.filter(r=>r.situacao==='em_conferencia').map(r=>({ ...r, _dias: r.iniciada_em ? Math.floor((hoje-new Date(r.iniciada_em))/86400000) : null }));
+  const aprov = rows.filter(r=>r.situacao==='aprovada');
+  const completas = aprov.filter(r=>r.matriz&&r.genero);
+  const faltam = aprov.filter(r=>!(r.matriz&&r.genero));
+  const parados = emConf.filter(r=>r._dias>7).length;
+  const ia = {aceita:0, alterada:0, descartada:0, sem_ia:0};
+  const pessoas = {};
+  rows.forEach(r=>['matriz','genero'].forEach(p=>{
+    const k = r[p]; if(!k) return;
+    ia[k.ia_uso||'sem_ia'] = (ia[k.ia_uso||'sem_ia']||0)+1;
+    const q = pessoas[k.por] = pessoas[k.por] || {matriz:0, genero:0, retro:0, ia:0};
+    q[p]++; if(k.retroativa) q.retro++; if(k.ia_uso==='aceita'||k.ia_uso==='alterada') q.ia++;
+  }));
+  const parte = (k, nome) => k ? `<span class="rep-badge rb-verde">${nome} ok</span>` : `<span class="rep-badge rb-ouro">${nome} pendente</span>`;
+  const totIa = ia.aceita+ia.alterada+ia.descartada+ia.sem_ia;
+  return `
+  <div class="rep-stats rep-stats-4">
+    <div class="rep-stat"><div class="rep-stat-lbl">Em conferência</div><div class="rep-stat-val">${emConf.length}</div><div class="rep-stat-sub">${parados} há mais de 7 dias</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Aprovadas com as duas conferências</div><div class="rep-stat-val">${completas.length}</div><div class="rep-stat-sub">de ${aprov.length} aprovadas</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Faltam completar</div><div class="rep-stat-val">${faltam.length}</div><div class="rep-stat-sub">conferência retroativa</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Sugestão da IA usada</div><div class="rep-stat-val">${gPct(ia.aceita+ia.alterada, totIa)}</div><div class="rep-stat-sub">${ia.aceita} aceita · ${ia.alterada} alterada · ${ia.descartada} descartada</div></div>
+  </div>
+  <div class="rep-secao">
+    <div class="rep-secao-titulo">Em conferência</div>
+    ${emConf.length ? `<table class="rep-tbl">
+      <thead><tr><th>Contrato · produto</th><th>Atividade</th><th>Aprovação técnica</th><th class="c-min" style="text-align:right">Dias parado</th><th>Matriz</th><th>Gênero</th></tr></thead>
+      ${emConf.sort((a,b)=>(b._dias||0)-(a._dias||0)).map(r=>`<tbody class="rep-grupo"><tr class="rep-mae">
+        <td>${gProduto(r)}</td><td class="mono">${esc(r.atividade_codigo||'—')}</td>
+        <td class="mono">${fmtData(r.despachado_em)}</td>
+        <td class="mono" style="text-align:right">${r._dias==null?'—':r._dias}</td>
+        <td>${parte(r.matriz,'Matriz')}</td><td>${parte(r.genero,'Gênero')}</td>
+      </tr>${linhaDet(6,'Produto',r.descricao)}</tbody>`).join('')}
+    </table>` : '<div class="rep-sm" style="color:var(--cinza-500)">Nenhum produto em conferência.</div>'}
+  </div>
+  <div class="rep-secao">
+    <div class="rep-secao-titulo">Conferências por pessoa</div>
+    ${Object.keys(pessoas).length ? `<table class="rep-tbl">
+      <thead><tr><th>Quem conferiu</th><th class="c-min" style="text-align:right">Matriz</th><th class="c-min" style="text-align:right">Gênero</th><th class="c-min" style="text-align:right">Retroativas</th><th class="c-min" style="text-align:right">Com a IA</th></tr></thead>
+      <tbody>${Object.entries(pessoas).sort((a,b)=>a[0].localeCompare(b[0])).map(([n,q])=>`<tr>
+        <td>${esc(n)}</td><td class="mono" style="text-align:right">${q.matriz}</td><td class="mono" style="text-align:right">${q.genero}</td>
+        <td class="mono" style="text-align:right">${q.retro}</td><td class="mono" style="text-align:right">${q.ia}</td>
+      </tr>`).join('')}</tbody>
+    </table>` : '<div class="rep-sm" style="color:var(--cinza-500)">Nenhuma conferência registrada nesta seleção.</div>'}
+  </div>
+  <div class="rep-secao">
+    <div class="rep-secao-titulo">Aprovadas sem as duas conferências</div>
+    ${faltam.length ? `<table class="rep-tbl">
+      <thead><tr><th>Contrato · produto</th><th>Atividade</th><th>Aprovada em</th><th>Matriz</th><th>Gênero</th></tr></thead>
+      ${faltam.map(r=>`<tbody class="rep-grupo"><tr class="rep-mae">
+        <td>${gProduto(r)}</td><td class="mono">${esc(r.atividade_codigo||'—')}</td>
+        <td class="mono">${fmtData(r.despachado_em)}</td>
+        <td>${parte(r.matriz,'Matriz')}</td><td>${r.genero_revisar?'<span class="rep-badge rb-vermelho">Gênero a rever</span>':parte(r.genero,'Gênero')}</td>
+      </tr>${linhaDet(5,'Produto',r.descricao)}</tbody>`).join('')}
+    </table>
+    <div class="rep-sm" style="color:var(--cinza-500);margin-top:6px">Completar em Produtos Entregues › Completar histórico. A conferência retroativa não muda a situação nem o pagamento.</div>` : '<div class="rep-sm" style="color:var(--cinza-500)">Todas as entregas aprovadas têm as duas conferências.</div>'}
   </div>`;
 }
 

@@ -1283,6 +1283,14 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   e a tela mostra), tira CPF/CNPJ/e-mail/telefone, e devolve indicadores (só ids da Matriz, com trecho e arquivo) ou marcador + pessoas por
   sexo. **Nunca deduz sexo pelo nome** (só contagem escrita ou coluna de sexo). A IA não grava nada: "Usar a sugestão" preenche os campos,
   a conferente revisa; a conclusão guarda `ia_sugestao` (sem o texto dos arquivos) e `ia_uso` (`aceita`|`alterada`|`descartada`|`sem_ia`).
+  **Relatórios** (migração `_c_relatorios_auditor`, testes `supabase/tests/produtos/20_relatorios_auditor.sql` e semente
+  `tests/relatorios/sementes/conferencia.js`): **G1** Gênero nos produtos (marcador, distribuição, pessoas por sexo), **G2** Pessoas por sexo
+  nos indicadores da Matriz (a contagem de um produto só entra no indicador quando soma o mesmo número; o resto = "sem desagregação"),
+  **G3** Conferência da coordenação (em conferência, por pessoa, uso da IA, aprovadas sem as duas). Dados só de `fn_rel_conferencias(ini, fim)`
+  (conferentes, super_admin/coordenação, `relatorios_produtos` ou `relatorios_matriz`). **Auditor** (agente 11 do `auditor-ia` v26):
+  `fn_auditoria_conferencia()` (só service_role), domínio `produtos`, título "Conferência: …" — aprovado sem conferência (crítico), parado
+  > 7/15 dias (médio/alto), parte sem ninguém designado (alto), sem reserva (baixo), gênero a rever, soma por sexo ≠ indicador (médio),
+  aprovadas antigas sem as duas (info, uma linha). Regra nova da conferência entra na função SQL.
 - A **Matriz** é aberta a todos e não lê a entrega direto: `vw_matriz_progresso` testa "entrega aprovada" por `fn_entrega_aprovada()`
   (SECURITY DEFINER) e Matriz/Visão Geral leem a contribuição por `vw_matriz_contribuicoes` (dono postgres, só SELECT; expõe só
   nº, data, situação e tipo da entrega). Nunca embutir `contratos_produtos_entregas(...)` em consulta de tela aberta a todos.
@@ -2049,7 +2057,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 
 | Slug | Propósito | `verify_jwt` |
 |------|-----------|-------------|
-| `auditor-ia` | Auditoria automática em 6 domínios + agentes de orçamento (`fn_auditoria_orcamento`), patrimônio (`fn_auditoria_patrimonio`), acessos (`fn_auditoria_acessos`) e documento do TDR (`fn_auditoria_tdr_documento`) + supervisor Claude | ✅ |
+| `auditor-ia` | Auditoria automática em 6 domínios + agentes de orçamento (`fn_auditoria_orcamento`), patrimônio (`fn_auditoria_patrimonio`), acessos (`fn_auditoria_acessos`), documento do TDR (`fn_auditoria_tdr_documento`) e conferência dos produtos (`fn_auditoria_conferencia`) + supervisor Claude | ✅ |
 | `chat-auditor` | Assistente da Auditoria (v6): conversa gravada em `ia_conversas`/`ia_mensagens` e limite por pessoa; só super_admin/coordenação; Claude com ferramentas **somente leitura** pelo cliente do usuário (RLS) — achados, saldo, extrato, contrato, TDR, execução direta, remanejamentos, produtos, viagens | ✅ |
 | `analisar-tdr` | Análise IA de TDR submetido, lendo o texto da revisão vigente do documento (sem documento, o .docx); a fase sai de `fn_tdr_fase_agente` | ❌ |
 | `corrigir-tdr` | Pede correções à IA e grava como **propostas pendentes** no documento do TDR (`fn_tdr_doc_propor_agente`); nunca altera o TDR | ❌ |
