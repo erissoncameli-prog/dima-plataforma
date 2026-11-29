@@ -1646,6 +1646,16 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   (`wdTabelaAbrir(id, {area})`); seleção amarela no painel `wgDestaque`. **Exportar** (`wdExportar`: CSV com `;`+BOM+centro, GeoJSON,
   KML) só o que a pessoa vê, sem os campos `_*`. **Link da vista** `#v=lat,lng,z&b=fundo&l=id~op,…&car=modo~chave` (`wvLink`/`wvAplicar`,
   lido ao abrir e tirado do endereço) — só ids e coordenadas. **Vistas salvas** em `dima_mapa_vistas` (MPF_CHAVES). Testes: 89.
+- **WebGIS — etapa D (28/11/2026): desenho e análise.** `js/mapa-desenho.js` (`wds*`): Leaflet-Geoman Free 2.17.0 (jsDelivr, 1º uso; NOTICE),
+  ligado no mapa já criado por `L.PM.reInitLayer`; encaixe em 15 px; barra `#wds-barra` com Concluir/Cancelar (Esc). "Editar no mapa" (aba
+  Vértices) devolve os vértices à janela (`wdsReaproveitarVertices` mantém ponto especial/foto de quem não mudou de lugar); salvar segue
+  pela senha + `fn_mapa_geometria_salvar`. "Desenhar área/trilha" (Projeto, editor) abre a janela com `_geoEditando.novo`; salvar pede a
+  senha e grava pelo caminho de inclusão direta (o mesmo da importação .xlsx: a função do banco só edita grupo que já existe — a criação
+  ainda não registra em `mapa_pontos_log`, como a importação). `js/mapa-analise.js` (`wan*`, vista `analise`): área desenhada, de arquivo
+  (KML/KMZ/GeoJSON/shp .zip) ou de uma feição ("Analisar esta área" nos detalhes), faixa opcional (`turf.buffer`), cruzamento com UC, TI,
+  assentamentos, municípios (arquivos de `data/`), ZEE II (`_zeeCarregar`) e III (`zim*`), PRODES (`_fetchProdesCAR`), SIGUC (`_crSiguc`,
+  `/v1/alertas` 90 d, `/v1/focos` 7 d) e CAR (`carBuscarSICAR` por BBOX, até 3.000 km²). Nada é gravado (decisão do dono: entra, mas sem
+  guardar projeto como no SIGUC). Relatório A4 `wanRelatorio` (FolhaA4 + Carta.mapa).
 - **Senha do mapa no servidor** (migração `20261128_mapa_etapa1_a` + `_b_sql_editor`): `_confirmarComSenha(desc, cb, acao)` chama a
   Edge Function **`mapa-confirmar`** (bloqueio `fn_rem_senha_bloqueada_ate`), que emite confirmação de uso único (5 min,
   `mapa_confirmacoes`); a gravação é por RPC que a consome e grava `mapa_pontos_log` pelo banco (`fn_mapa_log`):

@@ -1062,6 +1062,16 @@ Object.assign(AJUDA, {
         'Clicar numa linha enquadra a feição; Ctrl ou Shift marcam várias. "Selecionar no mapa" deixa você desenhar um retângulo: o que estiver dentro fica selecionado. A seleção aparece em amarelo no mapa.',
         '"Exportar" baixa o que está selecionado (ou, sem seleção, o que a tabela mostra) em planilha CSV (abre no Excel), GeoJSON ou KML (Google Earth). Saem só os dados que você já vê na tela.',
       ]},
+      { titulo: 'Analisar uma área', itens: [
+        'Em Analisar (no trilho), escolha a área: desenhe no mapa (clique nos vértices e no primeiro para fechar), envie um arquivo (KML, KMZ, GeoJSON ou shapefile em .zip) ou clique numa área do mapa e use "Analisar esta área" no painel Neste ponto.',
+        'Se quiser, some uma faixa em volta (500 m a 10 km) e marque se quer buscar os imóveis do CAR (busca no SICAR; áreas acima de 3.000 km² ficam de fora).',
+        '"Analisar" mostra o que há dentro: Unidades de Conservação, Terras Indígenas, assentamentos, municípios, ZEE Fase II e Fase III, desmatamento do PRODES por ano, alertas DETER dos últimos 90 dias, focos de calor (7 dias e por ano), embargos, autorizações de supressão (ASV) e imóveis do CAR, com hectares e porcentagem da área.',
+        '"Relatório (A4)" faz a folha com o mapa (satélite, grade UTM, escala) e as tabelas. A análise é orientativa (cruza desenhos de escalas diferentes) e não fica guardada em lugar nenhum.',
+      ]},
+      { titulo: 'Desenhar no mapa (coordenação)', itens: [
+        'Em Projeto, "Desenhar área" e "Desenhar trilha" criam um desenho novo: clique nos vértices; a área fecha no primeiro ponto e a trilha termina com duplo clique. O desenho encaixa nos desenhos vizinhos. Depois preencha os dados e salve (pede a senha).',
+        'Para mudar uma área ou trilha que já existe, abra "Editar polígono/trilha", vá em "Vértices e medidas" e clique em "Editar no mapa": arraste os vértices, clique no meio de um lado para criar um vértice e clique com o botão direito num vértice para apagar. "Concluir" volta para a janela; confira e salve (pede a senha).',
+      ]},
       { titulo: 'Link e vistas salvas', itens: [
         '"Copiar link", no alto, copia o endereço desta vista: o enquadramento, o mapa de fundo, as camadas ligadas com a opacidade e a área do CAR. Quem abrir o link (com acesso ao mapa) vê o mesmo.',
         'Em Ferramentas, "Vistas" guarda vistas com nome para voltar depois. Elas ficam na sua conta, como as outras preferências do mapa.',

@@ -18,6 +18,7 @@ const WG_VISTAS = {
   ativas: 'Camadas ativas',
   projeto: 'Projeto',
   ferramentas: 'Ferramentas',
+  analise: 'Analisar área',
 }
 // Tema do catálogo (painel .mlb-dropdown) de cada camada, para "Configurar"
 const WG_TEMA = id => id.startsWith('veg:') ? 'veg' : id.startsWith('mon:') || id === 'tempo' ? 'mon'
@@ -76,6 +77,7 @@ function wgMontar(mapa) {
   _wgBuscaMontar(mapa)
   _wgListaMontar()
   if (typeof wdMontar === 'function') wdMontar(mapa)
+  if (typeof wanMontar === 'function') wanMontar()
 
   const salva = _wgLer('dima_mapa_vista', 'catalogo')
   wgAbrir(_wgCelular() ? null : (salva && WG_VISTAS[salva] ? salva : null), true)

@@ -26,6 +26,9 @@ const banco = montar({
   matriz_itens: [{ id: 'mi1', resultado: 1, produto_codigo: '1.1', produto_titulo: 'Sistemas agroflorestais', indicador: 'x', meta_numerica: 10, unidade: 'un', visivel_no_mapa: true, ods: [15], metas_km: [], cor: '#15803d', emoji: null, ativo: true }],
   produto_pontos_mapa: [
     { id: 'p1', nome_local: 'SAF do Sr. Teste', apa: 'Igarapé São Francisco', tipo_atividade: 'Sistemas agroflorestais', lat: -9.95, lng: -67.80, geometry_type: 'ponto', status: 'ativo', criado_em: '2026-11-01T10:00:00Z' },
+    { id: 'g0', nome_local: 'Área de teste', apa: 'Igarapé São Francisco', tipo_atividade: 'Sistemas agroflorestais', lat: -9.9545, lng: -67.8005, geometry_type: 'poligono', geometry_group: 'Área de teste', geometry_order: 0, status: 'ativo', criado_em: '2026-11-01T10:00:00Z' },
+    { id: 'g1', nome_local: 'Área de teste', apa: 'Igarapé São Francisco', tipo_atividade: 'Sistemas agroflorestais', lat: -9.9545, lng: -67.7985, geometry_type: 'poligono', geometry_group: 'Área de teste', geometry_order: 1, status: 'ativo', criado_em: '2026-11-01T10:00:00Z' },
+    { id: 'g2', nome_local: 'Área de teste', apa: 'Igarapé São Francisco', tipo_atividade: 'Sistemas agroflorestais', lat: -9.956, lng: -67.7995, geometry_type: 'poligono', geometry_group: 'Área de teste', geometry_order: 2, status: 'ativo', criado_em: '2026-11-01T10:00:00Z' },
   ],
   trilha_metadata: [], geometria_fotos: [], car_marcados: [],
   apa_demarcacoes: [{
@@ -96,7 +99,7 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
   await new Promise(r => srv.listen(PORTA, '127.0.0.1', r))
   const nav = await chromium.launch(process.env.PW_CANAL ? { channel: process.env.PW_CANAL } : {})
   const problemas = [], ok = []
-  const confere = (cond, msg) => (cond ? ok : problemas).push(msg)
+  const confere = (cond, msg) => { (cond ? ok : problemas).push(msg); if (process.env.MAPA_VERBOSO) console.log((cond ? 'ok   ' : 'FALHA ') + msg) }
   try {
     const ctx = await nav.newContext({ viewport: { width: 1440, height: 900 }, geolocation: { latitude: -9.97, longitude: -67.81, accuracy: 25 }, permissions: ['geolocation'] })
     const pg = await ctx.newPage()
@@ -321,8 +324,8 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
         pagina: document.scrollingElement.scrollWidth - innerWidth, mapaInteiro: Math.abs(mapa.width - cont.width) < 2 && Math.abs(mapa.height - cont.height) < 2,
         menuRecolhido: document.documentElement.classList.contains('sb-trilho'), semFaixa: !document.querySelector('.mlb-faixa, .mapa-topbar, .mapa-painel-wrap, #btn-filtros-mobile') }
     })
-    confere(mold.trilho === 5 && mold.temas >= 9 && mold.pagina <= 1 && mold.mapaInteiro && mold.menuRecolhido && mold.semFaixa,
-      `moldura: mapa na área toda, trilho com 5 vistas, ${mold.temas} temas no catálogo, menu recolhido e a página não rola de lado (${JSON.stringify(mold)})`)
+    confere(mold.trilho === 6 && mold.temas >= 9 && mold.pagina <= 1 && mold.mapaInteiro && mold.menuRecolhido && mold.semFaixa,
+      `moldura: mapa na área toda, trilho com 6 vistas, ${mold.temas} temas no catálogo, menu recolhido e a página não rola de lado (${JSON.stringify(mold)})`)
     await pg.evaluate(() => wgAbrir('catalogo'))
     await pg.fill('#wg-cat-filtro', 'zoneamento')
     const filtro = await pg.evaluate(() => [...document.querySelectorAll('#mapa-layerbar .mlb-tab')].filter(b => !b.hidden).map(b => b.id))
@@ -453,6 +456,49 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     confere(/#v=-9\.9/.test(lkC.link) && /l=[^&]*uc~55/.test(lkC.link) && lkC.okLink && lkC.semPessoal, `link da vista: guarda enquadramento, camadas e opacidade e reabre igual (${lkC.link.split('#')[1]})`)
     confere(lkC.lista[0] === 'Teste do mapa' && lkC.voltou, 'vistas salvas: salvar e reabrir a vista com as camadas')
     await pg.evaluate(async () => { await MapaCatalogo.ligar('pa', false); await MapaCatalogo.ligar('uc', false); await MapaCatalogo.ligar('veg:prodes', false); wvRemover(0) })
+    // ── Etapa D: editar no mapa (Geoman), desenhar área nova e Analisar área
+    await pg.evaluate(() => { wgFechar(); wdDetalhesFechar(); wdTabelaFechar(); mapaL.setView([-9.955, -67.80], 16, { animate: false }) })
+    await pg.evaluate(() => abrirModalEditarGeometria('Área de teste', 'poligono'))
+    await pg.waitForTimeout(400)
+    await pg.evaluate(() => abaGeometria('vertices'))
+    await pg.click('.wds-geo-acoes .btn')
+    await pg.waitForFunction(() => !!(mapaL.pm && document.getElementById('wds-barra')), null, { timeout: 30000 }).catch(() => {})
+    await pg.waitForTimeout(600)
+    const ed0 = await pg.evaluate(() => ({ pm: !!mapaL.pm, barra: !!document.getElementById('wds-barra'), janela: document.getElementById('modal-geometria').style.display, vertices: document.querySelectorAll('.marker-icon').length, antes: _geoEditando.pts.map(p => [p.lat, p.lng]) }))
+    const mk = await pg.evaluate(() => { const m = document.querySelector('.leaflet-marker-pane .marker-icon:not(.marker-icon-middle)'); if (!m) return null; const r = m.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })
+    if (mk) { await pg.mouse.move(mk.x, mk.y); await pg.mouse.down(); await pg.mouse.move(mk.x + 20, mk.y + 15, { steps: 6 }); await pg.mouse.move(mk.x + 40, mk.y + 30, { steps: 6 }); await pg.mouse.up(); await pg.waitForTimeout(300) }
+    await pg.screenshot({ path: path.join(SAIDA, 'editar-no-mapa.png') })
+    await pg.click('#wds-barra [data-wds="ok"]'); await pg.waitForTimeout(400)
+    const ed1 = await pg.evaluate(() => ({ janela: document.getElementById('modal-geometria').style.display, depois: _geoEditando.pts.map(p => [p.lat, p.lng]), aba: _geoEditando.abaAtiva, barra: !!document.getElementById('wds-barra') }))
+    const mudou = JSON.stringify(ed0.antes) !== JSON.stringify(ed1.depois)
+    confere(ed0.pm && ed0.barra && ed0.janela === 'none' && ed0.vertices >= 3 && mudou && ed1.janela === 'flex' && ed1.aba === 'vertices' && !ed1.barra && ed1.depois.length === 3,
+      `editar no mapa: Geoman carregado, vértice arrastado volta para a janela (${ed0.vertices} alças; ${JSON.stringify(ed0.antes[0])} → ${JSON.stringify(ed1.depois[0])})`)
+    await pg.evaluate(() => fecharModalGeometria())
+    // área nova: 3 cliques e fecha no primeiro
+    await pg.evaluate(() => { wgAbrir('projeto') })
+    const novaBtn = await pg.$('.wg-proj-acoes button[onclick*="wdsNovaGeometria(\'poligono\')"]')
+    await pg.evaluate(() => { wgFechar(); wdsNovaGeometria('poligono') }); await pg.waitForTimeout(600)
+    const pts3 = await pg.evaluate(() => { const r = mapaL.getContainer().getBoundingClientRect(); return [[0.62, 0.35], [0.78, 0.35], [0.70, 0.6]].map(([a, b]) => ({ x: r.left + r.width * a, y: r.top + r.height * b })) })
+    for (const p of pts3) { await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(150) }
+    await pg.mouse.click(pts3[0].x, pts3[0].y); await pg.waitForTimeout(500)
+    const nova = await pg.evaluate(() => ({ titulo: document.getElementById('modal-geo-titulo').textContent, n: _geoEditando?.pts.length, novo: _geoEditando?.novo, janela: document.getElementById('modal-geometria').style.display }))
+    await pg.fill('#fg-nome', 'Área de teste'); await pg.click('#btn-salvar-geo'); await pg.waitForTimeout(300)
+    const repetido = await pg.evaluate(() => document.getElementById('modal-senha-confirm').style.display)
+    await pg.fill('#fg-nome', 'Área nova desenhada'); await pg.click('#btn-salvar-geo'); await pg.waitForTimeout(300)
+    const senha = await pg.evaluate(() => ({ d: document.getElementById('modal-senha-confirm').style.display, t: document.getElementById('modal-senha-confirm').textContent }))
+    await pg.evaluate(() => { _cancelarSenha(); fecharModalGeometria() })
+    confere(!!novaBtn && nova.titulo === 'Nova área desenhada' && nova.n === 3 && nova.novo && nova.janela === 'flex' && repetido !== 'flex' && senha.d === 'flex' && /Criar polígono/.test(senha.t),
+      `desenhar área nova: 3 vértices viram a janela de dados, nome repetido é recusado e salvar pede a senha (${nova.titulo}, ${nova.n} vértices)`)
+    // Analisar área: polígono em volta do ponto de teste + faixa de 1 km
+    await pg.evaluate(() => wanUsarArea(turf.polygon([[[-67.83, -9.98], [-67.79, -9.98], [-67.79, -9.95], [-67.83, -9.95], [-67.83, -9.98]]]), 'Área de teste da análise', 'teste'))
+    await pg.selectOption('#wan-faixa', '1'); await pg.waitForTimeout(200)
+    const aArea = await pg.evaluate(() => document.getElementById('wan-area').textContent.replace(/\s+/g, ' '))
+    await pg.click('[data-wan="analisar"]')
+    await pg.waitForFunction(() => /Área analisada/.test(document.getElementById('wan-res')?.textContent || ''), null, { timeout: 120000 }).catch(() => {})
+    const an = await pg.evaluate(() => ({ txt: document.getElementById('wan-res').textContent.replace(/\s+/g, ' '), r: { uc: _wan.res.uc.length, mun: _wan.res.mun.map(x => x.nome), zee2: Array.isArray(_wan.res.zee2) ? _wan.res.zee2.length : _wan.res.zee2, zee3: Array.isArray(_wan.res.zee3) ? _wan.res.zee3.length : _wan.res.zee3, prodes: _wan.res.prodes?.totalGeral, car: Array.isArray(_wan.res.car) ? _wan.res.car.length : _wan.res.car, ha: _wan.res.ha, km: _wan.res.km } }))
+    await pg.screenshot({ path: path.join(SAIDA, 'analise.png') })
+    confere(/1 km/.test(aArea) && an.r.km === 1 && an.r.ha > 1500 && an.r.mun.includes('Rio Branco') && an.r.uc >= 1 && an.r.zee2 >= 1 && an.r.prodes > 0 && /Nada desta análise fica guardado/.test(an.txt),
+      `analisar área: ${Math.round(an.r.ha)} ha com a faixa; UCs ${an.r.uc}, municípios ${an.r.mun}, ZEE II ${JSON.stringify(an.r.zee2)}, ZEE III ${JSON.stringify(an.r.zee3)}, PRODES ${an.r.prodes?.toFixed?.(1)} ha, CAR ${JSON.stringify(an.r.car)}`)
     // Celular: trilho embaixo, gaveta como folha de baixo
     await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(500)
     await pg.evaluate(() => wgAbrir('catalogo')); await pg.waitForTimeout(300)
@@ -556,6 +602,16 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     confere(mi.txt.includes('Mapa de teste') && /Grade UTM SIRGAS 2000/.test(mi.txt) && !mi.aviso && mi.pags === 1, `imprimir o mapa: título, grade UTM, uma página e nada passa da folha (${mi.pags} pág. ${mi.aviso})`)
     const pagsMap = await imp.$$('.fa4-folhas .fa4-pag'); if (pagsMap[0]) await pagsMap[0].screenshot({ path: path.join(SAIDA, 'imprimir-mapa.png') })
     await imp.close()
+    // relatório da Análise de área (a janela nova só funciona sem interceptação de rede, como os de cima)
+    const [relA] = await Promise.all([ctx.waitForEvent('page', { timeout: 30000 }), pg.evaluate(() => { wanRelatorio() })])
+    await relA.waitForFunction(() => document.querySelectorAll('.fa4-folhas .carta-svg').length > 0, null, { timeout: 120000 }).catch(() => {})
+    await relA.waitForTimeout(500)
+    const ra = await relA.evaluate(() => ({ txt: document.querySelector('.fa4-folhas')?.textContent || '', svg: document.querySelectorAll('.fa4-folhas .carta-svg').length, aviso: document.querySelector('.fa4-aviso')?.textContent || '', pags: document.querySelectorAll('.fa4-pag').length }))
+    const pagA = await relA.$('.fa4-folhas .fa4-pag'); if (pagA) await pagA.screenshot({ path: path.join(SAIDA, 'analise-relatorio.png') })
+    await relA.close()
+    confere(/Análise de área/.test(ra.txt) && ra.svg === 1 && /Unidades de Conservação/.test(ra.txt) && /Grade UTM/.test(ra.txt) && /Página 1 de/.test(ra.txt) && !ra.aviso,
+      `analisar área: relatório na folha A4 com mapa, grade UTM e as tabelas (${ra.pags} página(s))`)
+    await pg.evaluate(() => wanLimpar())
     await pg.evaluate(() => { document.getElementById('pa-toggle').checked = false; togglePA(false) })
     // KML: tabela da descrição vira atributo; imagem sobreposta é contada
     const kml = await pg.evaluate(async t => { const r = await kmlLerArquivo(new File([t], 'lotes.kml')); return { n: r.geojson.features.length, p: r.geojson.features[0]?.properties, fora: kmlTextoIgnorados(r.ignorados), doc: r.nomeDocumento } }, KML)

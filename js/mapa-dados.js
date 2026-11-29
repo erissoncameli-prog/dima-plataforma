@@ -76,6 +76,7 @@ function wdMontar(mapa) {
 function _wdAtivo() {
   if (!_wdComputador()) return false
   if (typeof medFerramentaAtiva === 'function' && medFerramentaAtiva()) return false
+  if (document.getElementById('wds-barra')) return false   // desenhando ou editando no mapa (js/mapa-desenho.js)
   return true
 }
 
@@ -202,6 +203,7 @@ function _wdRender() {
       ac.innerHTML = `<button type="button" data-wd="enquadrar">${wgIc('enquadrar')}Enquadrar</button>`
         + (temTabela ? `<button type="button" data-wd="tabela">${wgIc('tabela')}Ver na tabela</button>` : '')
         + (poligono ? `<button type="button" data-wd="dentro">${wgIc('selecao')}O que está dentro</button>` : '')
+        + (poligono && typeof wanUsarArea === 'function' ? `<button type="button" data-wd="analisar">${wgIc('enquadrar')}Analisar esta área</button>` : '')
       d.appendChild(ac)
     }
     corpo.appendChild(d)
@@ -222,6 +224,7 @@ function _wdAcao(e) {
   if (a === 'enquadrar') _wdEnquadrar([it.folha])
   else if (a === 'tabela') wdTabelaAbrir(it.defId, { folha: it.folha })
   else if (a === 'dentro') _wdEscolherAlvo(b, it)
+  else if (a === 'analisar') wanUsarArea(it.folha.feature, it.nome || it.camada, 'feicao')
   else if (a === 'alvo') wdTabelaAbrir(b.dataset.alvo, { area: it.folha.feature, areaNome: it.nome || it.camada })
 }
 

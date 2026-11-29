@@ -5,6 +5,11 @@
 
 ## Estado atual — 28/11/2026
 
+- **Mapa → WebGIS, etapa D (28/11): desenho e análise.** "Editar no mapa" das áreas/trilhas (Geoman, com encaixe), "Desenhar área/trilha"
+  nova (coordenação, salvar com senha) e **Analisar área** (desenho, arquivo ou feição + faixa; UC, TI, PA, municípios, ZEE II/III, PRODES,
+  alertas, focos, embargos, ASV, CAR; relatório A4; nada guardado — dono aprovou em 28/11). Guia v5 e Manual. Plano A–D concluído.
+  **Falta:** testar com login real (salvar desenho novo, análise com SIGUC/SICAR de verdade); criação de desenho ainda sem registro em
+  `mapa_pontos_log` (precisa função no banco); etapa E só se houver lentidão.
 - **Mapa → WebGIS, etapa C (28/11): dados.** Painel "Neste ponto" à direita (todas as camadas no ponto clicado, com PRODES/IBGE pelo
   servidor), tabela de atributos (Tabulator), seleção por retângulo e dentro de uma área, exportar CSV/GeoJSON/KML, "Copiar link" da
   vista e vistas salvas. Guia "Mapa" v4 e Manual atualizados. `tests/mapa/conferir.js`: 89 ok. Nada no banco.

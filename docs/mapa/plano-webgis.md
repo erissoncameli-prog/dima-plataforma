@@ -27,7 +27,7 @@ Celular: painel de baixo com abas Camadas · Detalhes · Tabela · Ferramentas.
 | A | Catálogo único de camadas; escape único; versões fixas; ExcelJS no lugar do SheetJS; `renderPagina` em partes | **feita 28/11/2026** |
 | B | Nova tela (trilho, catálogo, camadas ativas, status, busca, fundo; celular) | **feita 28/11/2026** |
 | C | Painel de detalhes único ao clicar (com GetFeatureInfo), tabela de atributos (Tabulator), seleção por área, exportar GeoJSON/KML/CSV, link da vista e vistas salvas | **feita 28/11/2026** |
-| D | Desenhar/editar geometria do projeto no mapa (Leaflet-Geoman Free), Analisar área, entorno (buffer) | a fazer |
+| D | Desenhar/editar geometria do projeto no mapa (Leaflet-Geoman Free), Analisar área, entorno (buffer) | **feita 28/11/2026** |
 | E | Camadas pesadas em PMTiles/FlatGeobuf, mapa de calor, visão 3D à parte | se fizer falta |
 
 Cada etapa termina com `tests/mapa/conferir.js` passando, o guia "Mapa" do Aprender refeito e o Manual atualizado.
@@ -69,6 +69,14 @@ Cada etapa termina com `tests/mapa/conferir.js` passando, o guia "Mapa" do Apren
 - **Copiar link** da vista e **vistas salvas** (na conta).
 - Testes: 89 ok.
 
+### Etapa D — o que foi feito
+
+- **Editar no mapa** a área ou trilha do projeto (Geoman, com encaixe); salvar continua com a senha.
+- **Desenhar área/trilha nova** (coordenação): desenho → dados → senha → gravação (caminho da importação).
+- **Analisar área** (decisão do dono 28/11: entra, sem guardar): desenho, arquivo ou feição; faixa de 500 m a 10 km; UC, TI,
+  assentamentos, municípios, ZEE II e III, PRODES por ano, alertas e focos, embargos e ASV, CAR; relatório A4.
+- Pendente: registrar a criação de desenho em `mapa_pontos_log` por função do banco (hoje, como a importação, não registra).
+
 ## Bibliotecas
 
 Adotar: Tabulator 6.x (MIT), Leaflet-Geoman Free 2.20.x (MIT; cortar/unir/guias são pagos), Leaflet.heat 1.0.1, shpjs 6.x.
@@ -84,5 +92,6 @@ plataforma; ordem A → B → C → D.
 
 ## Pendente
 
-5. **Analisar área (etapa D) × decisão F-1 de 28/11** (`inventario-siguc.md`: "área desenhada / Projetos de Análise fica fora").
+5. ~~Analisar área × decisão F-1~~ — o dono decidiu que entra (28/11/2026), sem guardar projeto.
+   (texto anterior: **Analisar área (etapa D) × decisão F-1 de 28/11** (`inventario-siguc.md`: "área desenhada / Projetos de Análise fica fora").
    A proposta é uma análise na hora, sem guardar projeto; confirmar se entra.

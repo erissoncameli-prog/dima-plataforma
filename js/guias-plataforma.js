@@ -442,7 +442,7 @@
       ],
     },
     {
-      slug: 'mapa', pagina: 'mapa', versao: 4, icone: 'mapa',
+      slug: 'mapa', pagina: 'mapa', versao: 5, icone: 'mapa',
       titulo: 'Usar o Mapa Interativo', resumo: 'Ver no mapa onde o projeto trabalha',
       passos: [
         { titulo: 'O mapa', icone: 'mapa',
@@ -458,6 +458,8 @@
           texto: 'Digite o nome de uma área protegida, de um assentamento ou de um município. Também vale uma coordenada. Aperte **Enter** e o mapa vai até lá.' },
         { titulo: 'Ver os dados de um lugar', icone: 'olho',
           texto: 'Clique numa área do mapa. À direita aparece **tudo o que há ali**. Dali dá para abrir a **tabela** da camada e baixar os dados.' },
+        { titulo: 'Analisar uma área', alvo: '.wg-trilho [data-wg="analise"]', icone: 'busca',
+          texto: 'Clique em **Analisar**, desenhe ou envie uma área e veja o que há dentro: áreas protegidas, desmatamento, alertas e imóveis do CAR. Sai também um relatório para imprimir.' },
         { titulo: 'Mandar o mapa para alguém', alvo: '#btn-link-vista', icone: 'mapa', soTour: true,
           texto: 'Clique em **Copiar link**. Quem abrir o link vê o mesmo lugar com as mesmas camadas.' },
         { titulo: 'Onde estou no mapa', alvo: '.wg-status', icone: 'mapa', soTour: true,

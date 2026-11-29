@@ -310,3 +310,41 @@ html[data-tema="escuro"] .wt-chip[aria-pressed="true"] { color: var(--pri-400); 
 /* fechar da tabela sempre no canto de cima, mesmo com o cabeçalho quebrado em linhas */
 .wg-tabela .wt-cab { position: relative; padding-right: 44px; }
 .wg-tabela #wt-fechar { position: absolute; top: 6px; right: 6px; }
+
+/* ── Etapa D: barra de desenho, editar no mapa e Analisar área ── */
+.wds-barra { position: absolute; z-index: 14; top: 58px; left: 50%; transform: translateX(-50%); width: min(640px, calc(100% - 24px)); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px;
+  background: var(--sup); color: var(--txt); border: 1px solid var(--pri-600); border-radius: 12px; box-shadow: 0 8px 26px rgba(10, 24, 16, .22); font-size: 12.5px; line-height: 1.4; }
+.wds-barra > span { flex: 1; min-width: 0; }
+.wds-barra .btn { flex-shrink: 0; font-size: 12px; padding: 6px 12px; }
+.wds-geo-acoes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; font-size: 12px; color: var(--cinza-500); }
+.wds-geo-acoes .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.wg .leaflet-pm-toolbar { display: none; }
+
+.wan-origem { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.wan-origem .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+.wan-arquivo { position: relative; overflow: hidden; }
+.wan-arquivo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.wan-arquivo:focus-within { box-shadow: var(--anel); }
+.wan-area { display: flex; align-items: center; gap: 4px; margin: 8px 0; padding: 8px 6px 8px 12px; border: 1px solid var(--pri-600); border-radius: 10px; background: var(--pri-50, var(--sup-2)); }
+.wan-area[hidden] { display: none; }
+.wan-area > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wan-area b { font-size: 13px; color: var(--txt); overflow-wrap: anywhere; }
+.wan-area span { font-size: 11.5px; color: var(--txt-2); }
+.wan-opc { display: flex; align-items: center; gap: 8px; margin: 6px 2px; font-size: 12.5px; color: var(--txt); }
+.wan-opc select { height: 30px; border: 1px solid var(--lin-forte); border-radius: 7px; background: var(--sup-2); color: var(--txt); font: 12.5px 'DM Sans', sans-serif; padding: 0 6px; }
+.wan-opc input { accent-color: var(--pri-600); }
+.wan-ir { width: 100%; margin: 8px 0 12px; }
+.wan-resumo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.wan-resumo div { display: flex; flex-direction: column; gap: 2px; padding: 8px; border: 1px solid var(--lin); border-radius: 9px; background: var(--sup-2); }
+.wan-resumo span { font-size: 10.5px; color: var(--txt-2); line-height: 1.2; }
+.wan-resumo b { font-size: 14px; color: var(--txt); font-variant-numeric: tabular-nums; }
+.wan-acoes { margin: 6px 0 10px; }
+.wan-acoes .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.wan-sec { margin: 0 0 12px; font-size: 12.5px; color: var(--txt); }
+.wan-sec h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--txt-3); }
+.wan-sec h3 span { font-size: 10px; padding: 0 6px; border-radius: 99px; background: var(--pri-100); color: var(--pri-700); letter-spacing: 0; }
+.wan-sec p { margin: 0 0 4px; line-height: 1.45; }
+.wan-tab { width: 100%; border-collapse: collapse; font-size: 12px; }
+.wan-tab td { padding: 4px 0; border-bottom: 1px solid var(--lin); vertical-align: top; }
+.wan-tab td.n { text-align: right; white-space: nowrap; padding-left: 8px; font-variant-numeric: tabular-nums; color: var(--txt-2); }
+.wan-aviso { font-size: 11.5px; color: var(--txt-2); line-height: 1.45; margin-top: 8px; }

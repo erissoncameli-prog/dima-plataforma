@@ -66,6 +66,8 @@
 <script src="../js/mapa-moldura.js"></script>
 <script src="../js/mapa-dados.js"></script>
 <script src="../js/mapa-vista.js"></script>
+<script src="../js/mapa-desenho.js"></script>
+<script src="../js/mapa-analise.js"></script>
 <script src="../js/mapa-car-relatorio.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
@@ -549,6 +551,19 @@ ${_mpHtmlPainelTI(ctx)}
             <ul class="wg-ativas" id="wg-ativas" aria-label="Camadas ativas"></ul>
             <button type="button" class="wg-link" id="wg-ordem-original" onclick="wgOrdemOriginal()" hidden>Voltar à ordem original</button>
           </section>
+          <section class="wg-vista" data-vista="analise" hidden>
+            <p class="wg-ajuda">Escolha uma área e veja o que há dentro: áreas protegidas, terras indígenas, assentamentos, municípios, ZEE, desmatamento, alertas, focos de calor e imóveis do CAR. A análise é feita na hora e não fica guardada.</p>
+            <div class="wan-origem">
+              <button type="button" class="btn btn-outline" data-wan="desenhar">${mpIc('poligono')}Desenhar no mapa</button>
+              <label class="btn btn-outline wan-arquivo">${mpIc('upload')}Enviar arquivo<input type="file" id="wan-arquivo" accept=".kml,.kmz,.geojson,.json,.zip"></label>
+            </div>
+            <p class="wd-vazio">Arquivo: KML, KMZ, GeoJSON ou shapefile (.zip). Também dá para clicar numa área do mapa e usar "Analisar esta área".</p>
+            <div class="wan-area" id="wan-area" hidden></div>
+            <label class="wan-opc">Somar uma faixa em volta <select id="wan-faixa"><option value="0">Sem faixa</option><option value="0.5">500 m</option><option value="1">1 km</option><option value="3">3 km</option><option value="10">10 km</option></select></label>
+            <label class="wan-opc"><input type="checkbox" id="wan-car" checked> Incluir os imóveis do CAR (busca no SICAR)</label>
+            <button type="button" class="btn btn-primary wan-ir" data-wan="analisar" disabled>Analisar</button>
+            <div class="wan-res" id="wan-res" aria-live="polite"></div>
+          </section>
           <section class="wg-vista" data-vista="projeto" hidden>
 ${_mpHtmlProjeto(ctx)}
           </section>
@@ -609,6 +624,7 @@ function _mpHtmlTrilho({ ehAdmin, ehEditor, tiposHtml }){
         ${b('catalogo', 'catalogo', 'Catálogo')}
         ${b('ativas', 'camadas', 'Camadas ativas', '<span class="wg-n" id="wg-n-ativas" hidden>0</span>')}
         ${b('tema:mon', 'fogo', 'Alertas', '', 'Monitoramento: alertas de desmatamento, focos de calor e linha do tempo')}
+        ${b('analise', 'poligono', 'Analisar', '', 'Analisar uma área: o que há dentro (UCs, ZEE, PRODES, alertas, CAR…)')}
         ${b('projeto', 'pin', 'Projeto')}
         ${b('ferramentas', 'ferramenta', 'Ferramentas')}
       </nav>
@@ -1108,6 +1124,8 @@ function _mpHtmlProjeto({ ehAdmin, ehEditor, tiposHtml }){
         ${ehEditor ? `<div class="wg-proj-acoes">
           <button type="button" class="btn btn-primary" onclick="abrirModalNovo()">${mpIc('mais')}Adicionar ponto</button>
           <button type="button" class="btn btn-outline" onclick="abrirModalCSV()">${mpIc('upload')}Importar .xlsx</button>
+          <button type="button" class="btn btn-outline" onclick="wdsNovaGeometria('poligono')">${mpIc('poligono')}Desenhar área</button>
+          <button type="button" class="btn btn-outline" onclick="wdsNovaGeometria('trilha')">${mpIc('regua')}Desenhar trilha</button>
         </div>` : ''}
 
         <!-- Filtrar por APA -->
@@ -3391,6 +3409,7 @@ function _htmlGeoVertices(){
   const peOptions = Object.entries(PONTOS_ESPECIAIS)
     .map(([k,v]) => `<option value="${k}">${v.emoji} ${v.label}</option>`).join('');
   return `
+  <div class="wds-geo-acoes"><button type="button" class="btn btn-outline" onclick="wdsEditarGeometria()">${mpIc('poligono')}Editar no mapa</button><span>Arraste os vértices no mapa, com encaixe nos desenhos vizinhos.</span></div>
   <div id="geo-medida" style="font-size:12px;color:var(--cinza-600);background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);padding:7px 12px;margin-bottom:8px">${medida}</div>
   <div style="overflow-x:auto">
     <table style="width:100%;border-collapse:collapse;font-size:12px">
@@ -3480,6 +3499,10 @@ async function salvarGeometria(){
   if(!nome){ alert('Nome é obrigatório.'); return; }
 
   const { group, tipo:geoTipo } = _geoEditando;
+  // Desenho novo (js/mapa-desenho.js): o nome não pode repetir o de outro desenho do mesmo tipo
+  if(_geoEditando.novo && pontos.some(p => p.geometry_type === geoTipo && p.geometry_group === nome)){
+    toast('Já existe ' + (geoTipo==='poligono' ? 'uma área' : 'uma trilha') + ' com este nome. Escolha outro.', 'warning'); return;
+  }
   const tipLabel = geoTipo==='poligono' ? 'polígono' : 'trilha/caminho';
   const dadosAntes = {
     geometry_type: geoTipo, geometry_group: group,
@@ -3491,7 +3514,7 @@ async function salvarGeometria(){
     observacao:       _geoEditando.pts[0]?.observacao       || null,
     vertices: _geoEditando.pts.map(p=>({lat:p.lat, lng:p.lng}))
   };
-  const desc = `<strong>Editar ${tipLabel}</strong><br><span style="color:var(--cinza-600)">${esc(nome)}</span>`;
+  const desc = `<strong>${_geoEditando.novo ? 'Criar' : 'Editar'} ${tipLabel}</strong><br><span style="color:var(--cinza-600)">${esc(nome)}</span>`;
 
   _confirmarComSenha(desc, async (confirmacao) => {
     const btn = document.getElementById('btn-salvar-geo');
@@ -3517,7 +3540,8 @@ async function salvarGeometria(){
       ? (videoEl ? (videoEl.value.trim() || null) : (trilhaMetadata[group]?.video_url || null))
       : null;
     // 2. Tudo numa transação: vértices, vídeo, fotos e registro (fn_mapa_geometria_salvar)
-    const { error: rpcErr } = await db.rpc('fn_mapa_geometria_salvar', {
+    // Desenho novo não existe no banco: vai pelo caminho de inclusão (como a importação), abaixo
+    const { error: rpcErr } = _geoEditando.novo ? { error: { code: 'PGRST202' } } : await db.rpc('fn_mapa_geometria_salvar', {
       p_conf: confirmacao, p_grupo: group, p_tipo: geoTipo,
       p_dados: { nome_local: nome, apa, tipo_atividade, responsavel, data_implantacao, observacao },
       p_vertices: _geoEditando.pts.map(p => ({ lat: p.lat, lng: p.lng, ponto_especial: p.ponto_especial || null,
@@ -3581,7 +3605,7 @@ async function salvarGeometria(){
       nome_local: nome, apa, tipo_atividade, responsavel, data_implantacao, observacao,
       vertices: _geoEditando.pts.map(p=>({lat:p.lat, lng:p.lng}))
     };
-    await _gravarLog('editar', dadosAntes, dadosDepois);
+    await _gravarLog(_geoEditando.novo ? 'criar' : 'editar', _geoEditando.novo ? null : dadosAntes, dadosDepois);
     fecharModalGeometria();
     await carregarPontos();
   }, 'editar');
