@@ -404,3 +404,9 @@ body.dgm .tab-content.ativo { display: block; }
 .pv-input{height:30px;border:1px solid #B9C6BD;background:#F7F9F7;border-radius:6px;margin-bottom:9px;width:100%;}
 .pv-btn{height:34px;border-radius:6px;width:100%;border:none;background:linear-gradient(135deg,#1F4E2C,#2D6A4F);}
 .ad-perm small.ad-efeito { font-size: 11px; color: var(--txt-3); font-style: italic; }
+
+/* Conferência dos produtos (aba Acessos do usuário) */
+.ad-conf { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.ad-conf-l { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--lin); border-radius: 10px; background: var(--sup-2); }
+.ad-conf-l label { font-weight: 600; font-size: 13px; }
+.ad-conf-l small { color: var(--txt-3); font-size: 12px; line-height: 1.4; }

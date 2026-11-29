@@ -5,6 +5,10 @@
 
 ## Estado atual — 29/11/2026
 
+- **Conferência dos produtos pela ficha do usuário (29/11).** Erisson e Marilene Brazil designados como **reserva** na Matriz e em gênero
+  (gravado no banco). Usuários › aba Acessos ganhou o quadro "Conferência dos produtos" (não confere / reserva / titular por parte),
+  que grava por `fn_conf_designar` como o "Quem confere" de Produtos. Conferido no navegador com dados falsos.
+
 - **Auditoria: ação por tipo de achado, fechamento automático e ciente (29/11).** (A) Cada tipo de achado tem um botão que leva à tela
   onde se resolve (lançamento, protocolo de viagem, indicador, atividade, remanejamento com a atividade de destino, incorporação de bens,
   quem confere, TDR); as telas passaram a aceitar esses endereços. (B) `auditor-ia` v30 **publicado** + migração

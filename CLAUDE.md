@@ -1270,7 +1270,7 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   de sempre e a tela manda o e-mail de aprovação (UNESCO). **`aprovada` só nasce assim** (`trg_entrega_conf_guarda`, `CONFERENCIA_OBRIGATORIA`);
   produto `aprovado/entrega_parcial/em_conferencia` só pelo sistema (`trg_cp_guarda_situacao`, `PRODUTO_SITUACAO_SISTEMA`); durante a
   conferência a decisão técnica não muda. Quem confere = `produto_conferentes` (parte matriz|genero, titular/reserva; designa só super_admin
-  por `fn_conf_designar`; 28/11/2026: Luciana = Matriz, Larisse = gênero), **nunca quem fez a avaliação técnica** (`despachado_por`) nem o
+  por `fn_conf_designar`, em "Quem confere" (Produtos) ou na aba Acessos do usuário (quadro "Conferência dos produtos", `renderConferencia`/`_persistirConferencia` em `js/usuarios.js`); 28/11/2026: Luciana = Matriz, Larisse = gênero; 29/11/2026: Erisson e Marilene Brazil = reserva nas duas), **nunca quem fez a avaliação técnica** (`despachado_por`) nem o
   fornecedor (`fn_conf_bloqueio`). Tarefas `entidade_tipo='entrega_conferencia'` (titular livre → reserva → super_admins), fechadas pelo
   sistema. `fn_conf_devolver` (motivo ≥ 20) volta a entrega a `em_analise` e avisa quem avaliou. Matriz mudou o nº de pessoas ⇒ gênero
   reabre. Registro em `entrega_conferencias` (só inclusão; refazer = linha nova, a anterior `ativo=false`; sem leitura direta — `fn_conf_fila`,

@@ -66,6 +66,7 @@ const modDoPerfil = (m, perfil) => !m.perfis || m.perfis.includes(perfil);
 
 let todosUsuarios = [], solicitacoes = [], permsTodas = [], pedidosAcesso = [], responsaveis = new Set();
 let usuarioAtual = null, permIni = {}, abaAtual = 'dados', editando = false;
+let confLista = [], confIni = {};   // conferência dos produtos (produto_conferentes, por fn_conf_conferentes)
 const filtro = { busca: '', perfil: '', situacao: 'ativo', rapido: '' };
 
 const fmtDT = d => d ? new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
@@ -255,7 +256,11 @@ async function abrirUsuario(id, abaInicial) {
   usuarioAtual = u; editando = true;
   const proprio = u.id === appState.usuario.id;
   const solUser = solicitacoes.filter(s => s.usuario_id === id);
-  const { data: permsDB } = await db.from('usuario_permissoes').select('*').eq('usuario_id', id).eq('ativo', true);
+  const [{ data: permsDB }, { data: confDB }] = await Promise.all([
+    db.from('usuario_permissoes').select('*').eq('usuario_id', id).eq('ativo', true),
+    db.rpc('fn_conf_conferentes'),
+  ]);
+  confLista = Array.isArray(confDB) ? confDB : [];
   const permsMap = {}; (permsDB || []).forEach(p => { permsMap[p.modulo] = p; });
 
   document.getElementById('mu-titulo').textContent = u.nome_completo || 'Usuário';
@@ -286,6 +291,7 @@ async function abrirUsuario(id, abaInicial) {
         liberado ("do perfil"); fora dele é <b>extra</b>. Data de fim é opcional (vazio = sem fim). Salvar grava só o que mudou.</p>
       ${responsaveis.has(u.id) ? `<div class="ad-aviso">${adIc('info', 'p')}<span>Responsável ou substituto de atividade: Atividades, TDRs, Produtos e Remanejamento abrem pelo vínculo, mesmo sem o módulo.</span></div>` : ''}
       ${renderPermissoes(u, permsMap)}
+      ${renderConferencia(u)}
     </section>
     <section class="ad-painel" id="pn-senha" role="tabpanel" aria-labelledby="aba-senha" hidden>
       ${solUser.length ? `<div class="ad-aviso">${adIc('sino', 'p')}<span>Pediu nova senha em ${esc(fmtDT(solUser[0].criado_em))}. Defina uma senha temporária abaixo e salve.</span></div>` : ''}
@@ -305,6 +311,7 @@ async function abrirUsuario(id, abaInicial) {
     </section>`;
   mostrarAba(abaAtual);
   permIni = estadoPerms();
+  confIni = estadoConf();
 
   document.getElementById('mu-footer').innerHTML = `
     ${proprio ? '' : `<button type="button" class="btn ${u.ativo ? 'ad-btn-perigo' : 'btn-secondary'}" onclick="toggleAtivo('${esc(u.id)}',${!!u.ativo})">${u.ativo ? 'Desativar acesso' : 'Reativar acesso'}</button>`}
@@ -469,6 +476,8 @@ async function salvarUsuario(id) {
     if (error) { toast('Erro ao salvar os dados: ' + error.message, 'error'); return; }
     const erroPerm = await _persistirPermissoes(id);
     if (erroPerm) { toast('Dados salvos, mas houve erro nos acessos: ' + erroPerm, 'error'); return; }
+    const erroConf = await _persistirConferencia(id);
+    if (erroConf) { mostrarAba('acessos'); toast('Dados salvos, mas a conferência dos produtos não mudou: ' + erroConf, 'error'); return; }
     if (senha) {
       const { error: sErr } = await db.rpc('fn_resetar_senha_usuario', { p_usuario_id: id, p_nova_senha: senha });
       if (sErr) { toast('Dados salvos, mas a senha não foi trocada: ' + sErr.message, 'error'); return; }
@@ -546,7 +555,50 @@ function houveMudanca() {
   if ((document.getElementById('eu-tel')?.value ?? '') !== (u.telefone || '')) return true;
   if (document.getElementById('eu-perfil') && document.getElementById('eu-perfil').value !== u.perfil) return true;
   if (document.getElementById('eu-whats') && document.getElementById('eu-whats').checked !== !!u.telefone_whatsapp) return true;
+  if (JSON.stringify(estadoConf()) !== JSON.stringify(confIni)) return true;
   return JSON.stringify(estadoPerms()) !== JSON.stringify(permIni);
+}
+
+// ── Conferência dos produtos (Matriz e gênero antes do pagamento) ──
+// Mesma designação de "Quem confere" em Produtos Entregues: grava só por fn_conf_designar (super_admin), com as
+// regras do banco (pessoa ativa, nunca ligada a fornecedor; titular novo passa o anterior para reserva).
+const CONF_PARTES = [['matriz', 'Matriz de Resultados'], ['genero', 'Gênero']];
+function renderConferencia(u) {
+  const linhas = CONF_PARTES.map(([p, nome]) => {
+    const meu = confLista.find(c => c.parte === p && c.usuario_id === u.id);
+    const tit = confLista.find(c => c.parte === p && c.papel === 'titular');
+    const outros = confLista.filter(c => c.parte === p && c.usuario_id !== u.id)
+      .map(c => esc(c.nome) + (c.papel === 'titular' ? ' (titular)' : ''));
+    const titOutro = tit && tit.usuario_id !== u.id;
+    return `<div class="ad-conf-l">
+      <label for="conf-${p}">${esc(nome)}</label>
+      <select class="form-control" id="conf-${p}">
+        <option value="">Não confere</option>
+        <option value="reserva" ${meu && meu.papel === 'reserva' ? 'selected' : ''}>Reserva</option>
+        <option value="titular" ${meu && meu.papel === 'titular' ? 'selected' : ''}>Titular${titOutro ? ' (no lugar de ' + esc(tit.nome) + ')' : ''}</option>
+      </select>
+      <small>${outros.length ? 'Também conferem: ' + outros.join(', ') : 'Ninguém mais confere esta parte.'}</small>
+    </div>`;
+  }).join('');
+  return `<div class="ad-grp">Conferência dos produtos</div>
+    <p class="ad-dica">Quem confere a Matriz de Resultados e o gênero dos produtos aprovados antes do pagamento. A tarefa vai ao
+      titular; sem ele, às reservas. Ninguém confere produto que avaliou nem de fornecedor a que está ligado. O titular novo
+      passa o anterior para reserva. É a mesma designação de "Quem confere" em Produtos Entregues.</p>
+    <div class="ad-conf">${linhas}</div>`;
+}
+function estadoConf() {
+  const o = {};
+  CONF_PARTES.forEach(([p]) => { const el = document.getElementById('conf-' + p); if (el) o[p] = el.value; });
+  return o;
+}
+async function _persistirConferencia(userId) {
+  const agora = estadoConf();
+  for (const [p] of CONF_PARTES) {
+    if (agora[p] === undefined || agora[p] === (confIni[p] || '')) continue;
+    const { error } = await db.rpc('fn_conf_designar', { p_parte: p, p_usuario: userId, p_papel: agora[p] || 'reserva', p_ativo: !!agora[p] });
+    if (error) return String(error.message || error).replace(/^[A-Z_]+:\s*/, '');
+  }
+  return null;
 }
 
 // ══════════════════════════════════════════════════════════════════════
