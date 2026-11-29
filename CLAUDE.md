@@ -1533,6 +1533,21 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   barra "Conferir em sequência" (`?conferencia=historico&parte=matriz` = fila "Completar histórico" só com a Matriz pendente, `histSo`);
   os demais leem quem confere e usam "Propor tarefa". Concluir a conferência da Matriz resolve o achado (`trg_conferencia_resolve_achado`,
   com "contribui com N indicadores" ou "não contribui — justificativa"), e o auditor não aponta mais entrega com a Matriz conferida.
+- **Botão por tipo de achado** (`AU_ACOES` em `js/auditoria.js`: título + tabela da referência → módulo, rótulo, endereço): só leva à
+  tela, que decide com as travas de sempre; aparece só com o módulo liberado (`acessoLiberado`). Entradas pela URL: `financeiro.html?lancamento=`,
+  `viagens.html?protocolo=`, `matriz.html?indicador=`, `atividades.html?atividade=`, `remanejamentos.html?destino=<atividade>` (pedido novo com
+  a atividade como destino, só coordenação), `patrimonio.html?incorporar=<produto>`, `produtos.html?conferencia=quem|historico`, `tdrs.html?tdr=`.
+  Tipo novo de achado ⇒ uma linha em `AU_ACOES`.
+- **Achados que não voltaram se fecham** (migração `20261129_auditoria_fechar_ciente`; `auditor-ia` v30): cada agente roda com cliente próprio
+  que anota consulta com erro, as consultas não têm mais limite curto (`LIMITE_CONSULTA` = 1000, o teto do PostgREST) e a execução grava
+  `auditoria_execucoes.agentes_falhos`. No fim, `fn_auditoria_fechar_ausentes` (só service_role) fecha os abertos das execuções anteriores:
+  não voltou = `resolvido` ("Não apareceu na auditoria de …"); voltou = `ignorado` ("Repetido na auditoria de …", a cópia nova segue aberta).
+  Nunca fecha achado de agente que falhou (`fn_auditoria_agente` = prefixo do título ou domínio, mesmos nomes do auditor), nem o preso a tarefa
+  aberta ou proposta pendente (`fn_auditoria_em_tratamento`); execução sem `agentes_falhos` (anterior à v30) não fecha nada. Agente novo no
+  auditor ⇒ nome em `rodar('<agente>', …)` e, se tiver prefixo próprio no título, em `fn_auditoria_agente`.
+- **Ciente em lote** (informativos): botão "Marcar como ciente…" no grupo dos informativos (`abrirCiente`, janela `#au-modal` com `#au-modal-extra`)
+  → `fn_auditoria_marcar_ciente(ids, motivo ≥ 10)` (super_admin/coordenação; só `info` aberto e fora de tratamento) = `ignorado` + `ciente`.
+  A mesma linha (título e registro iguais) da próxima auditoria nasce ciente (`trg_auditoria_herda_ciente`); texto mudou ⇒ volta a aparecer.
 - **Orçamento** é domínio virtual da tela (`domDe`): achado `financeiro` com título "Orçamento: …" (o check de
   `auditoria_registros.dominio` não tem `orcamento`) — filtro e barra próprios, banco igual.
 - **Resolver e ignorar exigem texto** (mesma janela `#au-modal`): grava `status`, `resolvido_por`, `resolvido_em` e
@@ -2223,7 +2238,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 
 | Slug | Propósito | `verify_jwt` |
 |------|-----------|-------------|
-| `auditor-ia` | Auditoria automática em 6 domínios + agentes de orçamento (`fn_auditoria_orcamento`), patrimônio (`fn_auditoria_patrimonio`), acessos (`fn_auditoria_acessos`), documento do TDR (`fn_auditoria_tdr_documento`) e conferência dos produtos (`fn_auditoria_conferencia`) e leitura da entrega (`fn_auditoria_aderencia`) + supervisor Claude | ✅ |
+| `auditor-ia` | Auditoria automática (v30: fecha os achados antigos que não voltaram) em 6 domínios + agentes de orçamento (`fn_auditoria_orcamento`), patrimônio (`fn_auditoria_patrimonio`), acessos (`fn_auditoria_acessos`), documento do TDR (`fn_auditoria_tdr_documento`) e conferência dos produtos (`fn_auditoria_conferencia`) e leitura da entrega (`fn_auditoria_aderencia`) + supervisor Claude | ✅ |
 | `chat-auditor` | Assistente da Auditoria (v6): conversa gravada em `ia_conversas`/`ia_mensagens` e limite por pessoa; só super_admin/coordenação; Claude com ferramentas **somente leitura** pelo cliente do usuário (RLS) — achados, saldo, extrato, contrato, TDR, execução direta, remanejamentos, produtos, viagens | ✅ |
 | `analisar-tdr` | Análise IA de TDR submetido, lendo o texto da revisão vigente do documento (sem documento, o .docx); a fase sai de `fn_tdr_fase_agente` | ❌ |
 | `corrigir-tdr` | Pede correções à IA e grava como **propostas pendentes** no documento do TDR (`fn_tdr_doc_propor_agente`); nunca altera o TDR | ❌ |

@@ -218,7 +218,8 @@ var SEL_PROD='*,contratos(id,numero,objeto_pt,atividade_id,fornecedores(id,nome)
   await carregar();
   if(entregaParam) await abrirModalPorEntrega(entregaParam);
   if(confParam&&window.ConfProd){
-    if(confParam==='historico') await ConfProd.abrirHistorico(false,confParte);
+    if(confParam==='historico') await ConfProd.abrirHistorico(false,params.get('parte')?confParte:'');
+    else if(confParam==='quem'&&appState.perfil==='super_admin') await ConfProd.abrirQuem();
     else if(/^[0-9a-f-]{36}$/i.test(confParam)) await ConfProd.abrir(confParam,confParte);
   }
 })();

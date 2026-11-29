@@ -149,6 +149,9 @@ const fmtN = v => num(v).toLocaleString('pt-BR');
     filtroSit = b.dataset.sit; renderSeg(); renderMatriz();
   });
   await carregar();
+  // vindo da Auditoria: ?indicador=<id> abre o indicador
+  const qInd = new URLSearchParams(location.search).get('indicador');
+  if (qInd && /^[0-9a-f-]{36}$/i.test(qInd) && matrizItens.some(x => x.id === qInd)) abrirIndicador(qInd);
 })();
 
 // Tema claro/escuro: mesmo 'diag_tema' da mesa do Diagnóstico e das demais guias (componente .dgm-tema)

@@ -7,6 +7,10 @@
  *
  * Descrições levam o texto inteiro (objeto, produto, objetivo, indicador): sem corte com "..." (29/11/2026).
  * Entrega com a conferência da Matriz concluída (inclusive "não contribui") não é apontada como "sem mapeamento" (v29).
+ * v30: consultas sem limite curto (a ausência de um achado tem de provar que o problema sumiu); cada agente usa um
+ * cliente próprio que anota erro de consulta; os agentes que falharam vão para auditoria_execucoes.agentes_falhos e,
+ * no fim, fn_auditoria_fechar_ausentes fecha os achados abertos das execuções anteriores que não voltaram
+ * (nunca os de agente que falhou, nem os presos a tarefa aberta ou proposta pendente).
  * Domínios: tdr_contrato | financeiro | produtos | viagens | matriz | qualidade_dados
  * O agente de orçamento (razão, cobertura de contrato, cadeia de remanejamento,
  * PTAX) grava como 'financeiro' — o check de auditoria_registros.dominio não
@@ -22,6 +26,9 @@ const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
+
+// Consulta completa: a ausência de um achado fecha o achado antigo (fn_auditoria_fechar_ausentes).
+const LIMITE_CONSULTA = 1000   // = teto de linhas do PostgREST; os dados ficam bem abaixo
 
 type Severidade = 'critico' | 'alto' | 'medio' | 'baixo' | 'info'
 type Dominio = 'tdr_contrato' | 'financeiro' | 'produtos' | 'viagens' | 'matriz' | 'qualidade_dados'
@@ -85,7 +92,7 @@ async function auditarTDRContratos(db: any): Promise<Achado[]> {
     .from('atividades')
     .select('id, codigo, nome_pt, fase, tdrs(id, numero, status)')
     .eq('fase', 'CONTRATADO')
-    .limit(50)
+    .limit(LIMITE_CONSULTA)
 
   for (const atv of atividadesContratadas || []) {
     const tdrs = (atv.tdrs || []).filter((t: any) => t.status !== 'cancelado')
@@ -126,7 +133,7 @@ async function auditarTDRContratos(db: any): Promise<Achado[]> {
     .select('id, numero, status, criado_em, objeto_pt')
     .in('status', ['em_avaliacao', 'pendente_correcao', 'submetido'])
     .lt('criado_em', dataLimite)
-    .limit(20)
+    .limit(LIMITE_CONSULTA)
 
   for (const tdr of tdrsParados || []) {
     const diasParado = Math.floor((Date.now() - new Date(tdr.criado_em).getTime()) / 86400000)
@@ -159,7 +166,7 @@ async function auditarFinanceiro(db: any): Promise<Achado[]> {
     .select('id, numero, objeto_pt, valor_total_brl, valor_utilizado_brl, valor_comprometido_brl, status')
     .eq('status', 'vigente')
     .gt('valor_total_brl', 0)
-    .limit(50)
+    .limit(LIMITE_CONSULTA)
 
   for (const contrato of contratos || []) {
     const pctPago = (contrato.valor_utilizado_brl / contrato.valor_total_brl) * 100
@@ -209,7 +216,7 @@ async function auditarFinanceiro(db: any): Promise<Achado[]> {
     .eq('situacao', 'a_pagar')
     .not('dt_vencimento', 'is', null)
     .lt('dt_vencimento', hojeISO)
-    .limit(30)
+    .limit(LIMITE_CONSULTA)
 
   for (const ef of vencidos || []) {
     const diasAtraso = Math.floor((Date.now() - new Date(ef.dt_vencimento).getTime()) / 86400000)
@@ -242,7 +249,7 @@ async function auditarProdutos(db: any): Promise<Achado[]> {
       produto_matriz_contribuicao (id)
     `)
     .eq('situacao', 'aprovada')
-    .limit(50)
+    .limit(LIMITE_CONSULTA)
 
   // Conferência da Matriz concluída (contribui ou "não contribui", com justificativa) = decisão tomada:
   // não é mais "sem mapeamento". Mesma regra que resolve o achado no banco (trg_conferencia_resolve_achado).
@@ -276,7 +283,7 @@ async function auditarProdutos(db: any): Promise<Achado[]> {
     .select('id, numero_produto, descricao, situacao, atualizado_em, contrato_id')
     .eq('situacao', 'em_analise')
     .lt('atualizado_em', dataLimite21)
-    .limit(20)
+    .limit(LIMITE_CONSULTA)
 
   for (const prod of produtosParados || []) {
     const diasParado = Math.floor((Date.now() - new Date(prod.atualizado_em).getTime()) / 86400000)
@@ -297,7 +304,7 @@ async function auditarProdutos(db: any): Promise<Achado[]> {
     .from('contratos_produtos')
     .select('id, numero_produto, descricao, contrato_id')
     .eq('situacao', 'pago')
-    .limit(30)
+    .limit(LIMITE_CONSULTA)
 
   for (const prod of produtosPagos || []) {
     if (!prod.contrato_id) continue
@@ -336,7 +343,7 @@ async function auditarViagens(db: any): Promise<Achado[]> {
     .from('viagem_protocolos')
     .select('id, numero, destino_principal, objetivo, dt_retorno, situacao, viagem_viajantes(id, nome, relatorio_url)')
     .eq('situacao', 'realizado')
-    .limit(20)
+    .limit(LIMITE_CONSULTA)
 
   for (const viagem of viagensRealizadas || []) {
     const viajantes: any[] = viagem.viagem_viajantes || []
@@ -362,7 +369,7 @@ async function auditarViagens(db: any): Promise<Achado[]> {
     .select('id, numero, destino_principal, dt_retorno, situacao')
     .in('situacao', ['aprovado', 'em_execucao'])
     .lt('dt_retorno', hoje)
-    .limit(20)
+    .limit(LIMITE_CONSULTA)
 
   for (const viagem of vencidas || []) {
     const diasAtraso = Math.floor((Date.now() - new Date(viagem.dt_retorno).getTime()) / 86400000)
@@ -383,7 +390,7 @@ async function auditarViagens(db: any): Promise<Achado[]> {
     .select('id, numero, destino_principal, situacao')
     .is('atividade_id', null)
     .neq('situacao', 'cancelado')
-    .limit(15)
+    .limit(LIMITE_CONSULTA)
 
   for (const viagem of semAtividade || []) {
     achados.push({
@@ -430,7 +437,7 @@ async function auditarMatriz(db: any): Promise<Achado[]> {
     `)
     .eq('status', 'pendente')
     .lt('criado_em', dataLimite14)
-    .limit(20)
+    .limit(LIMITE_CONSULTA)
 
   for (const contrib of pendentes || []) {
     const diasPendente = Math.floor((Date.now() - new Date(contrib.criado_em).getTime()) / 86400000)
@@ -450,7 +457,7 @@ async function auditarMatriz(db: any): Promise<Achado[]> {
   const { data: indicadores } = await db
     .from('matriz_itens')
     .select(`id, produto_codigo, indicador, meta_numerica, produto_matriz_contribuicao (id, status)`)
-    .limit(50)
+    .limit(LIMITE_CONSULTA)
 
   for (const ind of indicadores || []) {
     const temContrib = ind.produto_matriz_contribuicao?.length > 0
@@ -480,7 +487,7 @@ async function auditarQualidadeDados(db: any): Promise<Achado[]> {
     .select('id, numero, objeto_pt, status')
     .is('fornecedor_id', null)
     .eq('status', 'vigente')
-    .limit(15)
+    .limit(LIMITE_CONSULTA)
 
   for (const contrato of contratosSemForn || []) {
     achados.push({
@@ -500,7 +507,7 @@ async function auditarQualidadeDados(db: any): Promise<Achado[]> {
     .from('atividades')
     .select('id, codigo, nome_pt, fase')
     .eq('fase', 'CONTRATADO')
-    .limit(30)
+    .limit(LIMITE_CONSULTA)
 
   for (const atv of atividadesContratadas || []) {
     const { count } = await db
@@ -736,6 +743,23 @@ Deno.serve(async (req) => {
     const execucaoId = execucao?.id
     console.log(`[auditor-ia] Execução iniciada: ${execucaoId}`)
 
+    // Cada agente com um cliente próprio: consulta que volta com erro (o supabase-js não lança) marca o agente
+    // como falho, e o achado dele das execuções anteriores não é fechado por ausência.
+    const falhos = new Set<string>()
+    const clienteDe = (agente: string) => createClient(
+      Deno.env.get('SUPABASE_URL')!,
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+      { global: { fetch: async (u: any, init?: any) => {
+        try {
+          const r = await fetch(u, init)
+          if (r.status >= 400 && r.status !== 406) { falhos.add(agente); console.error(`[auditor-ia] consulta falhou (${agente}): ${r.status}`) }
+          return r
+        } catch (e) { falhos.add(agente); throw e }
+      } } },
+    )
+    const rodar = (agente: string, fn: (db: any) => Promise<Achado[]>) =>
+      fn(clienteDe(agente)).catch(e => { falhos.add(agente); console.error(`Agente ${agente} falhou:`, e); return [] as Achado[] })
+
     const [
       achadosTDR,
       achadosFinanceiro,
@@ -750,18 +774,18 @@ Deno.serve(async (req) => {
       achadosConferencia,
       achadosAderencia,
     ] = await Promise.all([
-      auditarTDRContratos(supabase).catch(e => { console.error('Agente TDR falhou:', e); return [] as Achado[] }),
-      auditarFinanceiro(supabase).catch(e => { console.error('Agente Financeiro falhou:', e); return [] as Achado[] }),
-      auditarProdutos(supabase).catch(e => { console.error('Agente Produtos falhou:', e); return [] as Achado[] }),
-      auditarViagens(supabase).catch(e => { console.error('Agente Viagens falhou:', e); return [] as Achado[] }),
-      auditarMatriz(supabase).catch(e => { console.error('Agente Matriz falhou:', e); return [] as Achado[] }),
-      auditarQualidadeDados(supabase).catch(e => { console.error('Agente Qualidade falhou:', e); return [] as Achado[] }),
-      auditarOrcamento(supabase).catch(e => { console.error('Agente Orçamento falhou:', e); return [] as Achado[] }),
-      auditarPatrimonio(supabase).catch(e => { console.error('Agente Patrimônio falhou:', e); return [] as Achado[] }),
-      auditarAcessos(supabase).catch(e => { console.error('Agente Acessos falhou:', e); return [] as Achado[] }),
-      auditarDocumentoTDR(supabase).catch(e => { console.error('Agente Documento do TDR falhou:', e); return [] as Achado[] }),
-      auditarConferencia(supabase).catch(e => { console.error('Agente Conferência falhou:', e); return [] as Achado[] }),
-      auditarAderencia(supabase).catch(e => { console.error('Agente Aderência falhou:', e); return [] as Achado[] }),
+      rodar('tdr', auditarTDRContratos),
+      rodar('financeiro', auditarFinanceiro),
+      rodar('produtos', auditarProdutos),
+      rodar('viagens', auditarViagens),
+      rodar('matriz', auditarMatriz),
+      rodar('qualidade', auditarQualidadeDados),
+      rodar('orcamento', auditarOrcamento),
+      rodar('patrimonio', auditarPatrimonio),
+      rodar('acessos', auditarAcessos),
+      rodar('doc_tdr', auditarDocumentoTDR),
+      rodar('conferencia', auditarConferencia),
+      rodar('aderencia', auditarAderencia),
     ])
 
     // Orçamento primeiro: o supervisor só recebe os 40 primeiros achados.
@@ -816,8 +840,14 @@ Deno.serve(async (req) => {
         achados_criticos: criticos,
         achados_altos: altos,
         tokens_usados: tokens,
+        agentes_falhos: [...falhos],
       })
       .eq('id', execucaoId)
+
+    // Achados das execuções anteriores que não voltaram: resolvidos; os repetidos ficam só nesta.
+    const { data: fechados, error: errFechar } = await supabase.rpc('fn_auditoria_fechar_ausentes', { p_execucao: execucaoId })
+    if (errFechar) console.error('[auditor-ia] fechar ausentes falhou:', errFechar.message)
+    else console.log('[auditor-ia] achados antigos fechados:', JSON.stringify(fechados), 'agentes falhos:', [...falhos].join(',') || 'nenhum')
 
     return Response.json({
       execucao_id: execucaoId,

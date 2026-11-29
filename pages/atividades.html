@@ -178,6 +178,11 @@ function iniciais(nome){ return (nome||'?').split(' ').filter(Boolean).slice(0,2
   carregarLogosSidebar();
   seletorTema();
   await carregarDados();
+  // vindo da Auditoria: ?atividade=<id> abre a atividade (editar se pode, senão só ver)
+  const qAtiv = new URLSearchParams(location.search).get('atividade');
+  if (qAtiv && /^[0-9a-f-]{36}$/i.test(qAtiv) && todasAtividades.some(a => a.id === qAtiv)) {
+    if (PODE.editarAtividade()) abrirModal(qAtiv); else if (PODE.verAtividade?.()) abrirModal(qAtiv, true);
+  }
 })();
 
 // Tema claro/escuro: mesmo 'diag_tema' da mesa do Diagnóstico, de TDRs e da Visão Geral (componente .dgm-tema)

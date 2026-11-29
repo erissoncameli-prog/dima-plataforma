@@ -169,7 +169,18 @@ const podeMontar = () => ['coordenacao', 'super_admin'].includes(appState.perfil
   if (qs.get('can')) canAbrir(qs.get('can'))
   else if (qs.get('id')) remAbrirPedido(qs.get('id'))
   else if (qs.get('cobertura')) remCobertura(qs.get('cobertura'))
+  else if (qs.get('destino')) remParaDestino(qs.get('destino'))
 })()
+
+// Vindo da Auditoria (atividade com saldo livre negativo): novo pedido com a atividade como destino.
+function remParaDestino(atividadeId) {
+  if (!/^[0-9a-f-]{36}$/i.test(atividadeId)) return
+  if (!podeMontar()) { toast('Só a coordenação monta o pedido de remanejamento. A atividade está na aba Saldos por resultado.', 'info'); return }
+  remNovoForm(null)
+  REM.form.destinos = [{ atividade_id: atividadeId, valor: 0 }]
+  REM.aba = 'novo'
+  remRender()
+}
 
 async function remCarregar() {
   const r = await Promise.all([

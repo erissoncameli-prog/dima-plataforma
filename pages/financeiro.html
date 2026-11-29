@@ -217,6 +217,12 @@ function usdLanc(l) {
   setTimeout(() => { const b = document.getElementById('busca'); if (b) b.value = ''; }, 50);
 
   await carregar();
+  // vindo da Auditoria: ?lancamento=<id> abre o lançamento
+  const qLanc = new URLSearchParams(location.search).get('lancamento');
+  if (qLanc && /^[0-9a-f-]{36}$/i.test(qLanc)) {
+    if (todosLanc.some(l => l.id === qLanc)) abrirEditar(qLanc);
+    else toast('Este lançamento não está na sua lista (pode ter sido pago ou cancelado).', 'info');
+  }
 })();
 
 // Tema claro/escuro: mesmo 'diag_tema' da mesa do Diagnóstico, de TDRs, Atividades, Contratos e Visão Geral (componente .dgm-tema)

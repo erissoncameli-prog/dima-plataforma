@@ -5,6 +5,15 @@
 
 ## Estado atual — 29/11/2026
 
+- **Auditoria: ação por tipo de achado, fechamento automático e ciente (29/11).** (A) Cada tipo de achado tem um botão que leva à tela
+  onde se resolve (lançamento, protocolo de viagem, indicador, atividade, remanejamento com a atividade de destino, incorporação de bens,
+  quem confere, TDR); as telas passaram a aceitar esses endereços. (B) `auditor-ia` v30 **publicado** + migração
+  `20261129_auditoria_fechar_ciente` **aplicada**: ao fim de cada auditoria os achados das execuções anteriores que não voltaram viram
+  "resolvido" e os repetidos "ignorado" (salvo agente com erro, tarefa aberta ou proposta pendente). Teste em transação desfeita: os abertos
+  antigos cairiam de 1.448 para 96. **Só vale a partir da próxima auditoria** (a de hoje foi com a v29, sem o registro dos agentes).
+  (C) "Marcar como ciente…" nos informativos, herdado pela próxima auditoria. Tela conferida no navegador com dados falsos; as telas de
+  destino só pela sintaxe.
+
 - **Auditoria → conferência da Matriz (29/11).** Nos 45 achados "aprovado sem mapeamento na Matriz", quem confere (Luciana) vê o botão
   "Conferir na Matriz" (abre a conferência em Produtos Entregues) e "Conferir em sequência" (fila só com a Matriz pendente); os demais veem
   quem confere. Concluir a conferência resolve o achado sozinho; "não contribui" também conta e o auditor (v29) não o aponta de novo.

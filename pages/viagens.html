@@ -661,6 +661,9 @@ let benefVindoDeProtocolo=null; // {idx, acao:'novo'|'editar'}
   document.getElementById('seg-benef')?.addEventListener('click',ev=>{const b=ev.target.closest('[data-f]');if(!b)return;filtroBenefAtivo=b.dataset.f;filtrarBenef();});
   mudarAba(abaInicial, false);
   await Promise.all([carregar(), carregarNotificacoes()]);
+  // vindo da Auditoria: ?protocolo=<id> abre o protocolo
+  const qProt=new URLSearchParams(location.search).get('protocolo');
+  if(qProt&&/^[0-9a-f-]{36}$/i.test(qProt)) abrirDetalhe(qProt);
 })();
 
 async function carregar(){

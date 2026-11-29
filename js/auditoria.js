@@ -397,6 +397,8 @@ function renderAchados() {
     h += '<details class="au-grupo s-info"' + (acao.length ? '' : ' open') + '><summary>' + auIc('dir', 'gira') +
       '<span style="flex:1;min-width:0"><b>' + plural(info.length, 'informativo', 'informativos') + '</b><span class="sub">' + esc(resumo) + ' · não pedem ação imediata</span></span>' +
       '<span class="au-pill sev">Info</span></summary>' +
+      (info.some(ehAberto) ? '<div class="au-ciente-bar"><span>Registro do que veio antes ou lembrete. Se já é sabido, marque como ciente: a próxima auditoria repete a mesma linha já marcada.</span>' +
+        '<button type="button" class="btn btn-secondary btn-sm" onclick="abrirCiente()">' + auIc('check', 'p') + 'Marcar como ciente…</button></div>' : '') +
       '<div class="au-grupo-l">' + info.map(renderAchadoCard).join('') + '</div></details>'
   }
   lista.innerHTML = h
@@ -429,6 +431,7 @@ function renderAchadoCard(a) {
         confNota(a) +
         '<div class="au-ac">' +
           confBotao(a) +
+          acaoBotao(a) +
           (aberto
             ? '<button type="button" class="btn btn-secondary btn-sm" onclick="abrirModal(\'' + esc(a.id) + '\',\'resolver\')">' + auIc('check', 'p') + 'Marcar como resolvido</button>' +
               '<button type="button" class="btn btn-secondary btn-sm" onclick="abrirModal(\'' + esc(a.id) + '\',\'ignorar\')">Ignorar…</button>'
@@ -470,6 +473,97 @@ function renderConfBarra() {
   if (!meus.length) return
   el.innerHTML = '<span>' + auIc('alvo', 'p') + '<b>' + plural(meus.length, 'produto aprovado', 'produtos aprovados') + '</b> sem a conferência da Matriz esperando você.</span>' +
     '<a class="btn btn-secondary btn-sm" href="produtos.html?conferencia=historico&parte=matriz">Conferir em sequência</a>'
+}
+
+// ── Ação de cada tipo de achado: leva à tela onde o problema se resolve ──
+// O botão só leva; quem decide é a própria tela (mesmas travas de sempre). Só aparece se a pessoa tem o módulo.
+// Tipo novo de achado: acrescentar uma linha aqui (título, tabela da referência, módulo, rótulo e endereço).
+const AU_ACOES = [
+  { t: /^Lançamento financeiro vencido/, tab: 'execucao_financeira', mod: 'financeiro', rot: 'Abrir lançamento', url: a => 'financeiro.html?lancamento=' + a.referencia_id },
+  { t: /^Orçamento: atividade .* saldo livre negativo/, tab: 'atividades', mod: 'remanejamentos', rot: 'Pedir remanejamento', url: a => 'remanejamentos.html?destino=' + a.referencia_id },
+  { t: /^(Orçamento: )?TDR /, tab: 'tdrs', mod: 'tdrs', rot: 'Abrir TDR', url: a => 'tdrs.html?tdr=' + a.referencia_id },
+  { t: /^TDR \(documento\):/, mod: 'tdrs', rot: 'Abrir TDRs', url: () => 'tdrs.html' },
+  { t: /^Viagem/, tab: 'viagem_protocolos', mod: 'viagens', rot: 'Abrir protocolo', url: a => 'viagens.html?protocolo=' + a.referencia_id },
+  { t: /^Atividade .* sem contratos/, tab: 'atividades', mod: 'atividades', rot: 'Abrir atividade', url: a => 'atividades.html?atividade=' + a.referencia_id },
+  { t: /^Patrimônio: produto de equipamento/, tab: 'contratos_produtos', mod: 'patrimonio', rot: 'Incorporar bens', url: a => 'patrimonio.html?incorporar=' + a.referencia_id },
+  { t: /^Conferência: sem reserva/, mod: 'produtos', so: 'super_admin', rot: 'Designar quem confere', url: () => 'produtos.html?conferencia=quem' },
+  { t: /^Conferência: .*sem Matriz e gênero/, mod: 'produtos', rot: 'Completar histórico', url: () => 'produtos.html?conferencia=historico' },
+  { t: /^(Conferência|Aderência):/, mod: 'produtos', rot: 'Abrir Produtos Entregues', url: () => 'produtos.html' },
+  { t: /^Indicador .* sem nenhuma contribuição/, tab: 'matriz_itens', mod: 'matriz', rot: 'Abrir indicador', url: a => 'matriz.html?indicador=' + a.referencia_id },
+  { t: /^Acessos:/, mod: 'usuarios', so: 'super_admin', rot: 'Abrir Usuários', url: () => 'usuarios.html' },
+]
+const AU_UUID = /^[0-9a-f-]{36}$/i
+function acaoDe(a) {
+  if (_confM[a.id]) return null   // "sem mapeamento na Matriz" tem o botão próprio da conferência
+  const ac = AU_ACOES.find(function (x) { return x.t.test(a.titulo || '') && (!x.tab || x.tab === a.referencia_tabela) })
+  if (!ac) return null
+  if (ac.tab && !AU_UUID.test(a.referencia_id || '')) return null
+  if (ac.so && (appState.perfil || '') !== ac.so) return null
+  if (typeof acessoLiberado === 'function' && !acessoLiberado(ac.mod)) return null
+  return ac
+}
+function acaoBotao(a) {
+  if (!ehAberto(a)) return ''
+  const ac = acaoDe(a)
+  if (!ac) return ''
+  return '<a class="btn btn-primary btn-sm" href="' + esc(ac.url(a)) + '">' + auIc('dir', 'p') + esc(ac.rot) + '</a>'
+}
+
+// ── Ciente em lote (informativos do histórico) — fn_auditoria_marcar_ciente ──
+// Agrupa os informativos abertos pelo título sem números (mesma ideia da chave do achado). Os grupos de histórico
+// ("antes da trava", "antes do registro", "modelo provisório") já vêm marcados; os demais a pessoa escolhe.
+const AU_HISTORICO = /antes da trava|antes do registro|modelo provisório/i
+function cienteGrupos() {
+  const g = {}
+  _achados.filter(function (a) { return a.severidade === 'info' && ehAberto(a) }).forEach(function (a) {
+    const k = (a.titulo || '').replace(/[0-9]+([.,/-][0-9]+)*/g, '#')
+    ;(g[k] = g[k] || { k: k, ex: a.titulo, ids: [] }).ids.push(a.id)
+  })
+  return Object.keys(g).map(function (k) { return g[k] })
+}
+function abrirCiente() {
+  const grupos = cienteGrupos()
+  if (!grupos.length) { toast('Não há informativos abertos nesta auditoria.', 'info'); return }
+  _modal = { modo: 'ciente', grupos: grupos }
+  document.getElementById('au-modal-tit').textContent = 'Marcar informativos como ciente'
+  document.getElementById('au-modal-sub').textContent = 'Saem da lista de abertos com o motivo. Se a mesma linha voltar na próxima auditoria, já nasce marcada; se o texto mudar, volta a aparecer.'
+  const ex = document.getElementById('au-modal-extra')
+  ex.innerHTML = '<fieldset class="au-ciente-l"><legend class="au-lbl">Quais grupos</legend>' + grupos.map(function (g, i) {
+    return '<label><input type="checkbox" value="' + i + '"' + (AU_HISTORICO.test(g.k) ? ' checked' : '') + '>' +
+      '<span>' + esc(g.ids.length > 1 ? g.k.replace(/#/g, '…') : g.ex) + '</span><b>' + g.ids.length + '</b></label>'
+  }).join('') + '</fieldset>'
+  ex.hidden = false
+  document.getElementById('au-modal-lbl').textContent = 'Motivo (fica registrado em cada achado) *'
+  const txt = document.getElementById('au-modal-txt')
+  txt.value = ''
+  txt.placeholder = 'Ex.: aprovações anteriores à trava de 16/10/2026, já conhecidas pela coordenação.'
+  document.getElementById('au-modal-ok').textContent = 'Marcar como ciente'
+  _modalVolta = document.activeElement
+  document.getElementById('au-modal').classList.add('aberto')
+  requestAnimationFrame(function () { txt.focus() })
+}
+async function confirmarCiente() {
+  const motivo = (document.getElementById('au-modal-txt').value || '').trim()
+  const marc = Array.prototype.slice.call(document.querySelectorAll('#au-modal-extra input:checked'))
+  const ids = []
+  marc.forEach(function (c) { (_modal.grupos[+c.value] || { ids: [] }).ids.forEach(function (id) { ids.push(id) }) })
+  if (!ids.length) { toast('Marque ao menos um grupo.', 'warning'); return }
+  if (motivo.length < 10) { toast('Escreva o motivo (pelo menos 10 caracteres).', 'warning'); return }
+  const btn = document.getElementById('au-modal-ok')
+  const rot = btn.textContent
+  btn.disabled = true; btn.textContent = 'Salvando…'
+  try {
+    const { data, error } = await db.rpc('fn_auditoria_marcar_ciente', { p_registros: ids, p_motivo: motivo })
+    if (error) throw error
+    const n = data || 0
+    toast(n ? plural(n, 'informativo marcado', 'informativos marcados') + ' como ciente.' : 'Nada mudou (já tratados ou ligados a uma tarefa).', n ? 'success' : 'info')
+    fecharModal()
+    await carregarAchados(_execAtual.id)
+  } catch (e) {
+    toast('Erro ao salvar: ' + (e.message || e), 'error')
+  } finally {
+    btn.disabled = false; btn.textContent = rot
+  }
 }
 
 // Contexto do achado (fn_auditoria_contexto): na lista, contrato e fornecedor; aberto, tudo completo
@@ -843,6 +937,8 @@ function abrirModal(id, modo) {
 }
 
 function fecharModal() {
+  const ex = document.getElementById('au-modal-extra')
+  if (ex) { ex.hidden = true; ex.innerHTML = '' }
   document.getElementById('au-modal').classList.remove('aberto')
   _modal = null
   if (_modalVolta && document.contains(_modalVolta)) _modalVolta.focus({ preventScroll: true })
@@ -852,6 +948,7 @@ function fecharModal() {
 async function confirmarModal() {
   if (!_modal) return
   if (_modal.modo === 'cobrar') { enviarCobranca(); return }
+  if (_modal.modo === 'ciente') { confirmarCiente(); return }
   const ign = _modal.modo === 'ignorar'
   const comentario = (document.getElementById('au-modal-txt').value || '').trim()
   if (!comentario) { toast(ign ? 'Informe por que o achado será ignorado.' : 'Informe o que foi feito para resolver o achado.', 'warning'); return }
