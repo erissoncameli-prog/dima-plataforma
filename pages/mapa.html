@@ -3540,8 +3540,15 @@ async function salvarGeometria(){
       ? (videoEl ? (videoEl.value.trim() || null) : (trilhaMetadata[group]?.video_url || null))
       : null;
     // 2. Tudo numa transação: vértices, vídeo, fotos e registro (fn_mapa_geometria_salvar)
-    // Desenho novo não existe no banco: vai pelo caminho de inclusão (como a importação), abaixo
-    const { error: rpcErr } = _geoEditando.novo ? { error: { code: 'PGRST202' } } : await db.rpc('fn_mapa_geometria_salvar', {
+    // Desenho novo: fn_mapa_geometria_criar (migração 20261129_mapa_geometria_criar, registra 'criar' no histórico).
+    // Sem a função no banco, cai no caminho de inclusão direta abaixo (o mesmo da importação .xlsx).
+    const vertices = _geoEditando.pts.map(p => ({ lat: p.lat, lng: p.lng, ponto_especial: p.ponto_especial || null,
+        observacao: p.observacao ?? null, foto_url: p.foto_url || null, video_url: p.video_url || null }));
+    const { error: rpcErr } = _geoEditando.novo ? await db.rpc('fn_mapa_geometria_criar', {
+      p_conf: confirmacao, p_tipo: geoTipo,
+      p_dados: { nome_local: nome, apa, tipo_atividade, responsavel, data_implantacao, observacao },
+      p_vertices: vertices, p_video: videoUrl, p_fotos: fotosUrls,
+    }) : await db.rpc('fn_mapa_geometria_salvar', {
       p_conf: confirmacao, p_grupo: group, p_tipo: geoTipo,
       p_dados: { nome_local: nome, apa, tipo_atividade, responsavel, data_implantacao, observacao },
       p_vertices: _geoEditando.pts.map(p => ({ lat: p.lat, lng: p.lng, ponto_especial: p.ponto_especial || null,
@@ -3608,7 +3615,7 @@ async function salvarGeometria(){
     await _gravarLog(_geoEditando.novo ? 'criar' : 'editar', _geoEditando.novo ? null : dadosAntes, dadosDepois);
     fecharModalGeometria();
     await carregarPontos();
-  }, 'editar');
+  }, _geoEditando.novo ? 'criar' : 'editar');
 }
 
 async function excluirGeometria(group, tipo){
@@ -3968,6 +3975,8 @@ function _mapaErroTexto(error){
   if(/MAPA_COORDENADA_INVALIDA/.test(m)) return 'Coordenada inválida.';
   if(/MAPA_NOME_EM_USO/.test(m)) return 'Já existe outro desenho com este nome.';
   if(/MAPA_VERTICES_INSUFICIENTES/.test(m)) return 'Faltam vértices: o polígono precisa de 3 e a trilha de 2.';
+  if(/MAPA_VERTICES_DEMAIS/.test(m)) return 'O desenho tem vértices demais (máximo 5.000).';
+  if(/MAPA_DATA_INVALIDA/.test(m)) return 'Data de implantação inválida.';
   return m;
 }
 // A parte B da migração (SQL Editor) ainda não foi colada ⇒ função não existe: cai no caminho antigo.

@@ -1650,8 +1650,9 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   ligado no mapa já criado por `L.PM.reInitLayer`; encaixe em 15 px; barra `#wds-barra` com Concluir/Cancelar (Esc). "Editar no mapa" (aba
   Vértices) devolve os vértices à janela (`wdsReaproveitarVertices` mantém ponto especial/foto de quem não mudou de lugar); salvar segue
   pela senha + `fn_mapa_geometria_salvar`. "Desenhar área/trilha" (Projeto, editor) abre a janela com `_geoEditando.novo`; salvar pede a
-  senha e grava pelo caminho de inclusão direta (o mesmo da importação .xlsx: a função do banco só edita grupo que já existe — a criação
-  ainda não registra em `mapa_pontos_log`, como a importação). `js/mapa-analise.js` (`wan*`, vista `analise`): área desenhada, de arquivo
+  senha e grava por `fn_mapa_geometria_criar` (migração `20261129_mapa_geometria_criar`: editor, confirmação de senha `criar` consumida,
+  nome único por tipo com trava, vídeo e fotos na mesma transação, registro `criar` em `mapa_pontos_log`; testes
+  `supabase/tests/mapa/10_geometria_criar.sql`, em transação desfeita). Sem a função no banco, a tela cai na inclusão direta. `js/mapa-analise.js` (`wan*`, vista `analise`): área desenhada, de arquivo
   (KML/KMZ/GeoJSON/shp .zip) ou de uma feição ("Analisar esta área" nos detalhes), faixa opcional (`turf.buffer`), cruzamento com UC, TI,
   assentamentos, municípios (arquivos de `data/`), ZEE II (`_zeeCarregar`) e III (`zim*`), PRODES (`_fetchProdesCAR`), SIGUC (`_crSiguc`,
   `/v1/alertas` 90 d, `/v1/focos` 7 d) e CAR (`carBuscarSICAR` por BBOX, até 3.000 km²). Nada é gravado (decisão do dono: entra, mas sem

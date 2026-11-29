@@ -8,8 +8,10 @@
 - **Mapa → WebGIS, etapa D (28/11): desenho e análise.** "Editar no mapa" das áreas/trilhas (Geoman, com encaixe), "Desenhar área/trilha"
   nova (coordenação, salvar com senha) e **Analisar área** (desenho, arquivo ou feição + faixa; UC, TI, PA, municípios, ZEE II/III, PRODES,
   alertas, focos, embargos, ASV, CAR; relatório A4; nada guardado — dono aprovou em 28/11). Guia v5 e Manual. Plano A–D concluído.
-  **Falta:** testar com login real (salvar desenho novo, análise com SIGUC/SICAR de verdade); criação de desenho ainda sem registro em
-  `mapa_pontos_log` (precisa função no banco); etapa E só se houver lentidão.
+  **Falta:** testar com login real (salvar desenho novo, análise com SIGUC/SICAR de verdade); etapa E só se houver lentidão.
+  **A aplicar no banco:** `supabase/migrations/20261129_mapa_geometria_criar.sql` (função `fn_mapa_geometria_criar`, registra a
+  criação de desenho no histórico; a tela já chama e, sem ela, usa a inclusão direta) e rodar `supabase/tests/mapa/10_geometria_criar.sql`
+  em transação desfeita (`begin; <migração>; <teste>; select * from zz_teste_mapa order by passo; rollback;`).
 - **Mapa → WebGIS, etapa C (28/11): dados.** Painel "Neste ponto" à direita (todas as camadas no ponto clicado, com PRODES/IBGE pelo
   servidor), tabela de atributos (Tabulator), seleção por retângulo e dentro de uma área, exportar CSV/GeoJSON/KML, "Copiar link" da
   vista e vistas salvas. Guia "Mapa" v4 e Manual atualizados. `tests/mapa/conferir.js`: 89 ok. Nada no banco.
