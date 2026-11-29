@@ -1118,6 +1118,14 @@ Object.assign(AJUDA, {
         'O nome do titular só entra no relatório se você marcar a opção, e a consulta fica registrada.',
         'O relatório traz também a leitura pelo Código Florestal: desmatamento até 2007 e de 2008 em diante, autorizações de supressão (SINAFLOR) ligadas ao imóvel, Reserva Legal (80%, ou a regra das pequenas propriedades), focos de calor por ano e embargos do IBAMA e do IMAC. Esses dados vêm do SIGUC. É uma análise orientativa.',
       ]},
+      { titulo: 'Imóveis trabalhados pelo projeto (CAR analisado)', itens: [
+        'No Catálogo, em CAR, ligue "Imóveis trabalhados pelo projeto". Aparecem os imóveis que os produtos aprovados da atividade 1.5.5 analisaram, com o desenho que está hoje no SICAR.',
+        'A cor diz a situação mais recente: verde = RAT emitido (análise concluída); âmbar = notificado (pendência a resolver); cinza = indicado para cancelamento; azul = analisado, com o encaminhamento na planilha do consultor. Marque "Outros trabalhos" para ver, tracejados, os imóveis só priorizados, levantados, acompanhados no processo ou com restauração.',
+        'Filtre por contrato e use "Enquadrar no mapa". O resumo conta os imóveis do filtro e quantos somam na Matriz.',
+        'Clique num imóvel: o painel do CAR abre na aba "Projeto", com cada produto que trabalhou nele (contrato, data de aprovação, resultado, nº do RAT ou da notificação, área e passivo quando o relatório informa) e o botão para abrir o relatório no Acervo. A aba existe em qualquer imóvel do CAR; o número ao lado dela diz quantos produtos o trabalharam.',
+        'Na Matriz, o indicador "Número de imóveis com CAR analisados" conta cada imóvel uma vez só, para o produto aprovado primeiro. Se outro produto analisou o mesmo imóvel, a aba Projeto mostra "Já contado no Produto…".',
+        'Os dados vêm dos relatórios aprovados. Nome e CPF do titular não entram nesta camada.',
+      ]},
       { titulo: 'Monitoramento: alertas e focos', itens: [
         'Em Alertas (no trilho) ou no Catálogo, em Monitoramento, ligue os alertas de desmatamento (DETER, do INPE) e os focos de calor (FIRMS, da NASA, e BDQueimadas, do INPE). Os dados vêm do SIGUC, que coleta todo dia para o Acre inteiro; o DIMA só lê.',
         'Escolha o período (alertas: 7 a 90 dias; focos: 1, 3 ou 7 dias), a severidade, o tipo, a fonte e onde (todo o Acre, só dentro ou só fora de UC). O resumo conta exatamente o que está no mapa.',

@@ -23,7 +23,7 @@ const WG_VISTAS = {
 // Tema do catálogo (painel .mlb-dropdown) de cada camada, para "Configurar"
 const WG_TEMA = id => id.startsWith('veg:') ? 'veg' : id.startsWith('mon:') || id === 'tempo' ? 'mon'
   : id.startsWith('zee:') ? 'zee' : id.startsWith('mf:') ? 'mf' : id === 'zonas' ? 'uc'
-  : id === 'municipios' ? 'mun' : ['uc', 'ti', 'car', 'pa'].includes(id) ? id : null
+  : id === 'municipios' ? 'mun' : id === 'car:projeto' ? 'car' : ['uc', 'ti', 'car', 'pa'].includes(id) ? id : null
 const WG_PROJETO = id => id.startsWith('projeto:') || id.startsWith('cam:')
 
 const _wg = { mapa: null, vista: null, vistos: new Set(), removidos: new Set(), ordem: [], manual: false,

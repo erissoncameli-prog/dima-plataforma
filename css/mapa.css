@@ -510,3 +510,52 @@ body.dgm :is(.btn-close, .mlb-close, .usc-collapse-btn) { display: inline-grid; 
 /* botão de fechar/cancelar com texto (as janelas car-ov): o .btn-close do mapa é um quadrado de 30 px */
 body.dgm .btn-close.car-btn-txt{width:auto;height:auto;padding:6px 12px;font-size:12px;color:var(--cinza-700)}
 .tl-sel[hidden]{display:none}
+
+/* ── CAR analisado pelo projeto (js/mapa-car-projeto.js, prefixo cpj-) ── */
+/* Seis abas no painel do imóvel: a faixa rola de lado em vez de esconder as últimas */
+.car-det-tabs{overflow-x:auto;scrollbar-width:thin;}
+.car-det-tabs .car-det-tab{flex:1 0 auto;padding:9px 10px;}
+.cpj-bloco{display:flex;flex-direction:column;gap:8px;padding:10px 12px;margin-bottom:10px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);}
+.cpj-titulo{display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:12px;color:var(--cinza-700);}
+.cpj-titulo input{margin-top:2px;width:13px;height:13px;accent-color:var(--verde-escuro);cursor:pointer;}
+.cpj-titulo span{display:flex;flex-direction:column;gap:1px;}
+.cpj-titulo small{font-size:10.5px;color:var(--cinza-500);}
+.cpj-status{font-size:11px;color:var(--cinza-500);}
+.cpj-status-erro{color:var(--erro);}
+.cpj-corpo{flex-direction:column;gap:8px;}
+.cpj-filtros{display:flex;gap:14px;flex-wrap:wrap;}
+.cpj-filtro-col{display:flex;flex-direction:column;gap:3px;flex:1;min-width:160px;}
+.cpj-rot{font-size:10px;font-weight:700;color:var(--cinza-500);text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px;}
+.cpj-chk{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--cinza-700);cursor:pointer;padding:1px 0;}
+.cpj-chk input{accent-color:var(--verde-escuro);cursor:pointer;}
+.cpj-bola{display:inline-block;width:9px;height:9px;border-radius:50%;flex-shrink:0;margin-right:2px;}
+.cpj-filtro-col select{font-size:12px;padding:5px 8px;border:1px solid var(--borda);border-radius:var(--raio);font-family:inherit;width:100%;background:var(--branco);color:var(--cinza-700);}
+.cpj-btn{font-size:11.5px;margin-top:6px;display:inline-flex;align-items:center;gap:6px;justify-content:center;}
+.cpj-resumo{display:flex;flex-direction:column;gap:2px;font-size:11px;background:var(--branco);border:1px solid var(--borda);border-radius:var(--raio);padding:8px 10px;}
+.cpj-res-linha{display:flex;justify-content:space-between;gap:10px;align-items:center;color:var(--cinza-700);}
+.cpj-res-linha span{display:inline-flex;align-items:center;gap:4px;}
+.cpj-res-linha strong{font-variant-numeric:tabular-nums;color:var(--cinza-900, var(--cinza-700));}
+.cpj-res-nota{font-size:10.5px;color:var(--cinza-500);line-height:1.4;}
+.cpj-tab-n{align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:99px;font-size:10px;font-weight:700;background:var(--verde-escuro);color:#fff;margin-left:3px;}
+.cpj-aba-vazio{padding:28px 6px;text-align:center;color:var(--cinza-500);font-size:12px;line-height:1.5;}
+.cpj-erro{color:var(--erro);}
+.cpj-aba-topo{display:flex;flex-direction:column;gap:6px;padding:4px 0 10px;border-bottom:1px solid var(--cinza-100);margin-bottom:8px;}
+.cpj-selo{align-self:flex-start;display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700;color:var(--cpj-cor);background:color-mix(in srgb, var(--cpj-cor) 14%, transparent);}
+.cpj-aba-matriz{font-size:11.5px;color:var(--cinza-700);}
+.cpj-cartao{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-bottom:1px solid var(--cinza-100);}
+.cpj-cartao:last-of-type{border-bottom:none;}
+.cpj-cartao-cab{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:12px;color:var(--cinza-800, var(--cinza-700));}
+.cpj-data{font-size:10.5px;color:var(--cinza-500);white-space:nowrap;}
+.cpj-cartao-desc{font-size:11.5px;color:var(--cinza-600, var(--cinza-500));line-height:1.4;}
+.cpj-cartao-linha{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:11px;}
+.cpj-tipo{color:var(--cinza-500);}
+.cpj-res{font-weight:700;}
+.cpj-doc{font-family:monospace;font-size:10.5px;color:var(--cinza-600, var(--cinza-500));}
+.cpj-cartao-txt{font-size:11px;color:var(--cinza-700);line-height:1.45;}
+.cpj-sec{color:var(--cinza-500);}
+.cpj-cartao-pe{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-top:2px;font-size:11px;}
+.cpj-conta{color:var(--cinza-500);}
+.cpj-conta-sim{color:var(--sucesso);font-weight:700;}
+.cpj-link{color:var(--verde-escuro);font-weight:600;text-decoration:none;}
+.cpj-link:hover{text-decoration:underline;}
+.cpj-aba-nota{font-size:10.5px;color:var(--cinza-500);padding-top:10px;line-height:1.4;}

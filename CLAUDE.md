@@ -1708,6 +1708,20 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   As três últimas estão no `_b_sql_editor.sql` (têm DELETE): enquanto não forem coladas, a tela cai no caminho antigo (`_semFuncao`).
 - **CAR**: o nome do titular só por **`fn_car_dados_imovel(cod)`** (módulo Mapa; cada consulta em `mapa_dados_pessoais_acessos`);
   `car_dados_locais` só o super_admin lê direto. ROPA TRAT-010.
+- **CAR analisado pelo projeto** (migrações `20261202_car_analises` + `_b_carga_matriz`, testes `supabase/tests/mapa/20_car_analises.sql`):
+  `car_analises` = imóvel (código completo do CAR) × **entrega** de produto × `tipo` (`analise` | `priorizacao` | `levantamento` |
+  `acompanhamento` | `restauracao`); `resultado` (`rat` | `notificacao` | `cancelamento` | `analisado`) só na análise. Sem nome/CPF,
+  sem policy nem grant: grava `fn_car_analises_registrar(entrega, itens)` (coordenação com Produtos ou quem avalia o contrato; idempotente),
+  sai por `fn_car_analises_desativar` (motivo; nada se altera — `trg_car_analises_imutavel`); lê `fn_car_analises_mapa(cod?)` (módulo Mapa).
+  **Matriz**: o indicador "Número de imóveis com CAR analisados" conta **imóveis únicos** de `vw_car_analises_contagem` (cada um soma
+  uma vez, na entrega aprovada primeiro; `contado_em` diz qual); `fn_car_analises_resumo_entrega(entrega)` dá `novos`/`ja_contados` —
+  o valor da contribuição da entrega é `novos`. Acerto de 28/11/2026 (pedido do super_admin, registrado em `entrega_conferencias`):
+  os 587 (4500554235 P4) e 138 (4500554243 P4) eram estudos de sobreposição CAR × CAR e viraram "não contribui"; 7 entregas de análise
+  somam 601 (meta 500). Carga inicial: 853 registros lidos dos 61 relatórios da 1.5.5 (códigos de 4500571663/705 e 659 P2 estão só nas
+  planilhas dos consultores — faltam). Tela: `js/mapa-car-projeto.js` (prefixo `cpj`, CSS `cpj-` em `css/mapa.css`): bloco no painel
+  CAR do catálogo, camada `car:projeto` (desenho do SICAR por `carBuscarPorCodigos`, cor = situação mais recente) e aba **Projeto** no
+  painel de qualquer imóvel do CAR (produtos, "soma na Matriz"/"já contado", link `acervo.html?obra=<produto>`). Produto novo de CAR:
+  registrar os códigos pela função (a tela de registro em Produtos ainda não existe).
 - **Dado pessoal em camada enviada**: gatilho `trg_apa_demarcacoes_extrair_pessoais` tira CPF/CNPJ/ocupante/proprietário/titular/
   telefone/e-mail (pelo nome do campo, `fn_mapa_campo_pessoal`) para `apa_demarcacoes_dados_pessoais` (sem policy) e deixa
   `_dima_pid` na feição; leitura por `fn_mapa_camada_dados_pessoais` (super_admin/coordenação com o módulo, CPF mascarado,

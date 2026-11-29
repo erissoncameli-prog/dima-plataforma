@@ -39,8 +39,26 @@ const banco = montar({
       { type: 'Feature', geometry: { type: 'Polygon', coordinates: quad(0.012, 0, 0.004) }, properties: { Lote: 'L-02', Area_ha: 8, Uso: 'Floresta' } },
     ] },
   }],
-  __rpc: { fn_car_dados_imovel: null },
+  __rpc: { fn_car_dados_imovel: null, fn_car_analises_mapa: { __porArg: true, '{}': null, __padrao: [] } },
 })
+
+// CAR analisado pelo projeto: imóveis 1 a 3 do SICAR falso (abaixo). 1 = RAT (soma na Matriz) + analisado
+// em outro produto (já contado); 2 = notificado; 3 = só priorizado (aparece com "Outros trabalhos").
+const CPJ_LINHAS = (() => {
+  const cod = i => `AC-1200401-${String(i).padStart(32, 'A')}`
+  const b = { situacao: null, recorte: 'APA Igarapé São Francisco', area_ha: null, app_recompor_ha: null, rl_recompor_ha: null, observacao: null }
+  return [
+    { ...b, id: 'ca1', cod_imovel: cod(1), tipo: 'analise', resultado: 'rat', documento: 'RAT 01/2026', situacao: 'RAT emitido', rl_recompor_ha: 3.2,
+      entrega_id: 'e1', produto_id: 'cp1', produto_numero: 4, produto_descricao: 'Produto 04', contrato_numero: '4500554190', data_aprovacao: '2026-08-21', contado: true, contado_em_contrato: '4500554190', contado_em_produto: 4 },
+    { ...b, id: 'ca2', cod_imovel: cod(1), tipo: 'analise', resultado: 'analisado', documento: null,
+      entrega_id: 'e2', produto_id: 'cp2', produto_numero: 4, produto_descricao: 'Produto 04', contrato_numero: '4500554319', data_aprovacao: '2026-08-21', contado: false, contado_em_contrato: '4500554190', contado_em_produto: 4 },
+    { ...b, id: 'ca3', cod_imovel: cod(2), tipo: 'analise', resultado: 'notificacao', documento: 'Notificação 05/2026', situacao: 'Notificação de pendência',
+      entrega_id: 'e1', produto_id: 'cp1', produto_numero: 4, produto_descricao: 'Produto 04', contrato_numero: '4500554190', data_aprovacao: '2026-08-21', contado: true, contado_em_contrato: '4500554190', contado_em_produto: 4 },
+    { ...b, id: 'ca4', cod_imovel: cod(3), tipo: 'priorizacao', resultado: null, documento: null, situacao: 'Priorização: Alta',
+      entrega_id: 'e3', produto_id: 'cp3', produto_numero: 2, produto_descricao: 'Produto 02', contrato_numero: '4500554243', data_aprovacao: '2026-04-21', contado: false, contado_em_contrato: null, contado_em_produto: null },
+  ]
+})()
+banco.__rpc.fn_car_analises_mapa['{}'] = CPJ_LINHAS
 
 // SICAR falso a partir do assentamento Vista Alegre (AC0012000): 4 imóveis no meio do polígono
 // e 1 no canto do retângulo (fora do polígono: só entra com "Incluir o entorno").
@@ -585,6 +603,31 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
     const mun = await pg.evaluate(() => document.querySelectorAll('#car-sel-area option').length)
     confere(mun === 23, `seletor de municípios com os 22 do Acre (${mun - 1})`)
     await pg.click('[data-car-modo="pa"]'); await pg.waitForTimeout(300)
+    // CAR analisado pelo projeto: camada pelo catálogo, cores pela situação, aba "Projeto" do imóvel
+    await pg.evaluate(() => MapaCatalogo.ligar('car:projeto', true))
+    await pg.waitForFunction(() => cpjLigado() && _cpjLayer.getLayers().length > 0, null, { timeout: 30000 }).catch(() => {})
+    const cpj = await pg.evaluate(() => ({ n: _cpjLayer ? _cpjLayer.getLayers().length : 0, caixa: document.getElementById('cpj-toggle')?.checked,
+      res: (document.getElementById('cpj-resumo')?.textContent || '').replace(/\s+/g, ' '),
+      leg: MapaCatalogo.legenda().filter(i => /^Projeto — /.test(i.label)).map(i => i.label),
+      cores: _cpjLayer ? _cpjLayer.getLayers().map(l => l.options.fillColor).sort() : [] }))
+    confere(cpj.n === 2 && cpj.caixa && cpj.cores.join() === '#15803d,#d97706' && cpj.leg.length === 4 && /Contam na Matriz \(imóveis únicos\)\s*2/.test(cpj.res),
+      `CAR analisado pelo projeto: ${cpj.n} imóveis (RAT verde, notificado âmbar), legenda e resumo (${cpj.res.slice(0, 90)})`)
+    await pg.evaluate(() => { document.querySelector('[data-cpj-sit="outro"]').checked = true; cpjFiltrar() })
+    const cpjOutro = await pg.evaluate(() => ({ n: _cpjLayer.getLayers().length, dash: _cpjLayer.getLayers().filter(l => l.options.dashArray).length }))
+    confere(cpjOutro.n === 3 && cpjOutro.dash === 1, `CAR do projeto: "Outros trabalhos" mostra o imóvel só priorizado, tracejado (${cpjOutro.n})`)
+    await pg.evaluate(() => { const l = _cpjLayer.getLayers().find(x => x.feature.properties._cpj_sit === 'rat'); cpjAbrirImovel(l.feature, l) })
+    await pg.waitForFunction(() => document.querySelectorAll('#car-det-body .cpj-cartao').length > 0, null, { timeout: 10000 }).catch(() => {})
+    const aba = await pg.evaluate(() => ({ cart: document.querySelectorAll('#car-det-body .cpj-cartao').length, txt: document.getElementById('car-det-body').textContent.replace(/\s+/g, ' '),
+      links: [...document.querySelectorAll('#car-det-body .cpj-link')].map(a => a.getAttribute('href')), n: document.getElementById('car-tab-projeto-n').textContent,
+      ativa: document.querySelector('.car-det-tab.ativo')?.dataset.tab, aberto: document.getElementById('car-det-panel').classList.contains('aberto') }))
+    confere(aba.aberto && aba.ativa === 'projeto' && aba.cart === 2 && aba.n === '2' && /Soma na Matriz/.test(aba.txt) && /Já contado no Produto 4 · contrato 4500554190/.test(aba.txt)
+      && /RAT 01\/2026/.test(aba.txt) && /Reserva Legal a recompor: 3,2 ha/.test(aba.txt) && aba.links.includes('acervo.html?obra=cp1'),
+      `CAR do projeto: aba Projeto com os 2 produtos, quem soma na Matriz e o link do relatório (${aba.txt.slice(0, 80)})`)
+    await pg.locator('#car-det-panel').screenshot({ path: path.join(SAIDA, 'car-projeto-aba.png') }).catch(() => {})
+    await pg.evaluate(() => wgAbrirTema('car')); await pg.waitForTimeout(300)
+    await pg.locator('#mlb-panel-car .cpj-bloco').screenshot({ path: path.join(SAIDA, 'car-projeto-painel.png') }).catch(() => {})
+    await pg.evaluate(() => { fecharDetalhesCAR(); MapaCatalogo.ligar('car:projeto', false) })
+    confere(await pg.evaluate(() => !cpjLigado() && !mapaL.hasLayer(_cpjLayer)), 'CAR do projeto: desliga pelo catálogo')
     // análise em lote de 3 imóveis (o PRODES cai no quadrado vazio do teste: o lote não pode parar por isso)
     await pg.evaluate(() => { _carVisiveis = _carVisiveis.slice(0, 3); carAtualizarBotaoAnalise() })
     const btn = await pg.evaluate(() => document.querySelector('#car-analisar-todos span').textContent)

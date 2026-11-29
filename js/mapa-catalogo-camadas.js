@@ -113,6 +113,13 @@ function mapaCatalogoRegistrar(mapa) {
     legenda: () => [['ativo', 'Ativo'], ['aguardando', 'Aguardando'], ['analise', 'Em análise'], ['outro', 'Outros']]
       .map(([k, l]) => ({ simbolo: 'rect', cor: _carCor(k), label: 'CAR — ' + l, opacidade: 0.2 })),
   })
+  if (typeof cpjLigar === 'function') C.registrar({
+    id: 'car:projeto', grupo: 'car', nome: 'CAR analisado pelo projeto', fonte: 'Produtos da atividade 1.5.5',
+    ligada: () => cpjLigado(),
+    ligar: on => cpjLigar(on),
+    camadas: () => [_cpjLayer],
+    legenda: () => cpjLegenda(),
+  })
   if (typeof togglePA === 'function') C.registrar({
     id: 'pa', grupo: 'territorio', nome: 'Projetos de Assentamento', fonte: 'INCRA',
     ligada: () => !!_paAtivo,

@@ -5,6 +5,17 @@
 
 ## Estado atual — 28/11/2026
 
+- **CAR analisado pelo projeto + acerto da Matriz (28/11, noite).** Lidos os 61 relatórios aprovados da atividade 1.5.5: 601 imóveis
+  únicos com análise individual do CAR (RAT/notificação), todos com código. Tabela `car_analises` (853 registros, imóvel × entrega),
+  migrações `20261202_car_analises` e `_b_carga_matriz` **aplicadas** (teste `supabase/tests/mapa/20_car_analises.sql`, 10 passos em
+  produção, transação desfeita). **Matriz** "Imóveis com CAR analisados": 725 → **601/500**, a pedido do dono e registrado no nome dele
+  (587 e 138 eram estudos de sobreposição CAR × CAR → "não contribui"). **Mapa**: camada "Imóveis trabalhados pelo projeto" no painel
+  CAR (cor por situação) e aba "Projeto" no painel do imóvel (`js/mapa-car-projeto.js`); `tests/mapa/conferir.js` 100 ok; conferido com
+  os dados reais (696 imóveis desenhados, nenhum sem geometria no SICAR). Manual atualizado.
+  **Falta:** tela para registrar os códigos de um produto novo de CAR (em Produtos/conferência; a função já existe); pedir aos
+  consultores as planilhas de 4500571663/705 P2 e 659 P2 (códigos incompletos no PDF) e os GeoPackage (uso do solo 2008, APP,
+  fogo, áreas candidatas) para virar camadas; olhar a camada com login depois do deploy.
+
 - **Mapa (29/11, depois):** migração `20261129_mapa_geometria_criar` **aplicada** no Supabase (teste de 9 passos em transação desfeita:
   todos ok; nada ficou no banco). 3D cinza corrigido: a imagem Esri fica no nível 17 (acima disso a Esri devolve quadros cinza).
 - **Produtos — leitura da entrega contra o contrato e o TDR (29/11):** (1) **ficha do produto** (o que deve conter: itens, formato,
