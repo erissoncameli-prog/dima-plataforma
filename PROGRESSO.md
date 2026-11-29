@@ -5,6 +5,16 @@
 
 ## Estado atual — 29/11/2026
 
+- **Matriz × ODS/Kunming-Montreal e Atividades × Matriz revisadas com o dono (29/11), só dados, sem mudança de tela.**
+  (A) Os 32 indicadores tiveram ODS e metas KM revistos linha a linha, cada vínculo com a meta que faz a ligação: KM 21/22/23 estavam
+  trocadas (educação ≠ gênero ≠ participação), ODS 15 passou de 1 para 8 indicadores, KM 8 entrou no Resultado 2, saíram vínculos sem
+  elo. Migração `20261205_matriz_ods_km_revisao` **aplicada** (30 alterados, 2 iguais; valores antigos no comentário).
+  (B) Ligações atividade → indicador revistas pelo objeto dos TDRs: 41 incluídas (1.3.1 educação ambiental não tinha nenhuma) e 7
+  retiradas. Migração `20261205_atividade_matriz_revisao` **aplicada**; as remoções (`_sql_editor`) **já aplicadas** pelo execute_sql.
+  Atividades de apoio sem indicador: 1.6.4, 2.1.5, 2.1.7. **Pendente (depende do dono):** indicador #7 Infraestruturas sociais
+  (ordem 60) e #25 Estação meteorológica (ordem 240) sem atividade; descrição da meta do #28 Qualidade da água (ordem 270) é cópia da
+  do #26 ("% de hectares…") — esperar o texto certo antes de corrigir.
+
 - **Conferência dos produtos pela ficha do usuário (29/11).** Erisson e Marilene Brazil designados como **reserva** na Matriz e em gênero
   (gravado no banco). Usuários › aba Acessos ganhou o quadro "Conferência dos produtos" (não confere / reserva / titular por parte),
   que grava por `fn_conf_designar` como o "Quem confere" de Produtos. Conferido no navegador com dados falsos.
