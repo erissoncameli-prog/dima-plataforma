@@ -1965,7 +1965,7 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
 - Guias com contador (`vgContador`): Minhas tarefas, Alertas, Cobertura. Os números gerais ficam só em Financiadores.
 - **Abre em Minhas tarefas** para todos (desenhada já no início, sem esperar `loadData`). Editais abertos: botão `#vg-saud-ed` na faixa
   de saudação (leva ao painel, filtro Abertos) e selo `.vg-cnt-ed` na guia (amarelo se algum encerra em ≤ 2 dias), por `vgEdIndicar()`.
-- **Dólar oficial** (28/11/2026, guia Execução financeira, `vgDolar()`): lê as 6 últimas linhas de `cotacoes_ptax` (PTAX de fechamento do BCB,
+- **Dólar oficial** (28/11/2026, guia Execução financeira, `vgDolar()`; cartão compacto em meia largura, na mesma linha do "Acumulado", `.vg-g2-igual`): lê as 6 últimas linhas de `cotacoes_ptax` (PTAX de fechamento do BCB,
   gravada pela `cotacao-ptax`) e mostra os 5 dias úteis: cotação do último dia, variação no dia e no período, mínima/máxima/amplitude, linha da venda
   (`#ch-dolar`) e barras da variação diária (`#ch-dolar-var`, mesmo eixo de dias: largura do eixo fixa e `autoPadding` desligado). Alta/queda em
   azul/cinza (`--vg-dolar`/`--vg-dolar-baixa`) — direção, nunca vermelho/verde. Mais de 3 dias úteis sem cotação ⇒ aviso de atualização parada.

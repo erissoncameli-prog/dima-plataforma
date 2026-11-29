@@ -397,15 +397,17 @@ body.dgm .vg-ed-ac { display: flex; flex-wrap: wrap; align-items: center; gap: 8
 body.dgm .vg-ed-ac .vg-btn { text-decoration: none; }
 
 /* Dólar oficial (PTAX) — guia Execução financeira (vgDolar em pages/dashboard.html) */
-body.dgm .vg-dolar { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 24px; flex-wrap: wrap; margin: 10px 0 4px; }
-body.dgm .vg-dolar-v { font-size: 26px; font-weight: 600; color: var(--txt); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+body.dgm .vg-dolar { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px 20px; flex-wrap: wrap; margin: 6px 0 2px; }
+body.dgm .vg-dolar-v { font-size: 21px; font-weight: 600; color: var(--txt); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 body.dgm .vg-dolar-v span { font-size: 13px; font-weight: 400; color: var(--txt-2); margin-left: 8px; letter-spacing: 0; }
 body.dgm .vg-dolar-mv { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--txt); margin-top: 2px; }
 body.dgm .vg-dolar-mv .vg-ic { width: 16px; height: 16px; stroke: var(--vg-dolar); }
 body.dgm .vg-dolar-aviso { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--alerta); margin-top: 6px; }
 body.dgm .vg-dolar-aviso .vg-ic { width: 14px; height: 14px; stroke: currentColor; }
-body.dgm .vg-dolar-n { display: flex; gap: 20px; margin: 0; }
-body.dgm .vg-dolar-n dt { font-size: 12px; color: var(--txt-2); }
-body.dgm .vg-dolar-n dd { margin: 2px 0 0; font-size: 14px; color: var(--txt); font-variant-numeric: tabular-nums; }
-body.dgm .vg-dolar-var-t { font-size: 12px; color: var(--txt-2); margin: 10px 0 2px; }
-@media (max-width: 560px) { body.dgm .vg-dolar-n { gap: 14px; } body.dgm .vg-dolar-v { font-size: 22px; } }
+body.dgm .vg-dolar-mv { font-size: 12px; }
+body.dgm .vg-dolar-n { display: flex; gap: 14px; margin: 0; }
+body.dgm .vg-dolar-n dt { font-size: 11px; color: var(--txt-2); }
+body.dgm .vg-dolar-n dd { margin: 1px 0 0; font-size: 13px; color: var(--txt); font-variant-numeric: tabular-nums; }
+body.dgm .vg-g2.vg-g2-igual { align-items: stretch; }
+body.dgm .vg-dolar-var-t { font-size: 11px; color: var(--txt-2); margin: 6px 0 0; }
+@media (max-width: 560px) { body.dgm .vg-dolar-n { gap: 12px; } body.dgm .vg-dolar-v { font-size: 20px; } }

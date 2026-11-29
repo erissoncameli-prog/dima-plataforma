@@ -1352,17 +1352,19 @@ function renderExecucao(){
     +vgLeg([['--vg-pago','Pago',D_BRLc(_brl_pago)],['--vg-apagar','A pagar',D_BRLc(_brl_apagar)],['--vg-comp','Saldo a executar',D_BRLc(_brl_saldo)]])+'</div>';
   h+='</div>';
 
-  // Dólar oficial (PTAX do Banco Central, cotacoes_ptax): últimos 5 dias úteis
-  h+=vgCardGraf('ch-dolar','Dólar oficial (PTAX)','<span id="dolar-sub">Últimos 5 dias úteis · carregando…</span>',170,{cls:'vg-dolar-card',
-    antes:'<div id="dolar-topo" class="vg-dolar" aria-live="polite"></div>',
-    leg:'<div class="vg-dolar-var-t">Variação de cada dia</div><div class="vg-graf" id="ch-dolar-var-wrap" style="height:92px"><canvas id="ch-dolar-var" role="img" aria-label="Variação diária do dólar"></canvas></div>',
-    nota:'Fonte: Banco Central do Brasil — PTAX de fechamento (venda), divulgada por volta das 13h de Brasília e gravada aqui duas vezes por dia útil.'});
-
   var legMes=vgLeg([['--vg-pago','Pago'],['--vg-apagar','A pagar']]);
   h+=vgCardGraf('ch-acumulado-mensal','Pagamentos por mês','Pago e a pagar no mês, em R$ (data de pagamento ou de vencimento) · clique num mês',240,
     {leg:legMes,rolar:true,extra:'<div id="acum-btns" class="vg-seg" role="group" aria-label="Período"></div>'});
-  h+=vgCardGraf('ch-acum-linha','Acumulado','Linha cheia = pago · tracejada = somando o que está a pagar',200,
+
+  // Acumulado e, ao lado, o dólar oficial (PTAX do Banco Central, cotacoes_ptax) dos últimos 5 dias úteis, compacto
+  h+='<div class="vg-g2 vg-g2-igual">';
+  h+=vgCardGraf('ch-acum-linha','Acumulado','Linha cheia = pago · tracejada = somando o que está a pagar',270,
     {leg:vgLeg([['--vg-pago','Pago acumulado'],['--vg-apagar','Com o que está a pagar']]),rolar:true});
+  h+=vgCardGraf('ch-dolar','Dólar oficial (PTAX)','<span id="dolar-sub">Últimos 5 dias úteis · carregando…</span>',104,{cls:'vg-dolar-card',
+    antes:'<div id="dolar-topo" class="vg-dolar" aria-live="polite"></div>',
+    leg:'<div class="vg-dolar-var-t">Variação de cada dia</div><div class="vg-graf" id="ch-dolar-var-wrap" style="height:52px"><canvas id="ch-dolar-var" role="img" aria-label="Variação diária do dólar"></canvas></div>',
+    nota:'Fonte: Banco Central (PTAX de fechamento, venda).'});
+  h+='</div>';
 
   h+='<div class="vg-g2">';
   h+=vgCardGraf('ch-fin-atv','Valor por atividade','8 maiores nos lançamentos filtrados, em US$ · clique para detalhes',300,{leg:legMes});
@@ -1422,15 +1424,15 @@ function vgDolar(){
       +'</div>'
       +'<dl class="vg-dolar-n"><div><dt>Mínima</dt><dd>'+_dolarR(mn)+'</dd></div><div><dt>Máxima</dt><dd>'+_dolarR(mx)+'</dd></div>'
       +'<div><dt>Amplitude</dt><dd>'+_dolarAbs(amp)+'</dd></div></dl>';
-    if(sub) sub.textContent='Últimos '+v5.length+' dias úteis · '+_dolarR(ult)+' em '+_dolarDia(dUlt)+' ('+_dolarPct(vDia)+' no dia, '+_dolarPct(vPer)+' no período)';
+    if(sub) sub.textContent='Últimos '+v5.length+' dias úteis';
 
     var labels=dias.map(function(l){return _dolarDia(l.data);});
     var oL=vgOptV({padT:22,yfmt:function(v){return 'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});},
       fim:function(i){ return Number(v5[i]).toLocaleString('pt-BR',{minimumFractionDigits:4,maximumFractionDigits:4}); },
       tt:{label:function(c){ return ' PTAX venda: '+_dolarR(c.raw)+' ('+_dolarPct(varDia[c.dataIndex])+' no dia)'; }}});
-    delete oL.scales.y.min; oL.scales.y.grace='12%'; delete oL.scales.y.ticks.precision; oL.scales.y.ticks.maxTicksLimit=4;
+    delete oL.scales.y.min; oL.scales.y.grace='12%'; delete oL.scales.y.ticks.precision; oL.scales.y.ticks.maxTicksLimit=3;
     // os dois gráficos com o eixo da mesma largura e os pontos no centro de cada dia: dias alinhados com as barras da variação
-    var _dolarEixo=function(s){ s.width=78; };
+    var _dolarEixo=function(s){ s.width=64; };
     oL.scales.y.afterFit=_dolarEixo; oL.scales.x.offset=true; oL.layout.autoPadding=false;
     mkChart('ch-dolar',{type:'line',data:{labels:labels,datasets:[
         {label:'PTAX venda',data:v5,_bd:'--vg-dolar',_bg:'--vg-dolar',_bgA:.10,fill:'start',borderWidth:2.5,tension:.3,
@@ -1444,7 +1446,8 @@ function vgDolar(){
 
     var lim=Math.max(0.3,Math.max.apply(null,varDia.map(Math.abs))*1.35);
     var oV=vgOptV({yfmt:function(v){return _dolarPct(v);},tt:{title:function(it){return labels[it[0].dataIndex];},label:function(c){return ' Variação: '+_dolarPct(c.raw);}}});
-    delete oV.scales.y.min; oV.scales.y.suggestedMin=-lim; oV.scales.y.suggestedMax=lim; oV.scales.y.ticks.maxTicksLimit=3; delete oV.scales.y.ticks.precision; oV.scales.y.afterFit=_dolarEixo;
+    // gráfico baixo: escala fixa em ±lim e sem números no eixo (o % de cada dia já está embaixo da barra)
+    oV.scales.y.min=-lim; oV.scales.y.max=lim; oV.scales.y.ticks.display=false; delete oV.scales.y.ticks.precision; oV.scales.y.afterFit=_dolarEixo;
     oV.scales.y.grid={color:function(c){ return c.tick && c.tick.value===0?vgCor('--vg-eixo'):vgCor('--vg-grade'); }};
     mkChart('ch-dolar-var',{type:'bar',data:{labels:varDia.map(_dolarPct),datasets:[
         vgDs('Variação no dia',varDia,varDia.map(function(v){return v<0?'--vg-dolar-baixa':'--vg-dolar';}),{maxBarThickness:26,borderRadius:3})
