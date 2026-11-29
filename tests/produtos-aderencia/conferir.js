@@ -52,11 +52,19 @@ const ATV = { id: 'atv-1', codigo: '1.1.4-01', nome_pt: 'Turismo comunitário' }
 const CT = { id: 'ct-1', numero: '4500-EXEMPLO-01', objeto_pt: 'Oficinas de turismo comunitário', atividade_id: ATV.id, fornecedor_id: 'f1',
   fornecedores: { id: 'f1', nome: 'Consultoria Exemplo Ltda' }, atividades: ATV, numero_sei: null, status: 'vigente' }
 const ENT2 = { id: 'ent-2', produto_id: 'p-2', contrato_id: CT.id, numero_entrega: 1, situacao: 'em_analise', pct_entregue: 100, valor_entregue: 30000, dt_entrega: dia(-2), documentos: [] }
+// produto pago com duas entregas: a 1ª devolvida (despacho longo, com quebras de linha), a 2ª aprovada
+const DESP_LONGO = 'Devolvo o produto para ajustes. Pontos a corrigir, conforme o Termo de Referência:\n' + [1, 2, 3, 4, 5, 6, 7].map(n => n + ') Item ' + n + ' do TDR que precisa ser revisto com mais detalhe pelo consultor.').join('\n') + '\nFIM DO DESPACHO'
+const ENT3 = [
+  { id: 'ent-3a', produto_id: 'p-3', contrato_id: CT.id, numero_entrega: 1, situacao: 'devolvida', tipo_decisao: 'devolucao', despacho_numero: 'DESP-2026-0101', despacho_texto: DESP_LONGO, despacho_data: dia(-20), dt_entrega: dia(-25), documentos: [] },
+  { id: 'ent-3b', produto_id: 'p-3', contrato_id: CT.id, numero_entrega: 2, situacao: 'pago', tipo_decisao: 'aprovacao_total', despacho_numero: 'DESP-2026-0140', despacho_texto: 'Aprovado.', despacho_data: dia(-5), dt_entrega: dia(-8), documentos: [] },
+]
 const produtos = [
   { id: 'p-1', contrato_id: CT.id, numero_produto: 3, descricao: 'Relatório da oficina de turismo comunitário', situacao: 'pendente', valor_brl: 45000,
     pct_aprovado: 0, dt_vencimento: dia(5), contratos: CT, contratos_produtos_entregas: [] },
   { id: 'p-2', contrato_id: CT.id, numero_produto: 4, descricao: 'Plano de capacitação de brigadistas', situacao: 'em_analise', valor_brl: 30000,
     pct_aprovado: 0, dt_vencimento: dia(15), contratos: CT, contratos_produtos_entregas: [ENT2] },
+  { id: 'p-3', contrato_id: CT.id, numero_produto: 5, descricao: 'Mapa das trilhas', situacao: 'pago', valor_brl: 20000,
+    pct_aprovado: 100, dt_vencimento: dia(-10), contratos: CT, contratos_produtos_entregas: ENT3 },
 ]
 const FICHA = {
   id: 'fi-1', versao: 2, situacao: 'confirmada', origem: 'ia', titulo: 'Relatório da oficina de turismo comunitário',
@@ -93,7 +101,7 @@ const PARECER = {
   triagem: { avisos: [{ nivel: 'aviso', msg: 'Não encontrei assinatura.', arquivo: 'Plano.pdf' }], justificativa: 'A assinatura vai no SEI, conforme combinado com a coordenação.', por: 'Consultoria Exemplo', n_fortes: 0, n_avisos: 1 },
 }
 const banco = montar({
-  contratos: [CT], contratos_produtos: produtos, contratos_produtos_entregas: [Object.assign({}, ENT2, { contratos_produtos: { id: 'p-2', contrato_id: CT.id } })],
+  contratos: [CT], contratos_produtos: produtos, contratos_produtos_entregas: [Object.assign({}, ENT2, { contratos_produtos: { id: 'p-2', contrato_id: CT.id } })].concat(ENT3.map(e => Object.assign({}, e, { contratos_produtos: { id: 'p-3', contrato_id: CT.id } }))),
   produto_notif_log: [], entrega_documentos: [], produto_pontos_mapa: [], produto_matriz_contribuicao: [], matriz_itens: [],
   __rpc: {
     get_minhas_atividades: [ATV], fn_produto_permissoes: { registrar: true, avaliar: true, fornecedor: false },
@@ -221,6 +229,21 @@ const larguraOk = async (pg, nome) => {
       if (!/orçamento detalhado/.test(desp) || !/metodologia participativa/.test(desp) || /cronograma/.test(desp) || /objeto deste produto/.test(desp)) problemas.push(`${nome}: texto do despacho: ${desp}`)
       await pg.click('#pr-ad-parecer .btn:has-text("Ler de novo")'); await pg.waitForTimeout(400)
       if (!chamadas.some(c => c.acao === 'parecer' && c.refazer === true)) problemas.push(`${nome}: "Ler de novo" não chamou a função`)
+      // ── 4. Histórico do produto: leitura e avisos de cada entrega, despacho inteiro ──
+      await pg.evaluate(() => fecharModal()); await pg.waitForTimeout(200)
+      await pg.evaluate(() => abrirModal('p-3'))
+      await pg.waitForSelector('[data-ad-hist]:not([hidden]) .pr-ad-hent', { timeout: 8000 }).catch(() => problemas.push(`${nome}: leitura no histórico não apareceu`))
+      const hs = await pg.$$eval('[data-ad-hist]', els => els.map(e => ({ esc: e.hidden, t: e.textContent.replace(/\s+/g, ' ') })))
+      if (hs.length !== 2 || hs.some(h => h.esc || !/Leitura da entrega/.test(h.t) || !/Avisos na hora do envio/.test(h.t) || !/1 não encontrado/.test(h.t)))
+        problemas.push(`${nome}: histórico: ${JSON.stringify(hs.map(h => h.t.slice(0, 120)))}`)
+      if (await pg.$$eval('[data-ad-hist] .btn', b => b.length)) problemas.push(`${nome}: histórico não deveria ter botões`)
+      const dsp = await pg.$$eval('.pr-hist-desp', els => els.map(e => e.textContent))
+      if (!dsp.some(t => /FIM DO DESPACHO/.test(t))) problemas.push(`${nome}: despacho cortado no histórico`)
+      await pg.click('[data-ad-hist="ent-3a"] .pr-ad-hent > summary')
+      if (!await pg.$eval('[data-ad-hist="ent-3a"] .pr-ad-hent', d => d.open && /Bruno Responsável concorda/.test(d.textContent))) problemas.push(`${nome}: abrir a leitura no histórico`)
+      await larguraOk(pg, nome + ' historico')
+      await pg.$eval('[data-ad-hist="ent-3a"]', e => e.scrollIntoView({ block: 'start' }))
+      await pg.screenshot({ path: path.join(SAIDA, `historico-${nome}.png`) })
       await ctx.close()
     }
   } catch (e) { problemas.push('parou: ' + String(e.message).split('\n')[0]) } finally { await nav.close(); srv.close() }

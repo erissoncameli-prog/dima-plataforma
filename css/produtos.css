@@ -493,3 +493,18 @@ body.dgm .pr-ov .pr-ad-meta { margin-left: auto; }
   body.dgm .pr-ov .pr-ad-pitem-cab { flex-direction: column; }
   body.dgm .pr-ov .pr-ad-cont { margin-left: 0; }
 }
+
+/* Histórico do produto: despacho inteiro (com as quebras de linha) e, em cada entrega, a leitura e os avisos do envio
+   (js/produtos-aderencia.js → historico) — só leitura, recolhidos */
+body.dgm .pr-ov .pr-hist-desp { margin-top: 6px; padding: 6px 8px; background: var(--sup-2); border: 1px solid var(--lin); border-radius: 6px; font-size: 12px; line-height: 1.5; color: var(--txt-2); white-space: pre-line; overflow-wrap: break-word; }
+body.dgm .pr-ov .pr-ad-hents { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+body.dgm .pr-ov .pr-ad-hent { border: 1px solid var(--lin); border-radius: 6px; background: var(--sup); }
+body.dgm .pr-ov .pr-ad-hent > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 8px; font-size: 12px; }
+body.dgm .pr-ov .pr-ad-hent > summary::-webkit-details-marker { display: none; }
+body.dgm .pr-ov .pr-ad-hent > summary:focus-visible { outline: 2px solid var(--pri-600); outline-offset: 1px; }
+body.dgm .pr-ov .pr-ad-hent-tit { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--txt); }
+body.dgm .pr-ov .pr-ad-hent-ver { margin-left: auto; font-size: 11.5px; font-weight: 600; color: var(--pri-700); }
+body.dgm .pr-ov .pr-ad-hent-ver .e, body.dgm .pr-ov .pr-ad-hent[open] .pr-ad-hent-ver .v { display: none; }
+body.dgm .pr-ov .pr-ad-hent[open] .pr-ad-hent-ver .e { display: inline; }
+body.dgm .pr-ov .pr-ad-hent-corpo { display: flex; flex-direction: column; gap: 8px; padding: 4px 10px 10px; border-top: 1px solid var(--lin); }
+body.dgm .pr-ov .pr-ad-hent-l { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--alerta-txt); }

@@ -1103,6 +1103,7 @@ async function abrirModal(prodId){
     Aderencia.blocoFicha(document.getElementById('pr-ad-ficha'),p.id);
     var blocoPar=document.getElementById('pr-ad-parecer');
     if(blocoPar)Aderencia.blocoParecer(blocoPar,blocoPar.dataset.entrega,p.id);
+    Aderencia.historico(document.getElementById('mp-body'));
   }
   assinarImagens(document.getElementById('mp-body'));
   prAbrir('modal-prod');
@@ -1162,7 +1163,8 @@ async function renderLinhaTempo(p){
 
     var entC='<div style="font-size:12px;font-weight:700;color:var(--cinza-900)">Entrega '+e.numero_entrega+' registrada</div>'
       +'<div style="font-size:11px;color:var(--cinza-500);margin-top:2px">'+(e.dt_entrega?fmtData(e.dt_entrega):'—')+(e.criado_por_u&&e.criado_por_u.nome_completo?' · '+esc(e.criado_por_u.nome_completo):'')+'</div>'
-      +docsHtml;
+      +docsHtml
+      +(window.Aderencia?'<div class="pr-ad-hents" data-ad-hist="'+esc(e.id)+'" hidden></div>':'');
     html+=tlItem(''+prIc('entrada','p')+'','var(--info-bg)',entC,true);
 
     // Avaliação
@@ -1170,7 +1172,7 @@ async function renderLinhaTempo(p){
       var bgAvl=e.situacao==='devolvida'?'var(--erro-bg)':e.situacao==='aprovada'?'var(--ok-bg)':'var(--sup-2)';
       var avlC='<div style="font-size:12px;font-weight:700;color:'+corSit+'">'+(DEC_LABEL[e.tipo_decisao]||sitLbl(e.situacao))+'</div>'
         +'<div style="font-size:11px;color:var(--cinza-500);margin-top:2px">'+(e.despacho_data?fmtData(e.despacho_data):fmtDT(e.despachado_em||''))+(e.despachado_por_u&&e.despachado_por_u.nome_completo?' · '+esc(e.despachado_por_u.nome_completo):'')+(e.despacho_numero?' · '+esc(e.despacho_numero):'')+'</div>'
-        +(e.despacho_texto?'<div style="font-size:11px;color:var(--cinza-700);margin-top:6px;padding:6px 8px;background:var(--cinza-50);border-radius:6px;line-height:1.5;max-height:80px;overflow-y:auto">'+esc(e.despacho_texto.substring(0,300))+(e.despacho_texto.length>300?'…':'')+'</div>':'')
+        +(e.despacho_texto?'<div class="pr-hist-desp">'+esc(e.despacho_texto)+'</div>':'')
         +(e.nota_tecnica_url?'<div style="margin-top:6px;display:flex;align-items:center;gap:6px"><span style="font-size:11px">'+prIc('doc','p')+'</span><span style="font-size:11px;color:var(--cinza-700)">'+esc(e.nota_tecnica_nome||'Nota Técnica')+'</span><button onclick="abrirArquivo(\''+e.nota_tecnica_url.replace(/'/g,"\\'")+'\');" style="font-size:10px;padding:1px 6px;border:1px solid var(--pr-ok-borda);border-radius:3px;background:var(--ok-bg);cursor:pointer;color:var(--ok-txt)">'+prIc('olho','p')+' Abrir NT</button></div>':'');
       html+=tlItem(iconSit,bgAvl,avlC,!isUltima||!!lanc);
     }

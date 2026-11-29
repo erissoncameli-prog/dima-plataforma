@@ -1324,6 +1324,9 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
     (`fn_parecer_registrar`, só inclusão, 1 ativo; custo por `fn_ia_preco`). Sem ficha confirmada ⇒ `SEM_FICHA` (não chama a IA).
     Tela: quadro "Leitura da entrega" na avaliação e no histórico (`fn_parecer_entrega`; **fornecedor não vê**), concordância por item
     (`fn_parecer_avaliar`, discordar exige nota ≥ 10; `entrega_parecer_avaliacoes`) e "Usar no despacho de devolução".
+    **Histórico do produto**: cada entrega traz a leitura (recolhida, só leitura, com a concordância de quem avaliou) e os avisos do envio
+    com a justificativa (`Aderencia.historico` preenche `[data-ad-hist]` de `renderLinhaTempo`); o despacho aparece inteiro (`.pr-hist-desp`).
+    "Usar no despacho" começa pela conclusão do objeto quando é fora/dúvida.
   - **Teste com o histórico**: fila `aderencia_calibracao_fila` (só o SQL Editor preenche: tipos impressoes | ficha | parecer) processada pela
     `aderencia-produto` `{acao:'calibrar'}` chamada pelo banco com a chave pública (como os "drenar"); fichas `origem='calibracao'` (propostas que o responsável
     pode confirmar) e pareceres `calibracao=true`. Auditor: `fn_auditoria_aderencia()` (agente 12 do `auditor-ia`, domínio produtos, título "Aderência: …").

@@ -515,6 +515,52 @@ var Aderencia = (function () {
     toast('Texto colocado no despacho. Revise e escolha “Devolução” para enviar.', 'info', 6000)
   }
 
+  // ── 4. Histórico do produto: a leitura e os avisos de CADA entrega, só leitura ──
+  // renderLinhaTempo (js/produtos.js) põe <div data-ad-hist="<entrega>" hidden>; aqui cada um é preenchido.
+  // Sem permissão de ver o parecer (fornecedor), fn_parecer_entrega recusa e o espaço fica escondido.
+  async function historico(raiz) {
+    var els = [].slice.call((raiz || document).querySelectorAll('[data-ad-hist]'))
+    await Promise.all(els.map(async function (el) {
+      var r = await db.rpc('fn_parecer_entrega', { p_entrega: el.getAttribute('data-ad-hist') })
+      var h = !r.error && r.data ? htmlHistorico(r.data) : ''
+      el.innerHTML = h; el.hidden = !h
+    }))
+  }
+  function htmlHistorico(d) {
+    var pr = d.parecer, tri = d.triagem, h = ''
+    var verEsc = '<span class="pr-ad-hent-ver"><span class="v">Ver</span><span class="e">Esconder</span></span>'
+    if (pr && pr.situacao === 'concluido') {
+      var c = contar(pr.itens || []), o = pr.objeto || {}, ob = OBJ[o.veredito], avs = {}, corpo = ''
+      ;(d.avaliacoes || []).forEach(function (a) { avs[a.item_id] = a })
+      if (pr.calibracao) corpo += '<p class="pr-conf-motivo">Parecer do teste com o histórico, feito com a ficha proposta pela IA (ainda não confirmada).</p>'
+      if (ob) corpo += '<div class="pr-ad-obj n-' + ob[1] + '">' + ic(ob[1] === 'ok' ? 'check' : 'alerta') + '<div class="min0"><b>' + ob[0] + '.</b> ' + esc(o.motivo || '') + htmlTrecho(o) + '</div></div>'
+      if (pr.resumo) corpo += '<p class="pr-conf-txt">' + esc(pr.resumo) + '</p>'
+      if ((pr.verificacoes || []).length) corpo += '<div class="pr-ad-bloco"><h4>Conferências automáticas</h4>' + pr.verificacoes.map(htmlAviso).join('') + '</div>'
+      corpo += '<ol class="pr-ad-pitens">' + (pr.itens || []).map(function (it) { return htmlItemParecer(it, avs[it.item_id], {}) }).join('') + '</ol>'
+      if ((pr.pontos_atencao || []).length) corpo += '<div class="pr-ad-bloco"><h4>Para quem avalia olhar</h4><ul class="pr-ad-lista">' + pr.pontos_atencao.map(function (x) { return '<li>' + esc(x) + '</li>' }).join('') + '</ul></div>'
+      if ((pr.nao_lidos || []).length) corpo += '<p class="pr-conf-motivo">Não lido: ' + pr.nao_lidos.map(function (x) { return esc(x.nome) + ' (' + esc(x.motivo) + ')' }).join('; ') + '</p>'
+      corpo += '<p class="pr-conf-motivo">Lida em ' + fmtData(String(pr.criado_em).slice(0, 10)) + (pr.ficha ? ' · ficha v' + pr.ficha.versao : '') + (pr.custo_usd != null ? ' · US$ ' + Number(pr.custo_usd).toFixed(2) : '')
+        + '. A leitura só recomenda: quem decidiu foi quem avaliou.</p>'
+      var nDisc = (d.avaliacoes || []).filter(function (a) { return !a.concorda }).length
+      h += '<details class="pr-ad-hent"><summary><span class="pr-ad-hent-tit">' + ic('busca') + 'Leitura da entrega</span>'
+        + (ob ? '<span class="pr-pill pr-p-' + ob[1] + '">' + ob[0] + '</span>' : '')
+        + Object.keys(VER).filter(function (k) { return c[k] }).map(function (k) { return '<span class="pr-pill ' + VER[k][1] + '">' + c[k] + ' ' + VER[k][0].toLowerCase() + '</span>' }).join('')
+        + (nDisc ? '<span class="pr-pill pr-p-al">avaliador discordou de ' + nDisc + '</span>' : '')
+        + verEsc + '</summary><div class="pr-ad-hent-corpo">' + corpo + '</div></details>'
+    } else if (pr && pr.situacao === 'erro') h += '<p class="pr-ad-hent-l">' + ic('alerta') + 'A leitura desta entrega não terminou.</p>'
+    var avisos = tri && tri.avisos || []
+    if (avisos.length || (tri && tri.justificativa)) {
+      var nf = avisos.filter(function (a) { return a.nivel === 'forte' || a.nivel === 'bloqueio' }).length
+      h += '<details class="pr-ad-hent"><summary><span class="pr-ad-hent-tit">' + ic('alerta') + 'Avisos na hora do envio</span>'
+        + '<span class="pr-pill ' + (nf ? 'pr-p-er' : 'pr-p-al') + '">' + avisos.length + ' aviso' + (avisos.length === 1 ? '' : 's') + '</span>'
+        + (tri.justificativa ? '<span class="pr-pill pr-p-in">com justificativa</span>' : '') + verEsc + '</summary><div class="pr-ad-hent-corpo">'
+        + avisos.map(function (a) { return htmlAviso({ nivel: a.nivel, msg: (a.arquivo ? a.arquivo + ': ' : '') + a.msg }) }).join('')
+        + (tri.justificativa ? '<p class="pr-conf-txt"><b>Justificativa de ' + esc(tri.por || 'quem enviou') + ':</b> ' + esc(tri.justificativa) + '</p>' : '')
+        + '</div></details>'
+    }
+    return h
+  }
+
   return {
     blocoFicha: blocoFicha, abrirFicha: abrirFicha, editar: function () { editar() }, salvar: salvar, montarIA: montarIA,
     cancelarEdicao: function () { fx.modo = 'ver'; desenharFicha() },
@@ -528,6 +574,7 @@ var Aderencia = (function () {
     iniciarRegistro: iniciarRegistro, analisar: analisar, htmlDoc: htmlDoc, renderResumo: renderResumo, validar: validar, registrar: registrar,
     justificar: function (v) { reg.just = v }, pedirParecer: pedirParecer,
     blocoParecer: blocoParecer, gerar: gerar, discordar: discordar, avaliar: avaliar, usarNoDespacho: usarNoDespacho,
+    historico: historico,
     _reg: function () { return reg },
   }
 })()
