@@ -409,6 +409,10 @@ const MP_IC = {
   impressora: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
   limites: '<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/>',
   lua: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  externo: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  olho: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
 };
 function mpIc(n) { return '<svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true">' + (MP_IC[n] || '') + '</svg>'; }
 
@@ -4563,9 +4567,7 @@ function _atualizarContadorPins(){
 // ── Abas do painel de detalhe ─────────────────────────────────────────────
 function abaCarDet(aba){
   _carDetAba = aba;
-  document.querySelectorAll('.car-det-tab').forEach(b =>
-    b.classList.toggle('ativo', b.dataset.tab === aba)
-  );
+  _atualizarAbas();
   _renderCarDetBody();
 }
 
@@ -4582,85 +4584,90 @@ function _renderCarDetBody(){
 
 // ── Aba Atributos ─────────────────────────────────────────────────────────
 function _htmlCarAtributos(f){
-  if(!f) return '<div style="padding:24px;text-align:center;color:var(--cinza-400);font-size:12px">Nenhum imóvel selecionado</div>';
+  if(!f) return '<div class="cd-vazio">Nenhum imóvel selecionado.</div>';
   const p   = f.properties || {};
   const cod = p.cod_imovel;
   const key = _carStatusKey(p.condicao);
-  const badgeCls = { ativo:'car-status-ativo', aguardando:'car-status-aguardando', analise:'car-status-analise', outro:'car-status-outro' }[key]||'car-status-outro';
-  const labels   = { ativo:'Ativo', aguardando:'Aguardando análise', analise:'Em análise', outro:'Outro' };
+  const labels = { ativo:'Ativo', aguardando:'Aguardando análise', analise:'Em análise', outro: p.condicao || 'Outra situação' };
   const f2  = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
+  const f4  = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:4});
   const fDt = d => d ? new Date(d).toLocaleDateString('pt-BR') : '—';
+  const ln  = (r, v) => `<div class="cd-ln"><span>${r}</span><span>${v}</span></div>`;
 
-  // Dados enriquecidos do Supabase (podem estar em cache ou ainda carregando)
-  const local = _carDadosLocais.get(cod);
-  const carregando = !_carDadosLocais.has(cod);
+  // Nome do titular e documento: só quando a pessoa pede (cada consulta fica registrada)
+  const local      = _carDadosLocais.get(cod);
+  const consultado = _carDadosLocais.has(cod);
+  const area   = local?.num_area_i ? f4(local.num_area_i) : f2(p.area);
+  const modulo = local?.num_modulo ? f4(local.num_modulo) : f2(p.m_fiscal);
+  const sicar  = { AT:'Ativo', PE:'Pendente', SU:'Suspenso', CA:'Cancelado' }[p.status_imovel] || p.status_imovel || '';
+  const classe = local?.nome_class;
+  const clsClasse = { 'Verde':'cd-bom', 'Amarelo':'cd-aviso', 'Vermelho':'cd-ruim' }[classe] || 'cd-sec2';
 
-  const secaoLocal = carregando
-    ? `<div class="car-det-field" style="background:var(--cinza-50);border-radius:var(--raio)">
-         <div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--cinza-400);padding:4px 0">
-           <div style="width:10px;height:10px;border:2px solid var(--borda);border-top-color:var(--verde-medio);border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0"></div>
-           Buscando dados cadastrais…
-         </div>
-       </div>`
-    : local ? `
-    <div style="background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);padding:8px 0;margin:6px 0">
-      <div style="font-size:9px;font-weight:700;color:var(--cinza-400);text-transform:uppercase;letter-spacing:.06em;padding:0 12px 6px;border-bottom:1px solid var(--cinza-100);margin-bottom:4px">
-        📋 Dados Cadastrais — SICAR Acre
-      </div>
-      ${local.nom_imovel ? `<div class="car-det-field"><div class="car-det-label">Nome do Imóvel</div>
-        <div class="car-det-value" style="font-size:13px;font-weight:700;color:var(--cinza-900)">${esc(local.nom_imovel)}</div></div>` : ''}
-      ${local.nome_compl ? `<div class="car-det-field"><div class="car-det-label">Proprietário / Possuidor</div>
-        <div class="car-det-value">${esc(local.nome_compl)}</div></div>` : ''}
-      ${local.cpf_cnpj_mascara ? `<div class="car-det-field"><div class="car-det-label">CPF / CNPJ</div>
-        <div class="car-det-value" style="font-family:monospace">${esc(local.cpf_cnpj_mascara)}</div></div>` : ''}
-      ${local.num_area_i ? `<div class="car-det-field"><div class="car-det-label">Área (SICAR)</div>
-        <div class="car-det-value" style="font-weight:700;color:var(--verde-escuro)">${Number(local.num_area_i).toLocaleString('pt-BR',{maximumFractionDigits:4})} ha</div></div>` : ''}
-      ${local.num_modulo ? `<div class="car-det-field"><div class="car-det-label">Módulos Fiscais (SICAR)</div>
-        <div class="car-det-value">${Number(local.num_modulo).toLocaleString('pt-BR',{maximumFractionDigits:4})}</div></div>` : ''}
-      ${local.nom_munici ? `<div class="car-det-field"><div class="car-det-label">Município (SICAR)</div>
-        <div class="car-det-value">${esc(local.nom_munici)}</div></div>` : ''}
-      ${local.condicao_i ? `<div class="car-det-field"><div class="car-det-label">Situação (SICAR)</div>
-        <div class="car-det-value">${esc(local.condicao_i)}</div></div>` : ''}
-      ${local.nome_class ? `<div class="car-det-field"><div class="car-det-label">Classificação Ambiental</div>
-        <div class="car-det-value">${_badgeClass(local.nome_class)}</div></div>` : ''}
-      ${local.tipo_docum ? `<div class="car-det-field"><div class="car-det-label">Relação Jurídica</div>
-        <div class="car-det-value">${esc(local.tipo_docum)}</div></div>` : ''}
-      ${local.nome_docum ? `<div class="car-det-field"><div class="car-det-label">Documento</div>
-        <div class="car-det-value" style="font-size:11px">${esc(local.nome_docum)}</div></div>` : ''}
-    </div>` : '';
-
-  // Área e município: prioriza dados da planilha SICAR, fallback para GeoJSON
-  const areaExib  = local?.num_area_i  ? Number(local.num_area_i).toLocaleString('pt-BR',{maximumFractionDigits:4})  : f2(p.area);
-  const municExib = local?.nom_munici  || p.municipio || '—';
-  const modExib   = local?.num_modulo  ? Number(local.num_modulo).toLocaleString('pt-BR',{maximumFractionDigits:4}) : f2(p.m_fiscal);
+  const cadastro = _carDadosCarregando === cod
+    ? `<div class="cd-nota"><span class="cd-giro" style="width:14px;height:14px;border-width:2px"></span><span>Consultando os dados cadastrais…</span></div>`
+    : !consultado
+    ? `<div class="cd-nota">${mpIc('info')}<span>O nome do titular e o documento ficam guardados à parte; cada consulta fica registrada.</span></div>
+       <div class="cd-acoes"><button type="button" class="btn btn-outline" onclick="carVerDadosCadastrais()">${mpIc('olho')}<span>Ver titular e documento</span></button></div>`
+    : !local
+    ? `<div class="cd-nota">${mpIc('info')}<span>Este imóvel não está na base cadastral do SICAR importada na plataforma.</span></div>`
+    : [
+        local.nom_imovel       ? ln('Nome do imóvel', esc(local.nom_imovel)) : '',
+        local.nome_compl       ? ln('Titular', esc(local.nome_compl)) : '',
+        local.cpf_cnpj_mascara ? ln('CPF/CNPJ', `<span class="cd-mono">${esc(local.cpf_cnpj_mascara)}</span>`) : '',
+        local.tipo_docum       ? ln('Relação jurídica', esc(local.tipo_docum)) : '',
+        local.nome_docum       ? ln('Documento', esc(local.nome_docum)) : '',
+        local.condicao_i       ? ln('Situação no cadastro', esc(local.condicao_i)) : '',
+        classe                 ? ln('Classificação ambiental', `<span class="${clsClasse}"><i class="cd-bola"></i>${esc(classe)}</span>`) : '',
+      ].join('');
 
   return `
-    ${secaoLocal}
-    <div class="car-det-field"><div class="car-det-label">Situação CAR</div>
-      <div class="car-det-value"><span class="car-det-badge ${badgeCls}">${labels[key]||key}</span></div></div>
-    <div class="car-det-field"><div class="car-det-label">Área Declarada</div>
-      <div class="car-det-value" style="font-size:18px;font-weight:700;color:var(--verde-escuro)">${areaExib} ha</div></div>
-    <div class="car-det-field"><div class="car-det-label">Município</div>
-      <div class="car-det-value">${esc(municExib)} · ${esc(p.uf||'AC')}</div></div>
-    <div class="car-det-field"><div class="car-det-label">Tipo de Imóvel</div>
-      <div class="car-det-value">${esc(p.tipo_imovel||'—')}</div></div>
-    <div class="car-det-field"><div class="car-det-label">Unidade de Conservação</div>
-      <div class="car-det-value">${p._uc ? esc(p._uc) : (_carUCAtual ? esc(_carUCAtual) : 'Fora de UC')}</div></div>
-    <div class="car-det-field"><div class="car-det-label">Sub-bacia</div>
-      <div class="car-det-value">${esc(p._subbacia||'— não identificada')}</div></div>
-    <div class="car-det-field"><div class="car-det-label">Módulo Fiscal</div>
-      <div class="car-det-value">${modExib} módulo(s)</div></div>
-    <div class="car-det-field"><div class="car-det-label">Data de Cadastro</div>
-      <div class="car-det-value">${fDt(p.dat_criacao)}</div></div>
-    <div class="car-det-field"><div class="car-det-label">Última Atualização</div>
-      <div class="car-det-value">${fDt(p.data_atualizacao)}</div></div>
-    <div class="car-det-field"><div class="car-det-label">Código CAR</div>
-      <div class="car-det-value" style="font-family:monospace;font-size:10px;word-break:break-all;color:var(--cinza-400)">${esc(p.cod_imovel||'—')}</div></div>`;
+  <div class="cd-g2">
+    <div class="cd-num"><div class="cd-rot">Área declarada</div><div class="cd-val">${area} ha</div><div class="cd-sub">${modulo} módulo(s) fiscal(is)</div></div>
+    <div class="cd-num"><div class="cd-rot">Situação</div><div style="margin-top:7px"><span class="cd-selo cd-${key}">${esc(labels[key])}</span></div>
+      ${sicar ? `<div class="cd-sub" style="margin-top:6px">${esc(sicar)} no SICAR</div>` : ''}</div>
+  </div>
+  <div class="cd-bloco"><div class="cd-rot">Cadastro</div>${cadastro}</div>
+  <div class="cd-bloco"><div class="cd-rot">Localização</div>
+    ${ln('Município', esc((local?.nom_munici || p.municipio || '—') + ' · ' + (p.uf || 'AC')))}
+    ${ln('Unidade de Conservação', p._uc ? esc(p._uc) : (_carUCAtual ? esc(_carUCAtual) : 'Fora de UC'))}
+    ${ln('Sub-bacia', esc(p._subbacia || 'Não identificada'))}
+    ${ln('Tipo de imóvel', esc(p.tipo_imovel || '—'))}
+  </div>
+  <div class="cd-bloco"><div class="cd-rot">Datas</div>
+    ${ln('Cadastro', fDt(p.dat_criacao))}
+    ${ln('Última atualização', fDt(p.data_atualizacao))}
+  </div>
+  <div class="cd-bloco"><a class="cd-link" href="https://consultapublica.car.gov.br/publico/imoveis/index?idImovel=${encodeURIComponent(cod || '')}" target="_blank" rel="noopener">Ver na consulta pública do SICAR ${mpIc('externo')}</a></div>`;
+}
+
+// Nome do titular e documento sob pedido (fn_car_dados_imovel registra cada consulta)
+let _carDadosCarregando = null;
+async function carVerDadosCadastrais(){
+  const cod = _carAbertoCod;
+  if(!cod) return;
+  _carDadosCarregando = cod;
+  if(_carDetAba === 'atributos') _renderCarDetBody();
+  const r = await _buscarDadosLocais(cod);
+  _carDadosCarregando = null;
+  if(r === null && !_carDadosLocais.has(cod)) toast('Não foi possível consultar os dados cadastrais.', 'error');
+  if(_carAbertoCod !== cod) return;
+  _carAtualizarTitulo();
+  if(_carDetAba === 'atributos') _renderCarDetBody();
+}
+
+// Título do painel: nome do imóvel (se já consultado) ou o tipo e o município
+function _carAtualizarTitulo(){
+  const el = document.getElementById('car-det-titulo');
+  if(!el || !_carAbertoFeat) return;
+  const p = _carAbertoFeat.properties || {};
+  const local = _carDadosLocais.get(p.cod_imovel);
+  const tipos = { IRU:'Imóvel rural', AST:'Assentamento (área coletiva)', PCT:'Território de povo tradicional' };
+  el.textContent = local?.nom_imovel || ((tipos[p.tipo_imovel] || 'Imóvel rural') + (p.municipio ? ' em ' + p.municipio : ''));
 }
 
 // ── Aba Estilo individual ─────────────────────────────────────────────────
 function _htmlCarEstilo(f){
-  if(!f) return '<div style="padding:24px;text-align:center;color:var(--cinza-400);font-size:12px">Selecione um imóvel primeiro</div>';
+  if(!f) return '<div class="cd-vazio">Selecione um imóvel primeiro.</div>';
   const cod    = f.properties?.cod_imovel;
   const custom = _carMarcados.get(cod) || {};
   const corBase= _carCor(_carStatusKey(f.properties?.condicao));
@@ -4668,32 +4675,27 @@ function _htmlCarEstilo(f){
   const fo     = custom.fill_opacity  != null ? Math.round(custom.fill_opacity * 100) : 18;
   const stroke = custom.stroke_color || corBase;
   const sw     = custom.stroke_width  != null ? custom.stroke_width : 1.5;
-  // Botão "Repetir estilo" — aparece quando há um estilo anterior de outro CAR
-  const podeRepetir = _carUltimoEstilo && _carUltimoEstilo.cod_imovel !== cod;
-  const btnRepetir  = podeRepetir ? `
-    <div style="margin-bottom:12px;padding:9px 12px;background:var(--ia-bg);border:1px solid color-mix(in srgb,var(--ia) 35%,transparent);border-radius:var(--raio);display:flex;align-items:center;gap:8px">
+  // "Repetir estilo" — aparece quando há um estilo anterior de outro CAR
+  const u = _carUltimoEstilo;
+  const btnRepetir = u && u.cod_imovel !== cod ? `
+    <div class="cd-cartao" style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
       <div style="flex:1;min-width:0">
-        <div style="font-size:11px;font-weight:600;color:var(--ia)">🎨 Repetir estilo anterior</div>
-        <div style="font-size:10px;color:var(--cinza-400);margin-top:1px">
-          Preench. <span style="font-family:monospace">${_carUltimoEstilo.fill_color||'—'}</span>
-          · Borda <span style="font-family:monospace">${_carUltimoEstilo.stroke_color||'—'}</span>
-          · ${Math.round((_carUltimoEstilo.fill_opacity||0.18)*100)}% · ${_carUltimoEstilo.stroke_width||1.5}px
+        <div style="font-size:12px;font-weight:700;color:var(--txt)">Repetir o estilo anterior</div>
+        <div class="cd-sub" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <span class="cd-amostra" style="background:${esc(u.fill_color||'#9ca3af')};border:2px solid ${esc(u.stroke_color||'#9ca3af')}"></span>
+          ${Math.round((u.fill_opacity ?? 0.18)*100)}% · borda ${u.stroke_width ?? 1.5} px
         </div>
       </div>
-      <button onclick="_aplicarUltimoEstilo()" class="btn btn-outline"
-        style="font-size:11px;border-color:var(--ia);color:var(--ia);white-space:nowrap;flex-shrink:0">
-        Aplicar
-      </button>
+      <button type="button" onclick="_aplicarUltimoEstilo()" class="btn btn-outline" style="font-size:12px;flex-shrink:0">Aplicar</button>
     </div>` : '';
 
   return `
   ${btnRepetir}
-  <div style="padding:0 0 10px;font-size:11px;color:var(--cinza-500);line-height:1.5">
-    Personalize a aparência deste imóvel. Visível para todos os usuários.
-  </div>
+  <div class="cd-nota" style="margin-bottom:12px">${mpIc('info')}<span>Muda a aparência deste imóvel no mapa. Vale para todos os usuários.</span></div>
+  <div class="cd-rot" style="margin-bottom:4px">Preenchimento</div>
   <div class="car-style-row">
-    <span class="car-style-lbl">Preenchimento</span>
-    <input type="color" value="${fill}" id="cs-fill" class="camada-color-mini" oninput="_previewCarEstilo()">
+    <span class="car-style-lbl">Cor</span>
+    <input type="color" value="${esc(fill)}" id="cs-fill" class="camada-color-mini" oninput="_previewCarEstilo()">
   </div>
   <div class="car-style-row">
     <span class="car-style-lbl">Opacidade</span>
@@ -4701,19 +4703,20 @@ function _htmlCarEstilo(f){
       oninput="_previewCarEstilo();this.nextElementSibling.textContent=this.value+'%'">
     <span class="car-style-val">${fo}%</span>
   </div>
-  <div class="car-style-row" style="margin-top:8px">
-    <span class="car-style-lbl">Borda (cor)</span>
-    <input type="color" value="${stroke}" id="cs-stroke" class="camada-color-mini" oninput="_previewCarEstilo()">
+  <div class="cd-rot" style="margin:14px 0 4px">Borda</div>
+  <div class="car-style-row">
+    <span class="car-style-lbl">Cor</span>
+    <input type="color" value="${esc(stroke)}" id="cs-stroke" class="camada-color-mini" oninput="_previewCarEstilo()">
   </div>
   <div class="car-style-row">
     <span class="car-style-lbl">Espessura</span>
     <input type="range" min="0.5" max="6" step="0.5" value="${sw}" id="cs-sw" class="car-style-slider"
-      oninput="_previewCarEstilo();this.nextElementSibling.textContent=this.value+'px'">
-    <span class="car-style-val">${sw}px</span>
+      oninput="_previewCarEstilo();this.nextElementSibling.textContent=this.value+' px'">
+    <span class="car-style-val">${sw} px</span>
   </div>
-  <div style="display:flex;gap:7px;margin-top:14px">
-    <button onclick="salvarCarEstilo()" class="btn btn-primary" style="font-size:12px;flex:1">💾 Salvar estilo</button>
-    <button onclick="restaurarCarEstilo()" class="btn btn-outline" style="font-size:12px;flex:1">↩ Restaurar</button>
+  <div class="cd-acoes" style="margin-top:16px">
+    <button type="button" onclick="salvarCarEstilo()" class="btn btn-primary">Salvar estilo</button>
+    <button type="button" onclick="restaurarCarEstilo()" class="btn btn-outline">Voltar ao padrão</button>
   </div>`;
 }
 
@@ -4808,11 +4811,7 @@ async function restaurarCarEstilo(){
 let _carDiagCache = new Map(); // cod_imovel → dados calculados
 
 function _htmlCarDiagLoading(){
-  return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:200px;gap:10px;color:var(--cinza-500)">
-    <div style="width:24px;height:24px;border:3px solid var(--borda);border-top-color:var(--verde-medio);border-radius:50%;animation:spin .8s linear infinite"></div>
-    <div style="font-size:12px">Calculando diagnóstico espacial…</div>
-    <div style="font-size:10px;color:var(--cinza-400)">Intersectando ${camadas.filter(c=>c.geojson).length} camadas de delimitação</div>
-  </div>`;
+  return `<div class="cd-carregando"><div class="cd-giro"></div>Calculando o diagnóstico…<small>Cruzando o imóvel com ${camadas.filter(c=>c.geojson).length} camada(s) de delimitação</small></div>`;
 }
 
 async function _iniciarDiagnosticoCAR(f){
@@ -5004,148 +5003,78 @@ async function _calcularDiagnosticoCAR(f){
 }
 
 function _htmlCarDiagnostico(d, f){
-  if(!d || d.erro) return `<div style="padding:24px;text-align:center;color:var(--cinza-400);font-size:12px">
-    ${d?.erro || 'Não foi possível calcular o diagnóstico.'}<br>
-    <small>Verifique se as camadas de delimitação estão ativas no mapa.</small></div>`;
+  if(!d || d.erro) return `<div class="cd-vazio">${mpIc('info')}<strong>${esc(d?.erro || 'Não foi possível calcular o diagnóstico.')}</strong>Confira se as camadas de delimitação estão ligadas no mapa.</div>`;
 
   const p  = f?.properties || {};
   const local = _carDadosLocais.get(p.cod_imovel) || {};
   const f2 = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
   const f1 = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:1});
+  const ln = (r, v) => `<div class="cd-ln"><span>${r}</span><span>${v}</span></div>`;
 
   // PRODES como fonte principal de desmatamento
   const prodes = _carProdesCache.get(p.cod_imovel);
   const temProdes = prodes && !prodes.erro;
   const desmatPrincipal = temProdes ? prodes.totalGeral : d.desmat;
-  const pctDesmatPrincipal = d.areaCAR > 0 ? desmatPrincipal / d.areaCAR * 100 : d.pctDesmat;
-  const fonteDesmat = temProdes ? 'PRODES/INPE' : 'Camadas locais';
+  const pctD = d.areaCAR > 0 ? desmatPrincipal / d.areaCAR * 100 : d.pctDesmat;
+  const fonteDesmat = temProdes ? 'PRODES (INPE)' : 'camadas da plataforma';
 
   // Risco e prioridade recalculados com base na fonte principal
-  const pctD = pctDesmatPrincipal;
-  const corRisco = (pctD>30||d.pctAppDeg>60)?'#dc2626':(pctD>15||d.pctAppDeg>35)?'#d97706':'#16a34a';
-  const riscoFinal = (pctD>30||d.pctAppDeg>60)?'Alto':(pctD>15||d.pctAppDeg>35)?'Médio':'Baixo';
+  const altoRisco = pctD > 30 || d.pctAppDeg > 60, medioRisco = pctD > 15 || d.pctAppDeg > 35;
+  const riscoFinal = altoRisco ? 'Alto' : medioRisco ? 'Médio' : 'Baixo';
+  const clsRisco   = altoRisco ? 'cd-ruim' : medioRisco ? 'cd-aviso' : 'cd-bom';
   const deficitFinal = desmatPrincipal - d.restaur;
-  const priorFinal = deficitFinal>5||pctD>20?'Alta':deficitFinal>0||pctD>8?'Média':'Baixa';
-  const corPrior = priorFinal==='Alta'?'#dc2626':priorFinal==='Média'?'#d97706':'#16a34a';
-  const corDesmat= pctD>25?'#dc2626':pctD>10?'#d97706':'#16a34a';
-  const corApp   = d.pctAppDeg>50?'#dc2626':d.pctAppDeg>30?'#d97706':'#16a34a';
+  const priorFinal = deficitFinal > 5 || pctD > 20 ? 'Alta' : deficitFinal > 0 || pctD > 8 ? 'Média' : 'Baixa';
+  const clsPrior   = priorFinal === 'Alta' ? 'cd-ruim' : priorFinal === 'Média' ? 'cd-aviso' : 'cd-bom';
+  const clsDesmat  = pctD > 25 ? 'cd-ruim' : pctD > 10 ? 'cd-aviso' : 'cd-bom';
+  const clsApp     = d.pctAppDeg > 50 ? 'cd-ruim' : d.pctAppDeg > 30 ? 'cd-aviso' : 'cd-bom';
+  const pctAppV    = d.appTotal > 0 ? d.appV / d.appTotal * 100 : 0;
+  const texto      = _gerarTextoCarDiag(d, p, local);
 
-  // Barra de progresso inline
-  const barra = (val, max, cor) => `
-    <div style="height:5px;background:var(--borda);border-radius:3px;overflow:hidden;margin-top:3px">
-      <div style="height:100%;width:${Math.min(100,val/max*100).toFixed(1)}%;background:${cor};border-radius:3px"></div>
-    </div>`;
+  const num = (rot, val, sub, cls, pct) => `
+    <div class="cd-num cd-fino"><div class="cd-rot">${rot}</div>
+      <div class="cd-val cd-m ${cls}">${val}</div><div class="cd-sub">${sub}</div>
+      <div class="cd-trilho ${cls}"><i style="width:${Math.min(100, Math.max(0, pct || 0)).toFixed(1)}%"></i></div></div>`;
+
+  const camadasAd = d.camadasAdicionais?.length ? `
+  <div class="cd-bloco"><div class="cd-rot">Outras camadas no imóvel (${d.camadasAdicionais.length})</div>
+    ${d.camadasAdicionais.map(c => {
+      const val = c.tipo === 'poligono' ? `${f2(c.areaHa)} ha · ${f1(c.pctCam)}%`
+                : c.tipo === 'linha'    ? `${c.contagem} trecho(s) · ${f2(c.comprKm)} km`
+                : `${c.contagem} ponto(s)`;
+      return `<div class="cd-ln"><span><i class="cd-bola" style="color:${esc(c.cor || '#9ca3af')}"></i>${esc(c.nome)}</span><span>${val}</span></div>
+        ${c.valores.length ? `<div class="cd-sub" style="padding:0 0 6px 13px">${c.valores.map(v => esc(v)).join(' · ')}</div>` : ''}`;
+    }).join('')}
+  </div>` : '';
 
   return `
-  <!-- KPIs principais -->
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px">
-    <div style="background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);padding:10px 12px;position:relative">
-      <div style="font-size:10px;font-weight:700;color:var(--cinza-400);text-transform:uppercase;letter-spacing:.05em">Desmatado</div>
-      <div style="font-size:18px;font-weight:700;color:${corDesmat}">${f2(desmatPrincipal)} ha</div>
-      <div style="font-size:10px;color:var(--cinza-500)">${f1(pctDesmatPrincipal)}% da área</div>
-      ${barra(pctDesmatPrincipal, 100, corDesmat)}
-      <div style="margin-top:4px;font-size:9px;font-weight:700;color:${temProdes?'#dc2626':'#9ca3af'};display:flex;align-items:center;gap:3px">
-        ${temProdes?'🛰':'📁'} ${fonteDesmat}
-        ${temProdes&&prodes.historico.totalHa>0?`<span style="color:var(--treino);margin-left:4px">· ${f2(prodes.historico.totalHa)} ha pré-2008</span>`:''}
-      </div>
-    </div>
-    <div style="background:var(--sucesso-bg);border:1px solid color-mix(in srgb,var(--sucesso) 40%,transparent);border-radius:var(--raio);padding:10px 12px">
-      <div style="font-size:10px;font-weight:700;color:var(--cinza-400);text-transform:uppercase;letter-spacing:.05em">Floresta</div>
-      <div style="font-size:18px;font-weight:700;color:var(--sucesso)">${f2(d.floresta)} ha</div>
-      <div style="font-size:10px;color:var(--cinza-500)">${f1(d.pctFloresta)}% da área</div>
-      ${barra(d.pctFloresta, 100, '#16a34a')}
-    </div>
-    <div style="background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);padding:10px 12px">
-      <div style="font-size:10px;font-weight:700;color:var(--cinza-400);text-transform:uppercase;letter-spacing:.05em">APP Degradada</div>
-      <div style="font-size:18px;font-weight:700;color:${corApp}">${f2(d.appA)} ha</div>
-      <div style="font-size:10px;color:var(--cinza-500)">${f1(d.pctAppDeg)}% da APP</div>
-      ${barra(d.pctAppDeg, 100, corApp)}
-    </div>
-    <div style="background:var(--sucesso-bg);border:1px solid color-mix(in srgb,var(--sucesso) 40%,transparent);border-radius:var(--raio);padding:10px 12px">
-      <div style="font-size:10px;font-weight:700;color:var(--cinza-400);text-transform:uppercase;letter-spacing:.05em">APP Preservada</div>
-      <div style="font-size:18px;font-weight:700;color:var(--sucesso)">${f2(d.appV)} ha</div>
-      <div style="font-size:10px;color:var(--cinza-500)">${f1(d.appTotal > 0 ? d.appV/d.appTotal*100 : 0)}% da APP</div>
-      ${barra(d.appTotal > 0 ? d.appV/d.appTotal*100 : 0, 100, '#16a34a')}
-    </div>
+  <div class="cd-g2">
+    ${num('Desmatado', f2(desmatPrincipal) + ' ha', f1(pctD) + '% da área · ' + fonteDesmat, clsDesmat, pctD)}
+    ${num('Floresta', f2(d.floresta) + ' ha', f1(d.pctFloresta) + '% da área', 'cd-bom', d.pctFloresta)}
+    ${num('APP degradada', f2(d.appA) + ' ha', f1(d.pctAppDeg) + '% da APP', clsApp, d.pctAppDeg)}
+    ${num('APP preservada', f2(d.appV) + ' ha', f1(pctAppV) + '% da APP', 'cd-bom', pctAppV)}
+  </div>
+  ${temProdes && prodes.historico.totalHa > 0 ? `<div class="cd-sub" style="margin-top:8px">${f2(prodes.historico.totalHa)} ha do desmatamento são de antes de 2008.</div>` : ''}
+
+  <div class="cd-bloco"><div class="cd-rot">Leitura</div>
+    ${ln('Risco ambiental', `<strong class="${clsRisco}">${riscoFinal}</strong>`)}
+    ${ln('Prioridade de restauração', `<strong class="${clsPrior}">${priorFinal}</strong>`)}
+    ${ln('Restauração mapeada', f2(d.restaur) + ' ha')}
+    ${ln('Desmatado menos restauração', `<strong class="${deficitFinal > 0 ? 'cd-ruim' : 'cd-bom'}">${f2(Math.abs(deficitFinal))} ha ${deficitFinal > 0 ? 'sem restauração' : 'de sobra'}</strong>`)}
   </div>
 
-  <!-- Classificações -->
-  <div style="display:flex;gap:6px;margin-bottom:10px">
-    <div style="flex:1;padding:7px 10px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);text-align:center">
-      <div style="font-size:9px;font-weight:700;color:var(--cinza-500);text-transform:uppercase;margin-bottom:3px">Risco Ambiental</div>
-      <div style="font-size:13px;font-weight:700;color:${corRisco}">${riscoFinal}</div>
-    </div>
-    <div style="flex:1;padding:7px 10px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);text-align:center">
-      <div style="font-size:9px;font-weight:700;color:var(--cinza-500);text-transform:uppercase;margin-bottom:3px">Prioridade Rest.</div>
-      <div style="font-size:13px;font-weight:700;color:${corPrior}">${priorFinal}</div>
-    </div>
-    <div style="flex:1;padding:7px 10px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);text-align:center">
-      <div style="font-size:9px;font-weight:700;color:var(--cinza-500);text-transform:uppercase;margin-bottom:3px">Déficit Rest.</div>
-      <div style="font-size:13px;font-weight:700;color:${deficitFinal>0?'#dc2626':'#16a34a'}">${deficitFinal>0?'+':''}${f2(deficitFinal)} ha</div>
-    </div>
+  <div class="cd-bloco"><div class="cd-rot">Água no imóvel</div>
+    ${ln('Trechos de rio e igarapé', d.hidro.total)}
+    ${ln('Comprimento', d.hidro.comprimento.toFixed(2).replace('.', ',') + ' km')}
+    ${ln('Perenes · intermitentes', `${d.hidro.perenes} · ${d.hidro.intermitentes}`)}
+    ${d.hidro.nomes.length ? ln('Cursos com nome', esc(d.hidro.nomes.join(', '))) : ''}
+    ${ln('Nascentes', d.nascentes)}
   </div>
 
-  <!-- Restauração -->
-  <div style="padding:8px 10px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);margin-bottom:10px;font-size:11px">
-    <div style="font-weight:700;color:var(--cinza-700);margin-bottom:4px">🌱 Restauração Proposta</div>
-    <div style="display:flex;justify-content:space-between">
-      <span style="color:var(--cinza-500)">Área mapeada</span><strong>${f2(d.restaur)} ha</strong>
-    </div>
-    <div style="display:flex;justify-content:space-between">
-      <span style="color:var(--cinza-500)">Déficit (PRODES − restaur.)</span>
-      <strong style="color:${deficitFinal>0?'#dc2626':'#16a34a'}">${f2(Math.abs(deficitFinal))} ha ${deficitFinal>0?'descoberto':'excedente'}</strong>
-    </div>
-  </div>
-
-  <!-- Hidrografia -->
-  <div style="padding:8px 10px;background:var(--azul-bg);border:1px solid color-mix(in srgb,var(--azul-medio) 35%,transparent);border-radius:var(--raio);margin-bottom:10px;font-size:11px">
-    <div style="font-weight:700;color:var(--azul-medio);margin-bottom:6px">💧 Hidrografia interna</div>
-    <div style="display:flex;justify-content:space-between;padding:2px 0"><span>Segmentos hídricos</span><strong>${d.hidro.total}</strong></div>
-    <div style="display:flex;justify-content:space-between;padding:2px 0"><span>Comprimento total</span><strong>${d.hidro.comprimento.toFixed(2)} km</strong></div>
-    <div style="display:flex;justify-content:space-between;padding:2px 0"><span>Intermitentes</span><strong style="color:var(--aviso)">${d.hidro.intermitentes}</strong></div>
-    <div style="display:flex;justify-content:space-between;padding:2px 0"><span>Perenes</span><strong style="color:#0891b2">${d.hidro.perenes}</strong></div>
-    ${d.hidro.nomes.length ? `<div style="display:flex;justify-content:space-between;padding:2px 0"><span>Cursos nomeados</span><strong>${d.hidro.nomes.join(', ')}</strong></div>` : ''}
-    <div style="display:flex;justify-content:space-between;padding:2px 0"><span>Nascentes identificadas</span><strong style="color:#0284c7">${d.nascentes}</strong></div>
-  </div>
-
-  <!-- Análise narrativa -->
-  <div style="background:var(--cinza-50);padding:10px 12px;border-radius:var(--raio);font-size:11px;color:var(--cinza-700);line-height:1.7;margin-bottom:10px">
-    <div style="font-size:9px;font-weight:700;color:var(--verde);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">📋 Diagnóstico</div>
-    ${_gerarTextoCarDiag(d, p, local)}
-  </div>
-
-  ${d.camadasAdicionais?.length ? `
-  <!-- Camadas adicionais detectadas -->
-  <div style="border:1px solid var(--borda);border-radius:var(--raio);overflow:hidden;margin-bottom:8px">
-    <div style="padding:6px 10px;background:var(--cinza-50);border-bottom:1px solid var(--borda);font-size:9px;font-weight:700;color:var(--cinza-600);text-transform:uppercase;letter-spacing:.05em">
-      🗂 Camadas Adicionais Detectadas (${d.camadasAdicionais.length})
-    </div>
-    <div style="padding:4px 0">
-      ${d.camadasAdicionais.map(c => {
-        const f2c = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
-        const val = c.tipo==='poligono'
-          ? `${f2c(c.areaHa)} ha · ${Number(c.pctCam).toFixed(1)}%`
-          : c.tipo==='linha'
-            ? `${c.contagem} seg. · ${f2c(c.comprKm)} km`
-            : `${c.contagem} ponto(s)`;
-        const ico = c.tipo==='poligono' ? '▪' : c.tipo==='linha' ? '〰' : '●';
-        return `<div style="display:flex;align-items:center;gap:8px;padding:4px 10px;border-bottom:1px solid var(--cinza-100)">
-          <span style="color:${c.cor};font-size:11px;flex-shrink:0">${ico}</span>
-          <span style="font-size:11px;color:var(--cinza-800);flex:1;font-weight:500">${c.nome}</span>
-          <span style="font-size:10px;color:var(--cinza-600);font-weight:600;white-space:nowrap">${val}</span>
-        </div>
-        ${c.valores.length ? `<div style="padding:2px 10px 4px 28px;font-size:9px;color:var(--cinza-400)">${c.valores.join(' · ')}</div>` : ''}`;
-      }).join('')}
-    </div>
-  </div>` : ''}
-
-  <div style="font-size:9px;color:var(--cinza-400);line-height:1.5;text-align:center">
-    ${temProdes
-      ? `🛰 Desmatamento: <strong style="color:var(--erro)">PRODES/INPE</strong> (fonte oficial) · Demais métricas: Turf.js`
-      : `📁 Desmatamento: camadas locais · Carregue a aba 🌳 PRODES para dados oficiais`}
-    ${d.subbacia ? ' · ' + d.subbacia : ''}
-    ${d.camadasAdicionais?.length ? ` · ${d.camadasAdicionais.length} camada(s) adicional(is)` : ''}
-  </div>`;
+  ${texto ? `<div class="cd-bloco cd-texto"><div class="cd-rot" style="margin-bottom:6px">Diagnóstico</div>${texto}</div>` : ''}
+  ${camadasAd}
+  <div class="cd-bloco cd-nota">${mpIc('info')}<span>${temProdes
+      ? 'Desmatamento pelo PRODES (INPE), a fonte oficial; as demais medidas são cálculos da plataforma sobre as camadas do mapa.'
+      : 'Desmatamento pelas camadas da plataforma. Abra a aba PRODES para usar o dado oficial do INPE.'}${d.subbacia ? ' Sub-bacia: ' + esc(d.subbacia) + '.' : ''}</span></div>`;
 }
 
 // ── PRODES/INPE — Desmatamento por CAR ────────────────────────────────────
@@ -5154,11 +5083,7 @@ const PRODES_TYPE = 'prodes-amazonia-nb:yearly_deforestation_biome';
 let _carProdesCache = new Map(); // cod_imovel → dados
 
 function _htmlProdesLoading(){
-  return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:200px;gap:10px;color:var(--cinza-500)">
-    <div style="width:24px;height:24px;border:3px solid var(--borda);border-top-color:var(--erro);border-radius:50%;animation:spin .8s linear infinite"></div>
-    <div style="font-size:12px">Consultando PRODES/INPE…</div>
-    <div style="font-size:10px;color:var(--cinza-400)">Aguarde, buscando dados oficiais de desmatamento</div>
-  </div>`;
+  return `<div class="cd-carregando"><div class="cd-giro"></div>Consultando o PRODES (INPE)…<small>Buscando o desmatamento dentro do imóvel</small></div>`;
 }
 
 async function _iniciarProdesCAR(f){
@@ -5320,134 +5245,58 @@ async function _fetchProdesCAR(f){
 }
 
 function _htmlProdes(d, f){
-  const p = f?.properties || {};
-  const nome = _carDadosLocais.get(p.cod_imovel)?.nom_imovel || p.cod_imovel || '—';
-
   if(d?.erro) return `
-    <div style="padding:20px;display:flex;flex-direction:column;gap:10px">
-      <div style="display:flex;align-items:flex-start;gap:10px;padding:12px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio)">
-        <span style="font-size:18px;flex-shrink:0">⚠️</span>
-        <div>
-          <div style="font-size:12px;font-weight:600;color:var(--erro);margin-bottom:4px">Não foi possível obter os dados</div>
-          <div style="font-size:11px;color:var(--cinza-500);line-height:1.5">${d.erro}</div>
-          ${d.detalhe ? `<div style="font-size:10px;color:var(--cinza-400);margin-top:4px;line-height:1.4">${d.detalhe}</div>` : ''}
-        </div>
-      </div>
-      ${d.link ? `<a href="${d.link}" target="_blank" style="font-size:11px;color:var(--azul-medio);text-align:center">Acessar TerraBrasilis →</a>` : ''}
-    </div>`;
+    <div class="cd-vazio" style="padding-bottom:14px">${mpIc('info')}<strong class="cd-ruim">Não foi possível obter os dados</strong>${esc(d.erro)}
+      ${d.detalhe ? `<div class="cd-sub" style="margin-top:6px">${esc(d.detalhe)}</div>` : ''}</div>
+    ${d.link ? `<div style="text-align:center"><a class="cd-link" href="${esc(d.link)}" target="_blank" rel="noopener">Abrir o TerraBrasilis ${mpIc('externo')}</a></div>` : ''}`;
 
   const f2 = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
   const f1 = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:1});
+  const ln = (r, v) => `<div class="cd-ln"><span>${r}</span><span>${v}</span></div>`;
 
-  const pctGeral  = d.areaCAR > 0 ? d.totalGeral / d.areaCAR * 100 : 0;
-  const pctAnual  = d.areaCAR > 0 ? d.anual.totalHa / d.areaCAR * 100 : 0;
-  const pctHist   = d.areaCAR > 0 ? d.historico.totalHa / d.areaCAR * 100 : 0;
-  const corGeral  = pctGeral > 30 ? '#dc2626' : pctGeral > 10 ? '#d97706' : '#16a34a';
-  const semDados  = d.totalGeral === 0;
+  const pctGeral = d.areaCAR > 0 ? d.totalGeral / d.areaCAR * 100 : 0;
+  const pctAnual = d.areaCAR > 0 ? d.anual.totalHa / d.areaCAR * 100 : 0;
+  const pctHist  = d.areaCAR > 0 ? d.historico.totalHa / d.areaCAR * 100 : 0;
+  const semDados = d.totalGeral === 0;
+  const clsGeral = semDados ? 'cd-bom' : pctGeral > 10 ? 'cd-ruim' : 'cd-aviso';
 
-  // Barras anuais (2008+)
   const maxAnualHa = Math.max(...Object.values(d.anual.porAno), 0.01);
-  const barrasAnos = d.anosAnual.map(ano => {
-    const ha  = d.anual.porAno[ano];
-    const w   = (ha / maxAnualHa * 100).toFixed(1);
-    const cor = '#dc2626';
-    return `
-      <div style="display:flex;align-items:center;gap:6px;padding:3px 0">
-        <span style="font-size:10px;color:var(--cinza-500);width:32px;flex-shrink:0">${ano}</span>
-        <div style="flex:1;height:14px;background:var(--cinza-100);border-radius:3px;overflow:hidden">
-          <div style="height:100%;width:${w}%;background:${cor};border-radius:3px"></div>
-        </div>
-        <span style="font-size:10px;font-weight:600;color:var(--cinza-700);width:58px;text-align:right">${f2(ha)} ha</span>
-      </div>`;
+  const anos = d.anosAnual.map(ano => {
+    const ha = d.anual.porAno[ano];
+    return `<div class="cd-ano"><span>${ano}</span><div class="cd-trilho cd-ruim"><i style="width:${(ha / maxAnualHa * 100).toFixed(1)}%"></i></div><span>${f2(ha)} ha</span></div>`;
   }).join('');
 
   return `
-  <div style="padding:4px 0">
+  <div class="cd-num"><div class="cd-rot">Desmatado no imóvel (PRODES)</div>
+    <div class="cd-val ${clsGeral}">${f2(d.totalGeral)} ha</div>
+    <div class="cd-sub">${f1(pctGeral)}% da área declarada (${f2(d.areaCAR)} ha)</div>
+    <div class="cd-trilho ${clsGeral}"><i style="width:${Math.min(100, pctGeral).toFixed(1)}%"></i></div>
+  </div>
 
-    <!-- KPI total combinado -->
-    <div style="margin:0 0 10px;padding:14px;background:${semDados?'#f0fdf4':'#fef2f2'};border:1px solid ${semDados?'#86efac':'#fca5a5'};border-radius:var(--raio);text-align:center">
-      <div style="font-size:10px;font-weight:700;color:var(--cinza-500);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">Total desmatado no imóvel (PRODES)</div>
-      <div style="font-size:28px;font-weight:700;color:${semDados?'#16a34a':corGeral};line-height:1.1">${f2(d.totalGeral)} ha</div>
-      <div style="font-size:12px;color:var(--cinza-500);margin-top:2px">${f1(pctGeral)}% da área declarada (${f2(d.areaCAR)} ha)</div>
-      <div style="height:6px;background:var(--borda);border-radius:3px;overflow:hidden;margin-top:8px">
-        <div style="height:100%;width:${Math.min(100,pctGeral).toFixed(1)}%;background:${corGeral};border-radius:3px"></div>
-      </div>
-    </div>
+  ${semDados ? `<div class="cd-bloco cd-nota cd-bom">${mpIc('info')}<span>Nenhum polígono de desmatamento do PRODES dentro deste imóvel.</span></div>` : `
+  <div class="cd-bloco cd-g2">
+    <div class="cd-num cd-fino"><div class="cd-rot">Até 2007</div><div class="cd-val cd-m">${f2(d.historico.totalHa)} ha</div>
+      <div class="cd-sub">${f1(pctHist)}% da área · antes do monitoramento anual</div></div>
+    <div class="cd-num cd-fino"><div class="cd-rot">De 2008 até hoje</div><div class="cd-val cd-m cd-ruim">${f2(d.anual.totalHa)} ha</div>
+      <div class="cd-sub">${f1(pctAnual)}% da área · ${d.anosAnual.length} ano(s) com registro</div></div>
+  </div>
+  ${d.anosAnual.length ? `<div class="cd-bloco"><div class="cd-rot" style="margin-bottom:8px">Por ano</div><div class="cd-anos">${anos}</div></div>` : ''}`}
 
-    ${semDados ? `
-    <div style="padding:16px;text-align:center;font-size:12px;color:var(--sucesso);background:var(--sucesso-bg);border:1px solid color-mix(in srgb,var(--sucesso) 40%,transparent);border-radius:var(--raio);margin-bottom:10px">
-      ✅ Nenhum polígono de desmatamento PRODES detectado dentro deste imóvel.
-    </div>` : `
+  <div class="cd-bloco"><div class="cd-rot">Polígonos do PRODES</div>
+    ${ln('Até 2007 que tocam o imóvel', `${d.historico.nIntersect} de ${d.nFeaturesHistorico}`)}
+    ${ln('Anuais que tocam o imóvel', `${d.anual.nIntersect} de ${d.nFeaturesAnual}`)}
+  </div>
 
-    <!-- Dois blocos lado a lado: pré-2008 e 2008+ -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
-      <div style="padding:10px 12px;background:var(--treino-bg);border:1px solid color-mix(in srgb,var(--treino) 35%,transparent);border-radius:var(--raio)">
-        <div style="font-size:9px;font-weight:700;color:var(--treino);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">🕰 Acumulado pré-2008</div>
-        <div style="font-size:18px;font-weight:700;color:var(--treino)">${f2(d.historico.totalHa)} ha</div>
-        <div style="font-size:10px;color:var(--treino);margin-top:2px">${f1(pctHist)}% da área</div>
-        <div style="font-size:9px;color:#fdba74;margin-top:4px">Desmatamento histórico antes do monitoramento anual</div>
-      </div>
-      <div style="padding:10px 12px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio)">
-        <div style="font-size:9px;font-weight:700;color:var(--erro);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">📅 Anual 2008–hoje</div>
-        <div style="font-size:18px;font-weight:700;color:var(--erro)">${f2(d.anual.totalHa)} ha</div>
-        <div style="font-size:10px;color:var(--erro);margin-top:2px">${f1(pctAnual)}% da área</div>
-        <div style="font-size:9px;color:color-mix(in srgb,var(--erro) 40%,transparent);margin-top:4px">${d.anosAnual.length} ano(s) com registro</div>
-      </div>
-    </div>
+  <div class="cd-bloco"><div class="cd-rot" style="margin-bottom:2px">Mostrar no mapa</div>
+    <div class="cd-sub" style="margin-bottom:4px">Só a parte dentro deste imóvel.</div>
+    <label class="cd-chk"><input type="checkbox" id="prodes-tab-toggle-anual" onchange="_toggleProdesCarLayer('anual',this.checked)">
+      <span class="cd-amostra" style="background:#dc2626"></span>Desmatamento anual (2008 até hoje)</label>
+    <label class="cd-chk"><input type="checkbox" id="prodes-tab-toggle-hist" onchange="_toggleProdesCarLayer('hist',this.checked)">
+      <span class="cd-amostra" style="background:#c2410c"></span>Acumulado até 2007</label>
+  </div>
 
-    ${d.anosAnual.length > 0 ? `
-    <!-- Série anual 2008+ -->
-    <div style="padding:10px 12px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);margin-bottom:10px">
-      <div style="font-size:10px;font-weight:700;color:var(--cinza-600);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">
-        Detalhamento anual (2008–hoje)
-      </div>
-      ${barrasAnos}
-    </div>` : ''}
-    `}
-
-    <!-- Metadados -->
-    <div style="padding:8px 10px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);margin-bottom:10px;font-size:11px">
-      <div style="display:flex;justify-content:space-between;padding:2px 0">
-        <span style="color:var(--cinza-500)">Polígonos pré-2008 intersectados</span><strong>${d.historico.nIntersect} / ${d.nFeaturesHistorico}</strong>
-      </div>
-      <div style="display:flex;justify-content:space-between;padding:2px 0">
-        <span style="color:var(--cinza-500)">Polígonos anuais intersectados</span><strong>${d.anual.nIntersect} / ${d.nFeaturesAnual}</strong>
-      </div>
-    </div>
-
-    <!-- Aviso de precisão -->
-    <div style="padding:8px 10px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);font-size:10px;color:var(--aviso);line-height:1.5;margin-bottom:8px">
-      ⚠️ <strong>Precisão:</strong> Dados PRODES têm resolução de 30m (Landsat/Sentinel-2). Margens de erro de 5–15% são esperadas. Para uso oficial, consulte o INPE diretamente.
-    </div>
-
-    <!-- Toggles de camada no mapa (GeoJSON recortado no CAR) -->
-    <div style="padding:8px 10px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);margin-bottom:10px">
-      <div style="font-size:10px;font-weight:700;color:var(--cinza-600);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">🗺 Exibir no mapa</div>
-      <div style="font-size:9px;color:var(--cinza-400);margin-bottom:6px">Exibe apenas dentro do polígono CAR selecionado</div>
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:4px 0;border-bottom:1px solid var(--cinza-100)">
-        <input type="checkbox" id="prodes-tab-toggle-anual"
-          style="accent-color:var(--erro);width:13px;height:13px;cursor:pointer"
-          onchange="_toggleProdesCarLayer('anual',this.checked)">
-        <div style="width:12px;height:12px;background:var(--erro);border-radius:2px;flex-shrink:0;opacity:.8"></div>
-        <span style="font-size:11px;color:var(--cinza-700);flex:1">Desmatamento anual (2008–hoje)</span>
-      </label>
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:4px 0">
-        <input type="checkbox" id="prodes-tab-toggle-hist"
-          style="accent-color:#c2410c;width:13px;height:13px;cursor:pointer"
-          onchange="_toggleProdesCarLayer('hist',this.checked)">
-        <div style="width:12px;height:12px;background:var(--treino);border-radius:2px;flex-shrink:0;opacity:.8"></div>
-        <span style="font-size:11px;color:var(--cinza-700);flex:1">Acumulado pré-2008</span>
-      </label>
-    </div>
-
-    <!-- Link fonte -->
-    <div style="text-align:center">
-      <a href="https://terrabrasilis.dpi.inpe.br/app/dashboard/deforestation/biomes/amazon/increments" target="_blank"
-         style="font-size:10px;color:var(--azul-medio);text-decoration:none">
-        📊 Ver painel oficial PRODES/INPE →
-      </a>
-    </div>
-  </div>`;
+  <div class="cd-bloco cd-nota">${mpIc('info')}<span>O PRODES tem resolução de 30 m (Landsat e Sentinel-2); margem de erro de 5 a 15%. Para uso oficial, consulte o INPE.
+    <a class="cd-link" style="font-size:11px" href="https://terrabrasilis.dpi.inpe.br/app/dashboard/deforestation/biomes/amazon/increments" target="_blank" rel="noopener">Painel do PRODES ${mpIc('externo')}</a></span></div>`;
 }
 
 function _gerarTextoCarDiag(d, p, local){
@@ -5472,8 +5321,6 @@ function _gerarTextoCarDiag(d, p, local){
 
   if(temProdesD && prodesD.historico.totalHa > 0 && prodesD.anual.totalHa > 0){
     t.push(`📡 <strong>Detalhamento PRODES</strong>: ${f2(prodesD.historico.totalHa)} ha acumulados antes de 2008 (passivo histórico) + ${f2(prodesD.anual.totalHa)} ha detectados entre 2008 e ${prodesD.anosAnual[prodesD.anosAnual.length-1] || 'hoje'} (monitoramento anual por satélite).`);
-  } else if(!temProdesD){
-    t.push(`ℹ️ Para utilizar os dados oficiais do PRODES/INPE, acesse a aba <strong>🌳 PRODES</strong> neste painel.`);
   }
 
   // Vegetação remanescente
@@ -5524,17 +5371,18 @@ function _gerarTextoCarDiag(d, p, local){
   if(d.camadasAdicionais?.length){
     d.camadasAdicionais.forEach(c => {
       const f2c = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
-      const vStr = c.valores.length ? ` — classes identificadas: <em>${c.valores.join(', ')}</em>` : '';
+      const vStr = c.valores.length ? ` — classes identificadas: <em>${c.valores.map(v => esc(v)).join(', ')}</em>` : '';
       if(c.tipo === 'poligono' && c.areaHa > 0)
-        t.push(`🗂 <strong>${c.nome}</strong>: ${f2c(c.areaHa)} ha (${Number(c.pctCam).toFixed(1)}% do imóvel) intersectam esta camada${vStr}.`);
+        t.push(`🗂 <strong>${esc(c.nome)}</strong>: ${f2c(c.areaHa)} ha (${Number(c.pctCam).toFixed(1)}% do imóvel) intersectam esta camada${vStr}.`);
       else if(c.tipo === 'linha' && c.contagem > 0)
-        t.push(`🗂 <strong>${c.nome}</strong>: ${c.contagem} segmento(s) cortam o imóvel${c.comprKm>0?` — ${f2c(c.comprKm)} km total`:''}${vStr}.`);
+        t.push(`🗂 <strong>${esc(c.nome)}</strong>: ${c.contagem} segmento(s) cortam o imóvel${c.comprKm>0?` — ${f2c(c.comprKm)} km total`:''}${vStr}.`);
       else if(c.tipo === 'ponto' && c.contagem > 0)
-        t.push(`🗂 <strong>${c.nome}</strong>: ${c.contagem} ponto(s) dentro do imóvel${vStr}.`);
+        t.push(`🗂 <strong>${esc(c.nome)}</strong>: ${c.contagem} ponto(s) dentro do imóvel${vStr}.`);
     });
   }
 
-  return t.map(s => `<p style="margin:0 0 5px">${s}</p>`).join('');
+  // sem emoji: tira o símbolo do começo de cada frase e o da aba PRODES
+  return t.map(s => `<p>${s.replace(/^[^\p{L}<]+/u, '').replace(/🌳\s?/gu, '')}</p>`).join('');
 }
 
 // ── Bloco PRODES embutido no Diagnóstico ──────────────────────────────────
@@ -5598,40 +5446,27 @@ function _htmlDiagProdes(cod, areaCAR){
 // ── Aba Marcados ──────────────────────────────────────────────────────────
 function _htmlCarMarcados(){
   const lista = [..._carMarcados.entries()];
-  if(!lista.length) return `
-    <div style="padding:32px 16px;text-align:center;color:var(--cinza-400)">
-      <div style="font-size:32px;margin-bottom:8px">📌</div>
-      <div style="font-size:13px;font-weight:600;margin-bottom:4px">Nenhum imóvel marcado</div>
-      <div style="font-size:11px">Abra um imóvel e clique em 📌 Marcar</div>
-    </div>`;
+  if(!lista.length) return `<div class="cd-vazio">${mpIc('alfinete')}<strong>Nenhum imóvel marcado</strong>Abra um imóvel e clique em Marcar.</div>`;
   const f2 = n => Number(n||0).toLocaleString('pt-BR',{maximumFractionDigits:2});
   const areaTot = lista.reduce((s,[,r]) => s + (parseFloat(r.area)||0), 0);
   return `
-  <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0 10px;border-bottom:1px solid var(--borda);margin-bottom:4px">
-    <span style="font-size:12px;font-weight:600;color:var(--cinza-700)">${lista.length} marcado(s) · ${f2(areaTot)} ha</span>
-    <div style="display:flex;gap:5px">
-      <button onclick="carRelatorioAbrir('marcados')" class="btn btn-primary"
-        style="font-size:11px;padding:3px 10px;display:flex;align-items:center;gap:4px">
-        Relatório
-      </button>
-      <button onclick="limparTodosMarcados()" class="btn btn-outline"
-        style="font-size:11px;color:var(--erro);border-color:color-mix(in srgb,var(--erro) 40%,transparent);padding:3px 10px">🗑 Limpar</button>
-    </div>
+  <div class="cd-num"><div class="cd-rot">Imóveis marcados</div><div class="cd-val cd-m">${lista.length}</div><div class="cd-sub">${f2(areaTot)} ha somados</div></div>
+  <div class="cd-acoes">
+    <button type="button" onclick="carRelatorioAbrir('marcados')" class="btn btn-outline">${mpIc('doc')}<span>Relatório</span></button>
+    <button type="button" onclick="limparTodosMarcados()" class="btn btn-outline cd-perigo">${mpIc('lixo')}<span>Desmarcar todos</span></button>
   </div>
+  <div class="cd-bloco">
   ${lista.map(([cod, r]) => `
-    <div class="car-pin-item" onclick="irParaCAR('${esc(cod)}')">
-      <div style="width:10px;height:10px;border-radius:50%;background:var(--ia);border:2px solid color-mix(in srgb,var(--ia) 45%,transparent);flex-shrink:0"></div>
+    <div class="car-pin-item" onclick="irParaCAR('${esc(cod)}')" title="${esc(cod)}">
+      ${mpIc('alfinete')}
       <div style="flex:1;min-width:0">
-        <div style="font-size:11px;font-weight:600;color:var(--cinza-800);overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
-          title="${esc(cod)}">${esc(cod.slice(-12))}…</div>
-        <div style="font-size:10px;color:var(--cinza-500)">${esc(r.municipio||'—')} · ${f2(r.area)} ha</div>
+        <div class="cd-mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">…${esc(cod.slice(-12))}</div>
+        <div class="cd-sub">${esc(r.municipio||'—')} · ${f2(r.area)} ha</div>
       </div>
-      <button onclick="event.stopPropagation();desmarcarCAR('${esc(cod)}')"
-        style="font-size:11px;padding:2px 7px;border:1px solid color-mix(in srgb,var(--erro) 40%,transparent);border-radius:4px;background:var(--branco);color:var(--erro);cursor:pointer;flex-shrink:0">✕</button>
+      <button type="button" class="cd-ib" title="Desmarcar" aria-label="Desmarcar" onclick="event.stopPropagation();desmarcarCAR('${esc(cod)}')">${mpIc('x')}</button>
     </div>`).join('')}
-  <div style="padding:10px 0 4px;font-size:11px;color:var(--cinza-400);text-align:center;border-top:1px solid var(--cinza-100);margin-top:6px">
-    Clique em um item para centralizar no mapa
-  </div>`;
+  </div>
+  <div class="cd-bloco cd-nota">${mpIc('info')}<span>Clique num imóvel para centralizar no mapa.</span></div>`;
 }
 
 // ── Marcar / desmarcar ────────────────────────────────────────────────────
@@ -5708,15 +5543,18 @@ function _atualizarLayerCAR(cod){
 // ── Botões de marcação ────────────────────────────────────────────────────
 function _atualizarBtnMarcar(){
   const cod     = _carAbertoFeat?.properties?.cod_imovel;
-  const marcado = cod && _carMarcados.has(cod);
+  const marcado = !!(cod && _carMarcados.has(cod));
   const btnFoot = document.getElementById('btn-car-marcar');
   const btnHdr  = document.getElementById('btn-car-pin-hdr');
   if(btnFoot){
-    btnFoot.textContent = marcado ? '📌 Desmarcar' : '📌 Marcar';
-    btnFoot.classList.toggle('btn-car-marcado', !!marcado);
+    btnFoot.classList.toggle('cd-marcado', marcado);
+    const s = btnFoot.querySelector('span');
+    if(s) s.textContent = marcado ? 'Desmarcar' : 'Marcar';
   }
   if(btnHdr){
-    btnHdr.style.background = marcado ? '#7c3aed' : 'rgba(255,255,255,.15)';
+    btnHdr.classList.toggle('cd-marcado', marcado);
+    const t = marcado ? 'Desmarcar este imóvel' : 'Marcar este imóvel';
+    btnHdr.title = t; btnHdr.setAttribute('aria-label', t);
   }
 }
 
@@ -5731,6 +5569,7 @@ async function abrirDetalhesCAR(f){
   const lnk = document.getElementById('car-det-link-sicar');
   if(!det) return;
   if(cod) cod.textContent = _carAbertoCod || '—';
+  _carAtualizarTitulo();
   if(_carDetAba === 'marcados') _carDetAba = 'atributos';
   _atualizarAbas();
   _renderCarDetBody(); // render imediato com dados do WFS
@@ -5739,21 +5578,23 @@ async function abrirDetalhesCAR(f){
   if(lnk && _carAbertoCod)
     lnk.href = `https://consultapublica.car.gov.br/publico/imoveis/index?idImovel=${encodeURIComponent(_carAbertoCod)}`;
   det.classList.add('aberto');
-
-  // Busca dados enriquecidos (Supabase) em segundo plano
-  if(_carDetAba === 'atributos'){
-    const local = await _buscarDadosLocais(_carAbertoCod);
-    // Só re-renderiza se o CAR aberto ainda for o mesmo
-    if(_carAbertoCod === f.properties?.cod_imovel && _carDetAba === 'atributos'){
-      _renderCarDetBody();
-    }
-  }
+  // O nome do titular não é buscado sozinho: a aba Dados oferece "Ver titular e documento"
+  // (fn_car_dados_imovel registra cada consulta).
 }
 
 function _atualizarAbas(){
-  document.querySelectorAll('.car-det-tab').forEach(b =>
-    b.classList.toggle('ativo', b.dataset.tab === _carDetAba)
-  );
+  document.querySelectorAll('.car-det-tab').forEach(b => {
+    const ativa = b.dataset.tab === _carDetAba;
+    b.classList.toggle('ativo', ativa);
+    b.setAttribute('aria-selected', ativa ? 'true' : 'false');
+  });
+  // As seis abas não cabem na largura do painel: a faixa rola até a aba escolhida
+  const faixa = document.querySelector('.car-det-tabs'), at = faixa?.querySelector('.car-det-tab.ativo');
+  if(faixa && at){
+    const l = at.offsetLeft - faixa.offsetLeft, r = l + at.offsetWidth;
+    if(l < faixa.scrollLeft) faixa.scrollLeft = l - 8;
+    else if(r > faixa.scrollLeft + faixa.clientWidth) faixa.scrollLeft = r - faixa.clientWidth + 8;
+  }
 }
 
 function fecharDetalhesCAR(){
@@ -6923,54 +6764,35 @@ function _htmlRelHidrografiaPrint(d){
 // ── Utilitários ───────────────────────────────────────────────────────────
 
 </script>
-<!-- CAR — Painel de detalhe ArcGIS Identify com abas -->
-<div id="car-det-panel" class="car-det-panel">
+<!-- CAR — Painel do imóvel (abas). Estilo da mesa: classe car-ov põe os tokens do tema. -->
+<div id="car-det-panel" class="car-det-panel car-ov" role="complementary" aria-label="Imóvel rural do CAR">
   <div class="car-det-resize-handle" id="car-resize-handle" title="Arrastar para redimensionar"></div>
-  <!-- Header -->
   <div class="car-det-header">
-    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
-      <div style="flex:1;min-width:0">
-        <h4>🏡 Imóvel Rural — CAR</h4>
-        <p id="car-det-codigo" style="font-family:monospace;font-size:10px;color:rgba(255,255,255,.65);margin-top:4px;word-break:break-all;line-height:1.3"></p>
-      </div>
-      <div style="display:flex;gap:4px;flex-shrink:0;margin-top:-2px">
-        <button id="btn-car-pin-hdr" onclick="toggleMarcarCAR()"
-          title="Marcar / desmarcar este imóvel"
-          style="background:rgba(255,255,255,.15);border:none;color:#fff;border-radius:50%;width:28px;height:28px;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;transition:background .15s">📌</button>
-        <button onclick="fecharDetalhesCAR()"
-          style="background:rgba(255,255,255,.15);border:none;color:#fff;border-radius:50%;width:28px;height:28px;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center">✕</button>
-      </div>
+    <div style="flex:1;min-width:0">
+      <div class="cd-eb">Imóvel rural · CAR</div>
+      <h4 class="cd-tit" id="car-det-titulo">Imóvel rural</h4>
+      <p class="cd-cod" id="car-det-codigo"></p>
     </div>
+    <button type="button" id="btn-car-pin-hdr" class="cd-ib" onclick="toggleMarcarCAR()" title="Marcar este imóvel" aria-label="Marcar este imóvel"><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3H7l3-3z"/></svg></button>
+    <button type="button" class="cd-ib" onclick="fecharDetalhesCAR()" title="Fechar" aria-label="Fechar"><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
   </div>
-  <!-- Abas -->
-  <div class="car-det-tabs" style="display:flex;border-bottom:1px solid var(--borda);flex-shrink:0;background:var(--cinza-50)">
-    <button class="car-det-tab ativo" data-tab="atributos"   onclick="abaCarDet('atributos')">📋 Dados</button>
-    <button class="car-det-tab"       data-tab="diagnostico" onclick="abaCarDet('diagnostico')">🔬 Diagnóstico</button>
-    <button class="car-det-tab"       data-tab="prodes"      onclick="abaCarDet('prodes')">🌳 PRODES</button>
-    <button class="car-det-tab"       data-tab="projeto"     onclick="abaCarDet('projeto')" title="Produtos do projeto que trabalharam neste imóvel">Projeto <span id="car-tab-projeto-n" class="cpj-tab-n" style="display:none"></span></button>
-    <button class="car-det-tab"       data-tab="estilo"      onclick="abaCarDet('estilo')">🎨 Estilo</button>
-    <button class="car-det-tab"       data-tab="marcados"    onclick="abaCarDet('marcados')">
-      📌 <span id="car-pin-count-tab">0</span>
-    </button>
+  <div class="car-det-tabs" role="tablist">
+    <button class="car-det-tab ativo" data-tab="atributos"   onclick="abaCarDet('atributos')">Dados</button>
+    <button class="car-det-tab"       data-tab="diagnostico" onclick="abaCarDet('diagnostico')">Diagnóstico</button>
+    <button class="car-det-tab"       data-tab="prodes"      onclick="abaCarDet('prodes')">PRODES</button>
+    <button class="car-det-tab"       data-tab="projeto"     onclick="abaCarDet('projeto')" title="Produtos do projeto que trabalharam neste imóvel">Projeto <span id="car-tab-projeto-n" class="cd-tab-n" style="display:none"></span></button>
+    <button class="car-det-tab"       data-tab="estilo"      onclick="abaCarDet('estilo')">Estilo</button>
+    <button class="car-det-tab"       data-tab="marcados"    onclick="abaCarDet('marcados')" title="Imóveis marcados">Marcados <span id="car-pin-count-tab" class="cd-tab-n">0</span></button>
   </div>
-  <!-- Corpo -->
   <div class="car-det-body" id="car-det-body">
-    <div style="padding:40px 0;text-align:center;color:var(--cinza-400)">Clique em um imóvel para ver os detalhes</div>
+    <div class="cd-vazio">Clique num imóvel para ver os detalhes.</div>
   </div>
-  <!-- Rodapé -->
-  <div style="padding:10px 14px;border-top:1px solid var(--borda);flex-shrink:0;display:flex;gap:7px">
-    <button id="btn-car-marcar" onclick="toggleMarcarCAR()"
-      class="btn btn-outline" style="font-size:12px;flex:1;display:flex;align-items:center;justify-content:center;gap:4px">
-      📌 Marcar
-    </button>
-    <button type="button" onclick="carRelatorioAbrir('aberto')" class="btn btn-outline" style="font-size:12px;flex:1">Relatório</button>
-    <a id="car-det-link-sicar" href="#" target="_blank" rel="noopener"
-      class="btn btn-primary" style="font-size:12px;flex:1;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:4px">
-      Ver no SICAR ↗
-    </a>
+  <div class="car-det-pe">
+    <button type="button" id="btn-car-marcar" onclick="toggleMarcarCAR()" class="btn btn-outline"><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3H7l3-3z"/></svg><span>Marcar</span></button>
+    <button type="button" onclick="carRelatorioAbrir('aberto')" class="btn btn-outline"><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span>Relatório</span></button>
+    <a id="car-det-link-sicar" href="#" target="_blank" rel="noopener" class="btn btn-outline" title="Abrir a consulta pública do SICAR"><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span>SICAR</span></a>
   </div>
 </div>
-
 <script>
 // ═══════════════════════════════════════════════════════════════════════════
 // UNIDADES DE CONSERVAÇÃO  —  /data/uc_acre.geojson

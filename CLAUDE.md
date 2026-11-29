@@ -1722,6 +1722,11 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   CAR do catálogo, camada `car:projeto` (desenho do SICAR por `carBuscarPorCodigos`, cor = situação mais recente) e aba **Projeto** no
   painel de qualquer imóvel do CAR (produtos, "soma na Matriz"/"já contado", link `acervo.html?obra=<produto>`). Produto novo de CAR:
   registrar os códigos pela função (a tela de registro em Produtos ainda não existe).
+- **Painel do imóvel do CAR** (`#car-det-panel`, 28/11/2026): estilo da mesa — classe `car-ov` (tokens do tema), CSS `cd-` em
+  `css/mapa.css` (cabeçalho claro com `#car-det-titulo`, abas só texto, números `cd-num` com filete, listas `cd-ln`, selo `cd-selo`,
+  notas `cd-nota`, sem emoji e sem caixa colorida). Abas: Dados, Diagnóstico, PRODES, Projeto, Estilo, Marcados (a faixa rola até a
+  ativa). **O titular não é buscado ao abrir**: só pelo botão "Ver titular e documento" (`carVerDadosCadastrais`), porque
+  `fn_car_dados_imovel` registra cada consulta. Aba nova = botão em `.car-det-tabs` + ramo em `_renderCarDetBody`, nas mesmas classes.
 - **Dado pessoal em camada enviada**: gatilho `trg_apa_demarcacoes_extrair_pessoais` tira CPF/CNPJ/ocupante/proprietário/titular/
   telefone/e-mail (pelo nome do campo, `fn_mapa_campo_pessoal`) para `apa_demarcacoes_dados_pessoais` (sem policy) e deixa
   `_dima_pid` na feição; leitura por `fn_mapa_camada_dados_pessoais` (super_admin/coordenação com o módulo, CPF mascarado,

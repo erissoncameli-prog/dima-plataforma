@@ -220,7 +220,7 @@ async function _cpjLinhasDoImovel(cod) {
 }
 
 function cpjHtmlAbaCarregando() {
-  return '<div class="cpj-aba-vazio">Procurando os produtos do projeto que trabalharam neste imóvel…</div>'
+  return '<div class="cd-carregando"><div class="cd-giro"></div>Procurando os produtos do projeto que trabalharam neste imóvel…</div>'
 }
 
 async function cpjRenderAba(f) {

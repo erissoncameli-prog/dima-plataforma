@@ -1153,7 +1153,7 @@ Object.assign(AJUDA, {
         'Adicionar e importar pontos é da coordenação e do super_admin.',
         'Salvar ou excluir pede a sua senha. Ela é conferida no servidor e, depois de 5 erros em 30 minutos, a confirmação fica bloqueada por 30 minutos.',
         'Pontos de uma entrega também podem ser gravados por quem avalia o contrato, pela tela de Produtos Entregues.',
-        'Os documentos do CAR aparecem mascarados (só os 2 últimos dígitos). O nome do titular do imóvel aparece a quem tem o módulo Mapa, e cada consulta fica registrada.',
+        'Os documentos do CAR aparecem mascarados (só os 2 últimos dígitos). O nome do titular só aparece quando você clica em "Ver titular e documento", na aba Dados do imóvel (quem tem o módulo Mapa), e cada consulta fica registrada.',
       ]},
       { titulo: 'Camadas enviadas (super_admin)', itens: [
         'Uma camada nova pode vir em GeoJSON, Shapefile (.zip), KML ou KMZ. Do KML entram as pastas e os dados da tabela da descrição; imagem sobreposta e link para fora não entram, e a tela avisa.',

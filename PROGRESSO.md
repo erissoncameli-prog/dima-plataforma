@@ -5,6 +5,12 @@
 
 ## Estado atual — 28/11/2026
 
+- **Painel do imóvel do CAR no estilo da mesa (28/11, noite).** Maquete aprovada pelo dono; aplicada às seis abas: cabeçalho claro com
+  o nome/tipo do imóvel, abas só texto, números sem caixa colorida (filete em cima), listas rótulo × valor, notas cinza, ícones SVG,
+  tema claro/escuro e celular em tela cheia. O nome do titular agora só aparece no botão "Ver titular e documento" (antes era buscado
+  — e registrado — a cada imóvel aberto). `tests/mapa/conferir.js`: 106 ok (fotos de cada aba em `tests/mapa/saida/car-painel-*.png`).
+  **Falta:** olhar com login real depois do deploy.
+
 - **CAR analisado pelo projeto + acerto da Matriz (28/11, noite).** Lidos os 61 relatórios aprovados da atividade 1.5.5: 601 imóveis
   únicos com análise individual do CAR (RAT/notificação), todos com código. Tabela `car_analises` (853 registros, imóvel × entrega),
   migrações `20261202_car_analises` e `_b_carga_matriz` **aplicadas** (teste `supabase/tests/mapa/20_car_analises.sql`, 10 passos em

@@ -264,45 +264,111 @@ body.dgm :is(.btn-close, .mlb-close, .usc-collapse-btn) { display: inline-grid; 
 
 
 /* ── CAR — Imóveis Rurais ────────────────────────────────────────────────── */
-.car-det-panel{position:fixed;top:0;right:-420px;width:360px;height:100vh;background:var(--branco);z-index:600;display:flex;flex-direction:column;box-shadow:-4px 0 32px rgba(0,0,0,.22);transition:right .28s cubic-bezier(.4,0,.2,1);overflow:hidden;min-width:280px;max-width:680px;}
+/* Painel do imóvel do CAR — estilo da mesa (28/11/2026): cabeçalho claro, abas só texto, números sem caixa
+   (filete em cima, como nos relatórios), listas rótulo × valor, cor só no texto. Tokens do tema (classe car-ov). */
+.car-det-panel{position:fixed;top:0;right:-420px;width:360px;height:100vh;background:var(--sup);color:var(--txt);z-index:600;display:flex;flex-direction:column;border-left:1px solid var(--lin);box-shadow:-6px 0 22px rgba(10,24,16,.14);transition:right .28s cubic-bezier(.4,0,.2,1);overflow:hidden;min-width:280px;max-width:680px;}
+html[data-tema="escuro"] .car-det-panel{box-shadow:-8px 0 28px rgba(0,0,0,.5);}
 .car-det-panel.aberto{right:0;}
 .car-det-resize-handle{position:absolute;top:0;left:0;width:5px;height:100%;cursor:ew-resize;z-index:10;background:transparent;transition:background .15s;}
-.car-det-resize-handle:hover,.car-det-resize-handle.dragging{background:rgba(45,106,79,.35);}
-.car-det-resize-handle::after{content:'';position:absolute;top:50%;left:1px;transform:translateY(-50%);width:3px;height:36px;border-radius:2px;background:var(--borda-forte);transition:background .15s;}
-.car-det-resize-handle:hover::after,.car-det-resize-handle.dragging::after{background:var(--verde-medio);}
-.car-det-header{padding:14px 16px 12px;border-bottom:1px solid var(--borda);flex-shrink:0;background:linear-gradient(135deg,#1a3c2a,var(--verde-medio));}
-.car-det-header h4{margin:0;font-size:14px;font-weight:700;color:#fff;}
-.car-det-header p{margin:3px 0 0;font-size:11px;color:rgba(255,255,255,.7);}
-.car-det-body{flex:1;overflow-y:auto;padding:14px 16px;}
-.car-det-field{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid var(--cinza-100);}
-.car-det-field:last-child{border-bottom:none;}
-.car-det-label{font-size:10px;font-weight:700;color:var(--cinza-400);text-transform:uppercase;letter-spacing:.06em;}
-.car-det-value{font-size:13px;color:var(--cinza-800);font-weight:500;line-height:1.4;}
-.car-det-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700;border:1px solid;}
-.car-status-ativo{background:var(--sucesso-bg);color:var(--sucesso);border-color:color-mix(in srgb,var(--sucesso) 40%,transparent);}
-.car-status-aguardando{background:var(--aviso-bg);color:var(--aviso);border-color:color-mix(in srgb,var(--aviso) 40%,transparent);}
-.car-status-analise{background:var(--azul-bg);color:var(--azul-medio);border-color:color-mix(in srgb,var(--azul-medio) 35%,transparent);}
-.car-status-outro{background:var(--cinza-100);color:var(--cinza-600);border-color:var(--borda);}
+.car-det-resize-handle:hover,.car-det-resize-handle.dragging{background:color-mix(in srgb,var(--pri-600) 25%,transparent);}
+.car-det-resize-handle::after{content:'';position:absolute;top:50%;left:1px;transform:translateY(-50%);width:3px;height:36px;border-radius:2px;background:var(--lin-forte);transition:background .15s;}
+.car-det-resize-handle:hover::after,.car-det-resize-handle.dragging::after{background:var(--pri-600);}
+.car-det-header{display:flex;align-items:flex-start;gap:6px;padding:14px 12px 10px 16px;border-bottom:1px solid var(--lin);flex-shrink:0;background:var(--sup);}
+.cd-eb{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--pri-700);}
+html[data-tema="escuro"] .cd-eb{color:var(--pri-400);}
+.cd-tit{margin:2px 0 0;font-size:15px;font-weight:700;color:var(--txt);line-height:1.25;overflow-wrap:anywhere;}
+.cd-cod{margin:3px 0 0;font:11px/1.35 'DM Mono',ui-monospace,monospace;color:var(--txt-3);word-break:break-all;}
+.cd-ib{display:inline-grid;place-items:center;width:30px;height:30px;flex-shrink:0;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--txt-2);cursor:pointer;padding:0;}
+.cd-ib:hover{background:var(--sup-2);border-color:var(--lin);color:var(--txt);}
+.cd-ib:focus-visible{outline:0;box-shadow:var(--anel);}
+.cd-ib .mp-ic{width:17px;height:17px;}
+.cd-ib.cd-marcado{color:var(--pri-700);background:var(--pri-50);border-color:color-mix(in srgb,var(--pri-600) 30%,transparent);}
+html[data-tema="escuro"] .cd-ib.cd-marcado{color:var(--pri-400);}
+.car-det-tabs{display:flex;gap:2px;padding:0 8px;border-bottom:1px solid var(--lin);flex-shrink:0;background:var(--sup);overflow-x:auto;scrollbar-width:thin;}
+.car-det-tab{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;padding:10px 8px 9px;font:500 12.5px 'DM Sans',sans-serif;border:none;border-bottom:2px solid transparent;background:transparent;color:var(--txt-2);cursor:pointer;white-space:nowrap;transition:color .15s,border-color .15s;}
+.car-det-tab:hover:not(.ativo){color:var(--txt);}
+.car-det-tab.ativo{color:var(--txt);font-weight:700;border-bottom-color:var(--pri-600);}
+.car-det-tab:focus-visible{outline:0;box-shadow:var(--anel);border-radius:6px 6px 0 0;}
+.cd-tab-n{display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 5px;border-radius:99px;font-size:10.5px;font-weight:700;background:var(--sup-2);border:1px solid var(--lin);color:var(--txt-2);}
+.car-det-body{flex:1;overflow-y:auto;padding:14px 16px 18px;background:var(--sup);color:var(--txt);font-size:12.5px;scrollbar-width:thin;}
+.car-det-pe{display:flex;gap:6px;padding:10px 14px;border-top:1px solid var(--lin);flex-shrink:0;background:var(--sup);}
+.car-det-pe .btn{flex:1;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;}
+.car-det-pe .mp-ic{width:15px;height:15px;}
+.car-det-pe .btn.cd-marcado{color:var(--pri-700);border-color:color-mix(in srgb,var(--pri-600) 45%,transparent);background:var(--pri-50);}
+html[data-tema="escuro"] .car-det-pe .btn.cd-marcado{color:var(--pri-400);}
+/* Blocos do corpo */
+.cd-num{border-top:2px solid var(--txt);padding-top:7px;min-width:0;}
+.cd-num.cd-fino{border-top-width:1px;border-top-color:var(--lin-forte);}
+.cd-rot{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--txt-2);}
+.cd-val{margin-top:2px;font-size:22px;font-weight:700;line-height:1.15;color:var(--txt);font-variant-numeric:tabular-nums;}
+.cd-val.cd-m{font-size:18px;}
+.cd-sub{margin-top:2px;font-size:11.5px;color:var(--txt-2);line-height:1.4;}
+.cd-ruim{color:var(--erro);} .cd-aviso{color:var(--aviso);} .cd-bom{color:var(--sucesso);} .cd-sec2{color:var(--txt-2);}
+.cd-trilho{height:4px;border-radius:2px;background:var(--bg-2);overflow:hidden;margin-top:8px;}
+.cd-trilho i{display:block;height:100%;border-radius:2px;background:currentColor;}
+.cd-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}
+.cd-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+.cd-bloco{margin-top:18px;}
+.cd-bloco:first-child{margin-top:0;}
+.cd-bloco > .cd-rot{margin-bottom:4px;}
+.cd-ln{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-top:1px solid var(--lin);font-size:12.5px;}
+.cd-rot + .cd-ln{border-top:0;}
+.cd-ln > span:first-child{color:var(--txt-2);flex-shrink:0;max-width:55%;}
+.cd-ln > :last-child{color:var(--txt);text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+.cd-ln strong{font-weight:700;}
+.cd-mono{font-family:'DM Mono',ui-monospace,monospace;font-size:11.5px;}
+.cd-bola{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:1px;}
+.cd-selo{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:700;color:var(--sel,var(--txt-2));background:color-mix(in srgb,var(--sel,var(--txt-2)) 13%,transparent);}
+.cd-ativo{--sel:var(--sucesso);} .cd-aguardando{--sel:var(--aviso);} .cd-analise{--sel:var(--azul-medio,#2563eb);} .cd-outro{--sel:var(--txt-2);}
+.cd-anos{display:flex;flex-direction:column;gap:5px;}
+.cd-ano{display:grid;grid-template-columns:36px minmax(0,1fr) 72px;gap:8px;align-items:center;font-size:11.5px;}
+.cd-ano > span:first-child{color:var(--txt-2);}
+.cd-ano > span:last-child{text-align:right;font-variant-numeric:tabular-nums;}
+.cd-ano .cd-trilho{margin:0;height:8px;}
+.cd-nota{display:flex;gap:6px;align-items:flex-start;font-size:11px;line-height:1.5;color:var(--txt-2);}
+.cd-nota .mp-ic{width:14px;height:14px;flex-shrink:0;margin-top:1px;}
+.cd-texto p{margin:0 0 7px;font-size:12px;line-height:1.6;color:var(--txt-forte-2,var(--txt));}
+.cd-texto strong{color:var(--txt);}
+.cd-chk{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:12px;color:var(--txt);cursor:pointer;}
+.cd-chk input{width:14px;height:14px;accent-color:var(--pri-600);cursor:pointer;}
+.cd-amostra{width:12px;height:10px;border-radius:2px;flex-shrink:0;}
+.cd-link{color:var(--pri-700);font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:5px;font-size:12px;}
+.cd-link:hover{text-decoration:underline;}
+.cd-link .mp-ic{width:13px;height:13px;}
+html[data-tema="escuro"] .cd-link{color:var(--pri-400);}
+.cd-cartao{border:1px solid var(--lin);border-radius:10px;padding:10px 12px;background:var(--sup-2);}
+.cd-vazio{padding:36px 10px;text-align:center;color:var(--txt-2);font-size:12.5px;line-height:1.5;}
+.cd-vazio .mp-ic{display:block;margin:0 auto 8px;width:26px;height:26px;color:var(--txt-3);}
+.cd-vazio strong{display:block;color:var(--txt);font-size:13px;margin-bottom:2px;}
+.cd-carregando{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:180px;color:var(--txt-2);font-size:12.5px;text-align:center;}
+.cd-carregando small{font-size:11px;color:var(--txt-3);}
+.cd-giro{width:22px;height:22px;border:3px solid var(--lin-forte);border-top-color:var(--pri-600);border-radius:50%;animation:spin .8s linear infinite;}
+.cd-acoes{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;}
+.cd-acoes .btn{flex:1;font-size:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;}
+.cd-acoes .mp-ic{width:14px;height:14px;}
+.cd-perigo{color:var(--erro)!important;}
+/* Lista de marcados */
+.car-pin-item{display:flex;align-items:center;gap:10px;padding:8px 6px;border-top:1px solid var(--lin);cursor:pointer;border-radius:8px;}
+.car-pin-item:first-of-type{border-top:0;}
+.car-pin-item:hover{background:var(--sup-2);}
+.car-pin-item > .mp-ic{width:15px;height:15px;color:var(--pri-600);flex-shrink:0;}
+/* Aba Estilo */
+.car-style-row{display:flex;align-items:center;gap:8px;padding:5px 0;}
+.car-style-lbl{font-size:11.5px;color:var(--txt-2);width:96px;flex-shrink:0;}
+.car-style-val{font-size:11.5px;font-weight:700;color:var(--txt);width:40px;text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums;}
+.car-style-slider{flex:1;height:4px;accent-color:var(--pri-600);cursor:pointer;min-width:0;}
+/* Painel do CAR no celular: folha que ocupa a largura toda */
+@media (max-width:768px){
+  .car-det-panel{width:100%!important;max-width:none;min-width:0;right:-100%;border-left:0;}
+  .car-det-resize-handle{display:none;}
+}
+
+/* Painel do catálogo do CAR (legenda e números) */
 .car-legenda-item{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--cinza-700);padding:3px 0;}
 .car-legenda-cor{width:22px;height:10px;border-radius:2px;flex-shrink:0;border:1px solid rgba(0,0,0,.12);}
 .car-stat-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--cinza-100);font-size:12px;}
 .car-stat-row:last-child{border-bottom:none;}
 .car-stat-val{font-weight:700;color:var(--cinza-900);}
-/* Abas do painel CAR */
-.car-det-tab{padding:9px 14px;font-size:12px;font-weight:500;border:none;background:transparent;cursor:pointer;border-bottom:2px solid transparent;color:var(--cinza-500);font-family:'DM Sans',sans-serif;transition:all .15s;white-space:nowrap;flex:1;text-align:center;}
-.car-det-tab.ativo{color:var(--verde-escuro);border-bottom-color:var(--verde-escuro);background:var(--branco);}
-.car-det-tab:hover:not(.ativo){background:var(--cinza-50);}
-/* Linha de marcado na lista */
-.car-pin-item{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--cinza-100);cursor:pointer;transition:background .12s;border-radius:var(--raio);}
-.car-pin-item:hover{background:var(--cinza-50);}
-.car-pin-item:last-child{border-bottom:none;}
-/* Botão marcar ativo */
-.btn-car-marcado{background:var(--ia-bg)!important;border-color:var(--ia)!important;color:var(--ia)!important;}
-/* Slider de estilo no painel */
-.car-style-row{display:flex;align-items:center;gap:8px;padding:4px 0;}
-.car-style-lbl{font-size:10px;font-weight:700;color:var(--cinza-500);text-transform:uppercase;letter-spacing:.05em;width:80px;flex-shrink:0;}
-.car-style-val{font-size:10px;font-weight:700;color:var(--cinza-700);width:36px;text-align:right;flex-shrink:0;}
-.car-style-slider{flex:1;height:4px;accent-color:#7c3aed;cursor:pointer;min-width:0;}
 
 /* ── Unidades de Conservação / Terras Indígenas ─────────────────────────── */
 .uc-secao-titulo{font-size:10px;font-weight:700;color:var(--cinza-500);text-transform:uppercase;letter-spacing:.06em;padding:6px 0 4px;border-bottom:1px solid var(--cinza-100);margin-bottom:4px;}
@@ -512,9 +578,6 @@ body.dgm .btn-close.car-btn-txt{width:auto;height:auto;padding:6px 12px;font-siz
 .tl-sel[hidden]{display:none}
 
 /* ── CAR analisado pelo projeto (js/mapa-car-projeto.js, prefixo cpj-) ── */
-/* Seis abas no painel do imóvel: a faixa rola de lado em vez de esconder as últimas */
-.car-det-tabs{overflow-x:auto;scrollbar-width:thin;}
-.car-det-tabs .car-det-tab{flex:1 0 auto;padding:9px 10px;}
 .cpj-bloco{display:flex;flex-direction:column;gap:8px;padding:10px 12px;margin-bottom:10px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);}
 .cpj-titulo{display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:12px;color:var(--cinza-700);}
 .cpj-titulo input{margin-top:2px;width:13px;height:13px;accent-color:var(--verde-escuro);cursor:pointer;}
@@ -536,7 +599,6 @@ body.dgm .btn-close.car-btn-txt{width:auto;height:auto;padding:6px 12px;font-siz
 .cpj-res-linha span{display:inline-flex;align-items:center;gap:4px;}
 .cpj-res-linha strong{font-variant-numeric:tabular-nums;color:var(--cinza-900, var(--cinza-700));}
 .cpj-res-nota{font-size:10.5px;color:var(--cinza-500);line-height:1.4;}
-.cpj-tab-n{align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:99px;font-size:10px;font-weight:700;background:var(--verde-escuro);color:#fff;margin-left:3px;}
 .cpj-aba-vazio{padding:28px 6px;text-align:center;color:var(--cinza-500);font-size:12px;line-height:1.5;}
 .cpj-erro{color:var(--erro);}
 .cpj-aba-topo{display:flex;flex-direction:column;gap:6px;padding:4px 0 10px;border-bottom:1px solid var(--cinza-100);margin-bottom:8px;}

@@ -624,6 +624,27 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengi
       && /RAT 01\/2026/.test(aba.txt) && /Reserva Legal a recompor: 3,2 ha/.test(aba.txt) && aba.links.includes('acervo.html?obra=cp1'),
       `CAR do projeto: aba Projeto com os 2 produtos, quem soma na Matriz e o link do relatório (${aba.txt.slice(0, 80)})`)
     await pg.locator('#car-det-panel').screenshot({ path: path.join(SAIDA, 'car-projeto-aba.png') }).catch(() => {})
+    // Painel do imóvel no estilo da mesa: sem emoji, titular só sob pedido (a consulta fica registrada), foto de cada aba
+    const semEmoji = () => pg.evaluate(() => !/\p{Extended_Pictographic}/u.test(document.getElementById('car-det-panel').textContent))
+    await pg.evaluate(() => { window.__RPCS.length = 0; abaCarDet('atributos') })
+    const dados = await pg.evaluate(() => ({ btn: [...document.querySelectorAll('#car-det-body button')].some(b => /Ver titular e documento/.test(b.textContent)),
+      tit: document.getElementById('car-det-titulo').textContent, rpc: window.__RPCS.filter(r => r.nome === 'fn_car_dados_imovel').length,
+      fundo: getComputedStyle(document.querySelector('.car-det-header')).backgroundImage }))
+    confere(dados.btn && dados.rpc === 0 && /Imóvel rural|Assentamento/.test(dados.tit) && dados.fundo === 'none' && await semEmoji(),
+      `painel do CAR: cabeçalho claro, sem emoji e titular só sob pedido (${dados.tit}; ${dados.rpc} consulta)`)
+    await pg.locator('#car-det-panel').screenshot({ path: path.join(SAIDA, 'car-painel-dados.png') }).catch(() => {})
+    await pg.evaluate(() => carVerDadosCadastrais()); await pg.waitForTimeout(300)
+    confere(await pg.evaluate(() => window.__RPCS.filter(r => r.nome === 'fn_car_dados_imovel').length === 1), 'painel do CAR: "Ver titular e documento" consulta o banco uma vez')
+    for (const aba of ['diagnostico', 'prodes', 'estilo', 'marcados']) {
+      await pg.evaluate(a => abaCarDet(a), aba)
+      await pg.waitForFunction(() => !document.querySelector('#car-det-body .cd-carregando'), null, { timeout: 30000 }).catch(() => {})
+      await pg.waitForTimeout(200)
+      confere(await semEmoji(), `painel do CAR: aba ${aba} sem emoji`)
+      await pg.locator('#car-det-panel').screenshot({ path: path.join(SAIDA, `car-painel-${aba}.png`) }).catch(() => {})
+    }
+    await pg.evaluate(() => { document.documentElement.setAttribute('data-tema', 'escuro'); abaCarDet('prodes') }); await pg.waitForTimeout(300)
+    await pg.locator('#car-det-panel').screenshot({ path: path.join(SAIDA, 'car-painel-prodes-escuro.png') }).catch(() => {})
+    await pg.evaluate(() => { document.documentElement.setAttribute('data-tema', 'claro'); abaCarDet('projeto') })
     await pg.evaluate(() => wgAbrirTema('car')); await pg.waitForTimeout(300)
     await pg.locator('#mlb-panel-car .cpj-bloco').screenshot({ path: path.join(SAIDA, 'car-projeto-painel.png') }).catch(() => {})
     await pg.evaluate(() => { fecharDetalhesCAR(); MapaCatalogo.ligar('car:projeto', false) })
