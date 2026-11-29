@@ -23,6 +23,7 @@ let _filtroDom    = ''
 let _modal        = null       // { id, modo: 'resolver' | 'ignorar' }
 let _execAtual    = null       // execução exibida
 let _trat         = {}         // tratamento de cada achado (fn_auditoria_tratamento), por id
+let _ctx          = {}         // contrato, fornecedor, produto, atividade e TDR de cada achado (fn_auditoria_contexto)
 let _ultimaId     = null       // execução concluída mais recente
 let _rodando      = false
 
@@ -270,13 +271,16 @@ async function carregarAchados(execucaoId) {
 
   _achados = data || []
   // Tratamento (tarefa aberta, voltou a aparecer, proposta pendente) e propostas da lateral
-  const [{ data: tr }] = await Promise.all([
+  const [{ data: tr }, { data: cx }] = await Promise.all([
     db.rpc('fn_auditoria_tratamento', { p_execucao: execucaoId }),
+    db.rpc('fn_auditoria_contexto', { p_execucao: execucaoId }),
     carregarPropostasPendentes(),
     carregarAcompanhamento(),
   ])
   _trat = {}
   ;(tr || []).forEach(function (t) { if (t.situacao) _trat[t.registro_id] = t })
+  _ctx = {}
+  ;(cx || []).forEach(function (c) { _ctx[c.registro_id] = c })
   renderTudo()
 }
 function renderTudo() { renderKpis(); renderFiltros(); renderAchados(); renderDomChart() }
@@ -405,11 +409,12 @@ function renderAchadoCard(a) {
             '<span class="au-pill dom">' + esc(DOMINIOS[d] || d) + '</span>' +
             (a.referencia_label ? '<span class="au-ref">' + esc(a.referencia_label) + '</span>' : '') +
             '<span class="au-pill st-' + esc(a.status) + '">' + labelStatus(a.status) + '</span>' +
-          '</span>' + tratLinha(t) + '</span>' +
+          '</span>' + ctxLinha(_ctx[a.id]) + tratLinha(t) + '</span>' +
         '<span class="au-chev">' + auIc('chev') + '</span>' +
       '</button>' +
       '<div class="au-ach-b">' +
         '<div>' + esc(a.descricao) + '</div>' +
+        ctxBloco(_ctx[a.id]) +
         (a.recomendacao ? '<div class="au-rec"><small>Recomendação</small>' + esc(a.recomendacao) + '</div>' : '') +
         (a.comentario_resolucao
           ? '<div class="au-res"><small>' + (a.status === 'ignorado' ? 'Motivo para ignorar' : 'Resolução') + '</small>' + esc(a.comentario_resolucao) + '</div>'
@@ -427,6 +432,31 @@ function renderAchadoCard(a) {
       '</div>' +
     '</div>'
   )
+}
+
+// Contexto do achado (fn_auditoria_contexto): na lista, contrato e fornecedor; aberto, tudo completo
+function ctxLinha(c) {
+  if (!c || (!c.contrato_numero && !c.fornecedor)) return ''
+  return '<span class="au-ctx-l">' +
+    (c.contrato_numero ? '<span><small>Contrato</small> <span class="mono">' + esc(c.contrato_numero) + '</span></span>' : '') +
+    (c.fornecedor ? '<span><small>Fornecedor</small> ' + esc(c.fornecedor) + '</span>' : '') +
+  '</span>'
+}
+function ctxBloco(c) {
+  if (!c) return ''
+  const lin = function (rot, val) { return val ? '<dt>' + rot + '</dt><dd>' + val + '</dd>' : '' }
+  const produto = c.produto_descricao
+    ? (c.produto_numero != null ? '<b>Produto ' + esc(c.produto_numero) + (c.entrega_numero ? ' · entrega ' + esc(c.entrega_numero) : '') + ':</b> ' : '') + esc(c.produto_descricao)
+    : ''
+  const contrato = c.contrato_numero
+    ? '<a class="mono" href="contratos.html?contrato=' + esc(c.contrato_id) + '">' + esc(c.contrato_numero) + '</a>' + (c.contrato_objeto ? ' — ' + esc(c.contrato_objeto) : '')
+    : ''
+  const tdr = c.tdr_numero
+    ? '<a class="mono" href="tdrs.html?tdr=' + esc(c.tdr_id) + '">' + esc(c.tdr_numero) + '</a>' + (c.tdr_objeto && c.tdr_objeto !== c.contrato_objeto ? ' — ' + esc(c.tdr_objeto) : '')
+    : ''
+  const html = lin('Produto', produto) + lin('Contrato', contrato) + lin('Fornecedor', c.fornecedor ? esc(c.fornecedor) : '') +
+    lin('Atividade', c.atividade_codigo ? '<span class="mono">' + esc(c.atividade_codigo) + '</span>' : '') + lin('TDR', tdr)
+  return html ? '<dl class="au-ctx">' + html + '</dl>' : ''
 }
 
 // Linha de tratamento no cabeçalho do achado (texto colorido, sem caixa)

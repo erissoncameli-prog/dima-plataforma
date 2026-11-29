@@ -5,6 +5,13 @@
 
 ## Estado atual — 29/11/2026
 
+- **Auditoria: contrato, fornecedor e produto completos em cada achado (29/11).** Linha "Contrato · Fornecedor" na lista e, ao abrir,
+  quadro com produto (descrição inteira), contrato (objeto), fornecedor, atividade e TDR, com links (`fn_auditoria_contexto`, migração
+  `20261129_auditoria_contexto` **aplicada**). Pendente: o `auditor-ia` ainda grava a descrição com o nome cortado ("..."); tirar os
+  `slice` e republicar.
+- **Teste de modelos na leitura da entrega (29/11).** Maior entrega (32 páginas): Opus US$ 0,18 achou a divergência Tabela 1 × Anexo I;
+  Sonnet 5.5 US$ 0,08 e Haiku 5.5 US$ 0,006 não acharam. Decisão: manter o Opus na leitura da entrega. Função de teste desligada.
+
 - **Auditoria → Tarefas, Fase 3 (29/11).** Quadro "Acompanhamento das tarefas" na lateral da Auditoria: em tratamento, atrasadas,
   paradas (7+ dias sem movimento), voltaram; lista do que pede ação com botão **Cobrar** (abre um comentário sugerido para a tarefa,
   a pessoa revisa e envia; o responsável recebe sino e e-mail). Assistente (`chat-auditor` v11, deploy 22) com a ferramenta
