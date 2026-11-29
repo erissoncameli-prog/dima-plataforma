@@ -1055,6 +1055,17 @@ Object.assign(AJUDA, {
         'Imprimir, Relatório e Tela cheia ficam no alto, à direita (no celular, em Ferramentas). Esc fecha a janela aberta e, sem janela, sai da tela cheia.',
         'A legenda aparece no canto do mapa e mostra só o que está ligado. Com Camadas ativas aberto, ela fica nos cartões.',
       ]},
+      { titulo: 'Detalhes, tabela e exportar', itens: [
+        'No computador, clicar no mapa abre à direita o painel "Neste ponto" com tudo o que há ali, de todas as camadas ligadas: a janela da camada clicada, as outras áreas no mesmo ponto (UC, Terra Indígena, assentamento, ZEE, meio físico, município) e, para o PRODES e os rios do IBGE, o que o servidor de imagens informa. Clicar num lugar vazio fecha. O CAR continua abrindo o painel próprio do imóvel.',
+        'Em cada item: "Enquadrar" aproxima, "Ver na tabela" abre a tabela da camada com a linha marcada e "O que está dentro" lista, numa camada ligada, o que toca a área (por exemplo, os assentamentos ou os imóveis do CAR dentro de uma UC).',
+        'Tabela de atributos (Ferramentas, ou o ícone de tabela no cartão em Camadas ativas): as feições de uma camada ligada, com a área calculada em hectares. Clique na coluna para ordenar; a caixa "Procurar na tabela" filtra sem precisar de acento; "Só o que está na tela" acompanha o mapa.',
+        'Clicar numa linha enquadra a feição; Ctrl ou Shift marcam várias. "Selecionar no mapa" deixa você desenhar um retângulo: o que estiver dentro fica selecionado. A seleção aparece em amarelo no mapa.',
+        '"Exportar" baixa o que está selecionado (ou, sem seleção, o que a tabela mostra) em planilha CSV (abre no Excel), GeoJSON ou KML (Google Earth). Saem só os dados que você já vê na tela.',
+      ]},
+      { titulo: 'Link e vistas salvas', itens: [
+        '"Copiar link", no alto, copia o endereço desta vista: o enquadramento, o mapa de fundo, as camadas ligadas com a opacidade e a área do CAR. Quem abrir o link (com acesso ao mapa) vê o mesmo.',
+        'Em Ferramentas, "Vistas" guarda vistas com nome para voltar depois. Elas ficam na sua conta, como as outras preferências do mapa.',
+      ]},
       { titulo: 'Medir e se localizar', itens: [
         'Os botões abaixo do zoom (ou Ferramentas, no trilho) medem no mapa: coordenada (em graus e UTM), distância e área. Clique para marcar os pontos; duplo clique ou Enter conclui, Backspace desfaz e Esc cancela.',
         'Enquanto você mede, clicar no mapa não abre janelas de camadas nem do CAR.',

@@ -1636,6 +1636,16 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   Controles do Leaflet, card das UCs, linha do tempo e comparar andam com `--wg-esq`/`--wg-status`. Celular (≤ 768 px): trilho embaixo,
   gaveta como folha de baixo, status e ações escondidos (ficam em Ferramentas). Saíram: barra de abas (`js/mapa-barra.js`), cabeçalho
   com botões, painel lateral fixo, botão de filtros do celular e o minimapa. Testes: `tests/mapa/conferir.js` (81).
+- **WebGIS — etapa C (28/11/2026): dados** (`js/mapa-dados.js` `wd*`, `js/mapa-vista.js` `wv*`). **Detalhes** (`#wg-detalhes`, só no computador):
+  `L.Popup.prototype.openOn` é interceptado — toda janela de camada (bindPopup, janela das camadas enviadas, ZEE) vira item do painel
+  "Neste ponto" em vez de balão (`popup.options.wgBalao` força o balão); `preclick` abre uma sessão, e o clique junta as outras áreas no
+  ponto (polígonos das camadas do catálogo) e o GetFeatureInfo das camadas WMS ligadas (PRODES, IBGE: JSON com CORS). O CAR segue no
+  `#car-det-panel` (abrir o CAR fecha os detalhes). Janela nova de camada: continue com `bindPopup`/`openOn`; o painel pega sozinho.
+  **Tabela de atributos** (`#wg-tabela`, Tabulator 6.3.1 do jsDelivr, carregado no 1º uso; NOTICE): linhas = folhas da camada
+  (`wdFolhas(defId)`), área calculada em ha, procura sem acento, "só o que está na tela", seleção por retângulo, "dentro de" uma área
+  (`wdTabelaAbrir(id, {area})`); seleção amarela no painel `wgDestaque`. **Exportar** (`wdExportar`: CSV com `;`+BOM+centro, GeoJSON,
+  KML) só o que a pessoa vê, sem os campos `_*`. **Link da vista** `#v=lat,lng,z&b=fundo&l=id~op,…&car=modo~chave` (`wvLink`/`wvAplicar`,
+  lido ao abrir e tirado do endereço) — só ids e coordenadas. **Vistas salvas** em `dima_mapa_vistas` (MPF_CHAVES). Testes: 89.
 - **Senha do mapa no servidor** (migração `20261128_mapa_etapa1_a` + `_b_sql_editor`): `_confirmarComSenha(desc, cb, acao)` chama a
   Edge Function **`mapa-confirmar`** (bloqueio `fn_rem_senha_bloqueada_ate`), que emite confirmação de uso único (5 min,
   `mapa_confirmacoes`); a gravação é por RPC que a consome e grava `mapa_pontos_log` pelo banco (`fn_mapa_log`):

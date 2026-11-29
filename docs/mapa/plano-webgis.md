@@ -26,7 +26,7 @@ Celular: painel de baixo com abas Camadas · Detalhes · Tabela · Ferramentas.
 |---|---|---|
 | A | Catálogo único de camadas; escape único; versões fixas; ExcelJS no lugar do SheetJS; `renderPagina` em partes | **feita 28/11/2026** |
 | B | Nova tela (trilho, catálogo, camadas ativas, status, busca, fundo; celular) | **feita 28/11/2026** |
-| C | Painel de detalhes único ao clicar (com GetFeatureInfo), tabela de atributos (Tabulator), seleção por área, exportar GeoJSON/KML/CSV, link da vista e vistas salvas | a fazer |
+| C | Painel de detalhes único ao clicar (com GetFeatureInfo), tabela de atributos (Tabulator), seleção por área, exportar GeoJSON/KML/CSV, link da vista e vistas salvas | **feita 28/11/2026** |
 | D | Desenhar/editar geometria do projeto no mapa (Leaflet-Geoman Free), Analisar área, entorno (buffer) | a fazer |
 | E | Camadas pesadas em PMTiles/FlatGeobuf, mapa de calor, visão 3D à parte | se fizer falta |
 
@@ -57,6 +57,17 @@ Cada etapa termina com `tests/mapa/conferir.js` passando, o guia "Mapa" do Apren
 - Saíram: barra de abas, cabeçalho com botões, painel lateral fixo, botão de filtros do celular, minimapa (Leaflet-MiniMap).
 - **Ficou para a C**: o painel de detalhes único ao clicar (hoje cada camada abre a própria janela; o CAR segue no painel da direita).
 - Testes: 81 ok (`tests/mapa/conferir.js`), com capturas do computador, do celular e do tema escuro.
+
+### Etapa C — o que foi feito
+
+- **Detalhes** à direita (computador): tudo o que há no ponto clicado — a janela da camada, as outras áreas no ponto e o que os
+  servidores do PRODES e do IBGE informam (GetFeatureInfo). Enquadrar, ver na tabela e "o que está dentro" em cada item.
+  No celular continuam os balões; o CAR continua no painel próprio.
+- **Tabela de atributos** (Tabulator 6.3.1): ordenar, procurar, "só o que está na tela", seleção por retângulo e dentro de uma área,
+  linha ↔ mapa nos dois sentidos.
+- **Exportar** CSV (Excel), GeoJSON e KML do que está selecionado ou filtrado.
+- **Copiar link** da vista e **vistas salvas** (na conta).
+- Testes: 89 ok.
 
 ## Bibliotecas
 

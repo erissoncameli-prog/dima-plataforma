@@ -64,6 +64,8 @@
 <script src="../js/mapa-catalogo.js"></script>
 <script src="../js/mapa-catalogo-camadas.js"></script>
 <script src="../js/mapa-moldura.js"></script>
+<script src="../js/mapa-dados.js"></script>
+<script src="../js/mapa-vista.js"></script>
 <script src="../js/mapa-car-relatorio.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
@@ -359,6 +361,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     await carregarCamadas();
     await carregarPontos();
     vincularEventos();
+    // Vistas (etapa C): lista salva e o link aberto com #v=…
+    if (typeof wvMontar === 'function') wvMontar();
+    if (typeof wvAplicarDoEndereco === 'function') wvAplicarDoEndereco();
   }, 0);
 });
 
@@ -372,6 +377,8 @@ const MP_IC = {
   poligono: '<path d="M12 3 21 9l-3.5 11h-11L3 9z"/>',
   comparar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M8 10l-2 2 2 2M16 10l2 2-2 2"/>',
   relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  tabela: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   busca: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   grafico: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
@@ -585,6 +592,7 @@ function _mpHtmlTopoMapa({ ehAdmin, ehEditor, tiposHtml }){
           <ul class="wg-busca-res" id="wg-busca-res" role="listbox" aria-label="Resultados da busca" hidden></ul>
         </div>
         <div class="wg-acoes" role="toolbar" aria-label="Ações do mapa">
+          <button type="button" id="btn-link-vista" onclick="wvCopiarLink()" title="Copiar o link desta vista (enquadramento e camadas ligadas)">${mpIc('link')}<span>Copiar link</span></button>
           <button type="button" id="btn-imprimir-mapa" onclick="mapaImprimirAbrir()" title="Imprimir o mapa da tela numa folha A4 com legenda, grade, escala e norte">${mpIc('impressora')}<span>Imprimir</span></button>
           <button type="button" onclick="abrirRelatorioAmbiental()" title="Relatório analítico ambiental da área">${mpIc('grafico')}<span>Relatório</span></button>
           <button type="button" id="btn-tela-cheia" onclick="alternarTelaCheia()" aria-pressed="false" title="Mostrar o mapa em tela cheia (tecla F; Esc sai)">${mpIc('expandir')}<span>Tela cheia</span></button>
@@ -622,6 +630,16 @@ function _mpHtmlFerramentas({ ehAdmin, ehEditor, tiposHtml }){
               <h3>Imagens no tempo</h3>
               ${f("wgFerramenta('comparar')", 'comparar', 'Comparar imagens', 'Cortina entre duas datas ou fontes')}
               ${f("wgFerramenta('tempo')", 'relogio', 'Linha do tempo', 'Desmatamento e focos ano a ano')}
+            </div>
+            <div class="wg-ferr-grupo">
+              <h3>Dados</h3>
+              ${f('wdTabelaAbrir()', 'tabela', 'Tabela de atributos', 'As feições de uma camada ligada; procurar, selecionar, exportar')}
+            </div>
+            <div class="wg-ferr-grupo wv-box" id="wv-box">
+              <h3>Vistas</h3>
+              ${f('wvCopiarLink()', 'link', 'Copiar link desta vista', 'Enquadramento e camadas ligadas')}
+              <div class="wv-nova"><input type="text" id="wv-nome" maxlength="60" placeholder="Nome da vista (ex.: APA São Francisco 2025)" aria-label="Nome da vista"><button type="button" class="btn btn-outline" data-wv="salvar">Salvar</button></div>
+              <ul class="wv-lista" id="wv-lista" aria-label="Vistas salvas"></ul>
             </div>
             <div class="wg-ferr-grupo">
               <h3>Documentos</h3>

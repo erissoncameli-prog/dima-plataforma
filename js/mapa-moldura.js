@@ -46,6 +46,11 @@ const WG_IC = {
   voltar: '<path d="m15 18-6-6 6-6"/>',
   busca: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   alvo: '<circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+  tabela: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/>',
+  selecao: '<path d="M4 4h4M4 4v4M20 4h-4M20 4v4M4 20h4M4 20v-4M20 20h-4M20 20v-4"/><path d="M9 9h6v6H9z"/>',
+  baixar: '<path d="M12 4v11M7 10l5 5 5-5M4 20h16"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  estrela: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>',
 }
 const wgIc = n => `<svg class="wg-ic" viewBox="0 0 24 24" aria-hidden="true">${WG_IC[n] || ''}</svg>`
 
@@ -70,6 +75,7 @@ function wgMontar(mapa) {
   _wgStatusMontar(mapa)
   _wgBuscaMontar(mapa)
   _wgListaMontar()
+  if (typeof wdMontar === 'function') wdMontar(mapa)
 
   const salva = _wgLer('dima_mapa_vista', 'catalogo')
   wgAbrir(_wgCelular() ? null : (salva && WG_VISTAS[salva] ? salva : null), true)
@@ -195,6 +201,7 @@ function _wgListaMontar() {
     const a = b.dataset.acao
     if (a === 'olho') MapaCatalogo.ligar(id, !MapaCatalogo.ligada(id)).then(wgRenderAtivas)
     else if (a === 'enquadrar') { if (!MapaCatalogo.enquadrar(id)) toast('Esta camada não tem desenho na tela para enquadrar.', 'info') }
+    else if (a === 'tabela') { if (typeof wdTabelaAbrir === 'function') wdTabelaAbrir(id) }
     else if (a === 'configurar') { const t = WG_TEMA(id); if (t) wgAbrirTema(t); else if (WG_PROJETO(id)) wgAbrir('projeto') }
     else if (a === 'subir' || a === 'descer') _wgMover(id, a === 'subir' ? -1 : 1)
     else if (a === 'remover') { _wg.removidos.add(id); MapaCatalogo.ligar(id, false).then(wgRenderAtivas) }
@@ -320,6 +327,7 @@ function wgRenderAtivas() {
       ${leg}
       <div class="wg-cam-acoes">
         <button type="button" class="wg-btn-ic" data-acao="enquadrar" title="Enquadrar no mapa" aria-label="Enquadrar ${esc(d.nome)} no mapa"${on ? '' : ' disabled'}>${wgIc('enquadrar')}</button>
+        ${on && d.tipo !== 'imagem' && typeof wdFolhas === 'function' && wdFolhas(d.id).length ? `<button type="button" class="wg-btn-ic" data-acao="tabela" title="Ver a tabela de atributos" aria-label="Tabela de atributos de ${esc(d.nome)}">${wgIc('tabela')}</button>` : ''}
         ${conf ? `<button type="button" class="wg-btn-ic" data-acao="configurar" title="Configurar (filtros, cores, ano…)" aria-label="Configurar ${esc(d.nome)}">${wgIc('ajustes')}</button>` : ''}
         <button type="button" class="wg-btn-ic" data-acao="subir" title="Subir (desenha por cima)" aria-label="Subir ${esc(d.nome)}"${i === 0 ? ' disabled' : ''}>${wgIc('subir')}</button>
         <button type="button" class="wg-btn-ic" data-acao="descer" title="Descer (desenha por baixo)" aria-label="Descer ${esc(d.nome)}"${i === lista.length - 1 ? ' disabled' : ''}>${wgIc('descer')}</button>

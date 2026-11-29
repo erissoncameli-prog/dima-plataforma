@@ -442,7 +442,7 @@
       ],
     },
     {
-      slug: 'mapa', pagina: 'mapa', versao: 3, icone: 'mapa',
+      slug: 'mapa', pagina: 'mapa', versao: 4, icone: 'mapa',
       titulo: 'Usar o Mapa Interativo', resumo: 'Ver no mapa onde o projeto trabalha',
       passos: [
         { titulo: 'O mapa', icone: 'mapa',
@@ -456,6 +456,10 @@
           texto: 'Clique em **Camadas ativas** para ver tudo o que está no mapa. Ali você esconde, muda a transparência e escolhe o que fica por cima.' },
         { titulo: 'Buscar um lugar', alvo: '#wg-busca', icone: 'busca',
           texto: 'Digite o nome de uma área protegida, de um assentamento ou de um município. Também vale uma coordenada. Aperte **Enter** e o mapa vai até lá.' },
+        { titulo: 'Ver os dados de um lugar', icone: 'olho',
+          texto: 'Clique numa área do mapa. À direita aparece **tudo o que há ali**. Dali dá para abrir a **tabela** da camada e baixar os dados.' },
+        { titulo: 'Mandar o mapa para alguém', alvo: '#btn-link-vista', icone: 'mapa', soTour: true,
+          texto: 'Clique em **Copiar link**. Quem abrir o link vê o mesmo lugar com as mesmas camadas.' },
         { titulo: 'Onde estou no mapa', alvo: '.wg-status', icone: 'mapa', soTour: true,
           texto: 'Aqui embaixo aparece a coordenada do ponto onde está o mouse e a escala do mapa.' },
         { titulo: 'Relatório', alvo: '.wg-acoes', icone: 'relatorio', soTour: true,

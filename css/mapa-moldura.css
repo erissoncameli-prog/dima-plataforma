@@ -221,3 +221,92 @@ body.dgm .wg .mlb-close { display: inline-flex; }
 /* O botão "?" da ajuda não cobre a barra de status nem o trilho do celular */
 body:has(.wg) #ajuda-btn { bottom: calc(26px + 14px); right: 18px; width: 40px; height: 40px; font-size: 18px; }
 @media (max-width: 768px) { body:has(.wg) #ajuda-btn { bottom: calc(60px + 12px); right: 12px; } }
+
+/* ── Etapa C: detalhes ao clicar (direita), tabela de atributos (embaixo), vistas ── */
+.wg { --wg-det: 344px; --wg-dir: var(--wg-m); --wg-tab-h: 300px; }
+.wg.wg-det-aberto { --wg-dir: calc(var(--wg-det) + var(--wg-m) * 2); }
+.wg.wg-det-aberto .leaflet-right { right: calc(var(--wg-det) + var(--wg-m)); }
+.wg.wg-tab-aberta .leaflet-bottom, .wg.wg-tab-aberta #uc-stats-card, .wg.wg-tab-aberta .tl-barra, .wg.wg-tab-aberta .cmp-painel { bottom: calc(var(--wg-status) + var(--wg-tab-h) + 20px); }
+.wg-detalhes, .wg-tabela, .wt-menu { background: var(--sup); color: var(--txt); border: 1px solid var(--lin); box-shadow: 0 6px 22px rgba(10, 24, 16, .16); }
+html[data-tema="escuro"] :is(.wg-detalhes, .wg-tabela, .wt-menu) { box-shadow: 0 8px 28px rgba(0, 0, 0, .5); }
+
+.wg-detalhes { position: absolute; z-index: 12; right: var(--wg-m); top: 54px; bottom: calc(var(--wg-status) + var(--wg-m)); width: var(--wg-det); display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; animation: wg-entra-dir var(--dur-2, .18s) var(--ease, ease); }
+.wg-detalhes[hidden] { display: none; }
+@keyframes wg-entra-dir { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
+.wd-coord { padding: 6px 16px; border-bottom: 1px solid var(--lin); font: 11px/1.4 'DM Mono', monospace; color: var(--txt-2); font-variant-numeric: tabular-nums; }
+.wd-item { border: 1px solid var(--lin); border-radius: 10px; margin-bottom: 8px; overflow: hidden; background: var(--sup); }
+.wd-item > summary { list-style: none; cursor: pointer; display: flex; flex-direction: column; gap: 1px; padding: 8px 12px; background: var(--sup-2); }
+.wd-item > summary::-webkit-details-marker { display: none; }
+.wd-item > summary:focus-visible { outline: 0; box-shadow: var(--anel); }
+.wd-camada { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--pri-700); }
+html[data-tema="escuro"] .wd-camada { color: var(--pri-400); }
+.wd-nome { font-size: 13px; font-weight: 600; color: var(--txt); }
+/* o conteúdo das janelas antigas foi feito para o mapa (claro): fica claro também aqui */
+.wd-conteudo { padding: 10px 12px; background: #fff; color: #1f2937; font-size: 12px; overflow-x: auto; }
+.wd-conteudo .camada-popup .cp-header { display: none; }
+.wd-acoes { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px 8px; border-top: 1px solid var(--lin); }
+.wd-acoes button, .wd-alvos button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border: 1px solid var(--lin-forte); border-radius: 7px; background: var(--sup); color: var(--txt); font: 600 11.5px 'DM Sans', sans-serif; cursor: pointer; }
+.wd-acoes button:hover, .wd-alvos button:hover { background: var(--sup-2); }
+.wd-acoes .wg-ic { width: 14px; height: 14px; color: var(--pri-600); }
+.wd-alvos { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 8px 8px; font-size: 11.5px; color: var(--txt-2); }
+.wd-props { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.wd-props th { text-align: left; font-weight: 600; color: #4b5563; padding: 3px 8px 3px 0; vertical-align: top; white-space: nowrap; }
+.wd-props td { padding: 3px 0; color: #111827; overflow-wrap: anywhere; }
+.wd-props tr + tr :is(th, td) { border-top: 1px solid #eef1ef; }
+.wd-vazio { margin: 4px 0; font-size: 12px; color: var(--txt-2); }
+
+.wg-tabela { position: absolute; z-index: 11; left: var(--wg-esq); right: var(--wg-dir); bottom: calc(var(--wg-status) + var(--wg-m)); height: var(--wg-tab-h); display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; transition: left var(--dur-2, .2s) var(--ease, ease), right var(--dur-2, .2s) var(--ease, ease); }
+.wg-tabela[hidden] { display: none; }
+.wt-cab { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 8px 6px 10px; border-bottom: 1px solid var(--lin); }
+.wt-cab select, .wt-cab input { height: 30px; border: 1px solid var(--lin-forte); border-radius: 7px; background: var(--sup-2); color: var(--txt); font: 12.5px 'DM Sans', sans-serif; padding: 0 8px; }
+.wt-cab select { max-width: 240px; font-weight: 600; }
+.wt-cab input { width: 190px; }
+.wt-cab :is(select, input):focus { outline: 0; box-shadow: var(--anel); border-color: var(--pri-600); }
+.wt-conta { font-size: 11.5px; color: var(--txt-2); font-variant-numeric: tabular-nums; }
+.wt-sp { flex: 1; }
+.wt-chip, .wt-btn { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border: 1px solid var(--lin-forte); border-radius: 99px; background: var(--sup); color: var(--txt); font: 600 11.5px 'DM Sans', sans-serif; cursor: pointer; white-space: nowrap; }
+.wt-btn { border-radius: 7px; }
+.wt-chip[aria-pressed="true"] { background: var(--pri-100); border-color: var(--pri-600); color: var(--pri-700); }
+html[data-tema="escuro"] .wt-chip[aria-pressed="true"] { color: var(--pri-400); }
+.wt-chip .wg-ic, .wt-btn .wg-ic { width: 14px; height: 14px; }
+.wt-area { cursor: default; background: var(--pri-100); border-color: var(--pri-600); }
+.wt-area button { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.wt-area[hidden], .wt-btn[hidden] { display: none; }
+.wt-exp { position: relative; }
+.wt-menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 3; display: flex; flex-direction: column; min-width: 170px; padding: 4px; border-radius: 9px; }
+.wt-menu[hidden] { display: none; }
+.wt-menu button { text-align: left; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: var(--txt); font: 12.5px 'DM Sans', sans-serif; cursor: pointer; }
+.wt-menu button:hover { background: var(--sup-2); }
+.wt-corpo { flex: 1; min-height: 0; }
+.wg-tabela .tabulator { height: 100%; border: 0; background: var(--sup); font: 12px 'DM Sans', sans-serif; color: var(--txt); }
+.wg-tabela .tabulator .tabulator-header { background: var(--sup-2); color: var(--txt); border-bottom: 1px solid var(--lin-forte); font-weight: 600; }
+.wg-tabela .tabulator .tabulator-header .tabulator-col { background: var(--sup-2); border-right: 1px solid var(--lin); }
+.wg-tabela .tabulator .tabulator-tableholder { background: var(--sup); }
+.wg-tabela .tabulator-row { background: var(--sup); color: var(--txt); border-bottom: 1px solid var(--lin); min-height: 26px; }
+.wg-tabela .tabulator-row.tabulator-row-even { background: var(--sup-2); }
+.wg-tabela .tabulator-row .tabulator-cell { border-right: 1px solid var(--lin); padding: 4px 8px; }
+.wg-tabela .tabulator-row.tabulator-selectable:hover { background: var(--pri-50, var(--sup-2)); }
+.wg-tabela .tabulator-row.tabulator-selected { background: var(--pri-100); }
+.wg-tabela .tabulator .tabulator-placeholder span { color: var(--txt-2); font-size: 13px; }
+.wg #mapa.wt-desenhando { cursor: crosshair; }
+
+.wv-nova { display: flex; gap: 6px; padding: 4px 4px 6px; }
+.wv-nova input { flex: 1; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid var(--lin-forte); border-radius: 7px; background: var(--sup-2); color: var(--txt); font: 12.5px 'DM Sans', sans-serif; }
+.wv-nova input:focus { outline: 0; box-shadow: var(--anel); }
+.wv-lista { list-style: none; margin: 0; padding: 0 2px; display: flex; flex-direction: column; gap: 2px; }
+.wv-lista li { display: flex; align-items: center; gap: 4px; }
+.wv-abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--txt); font: 600 12.5px 'DM Sans', sans-serif; text-align: left; cursor: pointer; }
+.wv-abrir:hover { background: var(--sup-2); }
+.wv-abrir .wg-ic { color: var(--ouro, #B8901A); }
+.wv-vazio { padding: 4px 8px; font-size: 12px; color: var(--txt-3); }
+
+@media (max-width: 768px) {
+  .wg { --wg-tab-h: 46%; }
+  .wg-tabela { left: 0; right: 0; bottom: 60px; border-radius: 14px 14px 0 0; }
+  .wt-cab input { width: 120px; }
+  .wg-detalhes { display: none !important; }
+}
+
+/* fechar da tabela sempre no canto de cima, mesmo com o cabeçalho quebrado em linhas */
+.wg-tabela .wt-cab { position: relative; padding-right: 44px; }
+.wg-tabela #wt-fechar { position: absolute; top: 6px; right: 6px; }

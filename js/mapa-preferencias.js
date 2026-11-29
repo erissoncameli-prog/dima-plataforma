@@ -12,7 +12,7 @@
 // Chave nova de preferência do mapa ⇒ acrescentar em MPF_CHAVES.
 
 const MPF_CHAVES = ['dima_camadas_vis', 'dima_mapa_base', 'dima_uc_cores', 'dima_pa_estilo', 'dima_meio_fisico',
-  'dima_zee', 'dima_mapa_legenda', 'dima_car_panel_width', 'dima_mapa_vista', 'dima_mapa_ordem']
+  'dima_zee', 'dima_mapa_legenda', 'dima_car_panel_width', 'dima_mapa_vista', 'dima_mapa_ordem', 'dima_mapa_vistas']
 const MPF_SINC = 'dima_mapa_pref_sinc'   // { em, foto } da última sincronização neste aparelho
 const _mpf = { pronto: false, salvando: false, timer: null }
 

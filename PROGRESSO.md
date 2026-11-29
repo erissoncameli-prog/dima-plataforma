@@ -5,6 +5,10 @@
 
 ## Estado atual — 28/11/2026
 
+- **Mapa → WebGIS, etapa C (28/11): dados.** Painel "Neste ponto" à direita (todas as camadas no ponto clicado, com PRODES/IBGE pelo
+  servidor), tabela de atributos (Tabulator), seleção por retângulo e dentro de uma área, exportar CSV/GeoJSON/KML, "Copiar link" da
+  vista e vistas salvas. Guia "Mapa" v4 e Manual atualizados. `tests/mapa/conferir.js`: 89 ok. Nada no banco.
+  **Falta:** olhar com login real; etapa D (desenhar/editar no mapa com Geoman, Analisar área — depende da decisão F-1, entorno).
 - **Mapa → WebGIS, etapa B (28/11): tela nova.** Mapa na área toda, trilho (Catálogo, Camadas ativas, Alertas, Projeto, Ferramentas),
   gaveta, busca (UC/TI/assentamento/município/ponto/CAR/coordenada, só dados da plataforma), barra de status (graus, UTM, escala) e
   celular com folha de baixo; menu da plataforma recolhido no mapa. Saíram a barra de abas, o painel fixo e o minimapa. Guia "Mapa" do
