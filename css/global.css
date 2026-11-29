@@ -247,6 +247,7 @@ body {
 .main-content {
   margin-left: var(--sidebar-w);
   flex: 1;
+  min-width: 0;   /* sem isto a coluna cresce com o conteúdo mais largo e a página toda (barra de cima inclusive) passa da tela no celular */
   display: flex;
   flex-direction: column;
   min-height: 100vh;

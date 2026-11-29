@@ -270,3 +270,17 @@ html[data-menu-cor="claro"] .sidebar .lang-btn.ativo { color: #fff; }
 .tb-avatar:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--acao-700); }
 html[data-tema="escuro"] .tb-avatar { box-shadow: 0 0 0 2px #1B2620, 0 2px 10px rgba(0,0,0,.4); }
 @media (max-width: 768px) { .tb-avatar { width: 44px; height: 44px; font-size: 13px; } }
+
+/* ── Barra de cima no celular (≤ 600 px): nada passa da largura da tela ──────────────────
+   título encolhe com "…", tema e Exportar só com o ícone (o nome segue para leitor de tela),
+   sem a marca ao lado do título e sem "Sair" na barra (ele está no menu da foto). */
+@media (max-width: 600px) {
+  .topbar { gap: 6px; }
+  .topbar .topbar-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar .topbar-marca { display: none; }
+  .topbar .topbar-dir { gap: 6px; flex: none; min-width: 0; }
+  .topbar .btn-sair { display: none; }
+  .topbar .dgm-tema button { font-size: 0; gap: 0; padding: 6px 8px; }
+  html body .topbar .vg-exp-btn { font-size: 0; gap: 0; padding-left: 10px; padding-right: 10px; }
+  html body .topbar .vg-exp-btn .vg-ic { margin: 0; }
+}

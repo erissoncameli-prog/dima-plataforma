@@ -1992,6 +1992,10 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
   escolhida. Contraste conferido (texto branco no botão ≥ 5,4:1; link no fundo ≥ 4,9:1). **Não seguem** (cor com significado): perigo/erro, ok/concluído, cores
   de dados (pago, fases do TDR, resultados, temas dos relatórios, perfis), o mapa, a folha A4, a tela de entrada, o app de campo e as páginas públicas.
   Cor nova em tela = `var(--pri-*)` (mesa) ou `var(--acao-*)`; nunca verde fixo para destaque. **Todo login começa com o menu recolhido** (`irDestino` em `js/entrada.js` grava `dima_menu_trilho='1'`); depois vale a escolha da pessoa.
+- **Barra de cima no celular** (28/11/2026): `.main-content` tem `min-width: 0` (`global.css`) — sem isso a coluna crescia com o conteúdo mais
+  largo e a página toda passava da tela (TDRs: 470 px num celular de 390). Até 600 px (`css/sidebar.css`): título com "…", tema e Exportar só com o
+  ícone, sem a marca ao lado do título e sem "Sair" na barra (fica no menu da foto); o grupo da direita é `.topbar-dir` (`js/layout.js`). Conferido nas
+  24 telas em 360 e 1280 px: nada rola para o lado.
 - **Trilho** (`html.sb-trilho`, 72 px, botão `#sb-recolher`, `alternarMenuTrilho()`): escolha em `localStorage dima_menu_trilho`, aplicada
   no carregamento do `layout.js` antes do menu existir; `html.sb-sem-anim` desliga animação até o menu entrar. Item do menu leva `title`.
 - **Troca de tela**: `@view-transition` em `global.css` (menu `dima-menu` parado, aba `dima-aba` desliza). Para isso o menu da tela anterior

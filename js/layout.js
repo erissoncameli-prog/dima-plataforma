@@ -397,7 +397,7 @@ function gerarLayout(tituloPagina, paginaAtiva) {
         </button>
         <img class="topbar-marca" src="${window.DimaAutoria ? DimaAutoria.marcaUrl : '../assets/marca/icone.svg'}" alt="" width="22" height="22" title="Plataforma Inteligente de Gestão de Projetos">
         <div class="topbar-title">${tituloPagina}</div>
-        <div style="display:flex;align-items:center;gap:12px;margin-left:auto">
+        <div class="topbar-dir" style="display:flex;align-items:center;gap:12px;margin-left:auto">
           <div class="topbar-breadcrumb">
             <span>SEMA/AC</span>
             <span>›</span>
