@@ -1355,6 +1355,10 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   cor **`#7B3110`** (fundo do ícone oficial; igual em `ods_refs.cor`, `ODS_COR` da Matriz e `ODS` de `atividades.html`) e ícone em
   português `assets/sdg/sdg-18.jpg` (migração `_b_cor`). ODS sem imagem cai em `odsImgFalhou` (número + nome). Listas fixas de ODS
   (Atividades, filtro de Relatórios) vão até 18.
+- **Vínculos ODS/KM dos indicadores** revistos linha a linha com o dono em 29/11/2026 (migrações `20261205_matriz_ods_km_revisao`, `_matriz_ods18`;
+  ligações atividade → indicador em `20261205_atividade_matriz_revisao`). **ODS 18** só onde o indicador mede raça: Plano de adaptação (ordem 230,
+  TDR 2.1.8 exige abordagem inter-racial), Diversidade de participantes (90) e Capacitações inclusivas (140) — esses dois **com a condição de a
+  contagem trazer cor/raça** (a lista de presença já registra `cor_raca`). Vínculo novo: só com o elo explicado (meta do ODS/KM que o indicador mede).
 - **Ícone do ODS pelo idioma**: `odsImgSrc(n)` (`js/config.js`) — português = `assets/sdg/pt/sdg-N.jpg` (1 a 18); inglês e espanhol =
   `assets/sdg/sdg-N.jpg` (ONU, em inglês; o 18 só existe em português). Usado na Matriz e no Mapa; nunca escrever o caminho fixo.
 - **Janela do ODS / da meta KM** (`abrirRefODS`/`abrirRefKM`): ícone (ou quadrado "Meta N" na cor `--mz-km`) com o texto ao lado
