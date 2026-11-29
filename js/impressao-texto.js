@@ -13,7 +13,7 @@
 // ════════════════════════════════════════════════════════════════════════════
 ;(function (g) {
   'use strict'
-  const K = 128, JANELA = 5, MAX_PALAVRAS = 200000
+  const K = 128, JANELA = 5, MAX_PALAVRAS = 40000   // primeiras 40 mil palavras (limite de processamento do servidor)
 
   function normalizar(t) {
     return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()

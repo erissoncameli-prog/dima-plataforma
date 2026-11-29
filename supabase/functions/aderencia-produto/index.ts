@@ -22,7 +22,7 @@
 // deno-lint-ignore-file no-explicit-any
 import Anthropic from 'npm:@anthropic-ai/sdk@1.14.0'
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1'
+import { getDocumentProxy } from 'npm:unpdf@0.12.1'
 import JSZip from 'npm:jszip@3.10.1'
 import { clienteDoUsuario, ehServiceRole, SemAcesso, statusDoErro, usuarioLogado } from '../_shared/autorizacao.ts'
 import { redigirDadosPessoais } from '../_shared/redigir.ts'
@@ -37,7 +37,9 @@ const resp = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: 
 
 const MODELO = 'claude-opus-5-5'
 const MAX_ARQ_BYTES = 25 * 1024 * 1024
-const MAX_VISUAL_BYTES = 20 * 1024 * 1024   // PDF escaneado enviado como documento (leitura visual)
+const MAX_VISUAL_BYTES = 8 * 1024 * 1024    // PDF escaneado enviado como documento (leitura visual)
+// Edge Function tem 2 s de CPU por chamada: o PDF é lido só até 60 páginas (o mesmo que a triagem no navegador)
+const MAX_PAGINAS = 60
 const MAX_POR_FONTE = 70000                 // caracteres por arquivo
 const MAX_TOTAL = 170000
 const BUCKETS = ['entregas-docs', 'tdrs-arquivos', 'produtos-evidencias', 'contratos-docs']
@@ -55,14 +57,20 @@ function caminhoDe(url: string): { bucket: string; path: string } | null {
 }
 const extDe = (nome: string) => (String(nome || '').split('?')[0].split('.').pop() || '').toLowerCase()
 
-type Lido = { nome: string; url: string; ext: string; bytes: Uint8Array; paginas: string[]; escaneado: boolean; assinado: boolean; sha256: string; minhash: number[] | null }
+type Lido = { nome: string; url: string; ext: string; bytes: Uint8Array; paginas: string[]; paginasTotal: number; escaneado: boolean; assinado: boolean; sha256: string; minhash: number[] | null }
 
-async function paginasDe(bytes: Uint8Array, ext: string): Promise<string[]> {
+async function paginasDe(bytes: Uint8Array, ext: string, total?: { n: number }): Promise<string[]> {
   const ehPdf = bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46
   if (ehPdf || ext === 'pdf') {
-    const pdf = await getDocumentProxy(bytes.slice())
-    const r = await extractText(pdf, { mergePages: false })
-    return (Array.isArray(r.text) ? r.text : [String(r.text || '')]).map((t: string) => t.replace(/[ \t]+/g, ' ').trim())
+    // página a página (como o pdf.js do navegador), até MAX_PAGINAS: ler o PDF inteiro estoura a CPU da função
+    const pdf: any = await getDocumentProxy(bytes.slice())
+    if (total) total.n = pdf.numPages
+    const out: string[] = []
+    for (let n = 1; n <= Math.min(pdf.numPages, MAX_PAGINAS); n++) {
+      const pg = await pdf.getPage(n), tc = await pg.getTextContent()
+      out.push(tc.items.map((i: any) => i.str || '').join(' ').replace(/[ \t]+/g, ' ').trim())
+    }
+    return out
   }
   if (ext === 'docx') {
     const zip = await JSZip.loadAsync(bytes)
@@ -112,13 +120,14 @@ async function lerArquivo(admin: any, nome: string, url: string): Promise<Lido |
   if (!bytes.length) return { nome, motivo: 'arquivo vazio' }
   const ext = extDe(c.path) || extDe(nome)
   let paginas: string[] = []
-  try { paginas = await paginasDe(bytes, ext) } catch (_) { /* ilegível: segue só com o SHA-256 */ }
+  const tot = { n: 0 }
+  try { paginas = await paginasDe(bytes, ext, tot) } catch (_) { /* ilegível: segue só com o SHA-256 */ }
   const total = paginas.join(' ').length
   const ehPdf = ext === 'pdf' || (bytes[0] === 0x25 && bytes[1] === 0x50)
   const escaneado = ehPdf && paginas.length > 0 && total / paginas.length < 80
   const texto = paginas.join('\n')
   return {
-    nome, url, ext, bytes, paginas, escaneado,
+    nome, url, ext, bytes, paginas, paginasTotal: tot.n || paginas.length, escaneado,
     assinado: (ehPdf && Imp.temAssinaturaDigital(bytes)) || Imp.temTextoAssinatura(texto),
     sha256: await Imp.sha256Hex(bytes),
     minhash: Imp.minhash(texto),
@@ -402,7 +411,7 @@ async function lerEntrega(admin: any, entregaId: string) {
 
 async function gravarImpressoes(admin: any, entregaId: string, lidos: Lido[]) {
   const lista = lidos.map((l) => ({ arquivo_url: l.url, arquivo_nome: l.nome, sha256: l.sha256, minhash: l.minhash,
-    paginas: l.paginas.length, caracteres: l.paginas.join(' ').length, escaneado: l.escaneado, assinado: l.assinado }))
+    paginas: l.paginasTotal, caracteres: l.paginas.join(' ').length, escaneado: l.escaneado, assinado: l.assinado }))
   if (lista.length) await admin.rpc('fn_impressao_registrar_servidor', { p_entrega: entregaId, p_lista: lista })
 }
 
@@ -476,7 +485,7 @@ async function acaoParecer(admin: any, corpo: any, quem: { id: string | null; ca
     const b = blocoTexto(l, l.ext === 'docx' ? 'parte' : 'página', MAX_TOTAL - total)
     total += b.txt.length
     textos[l.nome] = b.paginasRed
-    lidosMeta.push({ nome: l.nome, paginas: l.paginas.length, caracteres: b.txt.length, cortado: b.cortado })
+    lidosMeta.push({ nome: l.nome, paginas: l.paginasTotal, lidas: l.paginas.length, caracteres: b.txt.length, cortado: b.cortado || l.paginasTotal > l.paginas.length })
     conteudo.push({ type: 'text', text: `<arquivo nome="${l.nome.replace(/"/g, "'")}">\n${b.txt}${b.cortado ? '\n[texto cortado no limite de leitura]' : ''}\n</arquivo>` })
   }
   const itensFicha: any[] = ficha.itens || []
@@ -537,10 +546,9 @@ ARQUIVOS DA ENTREGA:`) })
   return { ok: true, parecer_id: id }
 }
 
-// ── Teste com o histórico: processa a fila por até ~110 s ───────────────────────
+// ── Teste com o histórico: UM item por chamada (cada chamada tem os seus 2 s de CPU) ──
 async function calibrar(admin: any) {
-  const ini = Date.now()
-  while (Date.now() - ini < 110000) {
+  {
     const { data } = await admin.rpc('fn_calibracao_pegar')
     const item = Array.isArray(data) ? data[0] : data
     if (!item?.id) return

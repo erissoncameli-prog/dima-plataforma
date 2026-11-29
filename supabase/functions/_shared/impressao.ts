@@ -3,7 +3,7 @@
 // Mudou lá ⇒ gere de novo esta cópia e rode node tests/produtos-aderencia/impressao.js.
 // ════════════════════════════════════════════════════════════════════════════
 // deno-lint-ignore-file no-explicit-any
-export const K = 128, JANELA = 5, MAX_PALAVRAS = 200000
+export const K = 128, JANELA = 5, MAX_PALAVRAS = 40000   // primeiras 40 mil palavras (limite de processamento do servidor)
 
 export function normalizar(t) {
   return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()

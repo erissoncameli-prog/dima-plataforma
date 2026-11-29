@@ -259,7 +259,7 @@ var Aderencia = (function () {
         av.push({ nivel: 'bloqueio', codigo: 'ilegivel', msg: 'O PDF não abre (corrompido ou protegido por senha). Gere o PDF de novo.' }); return r
       }
       r.paginas = pdf.numPages; paginas = []
-      for (var n = 1; n <= Math.min(pdf.numPages, 200); n++) {
+      for (var n = 1; n <= Math.min(pdf.numPages, 60); n++) {   // mesmas 60 páginas que o servidor lê
         var pg = await pdf.getPage(n), tc = await pg.getTextContent()
         paginas.push(tc.items.map(function (i) { return i.str }).join(' '))
       }

@@ -1291,7 +1291,7 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   `fn_auditoria_conferencia()` (só service_role), domínio `produtos`, título "Conferência: …" — aprovado sem conferência (crítico), parado
   > 7/15 dias (médio/alto), parte sem ninguém designado (alto), sem reserva (baixo), gênero a rever, soma por sexo ≠ indicador (médio),
   aprovadas antigas sem as duas (info, uma linha). Regra nova da conferência entra na função SQL.
-- **Leitura da entrega contra o contrato e o TDR** (migrações `20261201_produto_aderencia` + `_b_ropa` + `_c_calibracao` + `_d_triagem` + `_e_auditor`; Edge Function
+- **Leitura da entrega contra o contrato e o TDR** (migrações `20261201_produto_aderencia` + `_b_ropa` + `_c_calibracao` + `_d_triagem` + `_e_auditor` + `_f_fila`; Edge Function
   **`aderencia-produto`**; ROPA TRAT-014; testes `supabase/tests/produtos/30_aderencia.sql`, `node tests/produtos-aderencia/impressao.js` e
   `tests/produtos-aderencia/conferir.js`). Três camadas, todas só **recomendam** (quem avalia decide):
   - **Ficha do produto** (`produto_fichas`, versões só de inclusão; 1 `confirmada` por produto): título, itens `{id,texto,tipo,obrigatorio,fonte:{doc,pagina,trecho,conferido}}`,
@@ -1309,6 +1309,9 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
     `trg_entrega_exige_triagem`: entrega nova só vai a `em_analise` com triagem (`TRIAGEM_OBRIGATORIA`; sistema/service_role passam).
   - **Impressão digital** = SHA-256 + MinHash (128 × int4, trechos de 5 palavras, texto sem acento e números como 0) em `js/impressao-texto.js` **e cópia gerada**
     em `supabase/functions/_shared/impressao.ts` — mudou um, gera o outro e roda `tests/produtos-aderencia/impressao.js`. Parecença = `fn_minhash_sim`.
+    **Edge Function tem 2 s de CPU por chamada** ("CPU Time exceeded" mata a chamada sem aviso): o PDF é lido página a página só até
+    **60 páginas** (`MAX_PAGINAS`, igual no navegador), MinHash nas primeiras **40 mil palavras**, leitura visual só de PDF escaneado ≤ 8 MB, e a fila
+    do teste processa **um item por chamada**. Não voltar a ler o PDF inteiro nem processar vários arquivos/itens grandes numa chamada.
   - **Parecer de aderência** (`acao:'parecer'`, pedido em segundo plano logo após o envio e por "Ler a entrega agora"/"Ler de novo"): lê os arquivos da entrega
     (texto por página; PDF escaneado vai como documento para leitura visual), grava as impressões do **servidor**, soma conferências sem IA (repetido/parecido
     `fn_impressao_repetidos`, outro produto, protocolo, assinatura, formato, anexos, prazo) e pede à IA o veredito de cada item da ficha confirmada
