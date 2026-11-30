@@ -6,3 +6,5 @@ tests/tdr-cartao/saida/
 tests/produtos-conferencia/saida/
 tests/produtos-aderencia/saida/
 tests/visao-geral/saida/
+# Local secrets written by `elevenlabs onboard`
+/.env
