@@ -5,6 +5,22 @@
 
 ## Estado atual — 29/11/2026
 
+- **Conferência de gênero: pessoas por cor ou raça (29/11, opção A aprovada pelo dono).** A conferência de gênero guarda também
+  pessoas por cor ou raça (IBGE). **Obrigatória** quando a entrega alimenta indicador de pessoas ligado ao ODS 18 (#10 Diversidade de
+  participantes e #15 Capacitações inclusivas, que passou de "membros" para "pessoas"); opcional nos demais. A soma bate com o indicador
+  e com a soma por sexo; a Matriz mudar o número reabre o gênero. A IA (`sugerir-conferencia` **v2 publicada**) só preenche contagem
+  escrita ou coluna de cor/raça, nunca deduz. G2 ganhou a tabela por cor ou raça; auditor aponta "falta a contagem por cor ou raça (ODS 18)".
+  Migrações `20261205_conferencia_raca` + `_ropa` **aplicadas** (TRAT-013 = dado sensível). Testes: banco (10 passos, produção em
+  transação desfeita), tela (`tests/produtos-conferencia`) e G2 (folha) passaram. **Não testado com entrega real** (nenhuma entrega
+  contribuiu ainda para #10/#15). Sugestão ao dono: pedir nos próximos TDRs/planos (1.3.1, 1.4.1, 2.1.9) participantes por sexo e cor/raça.
+
+- **ODS 18 em 3 indicadores (29/11).** Migração `20261205_matriz_ods18` **aplicada**: Plano de adaptação (ordem 230), Diversidade de
+  participantes (90) e Capacitações inclusivas (140) — os dois últimos com a condição de a contagem trazer cor/raça.
+
+- **Visão Geral: guia "Ligações ODS e KM" (29/11).** Aba própria depois de Resultados: 4 números + teia (atividade → indicador → ODS e
+  metas KM; clicar acende o caminho) ou lista em organograma (por atividade, ODS ou meta KM). Só leitura. Conferido com dados falsos
+  (`tests/visao-geral/conferir.js`); **não conferido com os dados reais** no navegador.
+
 - **Matriz × ODS/Kunming-Montreal e Atividades × Matriz revisadas com o dono (29/11), só dados, sem mudança de tela.**
   (A) Os 32 indicadores tiveram ODS e metas KM revistos linha a linha, cada vínculo com a meta que faz a ligação: KM 21/22/23 estavam
   trocadas (educação ≠ gênero ≠ participação), ODS 15 passou de 1 para 8 indicadores, KM 8 entrou no Resultado 2, saíram vínculos sem
