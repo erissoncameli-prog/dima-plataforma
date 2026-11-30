@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-labelledby="t">
+<title id="t">Meta 13 do Marco Global da Biodiversidade Kunming-Montreal: Repartir benefícios genéticos</title>
+<rect width="200" height="200" fill="#2F7D32"/>
+<g fill="#FFFFFF" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" font-weight="700">
+<text x="10" y="72" font-size="64" letter-spacing="-3">13</text>
+<text font-size="17"><tspan x="86" y="33.0">REPARTIR</tspan><tspan x="86" y="51.7">BENE-</tspan><tspan x="86" y="70.4">FÍCIOS</tspan><tspan x="86" y="89.1">GENÉTICOS</tspan></text>
+<text x="12" y="182" font-size="13" letter-spacing="1.5" opacity=".9">META KM</text>
+</g>
+<g transform="translate(108 96) scale(3.4)" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9M9 7h6M9 17h6"/></g>
+<rect y="193" width="200" height="7" fill="#FFFFFF" opacity=".35"/>
+</svg>

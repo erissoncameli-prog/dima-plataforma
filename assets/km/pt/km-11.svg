@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-labelledby="t">
+<title id="t">Meta 11 do Marco Global da Biodiversidade Kunming-Montreal: Contribuições da natureza</title>
+<rect width="200" height="200" fill="#2F7D32"/>
+<g fill="#FFFFFF" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" font-weight="700">
+<text x="10" y="72" font-size="64" letter-spacing="-3">11</text>
+<text font-size="17"><tspan x="86" y="33.0">CONTRIBUI-</tspan><tspan x="86" y="51.7">ÇÕES DA</tspan><tspan x="86" y="70.4">NATUREZA</tspan></text>
+<text x="12" y="182" font-size="13" letter-spacing="1.5" opacity=".9">META KM</text>
+</g>
+<g transform="translate(108 96) scale(3.4)" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-14 5M4 12a8 8 0 0 1 14-5"/><path d="M18 3v4h-4M6 21v-4h4"/></g>
+<rect y="193" width="200" height="7" fill="#FFFFFF" opacity=".35"/>
+</svg>

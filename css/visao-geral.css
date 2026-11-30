@@ -564,9 +564,7 @@ body.dgm .vg-teia-ln .tx { flex: 1 1 280px; min-width: 0; }
 body.dgm .vg-teia-ln .ch { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 body.dgm .vg-teia-cod { font-family: var(--font-mono); font-size: 11.5px; color: var(--txt-3); }
 body.dgm .vg-teia-sem { color: var(--alerta); }
-body.dgm .vg-ods, body.dgm .vg-kmc { display: inline-flex; align-items: center; justify-content: center; height: 20px; border-radius: 4px; font-size: 11px; font-weight: 700; flex: none; }
-body.dgm .vg-ods { min-width: 22px; padding: 0 4px; color: #FFFFFF; font-variant-numeric: tabular-nums; }
-body.dgm .vg-kmc { padding: 0 6px; background: var(--vg-km); color: var(--vg-km-tx); }
+body.dgm .vg-teia-card svg .tl image { pointer-events: none; }
 body.dgm .vg-teia-card.vg-teia-lista > .vg-leg, body.dgm .vg-teia-card.vg-teia-lista > .vg-nota { display: none; }
 @media (max-width: 560px) {
   body.dgm .vg-teia-card .vg-det > summary { flex-wrap: wrap; row-gap: 2px; }

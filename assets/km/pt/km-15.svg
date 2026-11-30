@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-labelledby="t">
+<title id="t">Meta 15 do Marco Global da Biodiversidade Kunming-Montreal: Empresas divulgam impactos</title>
+<rect width="200" height="200" fill="#2B5C8A"/>
+<g fill="#FFFFFF" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" font-weight="700">
+<text x="10" y="72" font-size="64" letter-spacing="-3">15</text>
+<text font-size="17"><tspan x="86" y="33.0">EMPRESAS</tspan><tspan x="86" y="51.7">DIVULGAM</tspan><tspan x="86" y="70.4">IMPACTOS</tspan></text>
+<text x="12" y="182" font-size="13" letter-spacing="1.5" opacity=".9">META KM</text>
+</g>
+<g transform="translate(108 96) scale(3.4)" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/></g>
+<rect y="193" width="200" height="7" fill="#FFFFFF" opacity=".35"/>
+</svg>

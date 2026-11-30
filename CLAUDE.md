@@ -1388,10 +1388,21 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   contagem trazer cor/raça** (a lista de presença já registra `cor_raca`). Vínculo novo: só com o elo explicado (meta do ODS/KM que o indicador mede).
 - **Ícone do ODS pelo idioma**: `odsImgSrc(n)` (`js/config.js`) — português = `assets/sdg/pt/sdg-N.jpg` (1 a 18); inglês e espanhol =
   `assets/sdg/sdg-N.jpg` (ONU, em inglês; o 18 só existe em português). Usado na Matriz e no Mapa; nunca escrever o caminho fixo.
-- **Janela do ODS / da meta KM** (`abrirRefODS`/`abrirRefKM`): ícone (ou quadrado "Meta N" na cor `--mz-km`) com o texto ao lado
-  (`.mz-ref-obj`) e o aviso tem/sem indicador abaixo; lista de indicadores em seguida. Texto do ODS = `ods_refs.descricao/_en/_es`
-  (objetivo da Agenda 2030, migração `20261012_ods_c_objetivo`; 18 em EN/ES = tradução não oficial), por `odsDescricao(o)`.
-  Meta KM usa `metas_km_refs.resumo` (resumo do sistema, não o texto oficial).
+- **Ladrilho da meta KM** (30/11/2026): desenho **próprio** no formato quadrado dos ODS (número, título curto, desenho, "META KM"),
+  `assets/km/pt/km-N.svg` (1 a 23) por `kmImgSrc(n)` (`js/config.js`; só em português, os três idiomas usam a mesma pasta). Cor = grupo
+  oficial do Marco Global: 1–8 `#0E6E6B` (reduzir as ameaças), 9–13 `#2F7D32` (atender às pessoas), 14–23 `#2B5C8A` (ferramentas) —
+  `OdsKm.kmCor(n)`. Os SVG são gerados por `node scripts/gerar-icones-km.js` (título e desenho de cada meta lá; "|" = onde a palavra pode
+  levar hífen): mudou um, gerar de novo, nunca editar o SVG à mão. Os ícones oficiais da CBD (Branding Toolkit) **não** foram usados (pacote
+  só em inglês e uso restrito à divulgação do Marco, sem modificar); trocar = substituir os arquivos, o código fica igual.
+- **ODS e meta KM em destaque** (30/11/2026, `js/ods-km-destaque.js` + `css/ods-km-destaque.css`, prefixo `ok-`, janela `.ok-ov` no seletor de escopo
+  de `diagnostico-mesa.css`): `OdsKm.destacar({tipo:'o'|'k', n, cor, rotulo, titulo, texto, numeros, lista:[{cod,tx,fn}], mais, acoes, origem, de})`
+  — o ladrilho cresce do ponto clicado (`de`, senão `origem`) até o centro e vira um **cubo 3D em CSS puro** (ícone nas 4 faces, sem espelhar)
+  que gira devagar (18 s por volta; mouse em cima ou clique pausa), com a janela flutuante ao lado (no celular, embaixo). Esc, clicar fora ou o
+  X fecham, o cubo volta ao lugar e o foco ao ladrilho; Tab preso. "Reduzir movimento" no aparelho = cubo parado, sem zoom nem giro.
+  `OdsKm.chip(tipo, n, cor, titulo, botao)` = ladrilho de 22 px para listas. Usado na Matriz (cartões das abas ODS e Kunming-Montreal e
+  `matriz.html?ods=N|km=N`; a lista da janela abre o indicador) e na guia Ligações ODS e KM da Visão Geral. A antiga janela `#modal-ref` saiu.
+  Texto do ODS = `ods_refs.descricao/_en/_es` (objetivo da Agenda 2030, migração `20261012_ods_c_objetivo`; 18 em EN/ES = tradução não oficial),
+  por `odsDescricao(o)`. Meta KM usa `metas_km_refs.resumo` (resumo do sistema, não o texto oficial).
 - Nomes dos resultados vêm da tabela `resultados` (`codigo = 'R' || matriz_itens.resultado`, `nome_pt/en/es`), não de texto fixo.
 - Abas ODS e Kunming-Montreal destacam o que **tem indicador** no cadastro (contado de `matriz_itens.ods/metas_km`), não a
   marcação `no_projeto` das tabelas de referência.
@@ -2067,10 +2078,12 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
   tests/visao-geral/conferir.js` (banco falso; o Chart.js vem do cdnjs).
 - **Guia Ligações ODS e KM** (29/11/2026, aba própria `ligacoes` depois de Resultados; `renderLigacoes`: 4 números — atividades ligadas, indicadores com
   atividade, ODS e metas KM alcançados por alguma atividade — e o cartão `vg-teia`; código `teia*` em `pages/dashboard.html`, CSS `vg-teia-*`,
-  `vg-ods`, `vg-kmc`): atividade → indicador da Matriz (`atividade_matriz`) → ODS e metas Kunming-Montreal (`matriz_itens.ods/metas_km`; nomes e cor de
+  ladrilhos `OdsKm.chip`): atividade → indicador da Matriz (`atividade_matriz`) → ODS e metas Kunming-Montreal (`matriz_itens.ods/metas_km`; nomes e cor de
   `ods_refs`/`metas_km_refs`, carregados em `D.odsRefs`/`D.kmRefs`). Dois modos (botões Teia/Lista, `localStorage vg_teia_modo`; sem escolha, tela < 760 px =
-  Lista): **Teia** = colunas em SVG (atividades | indicadores na cor do resultado | ODS na cor oficial e metas KM em `--vg-km`), clicar num nó apaga o resto e
-  acende o caminho (`teiaCaminho`, Esc ou "Limpar" desfaz); **Lista** = organograma que se abre, por atividade, por ODS ou por meta KM. Ponto vazado = sem
+  Lista): **Teia** = colunas em SVG (atividades | indicadores na cor do resultado | ODS com o ícone oficial e metas KM com o ladrilho, `teiaLadrilho`; linhas das metas em
+  `--vg-km`), clicar num nó apaga o resto e acende o caminho (`teiaCaminho`, Esc ou "Limpar" desfaz); clicar num ODS ou meta (ou no ladrilho da
+  Lista, `data-okd`) também abre o **destaque em cubo** (`teiaDestacar`: o que significa, indicadores e atividades ligados, "Ver o caminho na teia",
+  "Abrir na Matriz"; ao fechar o caminho fica aceso); **Lista** = organograma que se abre, por atividade, por ODS ou por meta KM. Ponto vazado = sem
   ligação; indicador sem atividade em texto âmbar e na frase de leitura. Código do indicador = `produto_codigo·posição` (como na Matriz). Só leitura: ligar
   continua na guia Cobertura (que redesenha a guia) e ODS/KM na Matriz. "Ver como tabela" = uma linha por atividade × indicador (o exportador usa).
 - **Paletas dos gráficos** (seletor "Cores dos gráficos" no topo, `VG_PALETAS`, `localStorage dima_graf_paleta`, `html[data-graf-paleta]`): Institucional (sem

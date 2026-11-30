@@ -92,9 +92,9 @@ const mz = [], prog = []
 const atvMz = []
 ativs.slice(0, -4).forEach((a, k) => { atvMz.push({ atividade_id: a.id, matriz_item_id: mz[k % 10 === 6 ? 7 : k % 10].id }); if (k % 3 === 0) atvMz.push({ atividade_id: a.id, matriz_item_id: mz[(k + 4) % 10 === 6 ? 8 : (k + 4) % 10].id }) })
 const ODS_REF = [['2', 'Fome zero e agricultura sustentável', '#DDA63A'], ['4', 'Educação de qualidade', '#C5192D'], ['5', 'Igualdade de gênero', '#FF3A21'], ['6', 'Água potável e saneamento', '#26BDE2'], ['8', 'Trabalho decente e crescimento econômico', '#A21942'],
-  ['10', 'Redução das desigualdades', '#DD1367'], ['11', 'Cidades e comunidades sustentáveis', '#FD9D24'], ['12', 'Consumo e produção responsáveis', '#BF8B2E'], ['13', 'Ação contra a mudança global do clima', '#3F7E44'], ['15', 'Vida terrestre', '#56C02B']].map(([numero, titulo, cor]) => ({ numero, titulo, cor }))
+  ['10', 'Redução das desigualdades', '#DD1367'], ['11', 'Cidades e comunidades sustentáveis', '#FD9D24'], ['12', 'Consumo e produção responsáveis', '#BF8B2E'], ['13', 'Ação contra a mudança global do clima', '#3F7E44'], ['15', 'Vida terrestre', '#56C02B']].map(([numero, titulo, cor]) => ({ numero, titulo, cor, descricao: 'Objetivo ' + numero + ' da Agenda 2030 (texto de teste).' }))
 const KM_REF = [['1', 'Planejamento espacial participativo'], ['2', 'Restauração de ecossistemas degradados'], ['3', 'Conservação de ecossistemas terrestres e marinhos'], ['7', 'Redução da poluição'], ['8', 'Minimizar impactos das mudanças climáticas'], ['9', 'Gestão da vida silvestre de forma sustentável'],
-  ['10', 'Agricultura, aquicultura, pesca e silvicultura'], ['11', 'Restauração e manutenção dos serviços ecossistêmicos'], ['21', 'Conhecimento, dados e informação'], ['22', 'Participação de povos indígenas e comunidades'], ['23', 'Igualdade de gênero na governança da biodiversidade']].map(([numero, titulo]) => ({ numero, titulo }))
+  ['10', 'Agricultura, aquicultura, pesca e silvicultura'], ['11', 'Restauração e manutenção dos serviços ecossistêmicos'], ['21', 'Conhecimento, dados e informação'], ['22', 'Participação de povos indígenas e comunidades'], ['23', 'Igualdade de gênero na governança da biodiversidade']].map(([numero, titulo]) => ({ numero, titulo, resumo: 'Resumo da meta ' + numero + ' (texto de teste).' }))
 
 const banco = montar({
   atividades: ativs, tdrs, resultados: RES, vw_saldo_atividade: saldos, indicadores: [], execucao_financeira: lanc, contratos,
@@ -151,11 +151,20 @@ const VISTAS = [['computador', { width: 1440, height: 900 }], ['celular', { widt
         if (!await pg.$('#vg-teia .vg-teia-piv')) problemas.push('celular-' + tema + ': a teia não abriu como lista')
         await pg.$eval('#vg-teia details', e => { e.open = true })
         await (await pg.$('.vg-teia-card')).screenshot({ path: path.join(SAIDA, 'teia-celular-' + tema + '.png') })
+        await pg.waitForTimeout(400)   // o print do cartão muda a janela e a lista se redesenha
+        await pg.$eval('#vg-teia details', e => { e.open = true })
+        await pg.click('#vg-teia details[open] button.ok-chip'); await pg.waitForTimeout(900)
+        if (await pg.evaluate(() => { const o = document.querySelector('.ok-ov'); return !o || o.hidden })) problemas.push('celular-' + tema + ': o ladrilho da lista não abriu o destaque')
+        await pg.screenshot({ path: path.join(SAIDA, 'destaque-celular-' + tema + '.png') })
+        const fora = await pg.evaluate(() => { const r = document.querySelector('.ok-pop').getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight })
+        if (fora) problemas.push('celular-' + tema + ': janela do destaque passa da tela')
+        await pg.keyboard.press('Escape'); await pg.waitForTimeout(600)
       }
       if (tema === 'claro' && vista === 'computador') {
         // clique que abre o detalhe (esteira, régua, grade)
         for (const [guia, sel] of [['operacional', '.vg-est'], ['saldo', '#vg-regua circle'], ['financiadores', '.vg-grade button'], ['resultados', '#vg-din-metas circle'], ['execucao', '#vg-fin-forn g']]) {
           await pg.click(`.vg-tab[data-aba="${guia}"]`); await pg.waitForTimeout(500)
+          if (!await pg.$(sel)) { problemas.push(`${guia}: não achou ${sel} para clicar`); continue }
           await pg.$eval(sel, e => e.scrollIntoView({ block: 'center' })); await pg.click(sel, { force: true }); await pg.waitForTimeout(200)
           const ok = await pg.evaluate(() => { const p = document.getElementById('chart-popup'); return p && p.style.display === 'block' ? p.querySelector('.cpop-tit').textContent : '' })
           if (!ok) problemas.push(`clique em ${sel} (${guia}) não abriu o detalhe: ` + await pg.evaluate(s => { const e = document.querySelector(s), b = e.getBoundingClientRect(), t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)
@@ -171,11 +180,22 @@ const VISTAS = [['computador', { width: 1440, height: 900 }], ['celular', { widt
           const t = await pg.evaluate(() => ({ sel: !!document.querySelector('#vg-teia svg.tem-sel'), on: document.querySelectorAll('#vg-teia .l.on').length, leit: (document.getElementById('vg-teia-leit') || {}).textContent }))
           if (!t.sel || !t.on) problemas.push('teia: clique no ODS não acendeu o caminho ' + JSON.stringify(t)); else console.log('teia: ' + t.leit + ' (' + t.on + ' linhas)')
           await pg.$eval('#vg-teia', e => e.closest('.vg-card').scrollIntoView({ block: 'start' }))
+          // ODS em destaque: cubo girando + janela flutuante; Esc fecha e o caminho segue aceso
+          await pg.waitForTimeout(900)
+          const d = await pg.evaluate(() => { const o = document.querySelector('.ok-ov'); return o && !o.hidden ? { tit: o.querySelector('#ok-tit').textContent, gira: !!o.querySelector('.ok-cubo.gira'), faces: o.querySelectorAll('.ok-f img').length } : null })
+          if (!d || !d.tit || !d.gira || d.faces !== 4) problemas.push('teia: clique no ODS não abriu o destaque com o cubo ' + JSON.stringify(d)); else console.log('destaque: ' + d.tit)
+          await pg.screenshot({ path: path.join(SAIDA, 'destaque-ods.png') })
+          await pg.keyboard.press('Escape'); await pg.waitForTimeout(600)
+          if (await pg.evaluate(() => !document.querySelector('.ok-ov').hidden)) problemas.push('teia: Esc não fechou o destaque')
+          if (!await pg.$('#vg-teia svg.tem-sel')) problemas.push('teia: o caminho apagou ao fechar o destaque')
           await (await pg.$('.vg-teia-card')).screenshot({ path: path.join(SAIDA, 'teia-caminho.png') })
+          await pg.click('#vg-teia [data-tv^="k:"]', { force: true }); await pg.waitForTimeout(900)
+          await pg.screenshot({ path: path.join(SAIDA, 'destaque-km.png') })
+          await pg.keyboard.press('Escape'); await pg.waitForTimeout(600)
           await pg.keyboard.press('Escape')
           await pg.click('[data-teia-modo="lista"]'); await pg.waitForTimeout(200)
           await pg.click('[data-teia-piv="o"]'); await pg.waitForTimeout(200)
-          if (!await pg.$('#vg-teia .vg-ods')) problemas.push('teia: lista por ODS sem os selos')
+          if (!await pg.$('#vg-teia .ok-chip')) problemas.push('teia: lista por ODS sem os ladrilhos')
           await pg.$eval('#vg-teia details', e => { e.open = true })
           await (await pg.$('.vg-teia-card')).screenshot({ path: path.join(SAIDA, 'teia-lista-ods.png') })
           await pg.click('[data-teia-modo="teia"]'); await pg.waitForTimeout(200)

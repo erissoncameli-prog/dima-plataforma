@@ -987,6 +987,7 @@ Object.assign(AJUDA, {
       ]},
       { titulo: 'Referências', itens: [
         'As abas ODS e Kunming-Montreal destacam o que tem indicador no cadastro do projeto.',
+        'Clique num ODS ou numa meta Kunming-Montreal para vê-lo em destaque: o ícone gira devagar e a janela ao lado explica o que ele significa e lista os indicadores do projeto ligados a ele.',
       ]},
     ]
   }},

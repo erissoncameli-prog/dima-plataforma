@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-labelledby="t">
+<title id="t">Meta 21 do Marco Global da Biodiversidade Kunming-Montreal: Conhecimento e informação</title>
+<rect width="200" height="200" fill="#2B5C8A"/>
+<g fill="#FFFFFF" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" font-weight="700">
+<text x="10" y="72" font-size="64" letter-spacing="-3">21</text>
+<text font-size="18"><tspan x="86" y="34.0">CONHECI-</tspan><tspan x="86" y="53.8">MENTO E</tspan><tspan x="86" y="73.6">INFOR-</tspan><tspan x="86" y="93.4">MAÇÃO</tspan></text>
+<text x="12" y="182" font-size="13" letter-spacing="1.5" opacity=".9">META KM</text>
+</g>
+<g transform="translate(108 96) scale(3.4)" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/></g>
+<rect y="193" width="200" height="7" fill="#FFFFFF" opacity=".35"/>
+</svg>

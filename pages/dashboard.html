@@ -16,6 +16,7 @@
 <!-- design system da mesa (tokens + tema, escopo body.dgm) + componentes e cores dos gráficos da Visão Geral -->
 <link href="../css/diagnostico-mesa.css" rel="stylesheet">
 <link href="../css/visao-geral.css" rel="stylesheet">
+<link href="../css/ods-km-destaque.css" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
@@ -35,6 +36,7 @@
 <script src="../js/folha-a4.js"></script>
 <script src="../js/relatorio-saldo-atividade.js"></script>
 <script src="../js/visao-geral-exportar.js"></script>
+<script src="../js/ods-km-destaque.js"></script>
 <script>
 (function(){
 
@@ -440,8 +442,8 @@ async function loadData(){
     // início e fim do projeto (Dados do sistema): ritmo planejado de execução
     db.from('configuracoes_sistema').select('projeto_data_acordo,projeto_data_fim').eq('projeto_id','default').maybeSingle(),
     // nomes e cores dos ODS e das metas Kunming-Montreal (teia de ligações da guia Resultados)
-    db.from('ods_refs').select('numero,titulo,cor'),
-    db.from('metas_km_refs').select('numero,titulo'),
+    db.from('ods_refs').select('numero,titulo,cor,descricao,descricao_en,descricao_es'),
+    db.from('metas_km_refs').select('numero,titulo,resumo'),
   ]);
   D.atv=r[0].data||[]; D.tdrs=r[1].data||[]; D.res=r[2].data||[];
   D.sal=r[3].data||[]; D.ind=r[4].data||[]; D.lanc=r[5].data||[];
@@ -1406,8 +1408,33 @@ function teiaDados(){
 function teiaOdsCor(n){ var o=D.odsRefs&&D.odsRefs[n], c=o&&o.cor; return /^#[0-9a-f]{6}$/i.test(c||'')?c:'var(--vg-rx)'; }
 function teiaOdsNome(n){ var o=D.odsRefs&&D.odsRefs[n]; return o&&o.titulo?o.titulo:'ODS '+n; }
 function teiaKmNome(n){ var k=D.kmRefs&&D.kmRefs[n]; return k&&k.titulo?k.titulo:'Meta '+n; }
-function teiaOdsChip(n){ return '<span class="vg-ods" style="background:'+teiaOdsCor(n)+'" title="'+esc('ODS '+n+' · '+teiaOdsNome(n))+'">'+esc(n)+'</span>'; }
-function teiaKmChip(n){ return '<span class="vg-kmc" title="'+esc('Meta Kunming-Montreal '+n+' · '+teiaKmNome(n))+'">KM '+esc(n)+'</span>'; }
+// ladrilho pequeno do ODS (ícone oficial) e da meta KM (assets/km/pt); com `botao`, abre o destaque em cubo
+function teiaOdsChip(n,botao){ return OdsKm.chip('o',n,teiaOdsCor(n),teiaOdsNome(n),botao); }
+function teiaKmChip(n,botao){ return OdsKm.chip('k',n,null,teiaKmNome(n),botao); }
+function teiaOdsDesc(n){ var o=D.odsRefs&&D.odsRefs[n]; if(!o)return ''; var l=appState&&appState.idioma;
+  return (l==='en'&&o.descricao_en)||(l==='es'&&o.descricao_es)||o.descricao||''; }
+// ODS ou meta KM em destaque (js/ods-km-destaque.js): cubo que gira + janela com o que significa e o que liga no projeto
+function teiaDestacar(id,origem,de){
+  var T=TEIA.d||teiaDados(), t=id.charAt(0), v=id.slice(2), s=teiaCaminho(id), k=Object.keys(s);
+  var its=k.filter(function(x){return x.charAt(0)==='i';}).map(function(x){return T.I[x.slice(2)];}).filter(Boolean)
+    .sort(function(a,b){return teiaNum(a._cod,b._cod);});
+  var nA=k.filter(function(x){return x.charAt(0)==='a';}).length, km=D.kmRefs&&D.kmRefs[v];
+  OdsKm.destacar({
+    tipo:t, n:v, cor:t==='o'?teiaOdsCor(v):null,
+    rotulo:t==='o'?'Objetivo de Desenvolvimento Sustentável '+v:'Meta '+v+' · Marco Global Kunming-Montreal',
+    titulo:t==='o'?teiaOdsNome(v):teiaKmNome(v),
+    texto:t==='o'?teiaOdsDesc(v):(km&&km.resumo)||'',
+    numeros:[{v:its.length,r:its.length===1?'indicador do projeto':'indicadores do projeto'},{v:nA,r:nA===1?'atividade ligada':'atividades ligadas'}],
+    lista:its.length?its.slice(0,8).map(function(i){return {cod:i._cod,tx:i.indicador||'',fn:function(){location.href='matriz.html?indicador='+encodeURIComponent(i.id);}};})
+      :[{tx:'Nenhum indicador do projeto está ligado a '+(t==='o'?'este ODS.':'esta meta.')}],
+    mais:its.length>8?'e mais '+(its.length-8)+' indicador(es) — veja na Matriz':'',
+    acoes:[{rotulo:'Ver o caminho na teia',pri:true,fn:function(){
+        TEIA.sel=id; if(teiaModo()!=='teia'){ TEIA.modo='teia'; teiaDesenhar(); } else teiaMarcar();
+        var el=document.getElementById('vg-teia'); if(el) el.scrollIntoView({block:'center',behavior:'smooth'}); }},
+      {rotulo:'Abrir na Matriz',fn:function(){ location.href='matriz.html?'+(t==='o'?'ods=':'km=')+encodeURIComponent(v); }}],
+    origem:origem, de:de
+  });
+}
 function teiaResTok(r){ return r?vgResTok('R'+r):'--vg-rx'; }
 // tudo o que está no caminho do nó escolhido
 function teiaCaminho(id){
@@ -1438,6 +1465,12 @@ function teiaLeitura(){
   var sem=T.its.filter(function(i){return !T.iA[i.id].length;});
   el.innerHTML=aLig+' de '+T.atv.length+' atividades alimentam '+iLig+' dos '+T.its.length+' indicadores da Matriz.'
     +(sem.length?' <span class="al">Sem atividade: '+sem.map(function(i){return esc(i._cod+' '+(i.indicador||''));}).join('; ')+'.</span>':'');
+}
+// ladrilho de 16 px na teia: cor + número por baixo (se a imagem não carregar) e o ícone por cima
+function teiaLadrilho(t,n,cor,x,y){
+  return '<g class="tl"><rect x="'+x+'" y="'+(y-8).toFixed(1)+'" width="16" height="16" rx="2" style="fill:'+cor+'"/>'
+    +'<text x="'+(x+8)+'" y="'+(y+3.5).toFixed(1)+'" text-anchor="middle" style="fill:#fff;font-size:9px;font-weight:700">'+esc(n)+'</text>'
+    +'<image href="'+esc(OdsKm.src(t,n))+'" x="'+x+'" y="'+(y-8).toFixed(1)+'" width="16" height="16" preserveAspectRatio="xMidYMid slice"/></g>';
 }
 // Teia em colunas, desenhada na largura do cartão
 function teiaDesenhar(){
@@ -1482,13 +1515,9 @@ function teiaDesenhar(){
     (i.metas_km||[]).forEach(function(m){ ls+=curva(id,xIo,'k:'+m,xR-4,'var(--vg-km)'); }); });
   // ODS (cor oficial) e metas KM
   T.ods.forEach(function(o){ var y=Y['o:'+o];
-    s+=no('o:'+o,'ODS '+o+' · '+teiaOdsNome(o),xR-2,wR+28,y,'<rect x="'+xR+'" y="'+(y-7).toFixed(1)+'" width="22" height="14" rx="3" style="fill:'+teiaOdsCor(o)+'"/>'
-      +'<text x="'+(xR+11)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" style="fill:#fff;font-size:10.5px;font-weight:700">'+esc(o)+'</text>'
-      +txt(xR+28,y,esc(corta(teiaOdsNome(o),cR)))); });
+    s+=no('o:'+o,'ODS '+o+' · '+teiaOdsNome(o),xR-2,wR+28,y,teiaLadrilho('o',o,teiaOdsCor(o),xR,y)+txt(xR+24,y,esc(corta(teiaOdsNome(o),cR)))); });
   T.km.forEach(function(m){ var y=Y['k:'+m];
-    s+=no('k:'+m,'Meta Kunming-Montreal '+m+' · '+teiaKmNome(m),xR-2,wR+28,y,'<rect x="'+xR+'" y="'+(y-7).toFixed(1)+'" width="22" height="14" rx="3" style="fill:var(--vg-km)"/>'
-      +'<text x="'+(xR+11)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" style="fill:var(--vg-km-tx);font-size:10.5px;font-weight:700">'+esc(m)+'</text>'
-      +txt(xR+28,y,esc(corta(teiaKmNome(m),cR)))); });
+    s+=no('k:'+m,'Meta Kunming-Montreal '+m+' · '+teiaKmNome(m),xR-2,wR+28,y,teiaLadrilho('k',m,OdsKm.kmCor(m),xR,y)+txt(xR+24,y,esc(corta(teiaKmNome(m),cR)))); });
   el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Ligações das atividades com os indicadores da Matriz, os ODS e as metas Kunming-Montreal">'
     +'<g class="ls">'+ls+'</g>'+s+'</svg>';
   teiaMarcar();
@@ -1506,7 +1535,7 @@ function teiaMarcar(){
 function teiaLista(T){
   var h='<div class="vg-seg vg-teia-piv" role="group" aria-label="Começar por">'+[['a','Por atividade'],['o','Por ODS'],['k','Por meta KM']].map(function(p){
     return '<button type="button" data-teia-piv="'+p[0]+'" aria-pressed="'+(TEIA.piv===p[0])+'">'+p[1]+'</button>'; }).join('')+'</div>';
-  function chips(i){ return '<span class="ch">'+(i.ods||[]).map(teiaOdsChip).join('')+(i.metas_km||[]).map(teiaKmChip).join('')+'</span>'; }
+  function chips(i){ return '<span class="ch">'+(i.ods||[]).map(function(o){return teiaOdsChip(o,true);}).join('')+(i.metas_km||[]).map(function(k){return teiaKmChip(k,true);}).join('')+'</span>'; }
   function det(cab,cnt,corpo,aberto){ return '<details class="vg-det"'+(aberto?' open':'')+'><summary>'+cab+'<span class="vg-nota" style="white-space:nowrap">'+cnt+'</span>'+vgIc('chev','vg-chev')+'</summary>'+corpo+'</details>'; }
   function atvCods(iid){ var l=T.iA[iid]; return l.length?l.map(function(a){return '<span class="vg-teia-cod">'+esc(T.A[a].codigo||'')+'</span>';}).join(' · '):'<span class="vg-teia-sem">sem atividade</span>'; }
   if(TEIA.piv==='a'){
@@ -1551,7 +1580,7 @@ function teiaCard(){
   return vgCardSvg('vg-teia','Ligações das atividades','Cada atividade ligada aos indicadores da Matriz, e cada indicador aos ODS e às metas Kunming-Montreal · clique para ver o caminho','',
     {cls:'vg-teia-card',extra:modo,leit:' ',
      leg:vgLeg(res.map(function(r){return [vgResTok('R'+r),'Indicador do R'+r];}).concat([['--vg-km','Meta Kunming-Montreal']])),
-     nota:'O ODS aparece na cor oficial. Ponto vazado = sem ligação. As ligações são feitas na guia Cobertura de indicadores; os ODS e as metas, na Matriz.'});
+     nota:'O ODS aparece com o ícone oficial e a meta KM com o ladrilho do seu grupo; clique num deles para vê-lo em destaque. Ponto vazado = sem ligação. As ligações são feitas na guia Cobertura de indicadores; os ODS e as metas, na Matriz.'});
 }
 // cliques e teclado (uma vez só; o cartão é redesenhado a cada carga)
 document.addEventListener('click',function(e){
@@ -1560,13 +1589,20 @@ document.addEventListener('click',function(e){
   if(b){ TEIA.modo=b.dataset.teiaModo; try{ localStorage.setItem('vg_teia_modo',TEIA.modo); }catch(er){} teiaDesenhar(); return; }
   b=t.closest('[data-teia-piv]'); if(b){ TEIA.piv=b.dataset.teiaPiv; teiaDesenhar(); return; }
   if(t.closest('[data-teia-limpar]')){ TEIA.sel=null; teiaMarcar(); return; }
-  var n=t.closest('[data-tv]'); if(n){ var id=n.getAttribute('data-tv'); TEIA.sel=TEIA.sel===id?null:id; teiaMarcar(); }
+  var c=t.closest('[data-okd]'); if(c){ e.preventDefault(); teiaDestacar(c.getAttribute('data-okd'),c,c); return; }
+  var n=t.closest('[data-tv]'); if(n) teiaClicarNo(n);
 });
+// ODS e meta KM: acende o caminho e abre o destaque; atividade e indicador: só liga/desliga o caminho
+function teiaClicarNo(n){
+  var id=n.getAttribute('data-tv');
+  if(id.charAt(0)==='o'||id.charAt(0)==='k'){ TEIA.sel=id; teiaMarcar(); teiaDestacar(id,n,n.querySelector('.tl')); return; }
+  TEIA.sel=TEIA.sel===id?null:id; teiaMarcar();
+}
 document.addEventListener('keydown',function(e){
   var n=e.target&&e.target.closest&&e.target.closest('.vg-teia-card [data-tv]'); if(!n)return;
   if(e.key==='Escape'&&TEIA.sel){ TEIA.sel=null; teiaMarcar(); return; }
   if(e.key!=='Enter'&&e.key!==' ')return;
-  e.preventDefault(); var id=n.getAttribute('data-tv'); TEIA.sel=TEIA.sel===id?null:id; teiaMarcar();
+  e.preventDefault(); teiaClicarNo(n);
 });
 
 // Guia Ligações ODS e KM: números do topo + teia (atividade → indicador → ODS e metas Kunming-Montreal)

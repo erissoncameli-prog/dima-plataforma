@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-labelledby="t">
+<title id="t">Meta 3 do Marco Global da Biodiversidade Kunming-Montreal: Conservar 30% das terras e águas</title>
+<rect width="200" height="200" fill="#0E6E6B"/>
+<g fill="#FFFFFF" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" font-weight="700">
+<text x="10" y="72" font-size="76" letter-spacing="-3">3</text>
+<text font-size="18"><tspan x="60" y="34.0">CONSERVAR</tspan><tspan x="60" y="53.8">30% DAS</tspan><tspan x="60" y="73.6">TERRAS E</tspan><tspan x="60" y="93.4">ÁGUAS</tspan></text>
+<text x="12" y="182" font-size="13" letter-spacing="1.5" opacity=".9">META KM</text>
+</g>
+<g transform="translate(108 96) scale(3.4)" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="M9 12l2 2 4-4"/></g>
+<rect y="193" width="200" height="7" fill="#FFFFFF" opacity=".35"/>
+</svg>

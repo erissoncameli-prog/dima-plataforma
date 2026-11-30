@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-labelledby="t">
+<title id="t">Meta 9 do Marco Global da Biodiversidade Kunming-Montreal: Benefícios às pessoas</title>
+<rect width="200" height="200" fill="#2F7D32"/>
+<g fill="#FFFFFF" font-family="Arial, Helvetica, 'Liberation Sans', sans-serif" font-weight="700">
+<text x="10" y="72" font-size="76" letter-spacing="-3">9</text>
+<text font-size="18"><tspan x="60" y="34.0">BENEFÍCIOS</tspan><tspan x="60" y="53.8">ÀS PESSOAS</tspan></text>
+<text x="12" y="182" font-size="13" letter-spacing="1.5" opacity=".9">META KM</text>
+</g>
+<g transform="translate(108 96) scale(3.4)" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><circle cx="16.5" cy="9" r="2.4"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M14.5 14c3 0 6 2 6 5"/></g>
+<rect y="193" width="200" height="7" fill="#FFFFFF" opacity=".35"/>
+</svg>

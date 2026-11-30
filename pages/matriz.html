@@ -17,6 +17,7 @@
 <link href="../css/diagnostico-mesa.css" rel="stylesheet">
 <link href="../css/matriz.css" rel="stylesheet">
 <link href="../css/kpi-graficos.css" rel="stylesheet">
+<link href="../css/ods-km-destaque.css" rel="stylesheet">
 </head>
 <body class="dgm">
 <div id="app"><div class="empty-state" role="status"><div class="spinner"></div><div class="empty-state-msg">Carregando Matriz de Resultados…</div></div></div>
@@ -36,18 +37,6 @@
   </div>
 </div>
 
-<div class="modal-overlay mz-ov" id="modal-ref" role="dialog" aria-modal="true" aria-labelledby="mr-titulo">
-  <div class="modal" style="max-width:580px">
-    <div class="modal-header">
-      <div style="flex:1;min-width:0">
-        <div class="modal-sub" id="mr-sub"></div>
-        <div class="modal-title" id="mr-titulo">Referência</div>
-      </div>
-      <button type="button" class="modal-close" onclick="mzFechar('modal-ref')" aria-label="Fechar"><i data-ic="x"></i></button>
-    </div>
-    <div class="modal-body" id="mr-body"></div>
-  </div>
-</div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../js/config.js"></script>
@@ -59,6 +48,7 @@
 <script src="../js/ajuda.js"></script>
 <script src="../js/diag-tema.js"></script>
 <script src="../js/kpi-graficos.js"></script>
+<script src="../js/ods-km-destaque.js"></script>
 <script>
 // ── Dados globais ─────────────────────────────────────────────
 let matrizItens = [], progresso = [], odsRefs = [], kmRefs = [], resultadosRef = [], pendPorItem = {};
@@ -152,6 +142,10 @@ const fmtN = v => num(v).toLocaleString('pt-BR');
   // vindo da Auditoria: ?indicador=<id> abre o indicador
   const qInd = new URLSearchParams(location.search).get('indicador');
   if (qInd && /^[0-9a-f-]{36}$/i.test(qInd) && matrizItens.some(x => x.id === qInd)) abrirIndicador(qInd);
+  // vindo da Visão Geral: ?ods=<n> ou ?km=<n> abre a aba e o destaque
+  const qs = new URLSearchParams(location.search), qOds = qs.get('ods'), qKm = qs.get('km');
+  if (qOds && /^\d{1,2}$/.test(qOds)) { mudarAba('ods'); abrirRefODS(qOds); }
+  else if (qKm && /^\d{1,2}$/.test(qKm)) { mudarAba('km'); abrirRefKM(qKm); }
 })();
 
 // Tema claro/escuro: mesmo 'diag_tema' da mesa do Diagnóstico e das demais guias (componente .dgm-tema)
@@ -415,46 +409,31 @@ function renderODS() {
   document.getElementById('ods-info-txt').innerHTML = `<b>${comInd} ODS</b> têm indicador neste projeto. Os demais aparecem esmaecidos, para referência.`;
   el.innerHTML = odsRefs.map(o => {
     const n = parseInt(o.numero, 10), cnt = matrizItens.filter(i => temOds(i, o.numero)).length;
-    return `<button type="button" class="mz-odsc${cnt ? '' : ' fora'}" style="--c:${odsCor(o.numero)}" onclick="abrirRefODS('${esc(o.numero)}')">
+    return `<button type="button" class="mz-odsc${cnt ? '' : ' fora'}" style="--c:${odsCor(o.numero)}" onclick="abrirRefODS('${esc(o.numero)}', this)">
       <span class="img" data-n="${n}"><img src="${odsImgSrc(n)}" alt="ODS ${n}" onerror="odsImgFalhou(this)"></span>
       <span class="b"><span>${esc(odsTitulo(o))}</span><span class="n">${cnt ? cnt + ' indicador' + (cnt === 1 ? '' : 'es') : 'Sem indicador'}</span></span>
     </button>`;
   }).join('');
 }
 
-function listaRefInd(inds) {
-  if (!inds.length) return '<div class="mz-vazio" style="padding:16px">Nenhum indicador vinculado.</div>';
-  return `<div class="eyebrow" style="font-size:11px;font-weight:600;color:var(--txt-3);text-transform:uppercase;letter-spacing:.06em">${inds.length} indicador${inds.length === 1 ? '' : 'es'} vinculado${inds.length === 1 ? '' : 's'}</div>`
-    + inds.map(i => {
-      const s = sitItem(i), { real } = calcPct(i);
-      return `<button type="button" class="mz-ref-ind" onclick="mzFechar('modal-ref');abrirIndicador('${i.id}')">
-        <span class="l"><span class="mz-cod">${esc(i._cod)}</span><span class="tx">${esc(i.indicador || '')}</span><span class="mono" style="color:var(${SIT[s].cor})">${real == null ? '—' : real + '%'}</span></span>
-        ${num(i.meta_numerica) ? barra(i) : ''}
-      </button>`;
-    }).join('');
+// ODS e meta KM em destaque (js/ods-km-destaque.js): cubo que gira + janela com os indicadores do projeto
+function refDestacar(tipo, n, cor, rotulo, titulo, texto, inds, origem) {
+  const ordem = [...inds].sort((a, b) => String(a._cod).localeCompare(String(b._cod), 'pt-BR', { numeric: true }));
+  OdsKm.destacar({
+    tipo, n, cor, rotulo, titulo, texto,
+    numeros: [{ v: inds.length, r: inds.length === 1 ? 'indicador do projeto' : 'indicadores do projeto' },
+      { v: inds.length ? mediaConf(inds) + '%' : '—', r: 'confirmado, em média' }],
+    lista: ordem.length ? ordem.map(i => ({ cod: i._cod, tx: i.indicador || '', fn: () => abrirIndicador(i.id) }))
+      : [{ tx: 'Nenhum indicador deste projeto está ligado a ele.' }],
+    origem, de: origem && origem.querySelector('.img, .n')
+  });
 }
 
-// aviso "tem/sem indicador" das janelas de ODS e de meta Kunming-Montreal
-const pillRef = inds => inds.length
-  ? `<span class="mz-pill mz-p-ok">${mzIc('check','p')}Tem indicador neste projeto</span>`
-  : `<span class="mz-pill mz-p-ne">Sem indicador neste projeto</span>`;
-
-function abrirRefODS(numero) {
+function abrirRefODS(numero, origem) {
   const o = odsRef(numero); if (!o) return;
   const n = parseInt(o.numero, 10);
-  const inds = matrizItens.filter(i => temOds(i, o.numero));
-  document.getElementById('mr-sub').textContent = 'ODS ' + n;
-  document.getElementById('mr-titulo').textContent = odsTitulo(o);
-  const desc = odsDescricao(o);
-  document.getElementById('mr-body').innerHTML = `
-    <div class="mz-ref-topo" style="--c:${odsCor(o.numero)}">
-      <span class="img" data-n="${n}"><img src="${odsImgSrc(n)}" alt="ODS ${n}" onerror="odsImgFalhou(this)"></span>
-      <div class="mz-ref-obj">
-        ${desc ? `<div class="mz-ref-rot">Objetivo ${n} · Agenda 2030</div><div class="mz-ref-txt">${esc(desc)}</div>` : ''}
-        <div>${pillRef(inds)}</div>
-      </div>
-    </div>` + listaRefInd(inds);
-  mzAbrir('modal-ref');
+  refDestacar('o', n, odsCor(o.numero), 'Objetivo ' + n + ' · Agenda 2030', odsTitulo(o), odsDescricao(o),
+    matrizItens.filter(i => temOds(i, o.numero)), origem);
 }
 
 // ── KM ────────────────────────────────────────────────────────
@@ -466,8 +445,8 @@ function renderKM() {
   document.getElementById('km-info-txt').innerHTML = `<b>${comInd.length} metas de Kunming-Montreal</b> têm indicador neste projeto (${comInd.map(k => esc(k.numero)).join(', ')}). As demais aparecem esmaecidas.`;
   el.innerHTML = kmRefs.map(k => {
     const inds = matrizItens.filter(i => temKm(i, k.numero));
-    return `<button type="button" class="mz-kmi${inds.length ? '' : ' fora'}" onclick="abrirRefKM('${esc(k.numero)}')">
-      <span class="n">${esc(k.numero)}</span>
+    return `<button type="button" class="mz-kmi${inds.length ? '' : ' fora'}" onclick="abrirRefKM('${esc(k.numero)}', this)">
+      <span class="n" style="--c:${OdsKm.kmCor(k.numero)}"><b>${esc(k.numero)}</b><img src="${kmImgSrc(k.numero)}" alt="Meta ${esc(k.numero)}" loading="lazy" onerror="this.remove()"></span>
       <span style="min-width:0"><span class="t">${esc(k.titulo || '')}</span>
         ${k.resumo ? `<span class="r" style="display:block">${esc(k.resumo.length > 140 ? k.resumo.substring(0, 138) + '…' : k.resumo)}</span>` : ''}
         ${inds.length ? `<span class="c">${inds.slice(0, 6).map(i => `<span class="mz-cod">${esc(i._cod)}</span>`).join('')}${inds.length > 6 ? `<span class="mz-muted" style="font-size:11px">+${inds.length - 6}</span>` : ''}</span>` : ''}
@@ -477,21 +456,10 @@ function renderKM() {
   }).join('');
 }
 
-function abrirRefKM(numero) {
+function abrirRefKM(numero, origem) {
   const k = kmRefs.find(x => String(x.numero) === String(numero)); if (!k) return;
-  const inds = matrizItens.filter(i => temKm(i, numero));
-  document.getElementById('mr-sub').textContent = 'Meta ' + k.numero + ' · Kunming-Montreal';
-  document.getElementById('mr-titulo').textContent = k.titulo || '';
-  document.getElementById('mr-body').innerHTML = `
-    <div class="mz-ref-topo">
-      <span class="mz-ref-km" aria-hidden="true"><small>Meta</small>${esc(k.numero)}</span>
-      <div class="mz-ref-obj">
-        <div class="mz-ref-rot">Meta ${esc(k.numero)} · Marco Global Kunming-Montreal</div>
-        ${k.resumo ? `<div class="mz-ref-txt">${esc(k.resumo)}</div>` : ''}
-        <div>${pillRef(inds)}</div>
-      </div>
-    </div>` + listaRefInd(inds);
-  mzAbrir('modal-ref');
+  refDestacar('k', parseInt(k.numero, 10), null, 'Meta ' + k.numero + ' · Marco Global Kunming-Montreal', k.titulo || '', k.resumo || '',
+    matrizItens.filter(i => temKm(i, numero)), origem);
 }
 
 // ── JANELA DO INDICADOR ───────────────────────────────────────
@@ -695,7 +663,7 @@ document.addEventListener('keydown', e => {
     else if (!e.shiftKey && document.activeElement === ult) { e.preventDefault(); pri.focus(); }
   }
 });
-['modal-ind', 'modal-ref'].forEach(id => document.getElementById(id).addEventListener('click', e => { if (e.target.id === id) mzFechar(id); }));
+['modal-ind'].forEach(id => document.getElementById(id).addEventListener('click', e => { if (e.target.id === id) mzFechar(id); }));
 </script>
 </body>
 </html>

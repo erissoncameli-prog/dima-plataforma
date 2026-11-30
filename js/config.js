@@ -384,6 +384,11 @@ function odsImgSrc(n, base = '../') {
   const num = parseInt(n, 10);
   return `${base}assets/sdg/${appState.idioma === 'pt' ? 'pt/' : ''}sdg-${num}.jpg`;
 }
+// Ladrilho da meta Kunming-Montreal (desenho próprio no formato dos ODS, scripts/gerar-icones-km.js).
+// Só existe em português por enquanto: os três idiomas usam a mesma pasta.
+function kmImgSrc(n, base = '../') {
+  return `${base}assets/km/pt/km-${parseInt(n, 10)}.svg`;
+}
 
 // ── Toast notifications ───────────────────────────────────────
 function toast(msg, tipo = 'info') {
