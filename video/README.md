@@ -23,6 +23,21 @@ Telas novas: dados fictícios em `captura/v2.js` (carregado depois de `extras.js
 vez (corta em ponto, dois-pontos ou vírgula, até 14 palavras). Desenho procedural que depende só do tempo (texto digitado, luz nos
 fios) vai em `PROC` (`cenas.js`), nunca em `onUpdate`.
 
+## Voz (v2: ElevenLabs)
+
+Narração com vozes brasileiras da biblioteca da ElevenLabs, modelo `eleven_multilingual_v2`: **Elvis** (locutor: pergunta,
+gancho, segurança e fecho) e **Carla** (locutora: o resto). As vozes precisam estar adicionadas à conta (botão ⊕ na biblioteca);
+os `voice_id` ficam em `VOZ_ELEVEN` de `audio/locucao.py`. A conta precisa de plano pago para uso comercial (Starter ou acima).
+
+- **Chave:** nunca no código nem no git. Na nuvem, fica nos segredos do ambiente para `api.elevenlabs.io` (o proxy põe o
+  cabeçalho `xi-api-key`); no computador, em `ELEVENLABS_API_KEY` (o `.env` da raiz, criado pelo `elevenlabs onboard`, está no
+  `.gitignore`).
+- **Texto longo vai frase a frase** (blocos de até 180 caracteres, com `previous_text`/`next_text` para manter a entonação):
+  numa chamada só, a fala de Produtos pulou um trecho. O Whisper confere cada cena como antes.
+- **Cache:** cada bloco fica em `build/voz-eleven/<hash>.mp3` (+ `.txt`); rodar de novo só gasta crédito no que mudou.
+  O vídeo completo + o corte de 30 s gastam ~2.300 caracteres por gravação nova.
+- Velocidade pela própria ElevenLabs (`VELOC_ELEVEN`: Elvis 1,06, Carla 1,1), nunca acelerando o áudio depois.
+
 ## Como regenerar
 
 ```bash
@@ -32,7 +47,8 @@ npm install                              # chart.js, leaflet, turf, gsap, maplib
 ./baixar_modelos.sh /caminho/modelos     # Kokoro-82M (ONNX) + vozes pf_dora/pm_alex (Hugging Face)
 
 node captura/capturar.js                  # 1. telas reais com o banco em memória → build/telas/*.png
-HF_HUB_DISABLE_XET=1 .venv/bin/python audio/locucao.py /caminho/modelos   # 2. locução + tempo de cada palavra (Whisper)
+HF_HUB_DISABLE_XET=1 .venv/bin/python audio/locucao.py elevenlabs          # 2. locução (ElevenLabs) + tempo de cada palavra (Whisper)
+#    (v1: audio/locucao.py /caminho/modelos usa o Kokoro-82M offline)
 .venv/bin/python audio/trilha.py          # 3. linha do tempo, trilha, efeitos e mixagem → build/mix.wav
 node render.js previa 14 40 99            # (opcional) quadros soltos para conferir
 node render.js video                      # 4. quadros + MP4 → saida/plataforma-gestao-projetos.mp4
@@ -46,7 +62,7 @@ Narração própria, mais curta (`roteiro-30s.json`): pergunta → produtos → 
 frase e as logos juntos (na v1: gancho → Visão Geral → Remanejamento → Mapa → Auditoria IA → fecho). Usa as mesmas telas e o mesmo código das cenas; só a montagem muda.
 
 ```bash
-HF_HUB_DISABLE_XET=1 .venv/bin/python audio/locucao.py /caminho/modelos roteiro-30s.json build/corte30
+HF_HUB_DISABLE_XET=1 .venv/bin/python audio/locucao.py elevenlabs roteiro-30s.json build/corte30
 .venv/bin/python audio/trilha.py build/corte30 2.3 compacto     # 2,3 s de fecho após a voz; abertura, pausas, música e efeitos menores
 node render.js video vertical corte30                         # → saida/plataforma-gestao-projetos-30s-vertical.mp4
 .venv/bin/python audio/legendas.py build/corte30 -30s          # → saida/legendas-30s.srt
