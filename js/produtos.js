@@ -810,12 +810,11 @@ async function abrirModal(prodId){
       +'<div style="font-size:11px;font-weight:700;color:var(--cinza-700);text-transform:uppercase;letter-spacing:.05em">'+prIc('alvo','p')+' Contribuição à Matriz de Resultados</div>'
       +'<span style="font-size:10px;color:var(--cinza-400);font-style:italic">opcional — sujeito a confirmação técnica</span>'
       +'</div>'
-      +'<div id="matriz-contribs-lista" style="margin-bottom:8px"></div>'
-      +'<button class="btn btn-sm btn-secondary" onclick="adicionarLinhaMatriz()">+ Vincular indicador</button>'
+      +'<div id="matriz-contribs"></div>'
       +'</div>'
       +'</div>';
 
-    // Carregar opções de matriz em background
+    // Contribuição à Matriz: indicadores da atividade do contrato (js/produtos-matriz.js)
     carregarMatrizItens();
 
     document.getElementById('mp-footer').innerHTML=
@@ -1103,6 +1102,8 @@ async function abrirModal(prodId){
 
   html+=await renderHistoricoEmails(prodId,p.contrato_id,p.situacao);
   document.getElementById('mp-body').innerHTML=html;
+  // Contribuição à Matriz no registro: indicadores da atividade do contrato (js/produtos-matriz.js)
+  if(window.MatrizEnt&&document.getElementById('matriz-contribs'))MatrizEnt.montar(document.getElementById('matriz-contribs'),p.contrato_id,{listaId:'matriz-contribs-lista',ctx:ctxMatriz});
   if(entregaAtual&&document.getElementById('nt-conf'))ntCarregarEstado();
   var blocoConf=document.getElementById('pr-conf-bloco');
   if(blocoConf&&window.ConfProd)ConfProd.blocoProduto(blocoConf,blocoConf.dataset.entrega);
@@ -1267,6 +1268,7 @@ function renderListaDocs(){
   }).join('');
   renderAvisoGeo();
   if(window.Aderencia)Aderencia.renderResumo(docsEntrega,fotosNovas.length);
+  if(window.MatrizEnt)MatrizEnt.atualizar();
 }
 
 function renderAvisoGeo(){
@@ -1616,7 +1618,19 @@ async function carregarMatrizItens(){
   matrizItensCache=r.data||[];
 }
 
+// lista de presença entre os arquivos (nome do arquivo ou texto lido na triagem); null = leitura ainda em andamento
+function ctxMatriz(){
+  var reais=docsEntrega.filter(function(d){return !d.isGeo;});
+  if(!reais.length)return {temLista:false};
+  var norm=function(t){return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();};
+  var achou=reais.some(function(d){return /lista|presenca|frequencia/.test(norm(d.nome))||(d.tri&&/lista de (presenca|frequencia)/.test(norm(d.tri.texto)));});
+  if(achou)return {temLista:true};
+  return {temLista:reais.some(function(d){return !d.tri||d.tri.estado!=='pronto';})?null:false};
+}
+
 function adicionarLinhaMatriz(){
+  var c=document.getElementById('matriz-contribs');
+  if(window.MatrizEnt&&c){MatrizEnt.adicionar(c);return;}
   if(!matrizItensCache||!matrizItensCache.length){
     toast('Indicadores da matriz ainda carregando, aguarde...','info');
     carregarMatrizItens();return;
@@ -1642,6 +1656,8 @@ function adicionarLinhaMatriz(){
 }
 
 function coletarContribsMatriz(){
+  var c=document.getElementById('matriz-contribs');
+  if(window.MatrizEnt&&c&&c.__mz)return MatrizEnt.coletar(c).itens;
   var lista=document.getElementById('matriz-contribs-lista');
   if(!lista)return[];
   var contribs=[];
@@ -1667,13 +1683,20 @@ async function registrarEntrega(numEntrega,pctRest,valorRest){
   var obs=document.getElementById('f-obs-ent')&&document.getElementById('f-obs-ent').value&&document.getElementById('f-obs-ent').value.trim()||'';
   if(!dtEnt){toast('Informe a data de entrega.','error');return;}
   if(!docsEntrega.length){toast('Adicione pelo menos um documento.','error');return;}
+  // Contribuição à Matriz: indicador sem valor ou fora da atividade sem justificativa param aqui
+  var mzCont=document.getElementById('matriz-contribs');
+  if(window.MatrizEnt&&mzCont&&mzCont.__mz){
+    var mzc=MatrizEnt.coletar(mzCont);
+    if(mzc.erro){toast(mzc.erro,'error',8000);mzCont.scrollIntoView({behavior:'smooth',block:'center'});return;}
+  }
   // Contribuição obrigatória quando há planilha de geolocalização
   var temGeo=docsEntrega.some(function(d){return d.isGeo;});
   if(temGeo&&!coletarContribsMatriz().length){
     toast('Esta entrega contém geolocalização — vincule ao menos um indicador da Matriz de Resultados.','error');
     var aviso=document.getElementById('aviso-geo');
     if(aviso){aviso.style.animation='none';aviso.offsetHeight;aviso.style.animation='pulse-warn .4s 2';}
-    document.getElementById('matriz-contribs-lista').scrollIntoView({behavior:'smooth',block:'center'});
+    var mzAlvo=document.getElementById('matriz-contribs-lista')||document.getElementById('matriz-contribs');
+    if(mzAlvo)mzAlvo.scrollIntoView({behavior:'smooth',block:'center'});
     return;
   }
 
@@ -1754,12 +1777,12 @@ async function registrarEntrega(numEntrega,pctRest,valorRest){
   var contribs=coletarContribsMatriz();
   if(contribs.length){
     var contribRows=contribs.map(function(c){
-      return {produto_id:entrega.id,matriz_item_id:c.matriz_item_id,valor:c.valor,unidade:c.unidade,observacao:c.observacao,status:'pendente',criado_por:appState.usuario.id};
+      return {produto_id:entrega.id,matriz_item_id:c.matriz_item_id,valor:c.valor,unidade:c.unidade,observacao:c.observacao,status:'pendente',criado_por:appState.usuario.id,justificativa_fora:c.justificativa_fora||null};
     });
     var cR=await db.from('produto_matriz_contribuicao').insert(contribRows);
     if(cR.error){
       await db.from('contratos_produtos_entregas').delete().eq('id',entrega.id);
-      toast('Erro ao registrar contribuições da Matriz de Resultados: '+cR.error.message+'. Nenhuma entrega foi registrada — tente novamente.','error',9000);
+      toast('Erro ao registrar contribuições da Matriz de Resultados: '+String(cR.error.message||'').replace(/^[A-Z_]+:\s*/,'')+' Nenhuma entrega foi registrada — tente novamente.','error',9000);
       return;
     }
     toast(contribs.length+' contribuição(ões) à Matriz de Resultados registrada(s) — aguarda confirmação técnica.','info');
@@ -1794,7 +1817,8 @@ async function registrarEntrega(numEntrega,pctRest,valorRest){
     // Prioridade: 1º indicador vinculado → produto_titulo do item da matriz
     // Fallback: produto_titulo do produto atual
     var tipoAtividade=null;
-    if(contribs.length&&matrizItensCache){
+    if(contribs.length&&contribs[0].produto_titulo) tipoAtividade=contribs[0].produto_titulo;
+    if(!tipoAtividade&&contribs.length&&matrizItensCache){
       var itemSel=matrizItensCache.find(function(x){return x.id===contribs[0].matriz_item_id;});
       if(itemSel) tipoAtividade=itemSel.produto_titulo||null;
     }
@@ -2371,7 +2395,7 @@ function fecharModalMatrizEdit(){
 async function renderModalMatrizEdit(){
   if(!_meProdutoId||!_meEntregaId)return;
   var [prodR,contribsR]=await Promise.all([
-    db.from('contratos_produtos').select('numero_produto,descricao,situacao').eq('id',_meProdutoId).single(),
+    db.from('contratos_produtos').select('numero_produto,descricao,situacao,contrato_id').eq('id',_meProdutoId).single(),
     db.from('produto_matriz_contribuicao').select('*,matriz_itens(resultado,produto_codigo,produto_titulo,indicador,unidade)').eq('produto_id',_meEntregaId).neq('status','cancelado').order('criado_em')
   ]);
   var p=prodR.data||{};
@@ -2392,6 +2416,7 @@ async function renderModalMatrizEdit(){
         +'<div style="flex:1;min-width:0">'
         +'<div style="font-size:10px;font-family:var(--font-mono);font-weight:700;color:var(--ia)">R'+mi.resultado+' · '+esc(mi.produto_codigo||'')+'</div>'
         +'<div style="font-size:12px;font-weight:600;color:var(--cinza-900);line-height:1.3">'+esc(mi.indicador||'')+'</div>'
+        +(c.fora_atividade?'<p class="pr-mz-fora">'+prIc('alerta','p')+' Fora da atividade do contrato'+(c.justificativa_fora?': '+esc(c.justificativa_fora):' (sem justificativa — vínculo anterior à regra)')+'</p>':'')
         +'</div>'
         +'<input class="form-control" type="number" step="0.01" min="0" value="'+parseFloat(c.valor||0)+'" style="width:100px;height:30px;font-size:12px" id="me-val-'+c.id+'">'
         +'<button class="btn btn-sm btn-secondary" style="height:30px" onclick="salvarValorContribMatriz(\''+c.id+'\')">Salvar</button>'
@@ -2403,18 +2428,12 @@ async function renderModalMatrizEdit(){
 
   html+='<div style="border-top:1px solid var(--borda);padding-top:12px">'
     +'<div style="font-size:11px;font-weight:700;color:var(--cinza-700);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">+ Vincular novo indicador</div>'
-    +'<div style="display:flex;gap:6px;align-items:center">'
-    +'<select class="form-control" id="me-novo-ind" style="flex:2;height:32px;font-size:11px">'
-    +'<option value="">Selecione o indicador...</option>'
-    +(matrizItensCache||[]).map(function(i){
-      return '<option value="'+i.id+'">[R'+i.resultado+'/'+i.produto_codigo+'] '+esc((i.indicador||'').substring(0,60))+(i.indicador&&i.indicador.length>60?'…':'')+(i.unidade?' ('+i.unidade+')':'')+'</option>';
-    }).join('')
-    +'</select>'
-    +'<input class="form-control" type="number" step="0.01" min="0" id="me-novo-val" placeholder="Valor" style="width:100px;height:32px;font-size:12px">'
-    +'<button class="btn btn-sm btn-primary" style="height:32px" onclick="adicionarContribMatrizExistente()">Adicionar</button>'
-    +'</div></div>';
+    +'<div id="me-novo"></div>'
+    +'<button class="btn btn-sm btn-primary" style="margin-top:8px" onclick="adicionarContribMatrizExistente()">Adicionar</button>'
+    +'</div>';
 
   document.getElementById('me-body').innerHTML=html;
+  if(window.MatrizEnt)await MatrizEnt.montar(document.getElementById('me-novo'),p.contrato_id,{linhas:1,semAdicionar:true,semObs:true});
 }
 
 async function salvarValorContribMatriz(contribId){
@@ -2437,24 +2456,24 @@ async function removerContribMatriz(contribId){
 }
 
 async function adicionarContribMatrizExistente(){
-  var sel=document.getElementById('me-novo-ind');
-  var valEl=document.getElementById('me-novo-val');
-  if(!sel||!sel.value){toast('Selecione um indicador.','error');return;}
-  var valor=parseFloat(valEl&&valEl.value);
-  if(isNaN(valor)||valor<=0){toast('Informe um valor válido.','error');return;}
-  var ind=(matrizItensCache||[]).find(function(x){return x.id===sel.value;});
+  var mz=MatrizEnt.coletar(document.getElementById('me-novo'));
+  if(mz.erro){toast(mz.erro,'error',8000);return;}
+  var it=mz.itens[0];
+  if(!it){toast('Selecione um indicador e informe o valor.','error');return;}
   var r=await db.from('produto_matriz_contribuicao').insert({
     produto_id:_meEntregaId,
-    matriz_item_id:sel.value,
-    valor:valor,
-    unidade:ind&&ind.unidade||null,
+    matriz_item_id:it.matriz_item_id,
+    valor:it.valor,
+    unidade:it.unidade||null,
+    justificativa_fora:it.justificativa_fora,
     status:'confirmado',
     confirmado_por:appState.usuario.id,
     confirmado_em:new Date().toISOString(),
     criado_por:appState.usuario.id,
     observacao:'Vínculo adicionado retroativamente por '+(appState.usuario&&appState.usuario.nome_completo||'super_admin')
   });
-  if(r.error){toast('Erro ao adicionar: '+r.error.message,'error');return;}
+  if(r.error){toast('Erro ao adicionar: '+String(r.error.message||'').replace(/^[A-Z_]+:\s*/,''),'error',8000);return;}
+  MatrizEnt.limpar();
   toast('Indicador vinculado.','success');
   await renderModalMatrizEdit();
 }

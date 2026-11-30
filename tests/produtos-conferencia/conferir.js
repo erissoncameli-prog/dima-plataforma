@@ -31,7 +31,23 @@ const produtos = [
     pct_aprovado: 0, dt_vencimento: dia(15), contratos: CT, contratos_produtos_entregas: [{ id: 'ent-2', situacao: 'em_analise', numero_entrega: 1, documentos: [] }] },
   { id: 'p-3', contrato_id: CT.id, numero_produto: 2, descricao: 'Diagnóstico das cadeias produtivas', situacao: 'pago', valor_brl: 25000, valor_aprovado: 25000,
     contratos: CT, contratos_produtos_entregas: [{ id: 'ent-3', situacao: 'aprovada', numero_entrega: 1, documentos: [] }] },
+  { id: 'p-4', contrato_id: CT.id, numero_produto: 5, descricao: 'Relatório da segunda oficina', situacao: 'pendente', valor_brl: 20000,
+    pct_aprovado: 0, dt_vencimento: dia(20), contratos: CT, contratos_produtos_entregas: [] },
 ]
+// lista da atividade do contrato (fn_matriz_indicadores_contrato): mi-1 e mi-2 são da atividade, mi-3 não
+const MZ = { atividade: { id: ATV.id, codigo: ATV.codigo, nome: ATV.nome_pt }, indicadores: [
+  { id: 'mi-1', resultado: 1, produto_codigo: '1.1', posicao: 5, codigo: '1.1·5', indicador: 'Capacitação em turismo comunitário (proporção de mulheres)', unidade: 'pessoas',
+    meta: 100, confirmado: 20, pendente: 15, falta: 65, ods18: true, da_atividade: true, produto_titulo: 'Turismo' },
+  { id: 'mi-2', resultado: 1, produto_codigo: '1.3', posicao: 1, codigo: '1.3·1', indicador: 'Número de participantes nos programas de educação ambiental', unidade: 'pessoas',
+    meta: 200, confirmado: 0, pendente: 0, falta: 200, ods18: false, da_atividade: true },
+  { id: 'mi-3', resultado: 3, produto_codigo: '3.1', posicao: 2, codigo: '3.1·2', indicador: 'Planos de manejo revisados com participação comunitária', unidade: 'plano',
+    meta: 3, confirmado: 1, pendente: 0, falta: 2, ods18: false, da_atividade: false },
+] }
+const PAR_MZ = { atividade: ATV.codigo, contribuicoes: [{ contrib_id: 'c-1', matriz_item_id: 'mi-1', indicador: 'Capacitação em turismo comunitário (proporção de mulheres)', unidade: 'pessoas', valor_declarado: 38,
+  veredito: 'outro_valor', valor_comprovado: 36, trecho: 'Total de participantes: 36', arquivo: 'lista.pdf', pagina: 2, motivo: 'A lista tem 36 nomes.', trecho_conferido: 'exato' }],
+  sugeridos: [{ matriz_item_id: 'mi-2', indicador: 'Número de participantes nos programas de educação ambiental', codigo: '1.3·1', valor: 36, trecho: 'módulo de educação ambiental',
+    arquivo: 'Relatório da oficina.pdf', pagina: 7, motivo: 'A oficina teve um módulo de educação ambiental.', trecho_conferido: 'exato' }] }
+const INDS_TXT1 = 'Capacitação em turismo comunitário (proporção de mulheres)'
 const INDS = [
   { id: 'mi-1', resultado: 1, produto_codigo: '1.1', posicao: 5, indicador: 'Capacitação em turismo comunitário (proporção de mulheres)', unidade: 'pessoas', meta: 100 },
   { id: 'mi-2', resultado: 1, produto_codigo: '1.3', posicao: 1, indicador: 'Número de participantes nos programas de educação ambiental', unidade: 'pessoas', meta: 200 },
@@ -61,11 +77,18 @@ const HIST = Array.from({ length: 6 }, (_, i) => ({ entrega_id: 'h-' + i, produt
 const banco = montar({
   contratos: [CT], contratos_produtos: produtos, contratos_produtos_entregas: [Object.assign({}, ENT, { contratos_produtos: { id: 'p-1', contrato_id: CT.id } })],
   produto_notif_log: [], entrega_documentos: [],
+  produto_matriz_contribuicao: [{ id: 'c-1', produto_id: 'ent-1', matriz_item_id: 'mi-1', valor: 38, status: 'pendente', justificativa_fora: null }],
   __rpc: {
     get_minhas_atividades: [ATV], fn_produto_permissoes: { registrar: true, avaliar: true, fornecedor: false },
     fn_conf_resumo: { em_conferencia: 1, aprovadas: 97, aprovadas_completas: 41, eu_conferente: true, minhas_partes: ['matriz'] },
     fn_conf_fila: { __porArg: true, [JSON.stringify({ p_modo: 'atual' })]: FILA, [JSON.stringify({ p_modo: 'historico' })]: HIST, __padrao: [] },
     fn_conf_detalhe: DET,
+    fn_matriz_indicadores_contrato: MZ,
+    fn_parecer_matriz: { matriz: PAR_MZ, criado_em: ts(-1) },
+    fn_parecer_entrega: { permissoes: { ver_parecer: true, gerar_parecer: true, refazer_parecer: true, avaliar: true }, entrega: { id: 'ent-1', situacao: 'em_conferencia' },
+      ficha_vigente: null, tem_matriz: true, parecer: { id: 'par-1', situacao: 'concluido', calibracao: false, itens: [], objeto: { veredito: 'dentro', motivo: 'É o relatório da oficina.' },
+        resumo: 'Relatório da oficina com lista de presença.', pontos_atencao: [], verificacoes: [], lidos: [], nao_lidos: [], matriz: PAR_MZ, criado_em: ts(-1), custo_usd: 0.12, ficha: null },
+      avaliacoes: [], triagem: null },
     fn_conf_conferentes: [{ id: 'k1', parte: 'matriz', papel: 'titular', usuario_id: 'u-luc', nome: 'Luciana Cristina Rôla de Souza', designado_em: ts(-1) },
       { id: 'k2', parte: 'genero', papel: 'titular', usuario_id: 'u-lar', nome: 'Larisse Cristine Sá Costa Cruz', designado_em: ts(-1) }],
   },
@@ -144,9 +167,28 @@ const larguraOk = async (pg, nome) => {
       await pg.click('#cf-body .pr-cf-dec button:first-child')
       const m1 = await pg.evaluate(() => ({ dis: document.getElementById('cf-btn-ok').disabled, falta: document.getElementById('cf-falta').textContent }))
       if (m1.dis) problemas.push(`${nome}: Matriz com indicador confirmado continua bloqueada: ${m1.falta}`)
+      const opIni = await pg.$$eval('#cf-add-ind option', l => l.map(o => o.value))
+      if (opIni.join(',') !== ',mi-1,mi-2,__outros') problemas.push(`${nome}: lista da conferência não é a da atividade: ${opIni}`)
+      const evid = await pg.$eval('#cf-body .pr-cf-ind', d => d.textContent)
+      if (!/outro número nos arquivos: 36 \(informado 38\)/.test(evid) || !/falta 65/.test(evid)) problemas.push(`${nome}: linha sem a leitura ou sem a meta: ${evid.slice(0, 300)}`)
+      await pg.selectOption('#cf-add-ind', '__outros')
       await pg.selectOption('#cf-add-ind', 'mi-3'); await pg.fill('#cf-add-val', '1'); await pg.click('.pr-cf-add .btn')
       const nInd = await pg.$$eval('#cf-body .pr-cf-ind', l => l.length)
       if (nInd !== 2) problemas.push(`${nome}: incluir indicador — ${nInd} linhas`)
+      const mf = await pg.evaluate(() => ({ dis: document.getElementById('cf-btn-ok').disabled, falta: document.getElementById('cf-falta').textContent,
+        jus: document.querySelectorAll('#cf-body .pr-mz-just textarea').length }))
+      if (!mf.dis || !/fora da atividade/.test(mf.falta) || mf.jus !== 1) problemas.push(`${nome}: fora da atividade sem justificativa não bloqueou: ${JSON.stringify(mf)}`)
+      await pg.fill('#cf-body .pr-mz-just textarea', 'O relatório também revisa o plano de manejo da APA.')
+      if (await pg.$eval('#cf-btn-ok', b => b.disabled)) problemas.push(`${nome}: com justificativa continua bloqueado`)
+      await larguraOk(pg, nome + ' matriz-fora')
+      await pg.$eval('#cf-body .pr-mz-just', e => e.scrollIntoView({ block: 'center' }))
+      await pg.screenshot({ path: path.join(SAIDA, `matriz-fora-${nome}.png`) })
+      await pg.click('#cf-btn-ok'); await pg.waitForTimeout(400)
+      const envM = await pg.evaluate(() => (window.__RPCS.filter(r => r.nome === 'fn_conf_concluir' && r.args.p_parte === 'matriz').pop() || {}).args)
+      const itM = envM && (envM.p_dados.itens || []).find(x => x.matriz_item_id === 'mi-3')
+      if (!itM || itM.justificativa_fora !== 'O relatório também revisa o plano de manejo da APA.') problemas.push(`${nome}: conclusão sem a justificativa: ${JSON.stringify(envM && envM.p_dados)}`)
+      await pg.evaluate(() => { if (document.getElementById('modal-conf').classList.contains('aberto')) prFechar('modal-conf') })
+      await pg.evaluate(() => ConfProd.abrir('ent-1', 'matriz')); await pg.waitForSelector('#modal-conf.aberto #cf-btn-dev')
       await larguraOk(pg, nome + ' matriz')
       await pg.screenshot({ path: path.join(SAIDA, `matriz-${nome}.png`) })
       // devolver: abre a área do motivo
@@ -196,6 +238,37 @@ const larguraOk = async (pg, nome) => {
       if (!env || env.p_dados.ia_uso !== 'aceita' || !env.p_dados.ia_sugestao || env.p_dados.pessoas.mulheres !== 22 || !env.p_dados.raca || env.p_dados.raca.parda !== 20)
         problemas.push(`${nome}: conclusão sem a sugestão da IA: ${JSON.stringify(env && env.p_dados)}`)
       await pg.keyboard.press('Escape'); await pg.waitForTimeout(150)
+
+      // registro da entrega (produto pendente)
+      await pg.evaluate(() => abrirModal('p-4')); await pg.waitForSelector('#matriz-contribs .pr-mz-cab', { timeout: 8000 })
+      await pg.waitForFunction(() => { const c = document.getElementById('matriz-contribs'); return c && c.__mz })
+      const cab = await pg.$eval('#matriz-contribs .pr-mz-cab', e => e.textContent)
+      if (!/Indicadores da atividade 1\.1\.4-01/.test(cab)) problemas.push(`${nome}: cabeçalho da lista: ${cab}`)
+      await pg.click('#matriz-contribs > .btn')
+      const opR = await pg.$$eval('#matriz-contribs .pr-mz-ind option', l => l.map(o => o.value))
+      if (opR.join(',') !== ',mi-1,mi-2,__outros') problemas.push(`${nome}: lista do registro não é a da atividade: ${opR}`)
+      await pg.selectOption('#matriz-contribs .pr-mz-ind', 'mi-1'); await pg.fill('#matriz-contribs .pr-mz-val', '70')
+      const avR = await pg.$eval('#matriz-contribs .pr-mz-linha', d => d.textContent)
+      if (!/falta 65/.test(avR) || !/chega a 105% da meta/.test(avR) || !/lista de presença/.test(avR)) problemas.push(`${nome}: avisos do valor: ${avR}`)
+      await pg.click('#matriz-contribs > .btn')
+      await pg.selectOption('#matriz-contribs .pr-mz-linha:nth-child(2) .pr-mz-ind', '__outros')
+      await pg.selectOption('#matriz-contribs .pr-mz-linha:nth-child(2) .pr-mz-ind', 'mi-3'); await pg.fill('#matriz-contribs .pr-mz-linha:nth-child(2) .pr-mz-val', '1')
+      const c1 = await pg.evaluate(() => MatrizEnt.coletar(document.getElementById('matriz-contribs')))
+      if (!/não está ligado à atividade/.test(c1.erro || '')) problemas.push(`${nome}: fora da atividade sem justificativa passou: ${JSON.stringify(c1)}`)
+      await pg.fill('#matriz-contribs .pr-mz-linha:nth-child(2) .pr-mz-jus', 'O produto também revisa o plano de manejo.')
+      const c2 = await pg.evaluate(() => MatrizEnt.coletar(document.getElementById('matriz-contribs')))
+      if (c2.erro || c2.itens.length !== 2 || c2.itens[1].justificativa_fora !== 'O produto também revisa o plano de manejo.') problemas.push(`${nome}: coleta: ${JSON.stringify(c2)}`)
+      await larguraOk(pg, nome + ' registro')
+      await pg.$eval('#matriz-contribs', e => e.scrollIntoView())
+      await pg.screenshot({ path: path.join(SAIDA, `registro-matriz-${nome}.png`) })
+      // leitura da entrega: bloco da Matriz e pílula
+      await pg.evaluate(async () => { const d = document.createElement('div'); d.id = 'teste-par'; document.getElementById('mp-body').prepend(d); await Aderencia.blocoParecer(d, 'ent-1', 'p-1') })
+      const par = await pg.$eval('#teste-par', e => e.textContent)
+      if (!/Contribuição à Matriz de Resultados/.test(par) || !/Matriz: 1 a conferir/.test(par) || !/outro número nos arquivos: 36/.test(par) || !/sugeriu este indicador/.test(par))
+        problemas.push(`${nome}: leitura da entrega sem o bloco da Matriz: ${par.slice(0, 400)}`)
+      await pg.$eval('#teste-par', e => e.scrollIntoView())
+      await pg.screenshot({ path: path.join(SAIDA, `leitura-matriz-${nome}.png`) })
+      await pg.evaluate(() => fecharModal()); await pg.waitForTimeout(150)
 
       // histórico e quem confere
       await pg.evaluate(() => ConfProd.abrirHistorico()); await pg.waitForSelector('#modal-conf-hist .pr-cfh-item')

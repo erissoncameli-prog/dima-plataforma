@@ -130,9 +130,22 @@ var ConfProd=(function(){
       marc:ultimo?ultimo.marcador:null,alcanca:null,pes:{m:'',h:'',o:'',n:''},comRaca:false,raca:{b:'',p:'',d:'',a:'',i:'',n:''},devolver:false,motivo:'',
       ia:null,iaErro:'',iaCarregando:false,iaSnap:null,iaFechada:false};
     if(parte==='matriz'){
+      estado.mz=null;estado.mzTodos=false;estado.parMz=null;var jus={};
+      if(window.MatrizEnt){
+        var extra=await Promise.all([
+          MatrizEnt.carregar(det.contrato&&det.contrato.id).catch(function(){return null;}),
+          db.rpc('fn_parecer_matriz',{p_entrega:entregaId}),
+          db.from('produto_matriz_contribuicao').select('id,justificativa_fora').eq('produto_id',entregaId)
+        ]);
+        estado.mz=extra[0];
+        estado.parMz=extra[1]&&!extra[1].error&&extra[1].data?extra[1].data.matriz:null;
+        ((extra[2]&&extra[2].data)||[]).forEach(function(x){jus[x.id]=x.justificativa_fora;});
+        estado.mzTodos=!!(estado.mz&&!MatrizEnt.daAtividade(estado.mz).length);
+      }
       estado.itens=(det.contribuicoes||[]).filter(function(c){return c.status!=='cancelado';}).map(function(c){
         return {contrib_id:c.id,matriz_item_id:c.matriz_item_id,valor:c.valor,status:c.status==='pendente'?'':c.status,
-                indicador:c.indicador,unidade:c.unidade,origem:'Indicado por '+(c.criado_por||'—')+(c.status!=='pendente'?' · '+c.status:'')};
+                indicador:c.indicador,unidade:c.unidade,origem:'Indicado por '+(c.criado_por||'—')+(c.status!=='pendente'?' · '+c.status:''),
+                justificativa_fora:jus[c.id]||null};
       });
     } else {
       if(ultimo&&ultimo.mulheres!==null&&ultimo.mulheres!==undefined){
@@ -186,7 +199,7 @@ var ConfProd=(function(){
       var stOk=it.status==='confirmado', stRej=it.status==='rejeitado';
       return '<div class="pr-cf-ind'+(stRej?' rej':'')+'">'
         +'<div class="pr-cf-ind-t"><span class="pr-cf-cod">'+esc(codigo(it.matriz_item_id))+'</span> '+esc(it.indicador||'')
-        +'<small>'+esc(it.origem||'')+(it.unidade?' · unidade: '+esc(it.unidade):'')+'</small></div>'
+        +'<small>'+esc(it.origem||'')+(it.unidade?' · unidade: '+esc(it.unidade):'')+'</small>'+htmlMzExtra(it,i,soLer)+'</div>'
         +'<label class="pr-cf-val"><span class="sr">Valor</span><input type="number" min="0" step="any" value="'+esc(it.valor===null||it.valor===undefined?'':it.valor)+'"'+dis
         +' oninput="ConfProd.mItem('+i+',\'valor\',this.value)" aria-label="Valor de '+esc(it.indicador||'indicador')+'"></label>'
         +'<div class="pr-cf-dec" role="group" aria-label="Decisão">'
@@ -195,12 +208,17 @@ var ConfProd=(function(){
         +(it.novo&&!soLer?'<button type="button" class="pr-btn peq" onclick="ConfProd.mTirar('+i+')" aria-label="Tirar indicador incluído">'+prIc('x','p')+'</button>':'')
         +'</div></div>';
     }).join('');
-    var opts='<option value="">Escolha o indicador…</option>'+(det.indicadores||[]).map(function(i){
+    var opts=estado.mz?MatrizEnt.opcoes(estado.mz,estado.mzTodos,'')
+      :'<option value="">Escolha o indicador…</option>'+(det.indicadores||[]).map(function(i){
       return '<option value="'+esc(i.id)+'">R'+esc(i.resultado)+' · '+esc(i.produto_codigo+'·'+i.posicao)+' — '+esc((i.indicador||'').substring(0,110))+(i.unidade?' ('+esc(i.unidade)+')':'')+'</option>';
     }).join('');
+    var at=estado.mz&&estado.mz.atividade, nDa=estado.mz?MatrizEnt.daAtividade(estado.mz).length:0;
+    var cabMz=!estado.mz?'':(at?(nDa?'<p class="pr-conf-motivo">Para incluir: indicadores da atividade <b>'+esc(at.codigo)+'</b> ('+nDa+'). Outro indicador só com justificativa.</p>'
+        :'<p class="pr-conf-motivo">A atividade <b>'+esc(at.codigo)+'</b> não está ligada a nenhum indicador da Matriz: incluir um exige justificativa.</p>')
+      :'<p class="pr-conf-motivo">O contrato não tem atividade: incluir indicador exige justificativa.</p>');
     return '<div class="pr-cf-sec"><h3>Indicadores ligados a esta entrega</h3>'
       +(linhas||'<p class="pr-conf-motivo">Nenhum indicador foi ligado na entrega.</p>')
-      +(soLer?'':'<div class="pr-cf-add"><select id="cf-add-ind" aria-label="Indicador a incluir">'+opts+'</select>'
+      +(soLer?'':cabMz+'<div class="pr-cf-add"><select id="cf-add-ind" aria-label="Indicador a incluir" onchange="ConfProd.mOutros(this)">'+opts+'</select>'
         +'<input type="number" id="cf-add-val" min="0" step="any" placeholder="Valor" aria-label="Valor do indicador">'
         +'<button type="button" class="btn btn-sm btn-secondary" onclick="ConfProd.mIncluir()">'+prIc('mais','p')+'Incluir indicador</button></div>')
       +'</div>'
@@ -210,6 +228,31 @@ var ConfProd=(function(){
       +'<textarea id="cf-just"'+dis+' oninput="ConfProd.campo(\'just\',this.value)" placeholder="Por que o produto não contribui para a Matriz?">'+esc(estado.just)+'</textarea></div></div>'
       +'<div class="pr-cf-sec"><label class="campo" for="cf-obs">Observação da conferência (opcional)</label>'
       +'<textarea id="cf-obs"'+dis+' oninput="ConfProd.campo(\'obs\',this.value)" placeholder="Ex.: valor ajustado para 38, conforme a lista de presença.">'+esc(estado.obs)+'</textarea></div>';
+  }
+
+  function mzInd(id){return estado.mz&&window.MatrizEnt?MatrizEnt.porId(estado.mz,id):null;}
+  function mzFora(it){var ind=mzInd(it.matriz_item_id);return !!(ind&&!ind.da_atividade);}
+  function htmlMzExtra(it,i,soLer){
+    var ind=mzInd(it.matriz_item_id), h='';
+    if(ind)h+='<small>'+esc(MatrizEnt.situacao(ind))+'</small>';
+    if(ind&&!ind.da_atividade){
+      if(it.contrib_id)h+='<small class="pr-mz-fora">'+prIc('alerta','p')+' Fora da atividade do contrato'+(it.justificativa_fora?': '+esc(it.justificativa_fora):' (sem justificativa — vínculo anterior à regra)')+'</small>';
+      else h+='<label class="pr-mz-just"><span>Este indicador não está ligado à atividade do contrato. Por que o produto contribui para ele? <small>(20 letras ou mais)</small></span>'
+        +'<textarea class="form-control" rows="2"'+(soLer?' disabled':'')+' oninput="ConfProd.mItem('+i+',\'justificativa_fora\',this.value)">'+esc(it.justificativa_fora||'')+'</textarea></label>';
+    }
+    var pm=estado.parMz;
+    if(pm&&window.MatrizEnt){
+      var ev=it.contrib_id?(pm.contribuicoes||[]).find(function(x){return x.contrib_id===it.contrib_id;})
+        :(pm.sugeridos||[]).find(function(x){return x.matriz_item_id===it.matriz_item_id;});
+      if(ev)h+=MatrizEnt.htmlEvidencia(ev,!it.contrib_id);
+    }
+    return h;
+  }
+  function mOutros(sel){
+    if(sel.value!=='__outros')return;
+    estado.mzTodos=true;
+    sel.innerHTML=MatrizEnt.opcoes(estado.mz,true,'');
+    sel.focus();
   }
 
   function htmlGenero(soLer){
@@ -399,9 +442,9 @@ var ConfProd=(function(){
   function mTirar(i){estado.itens.splice(i,1);desenharMantendo();}
   function mIncluir(){
     var sel=$('cf-add-ind'),val=$('cf-add-val');
-    if(!sel.value){toast('Escolha o indicador.','warning');return;}
+    if(!sel.value||sel.value==='__outros'){toast('Escolha o indicador.','warning');return;}
     if(estado.itens.some(function(x){return x.matriz_item_id===sel.value&&x.status!=='rejeitado';})){toast('Este indicador já está na lista.','warning');return;}
-    var ind=(det.indicadores||[]).find(function(x){return x.id===sel.value;})||{};
+    var ind=(det.indicadores||[]).find(function(x){return x.id===sel.value;})||mzInd(sel.value)||{};
     estado.itens.push({matriz_item_id:sel.value,valor:val.value,status:'confirmado',novo:true,indicador:ind.indicador,unidade:ind.unidade,origem:'Incluído na conferência'});
     estado.sem=false;desenharMantendo();
   }
@@ -434,6 +477,8 @@ var ConfProd=(function(){
       var vivos=estado.itens;
       if(vivos.some(function(it){return !it.status;}))return 'Decida cada indicador (confirmar ou rejeitar).';
       if(vivos.some(function(it){return it.status==='confirmado'&&!(parseFloat(it.valor)>0);}))return 'Informe o valor de cada indicador confirmado.';
+      if(vivos.some(function(it){return it.novo&&it.status==='confirmado'&&mzFora(it)&&String(it.justificativa_fora||'').trim().length<20;}))
+        return 'Explique por que o produto contribui para o indicador fora da atividade (20 letras ou mais).';
       var conf=vivos.filter(function(it){return it.status==='confirmado';}).length;
       if(estado.sem&&conf)return 'Há indicador confirmado: desmarque "não contribui".';
       if(!estado.sem&&!conf)return 'Confirme ao menos um indicador ou marque que o produto não contribui.';
@@ -485,7 +530,8 @@ var ConfProd=(function(){
     var dados;
     if(parteAtual==='matriz'){
       dados={itens:estado.itens.filter(function(it){return it.contrib_id||it.status==='confirmado';}).map(function(it){
-          return {contrib_id:it.contrib_id||null,matriz_item_id:it.matriz_item_id,valor:it.valor===''?null:Number(it.valor),status:it.status};}),
+          return {contrib_id:it.contrib_id||null,matriz_item_id:it.matriz_item_id,valor:it.valor===''?null:Number(it.valor),status:it.status,
+                  justificativa_fora:it.contrib_id?null:(String(it.justificativa_fora||'').trim()||null)};}),
         sem_contribuicao:!!estado.sem,justificativa:estado.sem?estado.just:null,observacao:estado.obs||null};
     } else {
       var vals=det.valores_pessoas||[], comPes=vals.length||estado.alcanca;
@@ -617,6 +663,6 @@ var ConfProd=(function(){
   }
 
   return {iniciar:iniciar,recarregar:recarregar,minhasNoTopo:minhasNoTopo,possoNoProduto:possoNoProduto,chipsProduto:chipsProduto,
-    blocoProduto:blocoProduto,abrir:abrir,mItem:mItem,mTirar:mTirar,mIncluir:mIncluir,mSem:mSem,campo:campo,pes:pes,raca:raca,
+    blocoProduto:blocoProduto,abrir:abrir,mItem:mItem,mTirar:mTirar,mIncluir:mIncluir,mOutros:mOutros,mSem:mSem,campo:campo,pes:pes,raca:raca,
     concluir:concluir,devolverAbrir:devolverAbrir,pedirIA:pedirIA,usarIA:usarIA,descartarIA:descartarIA,devolver:devolver,abrirHistorico:abrirHistorico,abrirQuem:abrirQuem,designar:designar};
 })();

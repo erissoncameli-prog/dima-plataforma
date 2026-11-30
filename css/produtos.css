@@ -357,6 +357,9 @@ body.dgm .pr-ov .pr-cf-ind { display: grid; grid-template-columns: minmax(0, 1fr
 body.dgm .pr-ov .pr-cf-ind.rej .pr-cf-ind-t { color: var(--txt-3); text-decoration: line-through; }
 body.dgm .pr-ov .pr-cf-ind-t { font-size: 13px; color: var(--txt); line-height: 1.4; }
 body.dgm .pr-ov .pr-cf-ind-t small { display: block; font-size: 11.5px; color: var(--txt-3); }
+body.dgm .pr-ov .pr-cf-ind-t small.pr-mz-fora { color: var(--alerta-txt); }
+body.dgm .pr-ov .pr-cf-ind-t .pr-mz-just { margin-top: 6px; }
+body.dgm .pr-ov .pr-cf-ind-t .pr-mz-aviso { font-size: 12px; }
 body.dgm .pr-ov .pr-cf-cod { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--txt-3); }
 body.dgm .pr-ov .pr-cf-val input { width: 100%; box-sizing: border-box; font-variant-numeric: tabular-nums; }
 body.dgm .pr-ov .pr-cf-dec { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: wrap; }
@@ -511,3 +514,37 @@ body.dgm .pr-ov .pr-ad-hent-l { display: flex; align-items: center; gap: 6px; ma
 /* conferência de gênero: pessoas por cor ou raça (6 categorias + total) */
 body.dgm .pr-ov .pr-cf-pes.raca { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 640px) { body.dgm .pr-ov .pr-cf-pes.raca { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Contribuição à Matriz: indicadores da atividade do contrato (js/produtos-matriz.js, prefixo pr-mz-).
+   Aviso = texto colorido com ícone, sem caixa tingida nem faixa lateral. */
+body.dgm .pr-ov [data-mz] { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+body.dgm .pr-ov .pr-mz-cab { margin: 0; font-size: 12px; line-height: 1.5; color: var(--txt-2); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+body.dgm .pr-ov .pr-mz-lista { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+body.dgm .pr-ov .pr-mz-linha { display: flex; flex-direction: column; gap: 6px; background: var(--sup-2); border: 1px solid var(--lin);
+  border-radius: var(--raio); padding: 8px 10px; min-width: 0; }
+body.dgm .pr-ov .pr-mz-campos { display: grid; grid-template-columns: minmax(0, 3fr) 96px minmax(0, 2fr) auto; gap: 6px; align-items: center; }
+body.dgm .pr-ov .pr-mz-campos .form-control { height: 32px; font-size: 12px; min-width: 0; }
+body.dgm .pr-ov .pr-mz-tirar { border: none; background: none; cursor: pointer; color: var(--txt-3); padding: 4px; border-radius: 6px; }
+body.dgm .pr-ov .pr-mz-tirar:hover { color: var(--erro); }
+body.dgm .pr-ov .pr-mz-sit { margin: 0; font-size: 11.5px; color: var(--txt-3); font-variant-numeric: tabular-nums; }
+body.dgm .pr-ov .pr-mz-sit:empty { display: none; }
+body.dgm .pr-ov .pr-mz-just { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--alerta-txt); }
+body.dgm .pr-ov .pr-mz-just small { font-weight: 400; color: var(--txt-3); }
+body.dgm .pr-ov .pr-mz-just textarea { min-height: 52px; resize: vertical; font-weight: 400; }
+body.dgm .pr-ov .pr-mz-avs:empty { display: none; }
+body.dgm .pr-ov .pr-mz-aviso { display: flex; gap: 6px; align-items: flex-start; margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--alerta-txt); }
+body.dgm .pr-ov .pr-mz-aviso.er { color: var(--erro-txt); }
+body.dgm .pr-ov .pr-mz-aviso.in { color: var(--info-txt); }
+body.dgm .pr-ov .pr-mz-aviso.ok { color: var(--ok-txt); }
+body.dgm .pr-ov .pr-mz-aviso .pr-ic { margin-top: 2px; }
+body.dgm .pr-ov .pr-mz-fora { font-size: 11.5px; color: var(--alerta-txt); margin: 2px 0 0; }
+/* bloco "Contribuição à Matriz" da leitura da entrega */
+body.dgm .pr-ov .pr-mz-par { display: flex; flex-direction: column; gap: 8px; }
+body.dgm .pr-ov .pr-mz-par-it { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--lin); }
+body.dgm .pr-ov .pr-mz-par-it:first-of-type { border-top: none; }
+body.dgm .pr-ov .pr-mz-par-cab { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; font-size: 12.5px; }
+body.dgm .pr-ov .pr-mz-evid { margin: 0; font-size: 12px; color: var(--txt-2); }
+@media (max-width: 640px) {
+  body.dgm .pr-ov .pr-mz-campos { grid-template-columns: minmax(0, 1fr) 90px auto; }
+  body.dgm .pr-ov .pr-mz-campos .pr-mz-obs { grid-column: 1 / -1; grid-row: 2; }
+}

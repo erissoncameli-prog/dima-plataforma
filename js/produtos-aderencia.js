@@ -424,12 +424,13 @@ var Aderencia = (function () {
     var d = par.d, p = d.permissoes || {}, pr = d.parecer, h = '<div class="pr-conf-cab">' + ic('busca') + '<b>Leitura da entrega</b><span class="pr-conf-motivo">contrato e TDR × arquivos entregues</span>'
     if (pr && pr.situacao === 'concluido') {
       var c = contar(pr.itens || [])
-      h += '<span class="pr-ad-cont">' + Object.keys(VER).filter(function (k) { return c[k] }).map(function (k) { return '<span class="pr-pill ' + VER[k][1] + '">' + ic(VER[k][2]) + c[k] + ' ' + VER[k][0].toLowerCase() + '</span>' }).join('') + '</span>'
+      h += '<span class="pr-ad-cont">' + Object.keys(VER).filter(function (k) { return c[k] }).map(function (k) { return '<span class="pr-pill ' + VER[k][1] + '">' + ic(VER[k][2]) + c[k] + ' ' + VER[k][0].toLowerCase() + '</span>' }).join('') + pilulaMatriz(pr.matriz) + '</span>'
     }
     h += '</div>'
-    if (par.gerando) h += '<p class="pr-conf-txt pr-ad-esp"><span class="pr-spin pr-spin-p"></span> A IA está lendo os arquivos e comparando com a ficha do produto. Isso leva até três minutos; deixe esta janela aberta.</p>'
+    if (par.gerando) h += '<p class="pr-conf-txt pr-ad-esp"><span class="pr-spin pr-spin-p"></span> A IA está lendo os arquivos e comparando com a ficha do produto e com a contribuição à Matriz. Isso leva até três minutos; deixe esta janela aberta.</p>'
     else if (!pr) {
-      if (!d.ficha_vigente) h += '<p class="pr-conf-txt">Este produto não tem ficha confirmada, então a IA não tem com o que comparar. ' + (p.refazer_parecer ? 'Monte a ficha (botão “Ficha” no topo desta janela) e depois peça a leitura.' : '') + '</p>'
+      if (!d.ficha_vigente && !d.tem_matriz) h += '<p class="pr-conf-txt">Este produto não tem ficha confirmada nem contribuição à Matriz declarada, então a IA não tem com o que comparar. ' + (p.refazer_parecer ? 'Monte a ficha (botão “Ficha” no topo desta janela) e depois peça a leitura.' : '') + '</p>'
+      else if (!d.ficha_vigente) h += '<p class="pr-conf-txt">Este produto não tem ficha confirmada: a leitura confere só o objeto e o número declarado à Matriz de Resultados.</p>'
       else h += '<p class="pr-conf-txt">A leitura desta entrega ainda não foi feita.</p>'
     } else if (pr.situacao === 'erro') h += '<p class="pr-cf-aviso er">' + ic('alerta') + '<span>A leitura não terminou: ' + esc(pr.erro || 'erro') + '</span></p>'
     else {
@@ -437,12 +438,14 @@ var Aderencia = (function () {
       var o = pr.objeto || {}, ob = OBJ[o.veredito]
       if (ob) h += '<div class="pr-ad-obj n-' + ob[1] + '">' + ic(ob[1] === 'ok' ? 'check' : 'alerta') + '<div class="min0"><b>' + ob[0] + '.</b> ' + esc(o.motivo || '') + htmlTrecho(o) + '</div></div>'
       if (pr.resumo) h += '<p class="pr-conf-txt">' + esc(pr.resumo) + '</p>'
+      if (!pr.ficha && !(pr.itens || []).length) h += '<p class="pr-conf-motivo">Sem ficha confirmada: esta leitura conferiu só o objeto e a contribuição à Matriz.</p>'
     }
     var verif = pr && pr.verificacoes || []
     if (verif.length) h += '<div class="pr-ad-bloco"><h4>Conferências automáticas</h4>' + verif.map(htmlAviso).join('') + '</div>'
     if (pr && pr.situacao === 'concluido') {
       var avs = {}; (d.avaliacoes || []).forEach(function (a) { avs[a.item_id] = a })
-      h += '<ol class="pr-ad-pitens">' + (pr.itens || []).map(function (it) { return htmlItemParecer(it, avs[it.item_id], p) }).join('') + '</ol>'
+      if ((pr.itens || []).length) h += '<ol class="pr-ad-pitens">' + (pr.itens || []).map(function (it) { return htmlItemParecer(it, avs[it.item_id], p) }).join('') + '</ol>'
+      h += htmlMatrizParecer(pr.matriz)
       if ((pr.pontos_atencao || []).length) h += '<div class="pr-ad-bloco"><h4>Para quem avalia olhar</h4><ul class="pr-ad-lista">' + pr.pontos_atencao.map(function (x) { return '<li>' + esc(x) + '</li>' }).join('') + '</ul></div>'
       if ((pr.nao_lidos || []).length) h += '<p class="pr-conf-motivo">Não lido: ' + pr.nao_lidos.map(function (x) { return esc(x.nome) + ' (' + esc(x.motivo) + ')' }).join('; ') + '</p>'
     }
@@ -451,14 +454,40 @@ var Aderencia = (function () {
       + (tri.justificativa ? '<p class="pr-conf-txt"><b>Justificativa de ' + esc(tri.por || 'quem enviou') + ':</b> ' + esc(tri.justificativa) + '</p>' : '') + '</details>'
     var ac = ''
     if (!par.gerando) {
-      if (d.ficha_vigente && p.gerar_parecer && (!pr || pr.calibracao)) ac += '<button type="button" class="btn btn-sm btn-primary" onclick="Aderencia.gerar(false)">' + ic('ia') + 'Ler a entrega agora</button>'
-      else if (pr && p.refazer_parecer && d.ficha_vigente) ac += '<button type="button" class="btn btn-sm btn-secondary" onclick="Aderencia.gerar(true)">' + ic('ia') + 'Ler de novo</button>'
+      var podeLer = d.ficha_vigente || d.tem_matriz
+      if (podeLer && p.gerar_parecer && (!pr || pr.calibracao)) ac += '<button type="button" class="btn btn-sm btn-primary" onclick="Aderencia.gerar(false)">' + ic('ia') + 'Ler a entrega agora</button>'
+      else if (pr && p.refazer_parecer && podeLer) ac += '<button type="button" class="btn btn-sm btn-secondary" onclick="Aderencia.gerar(true)">' + ic('ia') + 'Ler de novo</button>'
       if (pr && pr.situacao === 'concluido' && document.getElementById('f-despacho')) ac += '<button type="button" class="btn btn-sm btn-secondary" onclick="Aderencia.usarNoDespacho()">' + ic('despacho') + 'Usar no despacho de devolução</button>'
     }
     if (pr && pr.situacao === 'concluido') ac += '<span class="pr-conf-motivo pr-ad-meta">' + fmtData(String(pr.criado_em).slice(0, 10)) + (pr.ficha ? ' · ficha v' + pr.ficha.versao : '') + (pr.custo_usd != null ? ' · US$ ' + Number(pr.custo_usd).toFixed(2) : '') + '</span>'
     if (ac) h += '<div class="pr-ad-acoes">' + ac + '</div>'
     h += '<p class="pr-conf-motivo">A leitura só recomenda: quem decide é quem avalia. Trecho “conferido” = achado no arquivo; a IA pode errar.</p>'
     par.el.innerHTML = h
+  }
+  // Contribuição à Matriz conferida nos arquivos (entrega_pareceres.matriz); o texto de cada resultado é de MatrizEnt.htmlEvidencia
+  function pilulaMatriz(m) {
+    var cs = m && m.contribuicoes || []
+    if (!cs.length) return ''
+    var n = cs.filter(function (c) { return c.veredito !== 'comprova' }).length
+    return n ? '<span class="pr-pill pr-p-al">' + ic('alvo') + 'Matriz: ' + n + ' a conferir</span>' : '<span class="pr-pill pr-p-ok">' + ic('alvo') + 'Matriz comprovada</span>'
+  }
+  function htmlMatrizParecer(m) {
+    if (!m || !window.MatrizEnt) return ''
+    var cs = m.contribuicoes || [], sg = m.sugeridos || []
+    if (!cs.length && !sg.length) return ''
+    var fmtN = function (v) { return Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) }
+    var h = '<div class="pr-ad-bloco pr-mz-par"><h4>Contribuição à Matriz de Resultados</h4>'
+    if (!cs.length) h += '<p class="pr-conf-motivo">Nenhuma contribuição à Matriz foi declarada nesta entrega.</p>'
+    cs.forEach(function (c) {
+      h += '<div class="pr-mz-par-it"><div class="pr-mz-par-cab"><b>' + esc(c.indicador || 'Indicador') + '</b><span class="pr-conf-motivo">declarado: <span class="mono">'
+        + fmtN(c.valor_declarado) + '</span>' + (c.unidade ? ' ' + esc(c.unidade) : '') + (c.fora_atividade ? ' · fora da atividade do contrato' : '') + '</span></div>'
+        + MatrizEnt.htmlEvidencia(c) + '</div>'
+    })
+    if (sg.length) {
+      h += '<p class="pr-conf-motivo">Indicadores da atividade que o produto parece alimentar e não foram declarados (quem decide é a conferente da Matriz):</p>'
+      sg.forEach(function (x) { h += '<div class="pr-mz-par-it"><div class="pr-mz-par-cab"><b>' + esc((x.codigo ? x.codigo + ' · ' : '') + (x.indicador || '')) + '</b></div>' + MatrizEnt.htmlEvidencia(x, true) + '</div>' })
+    }
+    return h + '</div>'
   }
   function htmlTrecho(x) {
     if (!x || !x.trecho) return ''
@@ -507,6 +536,9 @@ var Aderencia = (function () {
     ;(pr.itens || []).filter(function (it) { return it.veredito === 'nao_atende' || it.veredito === 'nao_encontrado' || it.veredito === 'parcial' }).forEach(function (it) {
       linhas.push(it.texto + ' — ' + (VER[it.veredito] || VER.humano)[0].toLowerCase() + (it.motivo ? ': ' + it.motivo : '.'))
     })
+    ;(pr.matriz && pr.matriz.contribuicoes || []).filter(function (c) { return c.veredito === 'outro_valor' || c.veredito === 'nao_encontrado' }).forEach(function (c) {
+      linhas.push('Contribuição à Matriz "' + c.indicador + '": declarado ' + c.valor_declarado + (c.veredito === 'outro_valor' ? ', mas os arquivos trazem ' + c.valor_comprovado : ', sem comprovação nos arquivos') + '.')
+    })
     if (!linhas.length) { toast('A leitura não apontou item a corrigir.', 'info'); return }
     var txt = 'Devolvo o produto para ajustes. Pontos a corrigir, conforme o Termo de Referência:\n' + linhas.map(function (l, i) { return (i + 1) + ') ' + l }).join('\n')
     var td = document.getElementById('f-despacho'); if (!td) return
@@ -536,7 +568,8 @@ var Aderencia = (function () {
       if (ob) corpo += '<div class="pr-ad-obj n-' + ob[1] + '">' + ic(ob[1] === 'ok' ? 'check' : 'alerta') + '<div class="min0"><b>' + ob[0] + '.</b> ' + esc(o.motivo || '') + htmlTrecho(o) + '</div></div>'
       if (pr.resumo) corpo += '<p class="pr-conf-txt">' + esc(pr.resumo) + '</p>'
       if ((pr.verificacoes || []).length) corpo += '<div class="pr-ad-bloco"><h4>Conferências automáticas</h4>' + pr.verificacoes.map(htmlAviso).join('') + '</div>'
-      corpo += '<ol class="pr-ad-pitens">' + (pr.itens || []).map(function (it) { return htmlItemParecer(it, avs[it.item_id], {}) }).join('') + '</ol>'
+      if ((pr.itens || []).length) corpo += '<ol class="pr-ad-pitens">' + (pr.itens || []).map(function (it) { return htmlItemParecer(it, avs[it.item_id], {}) }).join('') + '</ol>'
+      corpo += htmlMatrizParecer(pr.matriz)
       if ((pr.pontos_atencao || []).length) corpo += '<div class="pr-ad-bloco"><h4>Para quem avalia olhar</h4><ul class="pr-ad-lista">' + pr.pontos_atencao.map(function (x) { return '<li>' + esc(x) + '</li>' }).join('') + '</ul></div>'
       if ((pr.nao_lidos || []).length) corpo += '<p class="pr-conf-motivo">Não lido: ' + pr.nao_lidos.map(function (x) { return esc(x.nome) + ' (' + esc(x.motivo) + ')' }).join('; ') + '</p>'
       corpo += '<p class="pr-conf-motivo">Lida em ' + fmtData(String(pr.criado_em).slice(0, 10)) + (pr.ficha ? ' · ficha v' + pr.ficha.versao : '') + (pr.custo_usd != null ? ' · US$ ' + Number(pr.custo_usd).toFixed(2) : '')
@@ -545,6 +578,7 @@ var Aderencia = (function () {
       h += '<details class="pr-ad-hent"><summary><span class="pr-ad-hent-tit">' + ic('busca') + 'Leitura da entrega</span>'
         + (ob ? '<span class="pr-pill pr-p-' + ob[1] + '">' + ob[0] + '</span>' : '')
         + Object.keys(VER).filter(function (k) { return c[k] }).map(function (k) { return '<span class="pr-pill ' + VER[k][1] + '">' + c[k] + ' ' + VER[k][0].toLowerCase() + '</span>' }).join('')
+        + pilulaMatriz(pr.matriz)
         + (nDisc ? '<span class="pr-pill pr-p-al">avaliador discordou de ' + nDisc + '</span>' : '')
         + verEsc + '</summary><div class="pr-ad-hent-corpo">' + corpo + '</div></details>'
     } else if (pr && pr.situacao === 'erro') h += '<p class="pr-ad-hent-l">' + ic('alerta') + 'A leitura desta entrega não terminou.</p>'

@@ -1338,6 +1338,21 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
     `aderencia-produto` `{acao:'calibrar'}` chamada pelo banco com a chave pública (como os "drenar"); fichas `origem='calibracao'` (propostas que o responsável
     pode confirmar) e pareceres `calibracao=true`. Auditor: `fn_auditoria_aderencia()` (agente 12 do `auditor-ia`, domínio produtos, título "Aderência: …").
     Regra nova da leitura entra na função SQL ou na Edge Function, nunca só na tela.
+- **Contribuição à Matriz pela atividade do contrato** (migração `20261206_matriz_entrega_atividade`, pedido do dono 29/11/2026; testes
+  `supabase/tests/produtos/50_matriz_atividade.sql` (10 passos, produção em transação desfeita) e `tests/produtos-conferencia/conferir.js`):
+  a lista de indicadores do registro da entrega, do editor do super_admin e da conferência da coordenação = **`fn_matriz_indicadores_contrato(contrato)`**
+  (os ligados à atividade em `atividade_matriz` primeiro, com meta, confirmado, aguardando e `falta`; fonte única, também para as Edge Functions).
+  Tela: **`js/produtos-matriz.js`** (`MatrizEnt`, carregado antes de `produtos-conferencia.js`; CSS `pr-mz-`). Indicador fora da atividade aparece
+  só em "Outro indicador, fora da atividade…" e **exige justificativa ≥ 20**: `produto_matriz_contribuicao.fora_atividade/justificativa_fora`,
+  calculado e conferido por `trg_pmc_atividade` (`MATRIZ_FORA_ATIVIDADE`, vale para insert direto, `fn_conf_concluir` — item novo leva
+  `justificativa_fora` — e editor). Avisos do valor no registro (não bloqueiam): passa do que falta para a meta ("chega a N% da meta"), porcentagem
+  > 100, indicador de pessoas sem lista de presença entre os arquivos (com ODS 18: sexo e cor ou raça). Valor zero/vazio e fora sem justificativa
+  bloqueiam. **Leitura da entrega** (`aderencia-produto`): confere cada número declarado nos arquivos (`entrega_pareceres.matriz`: `comprova |
+  outro_valor | nao_encontrado | humano`, trecho conferido; sem trecho achado = `humano`) e sugere até 3 indicadores da atividade não declarados;
+  **roda também sem ficha confirmada** quando a entrega tem contribuição declarada (`fn_parecer_entrega.tem_matriz`). A conferente da Matriz lê esse
+  bloco por `fn_parecer_matriz(entrega)` (mesmo sem ver o parecer inteiro). `sugerir-conferencia` lista os indicadores da atividade primeiro.
+  Auditor: "Conferência: indicador da Matriz fora da atividade do contrato" (baixo com justificativa, médio sem). Ligar indicador novo à
+  atividade = em Atividades (`atividade_matriz`), nunca aqui.
 - A **Matriz** é aberta a todos e não lê a entrega direto: `vw_matriz_progresso` testa "entrega aprovada" por `fn_entrega_aprovada()`
   (SECURITY DEFINER) e Matriz/Visão Geral leem a contribuição por `vw_matriz_contribuicoes` (dono postgres, só SELECT; expõe só
   nº, data, situação e tipo da entrega). Nunca embutir `contratos_produtos_entregas(...)` em consulta de tela aberta a todos.

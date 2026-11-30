@@ -25,16 +25,16 @@ begin
                                            criado_por, nota_tecnica_url, dt_entrega)
     values (v_p1, v_ct, 1, 100, 1000, 'em_analise', v_eri, 'https://x/storage/v1/object/public/entregas-docs/produtos/teste/r1.pdf', current_date)
     returning id into v_e1;
-  insert into produto_matriz_contribuicao (produto_id, matriz_item_id, valor, unidade, status, criado_por)
-    values (v_e1, v_i18, 20, 'pessoas', 'pendente', v_eri) returning id into v_c1;
+  insert into produto_matriz_contribuicao (produto_id, matriz_item_id, valor, unidade, status, criado_por, justificativa_fora)
+    values (v_e1, v_i18, 20, 'pessoas', 'pendente', v_eri, 'Teste: indicador pode estar fora da atividade do contrato.') returning id into v_c1;
   insert into contratos_produtos (contrato_id, numero_produto, descricao, valor_brl, situacao)
     values (v_ct, 982, 'TESTE raça 2', 500, 'pendente') returning id into v_p2;
   insert into contratos_produtos_entregas (produto_id, contrato_id, numero_entrega, pct_entregue, valor_entregue, situacao,
                                            criado_por, nota_tecnica_url, dt_entrega)
     values (v_p2, v_ct, 1, 100, 500, 'em_analise', v_eri, 'https://x/storage/v1/object/public/entregas-docs/produtos/teste/r2.pdf', current_date)
     returning id into v_e2;
-  insert into produto_matriz_contribuicao (produto_id, matriz_item_id, valor, unidade, status, criado_por)
-    values (v_e2, v_ip, 10, 'pessoas', 'pendente', v_eri) returning id into v_c2;
+  insert into produto_matriz_contribuicao (produto_id, matriz_item_id, valor, unidade, status, criado_por, justificativa_fora)
+    values (v_e2, v_ip, 10, 'pessoas', 'pendente', v_eri, 'Teste: indicador pode estar fora da atividade do contrato.') returning id into v_c2;
 
   perform set_config('request.jwt.claims', json_build_object('sub', v_eri, 'role', 'authenticated')::text, true);
   perform set_config('dima.nota_tecnica', 'dispensar', true);
