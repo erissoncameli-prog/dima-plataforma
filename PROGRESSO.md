@@ -10,9 +10,9 @@
   Migração `20261207_atividades_resultado_plano` **aplicada** (ensaio antes em transação desfeita): 18 atividades trocaram de
   resultado, códigos/orçamento/saldo/TDR/contrato iguais. Agora: R1 US$ 650.506,72 (8) · R2 1.211.939,63 (10) · R3 408.838,72 (7) ·
   R4 111.011,68 (2); total 2.382.296,75 igual. `resultados.orcamento_usd` virou soma automática. **Não conferido nas telas no navegador.**
-  Pontos levados ao dono, sem mudança: o sistema soma US$ 2,38 mi e a planilha US$ 3,0 mi (faltam veículo, combate a incêndio e
-  drones; valores por atividade diferentes — cadastro veio de outra revisão); indicador "CAR analisados" está no R1 da Matriz mas a
-  atividade 1.5.5 é do R2; opcional: mostrar o código da planilha ao lado do código (ex.: "2.1.3 no plano").
+  **Diferença planilha × sistema é corte, não erro** (dono, 29/11): o sistema soma US$ 2,38 mi e a planilha US$ 3,0 mi; o que está
+  na planilha e não no sistema (veículo, combate a incêndio, drones, parte dos valores) foi cortado. Não levantar de novo.
+  Fica só a observação: indicador "CAR analisados" está no R1 da Matriz, mas a atividade 1.5.5 é do R2.
 
 - **Conferência de gênero: pessoas por cor ou raça (29/11, opção A aprovada pelo dono).** A conferência de gênero guarda também
   pessoas por cor ou raça (IBGE). **Obrigatória** quando a entrega alimenta indicador de pessoas ligado ao ODS 18 (#10 Diversidade de
