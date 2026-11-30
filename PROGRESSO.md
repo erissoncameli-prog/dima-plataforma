@@ -12,7 +12,8 @@
   R4 111.011,68 (2); total 2.382.296,75 igual. `resultados.orcamento_usd` virou soma automática. **Não conferido nas telas no navegador.**
   **Diferença planilha × sistema é corte, não erro** (dono, 29/11): o sistema soma US$ 2,38 mi e a planilha US$ 3,0 mi; o que está
   na planilha e não no sistema (veículo, combate a incêndio, drones, parte dos valores) foi cortado. Não levantar de novo.
-  Fica só a observação: indicador "CAR analisados" está no R1 da Matriz, mas a atividade 1.5.5 é do R2.
+  Indicador "CAR analisados" da Matriz **movido para o R2** (Produto 2.1, código na tela 2.1·3; migração `20261207_matriz_car_r2`
+  **aplicada**), igual à atividade 1.5.5; progresso mantido (601/500). Os indicadores do Produto 1.1 voltaram a começar em 1.1·1.
 
 - **Conferência de gênero: pessoas por cor ou raça (29/11, opção A aprovada pelo dono).** A conferência de gênero guarda também
   pessoas por cor ou raça (IBGE). **Obrigatória** quando a entrega alimenta indicador de pessoas ligado ao ODS 18 (#10 Diversidade de
