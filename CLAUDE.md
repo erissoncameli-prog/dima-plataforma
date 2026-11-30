@@ -354,6 +354,11 @@ perfis — signatários podem ter qualquer perfil). Plano completo implementado.
   "?") com classe **`rm-ov`** (no seletor de escopo de `diagnostico-mesa.css`) e pilha `rmAbrir`/`rmFechar` (Esc fecha a de
   cima, Tab preso, foco volta).
 
+- **Resultado da atividade ≠ 1º número do código** (migração `20261207_atividades_resultado_plano`, pela planilha "Plano de
+  orçamento detalhado"; 3 resultados + Componente de Gestão = R4): R1 = 1.1.1–1.4.1; **R2 = 1.5.x, 1.6.1–1.6.3 e 2.1.8**;
+  **R3 = 2.1.1–2.1.7**; **R4 = 1.6.4 (auditoria) e 2.1.9 (especialista em gênero)**. Os códigos não mudaram (estão nos nºs de TDR e
+  contratos): agrupar por resultado sempre por `atividades.resultado_id`, nunca pelo código. `resultados.orcamento_usd/ano1_usd/ano2_usd`
+  = cache da soma das atividades ativas (`trg_atividade_resultado_soma` → `fn_resultado_recalcular`), não editar à mão.
 - **`atividades.orcamento_usd` é cache** de Σ `orcamento_fontes` orçamentárias. UPDATE direto é
   recusado para todos, inclusive super_admin (`trg_atividade_guarda_orcamento`, `ORCAMENTO_PROTEGIDO`).
   Só o razão grava (chave `dima.razao_orcamento` + `pg_trigger_depth() > 1`). `orcamento_original_usd`
