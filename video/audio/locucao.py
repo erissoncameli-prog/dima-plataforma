@@ -1,11 +1,14 @@
-"""Gera a locução de cada cena (Kokoro-82M, voz neural pt-BR, offline) e mede as palavras com o Whisper.
+"""Gera a locução de cada cena e mede as palavras com o Whisper.
+Motor: Kokoro-82M (aberto, offline) ou ElevenLabs (vozes nativas pt-BR, pela API; chave injetada pelo proxy do ambiente).
 
-uso: python audio/locucao.py <pasta-dos-modelos> [roteiro.json] [build]
+uso: python audio/locucao.py <pasta-dos-modelos> [roteiro.json] [build]          (Kokoro)
+      python audio/locucao.py elevenlabs [roteiro.json] [build]                  (ElevenLabs, vozes em roteiro.vozes_elevenlabs)
       corte de 30 s: python audio/locucao.py <modelos> roteiro-30s.json build/corte30
 saída: <build>/voz/<cena>.wav e <build>/locucao.json (duração e tempo de cada palavra, para as legendas)
 """
 import json, sys, os, re, unicodedata
 from math import gcd
+import subprocess
 import numpy as np, soundfile as sf
 from scipy.signal import resample_poly
 
@@ -18,11 +21,31 @@ OUT = os.path.join(BD, 'voz'); os.makedirs(OUT, exist_ok=True)
 R = json.load(open(os.path.join(RAIZ, ROT), encoding='utf-8'))
 VEL = {'alex': 1.0, 'dora': 1.06}
 
-# vozes do Kokoro (onnx-community) → npz que o kokoro-onnx lê
-vz = {v: np.fromfile(f'{M}/{v}.bin', dtype=np.float32).reshape(-1, 1, 256) for v in R['vozes'].values()}
-np.savez(f'{M}/voices.npz', **vz)
-from kokoro_onnx import Kokoro
-k = Kokoro(f'{M}/kokoro-v1.0.onnx', f'{M}/voices.npz')
+ELEVEN = M == 'elevenlabs'
+if ELEVEN:
+    import requests
+    EV = R['vozes_elevenlabs']                    # {papel: {voice_id, nome, modelo?, ajustes?}}
+    def falar(c, ant, prox):
+        v = EV[c['voz']]
+        corpo = {'text': c['texto'], 'model_id': v.get('modelo', 'eleven_multilingual_v2'), 'language_code': 'pt',
+                 'voice_settings': v.get('ajustes', {'stability': 0.5, 'similarity_boost': 0.8, 'style': 0.2, 'use_speaker_boost': True}),
+                 'seed': 218}
+        # continuidade da entonação: fala anterior e seguinte da mesma voz
+        if ant: corpo['previous_text'] = ant
+        if prox: corpo['next_text'] = prox
+        r = requests.post(f"https://api.elevenlabs.io/v1/text-to-speech/{v['voice_id']}?output_format=mp3_44100_128",
+                          headers={'xi-api-key': 'proxy-injected', 'Content-Type': 'application/json'}, json=corpo, timeout=120)
+        r.raise_for_status()
+        pcm = subprocess.run(['ffmpeg', '-v', 'error', '-i', '-', '-ac', '1', '-ar', '44100', '-f', 'f32le', '-'], input=r.content, capture_output=True, check=True).stdout
+        return np.frombuffer(pcm, np.float32).copy(), 44100
+else:
+    # vozes do Kokoro (onnx-community) → npz que o kokoro-onnx lê
+    vz = {v: np.fromfile(f'{M}/{v}.bin', dtype=np.float32).reshape(-1, 1, 256) for v in R['vozes'].values()}
+    np.savez(f'{M}/voices.npz', **vz)
+    from kokoro_onnx import Kokoro
+    k = Kokoro(f'{M}/kokoro-v1.0.onnx', f'{M}/voices.npz')
+    def falar(c, ant, prox):
+        return k.create(c['texto'], voice=R['vozes'][c['voz']], speed=VEL[c['voz']], lang='pt-br')
 
 def aparar(a, sr, lim=0.012, folga=0.06):
     idx = np.where(np.abs(a) > lim)[0]
@@ -35,8 +58,10 @@ asr = WhisperModel('small', device='cpu', compute_type='int8')
 norm = lambda s: re.sub(r'[^a-z0-9 ]', '', unicodedata.normalize('NFD', s.lower()).encode('ascii', 'ignore').decode())
 
 saida = []
-for c in R['cenas']:
-    a, sr = k.create(c['texto'], voice=R['vozes'][c['voz']], speed=VEL[c['voz']], lang='pt-br')
+CS = R['cenas']
+for i, c in enumerate(CS):
+    mesma = [x for x in CS if x['voz'] == c['voz']]; j = mesma.index(c)
+    a, sr = falar(c, mesma[j - 1]['texto'] if j else None, mesma[j + 1]['texto'] if j + 1 < len(mesma) else None)
     a = aparar(a.astype(np.float32), sr)
     arq = os.path.join(OUT, c['id'] + '.wav'); sf.write(arq, a, sr)
     g = gcd(sr, 16000); a16 = resample_poly(a, 16000 // g, sr // g).astype(np.float32)
