@@ -438,6 +438,18 @@ body.dgm .td-lic-alerta { display: flex; gap: 6px; align-items: center; color: v
 /* licitação lançada depois de encerrada (retroativo): aviso informativo, sem cor de alerta */
 body.dgm .td-lic-alerta.td-lic-info { color: var(--txt-2); align-items: flex-start; }
 body.dgm .td-selo.td-lic-retro { --c: var(--txt-2); --c-bg: var(--sup-2); }
+body.dgm .td-selo.td-lic-anulada { --c: var(--txt-2); --c-bg: var(--sup-2); text-decoration: line-through; }
+body.dgm .td-lic-li-anulada { color: var(--txt-2); }
+body.dgm .td-lic-corr { margin-top: 10px; font-size: 12.5px; }
+body.dgm .td-lic-corr summary { cursor: pointer; color: var(--txt-2); font-weight: 600; }
+body.dgm .td-lic-corr .td-lic-hist { margin-top: 6px; }
+body.dgm .td-lic-corr-campos { margin: 2px 0 6px; padding-left: 16px; color: var(--txt-2); overflow-wrap: anywhere; }
+body.dgm .td-lic-antes { text-decoration: line-through; color: var(--txt-3); }
+body.dgm .td-lic-hist .td-lic-ac { margin: 4px 0 8px; }
+body.dgm .td-lic-linha.td-lic-linha-prop { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.1fr) minmax(0, .9fr) minmax(0, 1.2fr) auto auto; }
+body.dgm .td-lic-prop { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--txt); white-space: nowrap; cursor: pointer; }
+body.dgm .td-lic-prop input { accent-color: var(--pri-600); }
+body.dgm .td-lic-motivo { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--lin); }
 body.dgm .td-lic-ori { margin-bottom: 12px; }
 body.dgm .td-lic-ori .td-lic-alerta { margin-top: 6px; align-items: flex-start; }
 body.dgm .td-lic-sub { font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--txt-3); margin: 12px 0 6px; }
@@ -462,7 +474,7 @@ body.dgm fieldset.td-lic-op, body.dgm .td-lic-op { border: 0; padding: 0; margin
 body.dgm .td-lic-op label { display: flex; align-items: flex-start; gap: 8px; font-size: 13.5px; color: var(--txt); cursor: pointer; }
 body.dgm .td-lic-op input { margin-top: 3px; accent-color: var(--pri-600); }
 @media (max-width: 760px) {
-  body.dgm .td-lic-linha { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-bottom: 8px; border-bottom: 1px dashed var(--lin); }
+  body.dgm .td-lic-linha, body.dgm .td-lic-linha.td-lic-linha-prop { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-bottom: 8px; border-bottom: 1px dashed var(--lin); }
   body.dgm .td-lic-x { grid-column: 1 / -1; justify-self: end; }
 }
 

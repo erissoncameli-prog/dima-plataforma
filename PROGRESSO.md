@@ -5,6 +5,12 @@
 
 ## Estado atual — 02/12/2026
 
+- **Licitação: corrigir registro e anular rodada (02/12, pedido do dono: só super_admin, com senha, anular para engano).** Migração
+  `20261211_lic_correcao_anulacao` **aplicada** (antes: 11 casos em produção numa transação desfeita, tudo certo); Edge Function `tdr-fase`
+  **v2** publicada (ações `corrigir_licitacao`/`anular_licitacao`). Tela em `js/tdr-licitacao.js` (botões no quadro da licitação e nas rodadas
+  anteriores; histórico antes/depois), relatórios T5/A5 sem rodada anulada, guia do Manual atualizado. Teste de tela
+  `tests/tdr-licitacao/correcao.js` (18 conferências) e o antigo `conferir.js` passaram. Ainda não usado com licitação real.
+
 - **Reunião: convidados sem cadastro e lembretes (02/12, pedido do dono).** Na tarefa de reunião, campo "Convidados sem cadastro"
   (e-mail; fornecedor com a observação "Fornecedor: X"). Recebem convite, atualização, cancelamento, lembretes (24 h e 1 h, também para a
   equipe) e o link da presença; nunca acessam a plataforma; "Responder" vai para quem criou. Migração `20261208_reuniao_convidados_lembretes`

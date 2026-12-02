@@ -1162,6 +1162,23 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   encerrada" marcada, sem prazo) ⇒ `tdr_licitacao_rodadas.retroativo = true`: sem prazo mínimo, sem aviso no sino/e-mail do edital, sem tarefa
   de contatar as empresas e sem tarefa de resultado sem prazo; a tela abre o registro do resultado em seguida. Selo "Registro de licitação já
   encerrada". Testes: `supabase/tests/licitacao/10_retroativo.sql` (produção em transação desfeita) e `node tests/tdr-licitacao/conferir.js`.
+- **Corrigir registro e anular rodada** (migração `20261211_lic_correcao_anulacao`, pedido do dono 02/12: só super_admin, com senha):
+  Edge Function `tdr-fase` (v2) `acao:'corrigir_licitacao'` → `fn_lic_corrigir(usuario, rodada, p, motivo≥20, hash)` e `acao:'anular_licitacao'` →
+  `fn_lic_anular` (só service_role; senha e bloqueio iguais aos da fase; hash `fn_lic_hash` = `fn_lic_estado` da rodada + anulada/medida/correções,
+  mudou ⇒ `DOCUMENTO_ALTERADO`). **Corrigir** vale para qualquer rodada não anulada (também encerrada): modalidade, processo, abertura, links,
+  publicações, fundamento/justificativas, **prazo sem virar prorrogação**, lista curta e, havendo resultado, situação, nº de propostas, quem propôs
+  e observação; as regras da UNESCO seguem (faixa só se a modalidade muda; prazo mínimo só se o novo prazo é futuro, mudou e a rodada não é
+  retroativa; RFP/internacional < 3 propostas pede observação). Limites: rodada relançada/cancelada por falta de êxito não vira "com propostas";
+  TDR contratado mantém a última rodada "com propostas". Sem mudança ⇒ recusa. Não avisa ninguém (chave `dima.lic_correcao='1'` cala o aviso do
+  link); ajusta as tarefas (resultado com prazo adiado para o futuro, medida ao virar/deixar de ser sem êxito) e espelha no TDR a rodada vigente.
+  Cada correção = linha em `tdr_licitacao_correcoes` (`campos` = {campo: {antes, depois}}, só inclusão, lida por quem vê o TDR, TRAT-003) +
+  `tdr_acoes`; `tdr_licitacao_rodadas.n_correcoes/corrigida_em/por`. **Anular** (lançada por engano): só a última rodada não anulada de TDR
+  `em_licitacao`, sem medida, sem contrato não cancelado e sem pedido de cancelamento vivo ⇒ `situacao='cancelada'` + `anulada` (+ `anulada_em/por/
+  motivo`), tarefas canceladas, TDR volta a `aprovado` com os campos de licitação limpos; o número não é reaproveitado. Rodada anulada sai de
+  `fn_editais_licitacao`, do T5 e do A5, e não se corrige. Tela: botões "Corrigir registro"/"Anular rodada" (`licBotoesSuper`) no quadro e nas
+  rodadas anteriores; correção = `#modal-licitacao` no modo `corrigir` (`licAbrirCorrigir`/`licSalvarCorrecao`, só manda o que mudou), anular =
+  `#modal-lic-anular`; histórico em `licCorrHist`. Testes: `supabase/tests/licitacao/20_correcao_anulacao.sql` (11 casos, produção em transação
+  desfeita) e `node tests/tdr-licitacao/correcao.js`.
 - `tdrs.status → em_licitacao` só por `fn_lic_enviar` (`trg_tdr_guarda_licitacao`, chave `dima.licitacao='rpc'`). Os campos
   `modalidade_licitacao/numero_processo/dt_licitacao` espelham a rodada vigente. TDR contratado/cancelado fecha a rodada e as tarefas
   (`trg_tdr_licitacao_fase`). Relançar grava também em `tdr_licitacoes` (histórico usado pela cadeia de cancelamento).
@@ -2355,7 +2372,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 | `assinar-remanejamento` | Reconfirma a senha e assina a cadeia de remanejamento (`fn_rem_assinar`), a do cancelamento de TDR (`acao:'assinar_cancelamento'` → `fn_tcan_assinar`) e a decisão do pedido de encerramento de contrato (`acao:'decidir_encerramento'` → `fn_encp_decidir`) e a decisão do protocolo de viagem (`acao:'decidir_viagem'` → `fn_viagem_decidir`) e a do pedido de acesso à API (`acao:'decidir_api'` → `fn_api_pedido_decidir`, só super_admin) e a confirmação da devolução de viagem não realizada (`acao:'confirmar_devolucao_viagem'` → `fn_viagem_devolucao_confirmar`, financeiro); envia/reenvia os e-mails das cadeias e os avisos de contrato travado/liberado (`{acao:'drenar'}` pelo cron) | ✅ |
 | `publico-capa` | Capa (JPEG do bucket privado `acervo-capas`) de produto marcado como público no Acervo, para a Galeria do site público; só entrega o que `fn_publico_capa_caminho` libera (service_role), 404 no resto. O site chama com a chave anon no cabeçalho (`fetch` → blob) | ✅ |
 | `publico-produto` | Documento (PDF do bucket privado de entregas) de produto marcado como público no Acervo, para o visualizador da Galeria do site público; só entrega o que `fn_publico_arquivo_caminho` libera (service_role), 404 no resto; `Content-Disposition` com nome genérico. Chamada com a chave anon no cabeçalho | ✅ |
-| `tdr-fase` | Reconfirma a senha e muda a fase do TDR (`fn_tdr_mudar_fase`, só service_role): submeter, abrir avaliação, devolver (motivo ≥ 20), enviar à UNESCO, aprovar, registrar contratação; mesmo bloqueio por tentativas do remanejamento | ✅ |
+| `tdr-fase` | Reconfirma a senha e muda a fase do TDR (`fn_tdr_mudar_fase`, só service_role): submeter, abrir avaliação, devolver (motivo ≥ 20), enviar à UNESCO, aprovar, registrar contratação; e corrige/anula rodada de licitação (`acao:'corrigir_licitacao'`/`'anular_licitacao'`, só super_admin); mesmo bloqueio por tentativas do remanejamento | ✅ |
 | `patrimonio-termo` | Reconfirma a senha e aceita/recusa o termo de responsabilidade ou empréstimo do Patrimônio (`fn_pat_termo_decidir`) e aprova/devolve o pedido de baixa (`acao:'decidir_baixa'` → `fn_pat_baixa_decidir`) e assina o inventário pela comissão (`acao:'assinar_inventario'` → `fn_pat_inv_assinar`) e a devolução de bens por quem recebe de volta (`acao:'assinar_devolucao'` → `fn_pat_devolucao_assinar`), todos só service_role; mesmo bloqueio por tentativas do remanejamento | ✅ |
 | `acesso-emails` | Envia a fila `acesso_notificacoes` (aviso de inatividade, entrada suspensa, entrada liberada, resumo dos suspensos para o super_admin); cron `acesso-emails` (15 min) | ✅ |
 | `conta-acesso` | Sem login: pedido de nova senha (link de 24 h por e-mail) e de voltar a entrar (confirmação por e-mail); página do link (`info`, `definir_senha` sem repetir senha usada, `confirmar_retorno`); logado: `trocar_senha`. Resposta igual para todos nos pedidos sem login | ✅ |

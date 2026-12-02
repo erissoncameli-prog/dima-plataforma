@@ -85,8 +85,8 @@ for (let i = 0; i < NA; i++) {
           dt_abertura: '2026-05-0' + (q + 1), prazo_original: dia('2026-06-01', q * 10), prazo_em: sit === 'aberta' && (i % 2) ? dia('2026-10-01', k) : dia('2026-12-20', q),
           n_propostas: sit === 'com_propostas' ? 3 : sit === 'aberta' ? null : 0, resultado_obs: q % 2 ? frase(140) : null, medida: q < nr - 1 ? 'relancada' : null,
           medida_motivo: q < nr - 1 ? frase(90) : null, fundamento: mod === 'Inexigibilidade' ? frase(160) : null, fundamento_tipo: mod === 'Inexigibilidade' ? 'notoria' : null,
-          edital_url: null, criado_em: dia('2026-05-01', i + q), tdr: { numero: num, atividade_id: id, atividade: { codigo } } }
-        rodadas.push(rd); t.rodadas.push({ rodada: rd.rodada, situacao: rd.situacao, modalidade: rd.modalidade })
+          edital_url: null, anulada: false, criado_em: dia('2026-05-01', i + q), tdr: { numero: num, atividade_id: id, atividade: { codigo } } }
+        rodadas.push(rd); t.rodadas.push({ rodada: rd.rodada, situacao: rd.situacao, modalidade: rd.modalidade, anulada: false })
         for (let e = 0; e < 4; e++) empresas.push({ id: uid('m', empresas.length + 1), rodada_id: rid, empresa: FORN[(e + i) % 5], convidada: e < 3, apresentou_proposta: sit === 'com_propostas' && e % 2 === 0, ativo: true })
         if (q === 0 && i % 3 === 0) prorrog.push({ id: uid('o', prorrog.length + 1), rodada_id: rid })
       }

@@ -236,6 +236,26 @@
   </div>
 </div>
 
+<!-- MODAL ANULAR RODADA (lançada por engano; só super_admin, com senha) -->
+<div class="modal-overlay td-ov" id="modal-lic-anular" role="dialog" aria-modal="true" aria-labelledby="lan-tit">
+  <div class="modal" style="max-width:540px">
+    <div class="modal-header">
+      <div><h2 class="modal-title" id="lan-tit" style="margin:0">Anular rodada</h2><div class="td-peq" id="lan-sub"></div></div>
+      <button class="modal-close" type="button" aria-label="Fechar" onclick="fecharModal('modal-lic-anular')"><i data-ic="fechar"></i></button>
+    </div>
+    <div class="modal-body">
+      <p class="td-peq" style="margin:0 0 12px">Use só para licitação <strong>lançada por engano</strong> (TDR errado, rodada duplicada). A rodada não é apagada: fica no histórico como "Anulada", sai do painel de editais, as tarefas dela são canceladas e o TDR volta para <strong>Aprovado</strong>. O número dela não é reaproveitado. Licitação que aconteceu e não deu certo não se anula: registre o resultado.</p>
+      <div class="form-group"><label class="form-label" for="lan-motivo">Por que foi lançada por engano <span class="obrig">*</span></label>
+        <textarea class="form-control" id="lan-motivo" rows="3" placeholder="Ex.: licitação lançada no TDR 2.1.1-001 por engano; era do 2.1.1-002 (mínimo 20 caracteres)."></textarea></div>
+      <div class="td-erro-msg" id="lan-erro" role="alert" hidden></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="fecharModal('modal-lic-anular')">Cancelar</button>
+      <button class="btn td-btn-perigo" onclick="licAnular()"><i data-ic="xcirc"></i>Anular rodada</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL REGISTRAR CONTRATAÇÃO -->
 <div class="modal-overlay td-ov" id="modal-contratado" role="dialog" aria-modal="true" aria-labelledby="contr-tit">
   <div class="modal" style="max-width:540px">

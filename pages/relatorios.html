@@ -2543,6 +2543,7 @@ async function relT5(){
   const dtIni = filVal('fil-dt-ini'), dtFim = filVal('fil-dt-fim');
   let q = db.from('tdr_licitacao_rodadas')
     .select('id,rodada,modalidade,situacao,numero_processo,dt_abertura,prazo_original,prazo_em,n_propostas,resultado_obs,medida,medida_motivo,fundamento,fundamento_tipo,criado_em,tdr:tdrs(numero,atividade_id,atividade:atividades(codigo))')
+    .eq('anulada', false)   // rodada anulada (lançada por engano, migração 20261211) não conta
     .order('criado_em',{ascending:false});
   if(dtIni) q = q.gte('criado_em', dtIni);
   if(dtFim) q = q.lte('criado_em', dtFim+'T23:59:59');
@@ -3187,7 +3188,7 @@ async function relA5(){
   const [rA, rR, rT, rC, rE, rM, rK, sal, mz, rCot, rP] = await Promise.all([
     qA,
     db.from('atividade_responsaveis').select('atividade_id,usuario_id,papel,dt_inicio,usuario:usuarios!usuario_id(nome_completo)').eq('ativo',true),
-    db.from('tdrs').select('id,numero,tipo,status,valor_brl,valor_usd,execucao_direta,objeto_pt,atividade_id,rodadas:tdr_licitacao_rodadas(rodada,situacao,modalidade)').order('numero'),
+    db.from('tdrs').select('id,numero,tipo,status,valor_brl,valor_usd,execucao_direta,objeto_pt,atividade_id,rodadas:tdr_licitacao_rodadas(rodada,situacao,modalidade,anulada)').order('numero'),
     db.from('contratos').select('id,numero,tdr_id,atividade_id,status,valor_total_brl,dt_inicio,dt_fim,fornecedor:fornecedores(nome)').order('numero'),
     db.from('execucao_financeira').select('atividade_id,tdr_id,contrato_id,situacao,valor_brl,valor_usd,valor_usd_unesco,numero_produto,dt_pagamento'),
     db.from('atividade_matriz').select('atividade_id,matriz_item_id'),
@@ -3266,7 +3267,7 @@ async function relA5(){
       const pago = ctrsTodos.reduce((s,c)=>s+ef(efCtr,c.id).pago,0) + dir.pago;
       const pagoUsd = ctrsTodos.reduce((s,c)=>s+ef(efCtr,c.id).pagoUsd,0) + dir.pagoUsd;
       const est = ctrsTodos.some(c=>ef(efCtr,c.id).est) || dir.est;
-      const rod = (t.rodadas||[]).slice().sort((x,y)=>y.rodada-x.rodada)[0];
+      const rod = (t.rodadas||[]).filter(x=>!x.anulada).sort((x,y)=>y.rodada-x.rodada)[0];
       return { ...t, _ctrs:ctrs, _nCtrValidos:validos.length, _contratado:cent(contratado), _dir:dir, _pago:cent(pago), _pagoUsd:cent(pagoUsd), _est:est,
         _saldo: t.status==='cancelado' ? 0 : cent(Number(t.valor_brl||0) - contratado - dir.pago - dir.apagar), _rod:rod };
     });

@@ -57,7 +57,7 @@ const licDiaAcre = ts => new Date(ts).toLocaleDateString('en-CA', { timeZone: 'A
 const LIC_SEM_EXITO = ['deserta', 'fracassada', 'sem_proposta']
 
 let licPorTdr = {}            // cartões: rodada que pede atenção por TDR
-let licEst = { rodadas: [], empresas: {}, prorr: {}, pode: false }   // TDR aberto
+let licEst = { rodadas: [], empresas: {}, prorr: {}, corr: {}, pode: false }   // TDR aberto
 let licForm = { modo: 'novo', rodada: null, empresas: [] }
 let licFornDir = null
 
@@ -99,9 +99,9 @@ function licSelo (t) {
 
 // ── TDR aberto ───────────────────────────────────────────────────────────
 async function licCarregarTDR (tdrId) {
-  licEst = { rodadas: [], empresas: {}, prorr: {}, pode: false }
+  licEst = { rodadas: [], empresas: {}, prorr: {}, corr: {}, pode: false }
   const [{ data: rods }, pode] = await Promise.all([
-    db.from('tdr_licitacao_rodadas').select('*,abriu:usuarios!tdr_licitacao_rodadas_aberta_por_fkey(nome_completo),registrou:usuarios!tdr_licitacao_rodadas_resultado_por_fkey(nome_completo)')
+    db.from('tdr_licitacao_rodadas').select('*,abriu:usuarios!tdr_licitacao_rodadas_aberta_por_fkey(nome_completo),registrou:usuarios!tdr_licitacao_rodadas_resultado_por_fkey(nome_completo),anulou:usuarios!tdr_licitacao_rodadas_anulada_por_fkey(nome_completo)')
       .eq('tdr_id', tdrId).order('rodada'),
     db.rpc('fn_lic_pode', { p_tdr: tdrId }),
   ])
@@ -109,12 +109,14 @@ async function licCarregarTDR (tdrId) {
   licEst.pode = !!(pode && pode.data)
   const ids = licEst.rodadas.map(r => r.id)
   if (ids.length) {
-    const [{ data: emps }, { data: pr }] = await Promise.all([
-      db.from('tdr_licitacao_empresas').select('*').in('rodada_id', ids).eq('ativo', true).order('criado_em'),
+    const [{ data: emps }, { data: pr }, { data: co }] = await Promise.all([
+      db.from('tdr_licitacao_empresas').select('*').in('rodada_id', ids).eq('ativo', true).order('criado_em').order('id'),
       db.from('tdr_licitacao_prorrogacoes').select('*,quem:usuarios!tdr_licitacao_prorrogacoes_registrado_por_fkey(nome_completo)').in('rodada_id', ids).order('criado_em'),
+      db.from('tdr_licitacao_correcoes').select('*,quem:usuarios!tdr_licitacao_correcoes_usuario_id_fkey(nome_completo)').in('rodada_id', ids).order('criado_em'),
     ])
     ;(emps || []).forEach(e => { (licEst.empresas[e.rodada_id] = licEst.empresas[e.rodada_id] || []).push(e) })
     ;(pr || []).forEach(p => { (licEst.prorr[p.rodada_id] = licEst.prorr[p.rodada_id] || []).push(p) })
+    ;(co || []).forEach(c => { (licEst.corr[c.rodada_id] = licEst.corr[c.rodada_id] || []).push(c) })
   }
 }
 const licAtual = () => licEst.rodadas.filter(licAtiva).slice(-1)[0] || null
@@ -126,6 +128,39 @@ function licTabelaEmpresas (lista, comProposta) {
     <td>${esc(e.contato || '—')}</td><td>${esc(e.telefone || '—')}</td>
     <td>${e.email ? `<a href="mailto:${esc(e.email)}">${esc(e.email)}</a>` : '—'}</td>
     ${comProposta ? `<td>${e.apresentou_proposta ? '<span class="td-selo td-c-ok">Apresentou</span>' : '<span class="td-peq">não</span>'}</td>` : ''}</tr>`).join('')}</tbody></table></div>`
+}
+
+// ── correção e anulação (só super_admin; a senha é conferida no servidor, Edge Function tdr-fase) ──
+const licSuper = () => appState.perfil === 'super_admin'
+const LIC_CAMPO = { modalidade: 'Modalidade', numero_processo: 'Nº do processo', dt_abertura: 'Abertura', edital_url: 'Link do edital',
+  publicacoes: 'Publicações', fundamento: 'Fundamento', fundamento_tipo: 'Tipo de fundamento', justificativa: 'Justificativa',
+  justificativa_faixa: 'Justificativa da faixa de valor', prazo_em: 'Prazo das propostas', situacao: 'Resultado',
+  n_propostas: 'Nº de propostas', resultado_obs: 'Observação do resultado', empresas: 'Empresas' }
+function licValorCorr (k, v) {
+  if (v === null || v === undefined || v === '') return '—'
+  if (k === 'prazo_em') return licDtHr(v)
+  if (k === 'dt_abertura') return fmtData(v)
+  if (k === 'situacao') return LIC_SIT[v] || v
+  if (k === 'fundamento_tipo') return LIC_FUND[v] || v
+  if (k === 'publicacoes') return Object.entries(v).map(([a, b]) => `${a.toUpperCase()}: ${b}`).join('; ') || '—'
+  if (k === 'empresas') return Array.isArray(v) && v.length ? v.map(e => e.empresa + (e.proposta ? ' (propôs)' : '')).join(', ') : 'nenhuma'
+  return String(v)
+}
+// histórico de correções de uma rodada (lido de tdr_licitacao_correcoes)
+function licCorrHist (r) {
+  const cs = (licEst.corr[r.id] || []).filter(c => c.tipo === 'correcao')
+  if (!cs.length) return ''
+  return `<details class="td-lic-corr"><summary>Registro corrigido ${cs.length === 1 ? '1 vez' : cs.length + ' vezes'} · última em ${esc(fmtData(cs[cs.length - 1].criado_em))}</summary>
+    <ul class="td-lic-hist">${cs.map(c => `<li><b>${esc(licDtHr(c.criado_em))}</b> · ${esc(c.quem?.nome_completo || '—')} — ${esc(c.motivo)}
+      <ul class="td-lic-corr-campos">${Object.entries(c.campos || {}).map(([k, d]) => `<li>${esc(LIC_CAMPO[k] || k)}: <span class="td-lic-antes">${esc(licValorCorr(k, d?.antes))}</span> → <b>${esc(licValorCorr(k, d?.depois))}</b></li>`).join('')}</ul></li>`).join('')}</ul></details>`
+}
+// botões do super_admin numa rodada; anular só a última rodada válida de TDR em licitação, sem medida
+function licBotoesSuper (r) {
+  if (!licSuper() || r.anulada) return ''
+  const ultima = !licEst.rodadas.some(x => x.rodada > r.rodada && !x.anulada)
+  const podeAnular = ultima && tdrAtual && tdrAtual.status === 'em_licitacao' && !r.medida
+  return `<button class="btn btn-sm btn-secondary" onclick="licAbrirCorrigir('${esc(r.id)}')">${tdIc('editar')}Corrigir registro</button>` +
+    (podeAnular ? `<button class="btn btn-sm td-btn-perigo" onclick="licAbrirAnular('${esc(r.id)}')">${tdIc('xcirc')}Anular rodada</button>` : '')
 }
 
 function licBloco (t) {
@@ -159,12 +194,13 @@ function licBloco (t) {
         ${p.aviso_url && licUrlOk(p.aviso_url) ? ` · <a href="${esc(p.aviso_url)}" target="_blank" rel="noopener noreferrer">aviso</a>` : ''} <span class="td-peq">(${esc(p.quem?.nome_completo || '—')}, ${fmtData(p.criado_em)})</span></li>`).join('')}</ul>` : ''
     const incompleto = r.situacao === 'aberta' && ((LIC_REGRA[cl].prazo === 'obr' && !r.prazo_em) || r.modalidade === 'Não informada')
     const podeRes = r.situacao === 'aberta' && (!r.prazo_em || venceu)
-    const acoes = !licEst.pode ? '' : r.situacao === 'aberta'
+    const acoesLic = !licEst.pode ? '' : r.situacao === 'aberta'
       ? `<button class="btn btn-sm btn-secondary" onclick="licAbrirEditar()">${tdIc('editar')}Editar dados e lista curta</button>
          ${cl !== 'inexigibilidade' && r.prazo_em ? `<button class="btn btn-sm btn-secondary" onclick="licAbrirProrrogar()">${tdIc('calendario')}Prorrogar prazo</button>` : ''}
          <button class="btn btn-sm ${podeRes ? 'btn-primary' : 'btn-secondary'}" onclick="licAbrirResultado()" ${podeRes ? '' : `disabled title="Disponível depois de ${esc(licDtHr(r.prazo_em))}"`}>${tdIc('check')}Registrar resultado</button>`
       : `<button class="btn btn-sm btn-primary" onclick="licAbrirRelancar()">${tdIc('desfazer')}Relançar (nova rodada)</button>
          ${['super_admin', 'coordenacao'].includes(appState.perfil) ? `<button class="btn btn-sm td-btn-perigo" onclick="licPedirCancelamento()">${tdIc('xcirc')}Pedir cancelamento do TDR</button>` : ''}`
+    const acoes = acoesLic + licBotoesSuper(r)
     h += `<section class="td-lic${r.situacao === 'aberta' ? '' : ' ruim'}" aria-label="Licitação">
       <div class="td-lic-h"><b>${r.rodada}ª rodada · ${esc(r.modalidade)}</b>${estado}${r.retroativo ? '<span class="td-selo td-lic-retro" title="Lançada depois de encerrada: sem aviso à equipe nem tarefa de contato">Registro de licitação já encerrada</span>' : ''}</div>
       ${incompleto ? `<div class="td-lic-aviso">${tdIc('alerta')}Complete os dados desta licitação (${[r.modalidade === 'Não informada' ? 'modalidade' : '', LIC_REGRA[cl].prazo === 'obr' && !r.prazo_em ? 'prazo para propostas' : ''].filter(Boolean).join(', ')}) em "Editar dados e lista curta".</div>` : ''}
@@ -177,6 +213,7 @@ function licBloco (t) {
       ${licTabelaEmpresas(emps, r.situacao !== 'aberta')}
       ${cl !== 'inexigibilidade' && emps.filter(e => e.convidada).length > 0 && emps.filter(e => e.convidada).length < 3 && r.situacao === 'aberta' ? `<div class="td-peq td-lic-alerta">${tdIc('alerta')}Menos de 3 empresas na lista — a competição pode ficar fraca.</div>` : ''}
       ${prorr}
+      ${licCorrHist(r)}
       ${acoes ? `<div class="td-lin td-lic-ac">${acoes}</div>` : ''}
     </section>`
   }
@@ -184,10 +221,17 @@ function licBloco (t) {
     h += `<details class="td-lic-ant"><summary>Rodadas anteriores (${anteriores.length})</summary><ul class="td-lic-hist">${anteriores.map(r => {
       const emps = licEst.empresas[r.id] || []
       const prop = emps.filter(e => e.apresentou_proposta).map(e => e.empresa)
+      if (r.anulada) {
+        return `<li class="td-lic-li-anulada"><b>${r.rodada}ª · ${esc(r.modalidade)}</b> <span class="td-selo td-lic-anulada">Anulada</span>
+          <div class="td-peq">Lançada por engano — anulada em ${esc(fmtData(r.anulada_em))}${r.anulou ? ' por ' + esc(r.anulou.nome_completo) : ''}: ${esc(r.anulada_motivo || '')}</div></li>`
+      }
+      const sup = licBotoesSuper(r)
       return `<li><b>${r.rodada}ª · ${esc(r.modalidade)}</b> — ${esc(licSitTexto(r))}${r.n_propostas ? ` (${r.n_propostas} proposta(s)${prop.length ? ': ' + esc(prop.join(', ')) : ''})` : ''}
         · ${emps.filter(e => e.convidada).length} convidada(s)${(licEst.prorr[r.id] || []).length ? ` · ${(licEst.prorr[r.id] || []).length} prorrogação(ões)` : ''}
         ${r.medida ? ` · medida: <b>${r.medida === 'relancada' ? 'relançada' : r.medida === 'cancelamento' ? 'cancelamento' : 'contrato registrado'}</b>${r.medida_motivo ? ' — ' + esc(r.medida_motivo) : ''}` : ''}
-        ${r.resultado_obs ? `<div class="td-peq">${esc(r.resultado_obs)}</div>` : ''}</li>`
+        ${r.resultado_obs ? `<div class="td-peq">${esc(r.resultado_obs)}</div>` : ''}
+        ${licCorrHist(r)}
+        ${sup ? `<div class="td-lin td-lic-ac">${sup}</div>` : ''}</li>`
     }).join('')}</ul></details>`
   }
   return h
@@ -197,7 +241,7 @@ function licBloco (t) {
 // Rodada nova: só as modalidades da UNESCO. Editando: mostra a da rodada (pode ser antiga).
 function licOpcoesModalidade (atual) {
   const pj = licForm.ori && licForm.ori.tipo && licForm.ori.tipo !== 'PF'
-  const ops = licForm.modo === 'editar' ? [...new Set([...(atual && atual !== 'Não informada' ? [atual] : []), ...LIC_UNESCO])] : LIC_UNESCO
+  const ops = licForm.modo !== 'novo' ? [...new Set([...(atual && atual !== 'Não informada' ? [atual] : []), ...LIC_UNESCO])] : LIC_UNESCO
   return `<option value="">Selecionar modalidade…</option>${ops.map(o => {
     const so = o === 'Seleção de consultor individual' && pj
     return `<option value="${esc(o)}"${o === atual ? ' selected' : ''}${so ? ' disabled' : ''}>${esc(o)}${so ? ' (só TDR de pessoa física)' : ''}</option>`
@@ -239,7 +283,9 @@ function licModalidade () { return document.getElementById('lic-modalidade').val
 // modalidade escolhida abaixo da faixa de valor (TDR PJ) ⇒ justificativa obrigatória (igual a fn_lic_enviar)
 function licAbaixoFaixa (cl) {
   const o = licForm.ori
-  return licForm.modo === 'novo' && o && o.confere_faixa && o.faixa && LIC_NIVEL[cl] && LIC_NIVEL[o.faixa] && LIC_NIVEL[cl] < LIC_NIVEL[o.faixa]
+  // na correção a regra só vale quando a modalidade muda (como em fn_lic_corrigir)
+  const confere = licForm.modo === 'novo' || (licForm.modo === 'corrigir' && licModalidade() !== licForm.rodada?.modalidade)
+  return confere && o && o.confere_faixa && o.faixa && LIC_NIVEL[cl] && LIC_NIVEL[o.faixa] && LIC_NIVEL[cl] < LIC_NIVEL[o.faixa]
 }
 // dias corridos entre a abertura (ou hoje) e o encerramento, no fuso do Acre
 function licDiasPrazo (abertura, prazoIso) {
@@ -255,8 +301,13 @@ function licPrazoAviso () {
   let msg = '', retro = false
   if (d && !document.getElementById('lic-pz-d').disabled) {
     const iso = licIso(d, hh)
+    const corr = licForm.modo === 'corrigir'
     if (ab && ab > d) msg = 'A data de abertura é depois do encerramento.'
-    else if (new Date(iso) <= new Date()) {
+    else if (corr) {
+      // correção: só vale o prazo mínimo se o novo prazo for futuro, mudou e a rodada não foi lançada já encerrada
+      const r = licForm.rodada, mudou = !r.prazo_em || new Date(iso).getTime() !== new Date(r.prazo_em).getTime()
+      if (mudou && !r.retroativo && new Date(iso) > new Date() && rg.min && licDiasPrazo(ab, iso) < rg.min) msg = `Na ${licModalidade()} o prazo é de no mínimo ${rg.min} dias corridos a partir da abertura.`
+    } else if (new Date(iso) <= new Date()) {
       retro = true
       msg = 'Prazo já encerrado: a licitação será registrada como já encerrada, sem aviso à equipe nem tarefa de contatar as empresas. Depois de confirmar, registre o resultado.'
     } else if (rg.min && licDiasPrazo(ab, iso) < rg.min) msg = `Na ${licModalidade()} o prazo é de no mínimo ${rg.min} dias corridos a partir da abertura.`
@@ -271,22 +322,25 @@ function licRenderCampos (v) {
   const mod = licModalidade(), cl = licClasse(mod === '' ? '__nada' : mod), rg = LIC_REGRA[cl]
   const box = document.getElementById('lic-campos')
   const ori = licForm.ori
-  const oriHtml = ori && licForm.modo === 'novo' ? `<div class="td-lic-fund td-lic-ori">${ori.tipo === 'PF'
+  const oriHtml = ori && licForm.modo !== 'editar' ? `<div class="td-lic-fund td-lic-ori">${ori.tipo === 'PF'
       ? `TDR de pessoa física: a UNESCO indica a <b>Seleção de consultor individual</b>.`
       : ori.faixa_nome ? `Pelo valor do TDR (${esc(licUsd(ori.valor_usd))}) a UNESCO indica <b>${esc(ori.faixa_nome)}</b>.` : 'O TDR não tem valor em US$: a faixa da UNESCO não pôde ser calculada.'}
       ${cl === 'direta' && ori.fracionamento?.tdrs?.length ? `<div class="td-lic-alerta">${tdIc('alerta')}Nesta atividade já houve contratação direta nos últimos 12 meses (${esc(ori.fracionamento.tdrs.join(', '))}; ${esc(licUsd(ori.fracionamento.outros_usd))} somados). Cuidado com o fracionamento da despesa.</div>` : ''}</div>` : ''
   if (!sel) { box.innerHTML = oriHtml + '<p class="td-peq">Escolha a modalidade para ver os campos.</p>'; return }
-  const editando = licForm.modo === 'editar', r = licForm.rodada
+  const editando = licForm.modo === 'editar', r = licForm.rodada, corrigindo = licForm.modo === 'corrigir'
   const prazoTrav = editando && r && r.prazo_em
   const pz = v.prazo_em ? new Date(v.prazo_em) : null
   const pzD = v._pzD ?? (pz ? licDiaAcre(pz) : '')
   const pzH = v._pzH ?? (pz ? pz.toLocaleTimeString('pt-BR', { timeZone: 'America/Rio_Branco', hour: '2-digit', minute: '2-digit' }) : '17:00')
   const ob = s => s === 'obr' ? ' <span class="obrig">*</span>' : ' <span class="td-peq">(opcional)</span>'
   const pub = v._pub || {}
-  let h = oriHtml + (LIC_DICA[cl] && !editando ? `<p class="td-peq" style="margin:0 0 12px">${esc(LIC_DICA[cl])}</p>` : '')
+  let h = oriHtml + (LIC_DICA[cl] && licForm.modo === 'novo' ? `<p class="td-peq" style="margin:0 0 12px">${esc(LIC_DICA[cl])}</p>` : '')
   if (licAbaixoFaixa(cl)) {
     h += `<div class="form-group"><label class="form-label" for="lic-jfaixa">Por que usar ${esc(mod)} e não ${esc(ori.faixa_nome)} <span class="obrig">*</span></label>
       <textarea class="form-control" id="lic-jfaixa" rows="3" placeholder="Pelo valor do TDR a UNESCO pede ${esc(ori.faixa_nome)}. Explique a escolha (mínimo 30 caracteres).">${esc(v.justificativa_faixa || '')}</textarea></div>`
+  } else if (corrigindo && r.justificativa_faixa) {
+    h += `<div class="form-group"><label class="form-label" for="lic-jfaixa">Justificativa da faixa de valor</label>
+      <textarea class="form-control" id="lic-jfaixa" rows="3">${esc(v.justificativa_faixa || '')}</textarea></div>`
   }
   h += `<div class="grid-2">
     <div class="form-group"><label class="form-label" for="lic-processo">Nº do processo</label>
@@ -324,11 +378,11 @@ function licRenderCampos (v) {
     h += `<div class="form-group"><label class="form-label" for="lic-pz-d">${licCotacao(cl) ? 'Cotações até' : 'Propostas até'} (encerramento)${ob(rg.prazo)}</label>
       <div class="td-lic-pz"><input class="form-control" type="date" id="lic-pz-d" value="${esc(pzD)}"${prazoTrav ? ' disabled' : ''} oninput="licPrazoAviso()">
       <input class="form-control" type="time" id="lic-pz-h" value="${esc(pzH)}"${prazoTrav ? ' disabled' : ''} oninput="licPrazoAviso()"><span class="td-peq">hora do Acre</span></div>
-      ${prazoTrav ? '<div class="td-peq">Para mudar, use "Prorrogar prazo".</div>' : rg.prazo === 'opc' ? '<div class="td-peq">Sem prazo, o sistema cria a tarefa de registrar o resultado com 15 dias.</div>' : `<div class="td-peq">Pode ser uma data que já passou. Com data futura, dois dias antes o sistema avisa e, no vencimento, cria a tarefa de registrar o resultado.${rg.min ? ` Mínimo de ${rg.min} dias corridos da abertura.` : ''}</div>`}
+      ${prazoTrav ? '<div class="td-peq">Para mudar, use "Prorrogar prazo".</div>' : corrigindo ? '<div class="td-peq">Corrigir o prazo não conta como prorrogação: use só quando a data foi lançada errada. Prazo adiado de verdade = "Prorrogar prazo".</div>' : rg.prazo === 'opc' ? '<div class="td-peq">Sem prazo, o sistema cria a tarefa de registrar o resultado com 15 dias.</div>' : `<div class="td-peq">Pode ser uma data que já passou. Com data futura, dois dias antes o sistema avisa e, no vencimento, cria a tarefa de registrar o resultado.${rg.min ? ` Mínimo de ${rg.min} dias corridos da abertura.` : ''}</div>`}
       <div class="td-peq td-lic-alerta" id="lic-pz-aviso" role="status" hidden></div></div>`
   }
   // modalidade sem prazo (direta, fonte única): marcar quando já se encerrou
-  if (!editando && rg.prazo !== 'obr') {
+  if (licForm.modo === 'novo' && rg.prazo !== 'obr') {
     h += `<div class="form-group td-lic-op"><label><input type="checkbox" id="lic-retro"${v.retroativo ? ' checked' : ''}>
       <span>Contratação já encerrada: só registrar (sem aviso à equipe nem tarefa). Depois de confirmar, registre o resultado.</span></label></div>`
   }
@@ -340,6 +394,7 @@ function licRenderCampos (v) {
       <select class="form-control td-lic-forn" id="lic-forn" onchange="licAddFornecedor(this)" aria-label="Buscar no cadastro de fornecedores"><option value="">Buscar no cadastro de fornecedores…</option></select>
     </div>
     <div class="td-peq td-lic-alerta" id="lic-emp-aviso" hidden></div>`
+  if (corrigindo) h += licCamposCorrecao(v, cl)
   box.innerHTML = h
   licPrazoAviso()
   licRenderEmpresas()
@@ -348,13 +403,17 @@ function licRenderCampos (v) {
 function licRenderEmpresas () {
   const el = document.getElementById('lic-emps'); if (!el) return
   const cl = licClasse(licModalidade())
-  el.innerHTML = licForm.empresas.length ? licForm.empresas.map((e, i) => `<div class="td-lic-linha">
+  const sitC = licForm.modo === 'corrigir' ? document.getElementById('lic-c-sit')?.value : ''
+  const comProp = sitC === 'com_propostas' || sitC === 'fracassada'
+  el.innerHTML = licForm.empresas.length ? licForm.empresas.map((e, i) => `<div class="td-lic-linha${comProp ? ' td-lic-linha-prop' : ''}">
       <input class="form-control" type="text" data-i="${i}" data-k="empresa" placeholder="Empresa *" value="${esc(e.empresa || '')}" aria-label="Empresa">
       <input class="form-control" type="text" data-i="${i}" data-k="contato" placeholder="Contato de referência" value="${esc(e.contato || '')}" aria-label="Contato de referência">
       <input class="form-control" type="tel" data-i="${i}" data-k="telefone" placeholder="Telefone" value="${esc(e.telefone || '')}" aria-label="Telefone">
       <input class="form-control" type="email" data-i="${i}" data-k="email" placeholder="E-mail" value="${esc(e.email || '')}" aria-label="E-mail">
+      ${comProp ? `<label class="td-lic-prop"${e.id ? '' : ' title="Empresa nova: salve a correção e corrija de novo para marcar a proposta"'}><input type="checkbox" data-i="${i}" data-prop${e.apresentou_proposta ? ' checked' : ''}${e.id ? '' : ' disabled'}> Propôs</label>` : ''}
       <button type="button" class="btn btn-sm btn-secondary td-lic-x" onclick="licTirarEmpresa(${i})" aria-label="Tirar ${esc(e.empresa || 'empresa')} da lista">${tdIc('fechar')}</button>
     </div>`).join('') : '<div class="td-peq">Nenhuma empresa ainda.</div>'
+  el.querySelectorAll('input[data-prop]').forEach(inp => inp.addEventListener('change', () => { licForm.empresas[+inp.dataset.i].apresentou_proposta = inp.checked }))
   el.querySelectorAll('input[data-k]').forEach(inp => inp.addEventListener('input', () => {
     licForm.empresas[+inp.dataset.i][inp.dataset.k] = inp.value; licAvisoEmpresas()
   }))
@@ -396,11 +455,13 @@ function licLerCampos () {
     _pzD: g('lic-pz-d')?.value ?? '', _pzH: g('lic-pz-h')?.value ?? '17:00',
     justificativa_faixa: g('lic-jfaixa')?.value.trim() || '', retroativo: !!g('lic-retro')?.checked,
     _pub: { jornal: g('lic-pub-jornal')?.value.trim() || '', undb: licUrlNorm(g('lic-pub-undb')?.value), ungm: licUrlNorm(g('lic-pub-ungm')?.value) },
+    _sit: g('lic-c-sit')?.value, _n: g('lic-c-n')?.value, _obs: g('lic-c-obs')?.value, _motivo: g('lic-c-motivo')?.value,
   }
 }
 
 async function salvarLicitacao () {
   if (!tdrAtual) return
+  if (licForm.modo === 'corrigir') return licSalvarCorrecao()
   const erro = (m, campo) => licMostrarErro('lic-erro', m, campo)
   erro('')
   const mod = licModalidade()
@@ -629,4 +690,186 @@ function licPedirCancelamento () {
   const r = licAtual(); if (!r) return
   abrirCancelamento({ motivo_tipo: r.situacao === 'deserta' ? 'licitacao_deserta' : r.situacao === 'fracassada' ? 'licitacao_fracassada' : 'outro',
     justificativa: `${r.rodada}ª rodada (${r.modalidade}) ${licSitTexto(r).toLowerCase()}. ${r.resultado_obs || ''}`.trim() })
+}
+
+// ── corrigir registro / anular rodada (só super_admin) ───────────────────
+// Corrigir = mesma janela do envio, modo 'corrigir': tudo editável (inclusive modalidade, prazo e, se
+// houver, o resultado) + motivo. Só vão ao banco os campos que mudaram; o banco confere as regras da
+// UNESCO, guarda antes/depois em tdr_licitacao_correcoes e não avisa ninguém.
+async function licServidor (corpo) {
+  const { data: { session } } = await db.auth.getSession()
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/tdr-fase`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + (session?.access_token || '') },
+    body: JSON.stringify(corpo),
+  })
+  return await res.json().catch(() => ({ ok: false, erro: 'Resposta inválida do servidor.' }))
+}
+async function licHash (rodadaId) {
+  const { data, error } = await db.rpc('fn_lic_hash', { p_rodada: rodadaId })
+  if (error || !data) { toast('Não foi possível conferir a licitação: ' + (error?.message || 'sem acesso'), 'error'); return null }
+  return data
+}
+
+function licCamposCorrecao (v, cl) {
+  const r = licForm.rodada
+  let h = ''
+  if (!['aberta', 'cancelada'].includes(r.situacao)) {
+    const ops = cl === 'inexigibilidade'
+      ? [['com_propostas', 'Proposta recebida'], ['sem_proposta', 'Sem proposta']]
+      : [['com_propostas', licCotacao(cl) ? 'Houve cotações' : 'Houve propostas'], ['deserta', licCotacao(cl) ? 'Nenhuma cotação recebida' : 'Não houve propostas (deserta)'],
+         ['fracassada', 'Houve propostas, todas desclassificadas (fracassada)']]
+    const sit = v._sit ?? r.situacao
+    h += `<div class="td-lic-sub">Resultado registrado</div>
+      <div class="grid-2">
+        <div class="form-group"><label class="form-label" for="lic-c-sit">Resultado</label>
+          <select class="form-control" id="lic-c-sit" onchange="licRenderEmpresas()">${ops.map(([k, l]) => `<option value="${k}"${k === sit ? ' selected' : ''}>${esc(l)}</option>`).join('')}
+            ${ops.some(([k]) => k === sit) ? '' : `<option value="${esc(sit)}" selected>${esc(LIC_SIT[sit] || sit)}</option>`}</select></div>
+        ${cl === 'inexigibilidade' ? '' : `<div class="form-group"><label class="form-label" for="lic-c-n">Nº de ${licCotacao(cl) ? 'cotações' : 'propostas'}</label>
+          <input class="form-control" type="number" min="0" step="1" id="lic-c-n" value="${esc(String(v._n ?? r.n_propostas ?? ''))}"></div>`}
+      </div>
+      <div class="td-peq" style="margin:-4px 0 8px">Quem apresentou proposta é marcado na lista de empresas acima ("Propôs").</div>
+      <div class="form-group"><label class="form-label" for="lic-c-obs">Observação do resultado</label>
+        <textarea class="form-control" id="lic-c-obs" rows="2">${esc(v._obs ?? r.resultado_obs ?? '')}</textarea></div>`
+  }
+  h += `<div class="form-group td-lic-motivo"><label class="form-label" for="lic-c-motivo">Motivo da correção <span class="obrig">*</span></label>
+      <textarea class="form-control" id="lic-c-motivo" rows="2" placeholder="O que estava errado no registro (mínimo 20 caracteres). Fica no histórico do TDR.">${esc(v._motivo || '')}</textarea></div>`
+  return h
+}
+
+async function licAbrirCorrigir (rodadaId) {
+  const r = licEst.rodadas.find(x => x.id === rodadaId); if (!r || !tdrAtual) return
+  const hash = await licHash(r.id); if (!hash) return
+  let ori = null
+  try { const { data } = await db.rpc('fn_lic_orientacao', { p_tdr: tdrAtual.id }); ori = data || null } catch (e) { ori = null }
+  licForm = { modo: 'corrigir', rodada: r, ori, hash, empresas: (licEst.empresas[r.id] || []).map(e => ({ ...e })) }
+  document.getElementById('lic-tit').textContent = `Corrigir registro da ${r.rodada}ª rodada`
+  document.getElementById('lic-intro').innerHTML = 'Use para acertar o que foi <strong>lançado errado</strong>. Nada é apagado: cada campo alterado fica no histórico do TDR com o valor anterior, o novo e o motivo. A correção não avisa a equipe. Pede a sua senha.'
+  const sel = document.getElementById('lic-modalidade')
+  sel.innerHTML = licOpcoesModalidade(r.modalidade); sel.disabled = false
+  document.getElementById('lic-outro-wrap').style.display = 'none'
+  document.getElementById('lic-ok').innerHTML = `${tdIc('salvar')}Corrigir registro`
+  document.getElementById('lic-erro').hidden = true
+  licRenderCampos({ ...r, _pub: r.publicacoes || {} })
+  document.getElementById('modal-licitacao').classList.add('aberto')
+}
+
+function licSalvarCorrecao () {
+  const erro = (m, campo) => licMostrarErro('lic-erro', m, campo)
+  erro('')
+  const r = licForm.rodada, mod = licModalidade()
+  if (!mod) { erro('Escolha a modalidade.', 'lic-modalidade'); return }
+  const cl = licClasse(mod), rg = LIC_REGRA[cl] || {}, v = licLerCampos()
+  const emps = licForm.empresas.map(e => ({ ...e, empresa: (e.empresa || '').trim() })).filter(e => e.empresa || e.contato || e.email || e.telefone)
+  if (emps.some(e => e.empresa.length < 2)) { erro('Informe o nome de cada empresa da lista (ou tire a linha vazia).'); return }
+  if (emps.some(e => e.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e.email.trim()))) { erro('Há e-mail inválido na lista.'); return }
+  if (v.edital_url && !licUrlOk(v.edital_url)) { erro('O link do edital deve ser o endereço completo, começando com http:// ou https://.', 'lic-edital'); return }
+  if (rg.pub) {
+    if (v._pub.undb && !licUrlOk(v._pub.undb)) { erro('O link do UNDB deve ser o endereço completo, começando com http:// ou https://.', 'lic-pub-undb'); return }
+    if (v._pub.ungm && !licUrlOk(v._pub.ungm)) { erro('O link do UNGM deve ser o endereço completo, começando com http:// ou https://.', 'lic-pub-ungm'); return }
+  }
+  if (licAbaixoFaixa(cl) && v.justificativa_faixa.length < 30) {
+    erro(`Pelo valor do TDR a UNESCO pede ${licForm.ori.faixa_nome}. Explique por que usar ${mod} (mínimo 30 caracteres).`, 'lic-jfaixa'); return
+  }
+  const prazo = rg.prazo !== 'nao' && v._pzD ? licIso(v._pzD, v._pzH) : null
+  if (rg.prazo === 'obr' && !prazo) { erro('Informe até quando as propostas foram recebidas.', 'lic-pz-d'); return }
+  if (v.dt_abertura && prazo && v.dt_abertura > licDiaAcre(prazo)) { erro('A data de abertura é depois do encerramento das propostas.', 'lic-data'); return }
+  const prazoMudou = (prazo ? new Date(prazo).getTime() : null) !== (r.prazo_em ? new Date(r.prazo_em).getTime() : null)
+  if (prazo && prazoMudou && !r.retroativo && new Date(prazo) > new Date() && rg.min && licDiasPrazo(v.dt_abertura, prazo) < rg.min) {
+    erro(`Na ${mod} o prazo para propostas é de no mínimo ${rg.min} dias corridos a partir da abertura.`, 'lic-pz-d'); return
+  }
+  if (rg.lista === 'obr' && !emps.length) { erro('Informe ao menos uma empresa consultada.'); return }
+  if (rg.lista === 'uma' && emps.length !== 1) { erro('Na contratação por fonte única informe exatamente uma empresa.'); return }
+  if (cl === 'dispensa' && v.fundamento.length < 5) { erro('Informe o fundamento legal da dispensa.', 'lic-fund'); return }
+  if (cl === 'inexigibilidade') {
+    if (!v.fundamento_tipo) { erro('Escolha o fundamento da contratação por fonte única.'); return }
+    if (v.fundamento_tipo === 'outro' && v.fundamento.length < 5) { erro('Descreva o fundamento.', 'lic-fund'); return }
+    if (v.justificativa.length < 30) { erro('Escreva a justificativa (mínimo 30 caracteres).', 'lic-just'); return }
+  }
+
+  // só o que mudou vai ao banco
+  const p = {}
+  const nz = x => (x === undefined || x === null || String(x).trim() === '') ? null : String(x).trim()
+  const dif = (k, novo, velho) => { if (nz(novo) !== nz(velho)) p[k] = nz(novo) ?? '' }
+  dif('modalidade', mod, r.modalidade)
+  dif('numero_processo', v.numero_processo, r.numero_processo)
+  dif('dt_abertura', v.dt_abertura, r.dt_abertura)
+  if (rg.edital !== 'nao') dif('edital_url', v.edital_url, r.edital_url)
+  if (cl === 'dispensa' || cl === 'inexigibilidade') dif('fundamento', v.fundamento, r.fundamento)
+  if (cl === 'inexigibilidade') { dif('fundamento_tipo', v.fundamento_tipo, r.fundamento_tipo); dif('justificativa', v.justificativa, r.justificativa) }
+  if (document.getElementById('lic-jfaixa')) dif('justificativa_faixa', v.justificativa_faixa, r.justificativa_faixa)
+  if (rg.pub) {
+    const normPub = o => JSON.stringify(['jornal', 'undb', 'ungm'].map(k => nz(o?.[k])))
+    if (normPub(v._pub) !== normPub(r.publicacoes)) p.publicacoes = v._pub
+  }
+  if (rg.prazo !== 'nao' && prazoMudou) p.prazo_em = prazo || ''
+  const orig = licEst.empresas[r.id] || []
+  const normE = l => JSON.stringify(l.map(e => [e.id || null, nz(e.empresa), nz(e.contato), nz(e.telefone), nz((e.email || '').toLowerCase()), e.fornecedor_id || null]))
+  if (normE(emps) !== normE(orig)) {
+    p.empresas = emps.map(e => ({ id: e.id || null, empresa: e.empresa, contato: e.contato || '', telefone: e.telefone || '', email: (e.email || '').trim(), fornecedor_id: e.fornecedor_id || null }))
+  }
+  if (!['aberta', 'cancelada'].includes(r.situacao)) {
+    const sit = v._sit || r.situacao, obs = (v._obs || '').trim()
+    let n = cl === 'inexigibilidade' ? 1 : parseInt(v._n || '0', 10)
+    const marcadas = (sit === 'com_propostas' || sit === 'fracassada') ? emps.filter(e => e.id && e.apresentou_proposta).map(e => e.id) : []
+    if (sit === 'deserta' || sit === 'sem_proposta') n = 0
+    else {
+      if (!(n >= 1)) { erro('Informe quantas propostas foram recebidas.', 'lic-c-n'); return }
+      if (!marcadas.length) { erro('Marque na lista ao menos uma empresa que apresentou proposta ("Propôs").'); return }
+      if (marcadas.length > n) { erro('Há mais empresas marcadas do que propostas.', 'lic-c-n'); return }
+    }
+    const resMudou = sit !== r.situacao || n !== r.n_propostas || mod !== r.modalidade
+    if (resMudou && sit !== 'com_propostas' && obs.length < 10) { erro('Descreva o que aconteceu na rodada (mínimo 10 caracteres).', 'lic-c-obs'); return }
+    if (resMudou && sit === 'com_propostas' && ['rfp', 'internacional'].includes(cl) && n < 3 && obs.length < 20) {
+      erro(`A UNESCO pede no mínimo 3 propostas válidas na ${mod}. Com ${n} proposta(s), explique na observação por que a rodada segue (mínimo 20 caracteres).`, 'lic-c-obs'); return
+    }
+    dif('situacao', sit, r.situacao)
+    if (n !== r.n_propostas) p.n_propostas = n
+    const propOrig = orig.filter(e => e.apresentou_proposta).map(e => e.id).sort().join()
+    if ([...marcadas].sort().join() !== propOrig) p.propuseram = marcadas
+    dif('resultado_obs', obs, r.resultado_obs)
+  }
+  if (!Object.keys(p).length) { erro('Nada mudou: altere o que estava errado antes de corrigir.'); return }
+  const motivo = (v._motivo || '').trim()
+  if (motivo.length < 20) { erro('Escreva o motivo da correção (mínimo 20 caracteres).', 'lic-c-motivo'); return }
+
+  const rodadaId = r.id, hash = licForm.hash
+  const campos = Object.keys(p).map(k => (LIC_CAMPO[k] || (k === 'propuseram' ? 'Quem propôs' : k)).toLowerCase())
+  fecharModal('modal-licitacao')
+  pedirSenhaServidor('Corrigir registro da licitação', `TDR ${tdrAtual.numero} · ${r.rodada}ª rodada · ${campos.join(', ')}`,
+    async senha => {
+      const j = await licServidor({ acao: 'corrigir_licitacao', rodada_id: rodadaId, p, motivo, hash, senha })
+      if (!j.ok && !/^SENHA_/.test(j.erro || '')) document.getElementById('modal-licitacao').classList.add('aberto')
+      return j
+    },
+    async () => { toast('Registro da licitação corrigido. O antes e depois ficou no histórico.', 'success', 7000); await licRecarregar() })
+}
+
+async function licAbrirAnular (rodadaId) {
+  const r = licEst.rodadas.find(x => x.id === rodadaId); if (!r) return
+  const hash = await licHash(r.id); if (!hash) return     // o que a pessoa viu ao abrir
+  licForm = { ...licForm, anular: r, anularHash: hash }
+  document.getElementById('lan-sub').textContent = `TDR ${tdrAtual.numero} · ${r.rodada}ª rodada · ${r.modalidade}`
+  document.getElementById('lan-motivo').value = ''
+  document.getElementById('lan-erro').hidden = true
+  document.getElementById('modal-lic-anular').classList.add('aberto')
+}
+async function licAnular () {
+  const r = licForm.anular; if (!r || !tdrAtual) return
+  const erro = (m, campo) => licMostrarErro('lan-erro', m, campo)
+  const motivo = document.getElementById('lan-motivo').value.trim()
+  if (motivo.length < 20) { erro('Explique por que a rodada foi lançada por engano (mínimo 20 caracteres).', 'lan-motivo'); return }
+  const hash = licForm.anularHash
+  const tdrId = tdrAtual.id
+  fecharModal('modal-lic-anular')
+  pedirSenhaServidor('Anular rodada da licitação', `TDR ${tdrAtual.numero} · ${r.rodada}ª rodada volta a "Aprovado"`,
+    async senha => {
+      const j = await licServidor({ acao: 'anular_licitacao', rodada_id: r.id, motivo, hash, senha })
+      if (!j.ok && !/^SENHA_/.test(j.erro || '')) document.getElementById('modal-lic-anular').classList.add('aberto')
+      return j
+    },
+    async () => {
+      toast('Rodada anulada. O TDR voltou para Aprovado e as tarefas dela foram canceladas.', 'success', 8000)
+      fecharModal('modal-tdr'); await carregar(); await abrirTDR(tdrId)
+    })
 }
