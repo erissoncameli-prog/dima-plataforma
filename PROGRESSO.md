@@ -5,6 +5,13 @@
 
 ## Estado atual — 02/12/2026
 
+- **Licitação: link do edital opcional e licitação já encerrada (02/12, pedido do dono).** Outra sessão (outra conta) aplicou no banco a
+  `20261209_licitacao_unesco` (modalidades da UNESCO) **sem publicar a tela**: desde então a tela oferecia as modalidades antigas e o banco
+  recusava todo envio. Esta sessão reconstituiu a migração no repositório, atualizou a tela para as modalidades da UNESCO e aplicou a
+  `20261210_lic_retroativo_edital_opcional` (links opcionais, datas no passado, rodada `retroativo` sem aviso nem tarefa de contato).
+  Testes: SQL em produção (transação desfeita, 7 casos) e `tests/tdr-licitacao/conferir.js` (tela, banco falso) — tudo certo.
+  ⚠️ Há no banco a migração `20261208_reuniao_convidados_lembretes` (outra sessão) que **não está no repositório**.
+
 - **Patrimônio: devolução assinada com senha e termo sem papel (02/12, pedido do dono, proposta aprovada).** Na entrega (uso contínuo
   ou empréstimo) quem recebe já aceitava com a senha; agora o termo mostra o quadro **Assinaturas** (entregou pelo login · recebeu com
   senha + código de verificação · recebeu de volta) na tela e no A4, sem linhas para assinar à mão. A devolução passou a exigir a

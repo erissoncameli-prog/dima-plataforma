@@ -1150,9 +1150,18 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   `tdr_licitacao_prorrogacoes` (só inclusão); lista curta e quem propôs em `tdr_licitacao_empresas` (contato = dado pessoal, TRAT-003,
   `fn_trg_audit`; sair da lista = `ativo=false`). **Nunca gravar valor de proposta.** Leitura = quem vê o TDR; escrita só pelas RPCs
   `fn_lic_enviar/editar/prorrogar/resultado/relancar`, permitidas a super_admin/coordenação ou responsável/substituto da atividade (`fn_lic_pode`).
-- Regras por modalidade em `fn_lic_classe`/`fn_lic_validar` (banco) e `LIC_REGRA` (tela, `js/tdr-licitacao.js`): pregão/concorrência =
-  edital + prazo; convite/cotação = prazo + empresas; dispensa = fundamento (prazo opcional); inexigibilidade = fundamento + justificativa
-  (≥ 30) + exatamente 1 empresa, sem prazo nem edital. Mudou num ⇒ muda no outro.
+- **Modalidades da UNESCO** (migração `20261209_licitacao_unesco`, aplicada 02/12 por outra sessão; tela só no deploy de 02/12): só aceita
+  Contratação direta (≤ US$ 5 mil), RFQ (< 50 mil), RFP (< 150 mil, prazo ≥ 30 dias), Concorrência internacional (≥ 150 mil, ≥ 45 dias,
+  jornal/UNDB/UNGM em `publicacoes`), Seleção de consultor individual (só PF) e Contratação direta por fonte única (= inexigibilidade);
+  nomes antigos só valem em rodada antiga. `fn_lic_orientacao(tdr)` dá a faixa pelo US$ do TDR, a sugerida e o aviso de fracionamento;
+  PJ abaixo da faixa exige `justificativa_faixa` ≥ 30; RFP/internacional com < 3 propostas exige observação ≥ 20.
+  Regras em `fn_lic_classe`/`fn_lic_validar`/`fn_lic_prazo_minimo` (banco) e `LIC_REGRA`/`LIC_UNESCO` (tela, `js/tdr-licitacao.js`). Mudou num ⇒ muda no outro.
+- **Link do edital é opcional e a licitação já encerrada pode ser lançada** (migração `20261210_lic_retroativo_edital_opcional`, pedido do dono
+  02/12): links (edital, UNDB, UNGM) só têm o formato conferido; abertura e prazo podem estar no passado, só a abertura não passa do
+  encerramento (`fn_lic_abertura_ok`); prorrogação também pode ser no passado (depois do prazo atual). Prazo já vencido (ou "Contratação já
+  encerrada" marcada, sem prazo) ⇒ `tdr_licitacao_rodadas.retroativo = true`: sem prazo mínimo, sem aviso no sino/e-mail do edital, sem tarefa
+  de contatar as empresas e sem tarefa de resultado sem prazo; a tela abre o registro do resultado em seguida. Selo "Registro de licitação já
+  encerrada". Testes: `supabase/tests/licitacao/10_retroativo.sql` (produção em transação desfeita) e `node tests/tdr-licitacao/conferir.js`.
 - `tdrs.status → em_licitacao` só por `fn_lic_enviar` (`trg_tdr_guarda_licitacao`, chave `dima.licitacao='rpc'`). Os campos
   `modalidade_licitacao/numero_processo/dt_licitacao` espelham a rodada vigente. TDR contratado/cancelado fecha a rodada e as tarefas
   (`trg_tdr_licitacao_fase`). Relançar grava também em `tdr_licitacoes` (histórico usado pela cadeia de cancelamento).
