@@ -227,7 +227,7 @@ Deno.serve(async (req) => {
 
       const corpo = `Prezados,
 
-Informamos que o Protocolo de Viagem ${num} foi concluído e encerrado com sucesso na Plataforma FundoBrasilONU.
+Informamos que o Protocolo de Viagem ${num} foi concluído e encerrado com sucesso na ${PLATAFORMA}.
 
 PROTOCOLO : ${num}
 DESTINO   : ${dest}
