@@ -3,7 +3,19 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
-## Estado atual — 29/11/2026
+## Estado atual — 02/12/2026
+
+- **"DIMA" fora dos e-mails, telas e documentos (02/12, pedido do dono).** Nome oficial = o de Dados do sistema: "Programa de
+  Resiliência Socioambiental nas APAs Igarapé São Francisco e Lago do Amapá" (curto "Programa Resiliência APAs", assunto
+  "[Resiliência APAs]"). Fonte única nas funções: `supabase/functions/_shared/projeto.ts` (regra no `CLAUDE.md`). Ramo
+  `claude/gifted-dirac-6w17p5`. Migração `20261202_nome_programa` **aplicada** (texto alternativo da logo).
+  **Falta publicar** as 15 funções (o conector só publica colando o código inteiro; sem CLI na sessão): cron-prestacao,
+  enviar-email-produto, enviar-email-viagem, assinar-remanejamento, presenca-emails, cron-tarefas, enviar-email-tarefa,
+  notificar-unesco-conclusao, chat-auditor, auditor-ia, conferir-nota-tecnica, acesso-emails, conta-acesso e — com
+  `--no-verify-jwt` — prestacao-publica e receber-email-tarefa. **Falta juntar na `main`** (telas). Em produção as versões
+  publicadas eram anteriores ao último commit de cada uma (conferido por data).
+
+## Estado anterior — 29/11/2026
 
 - **Orçamento nos 4 resultados (29/11, aprovado pelo dono).** R3 e R4 estavam sem orçamento porque as atividades foram
   ligadas ao resultado pelo 1º número do código, deslocado em relação à planilha "Plano de orçamento detalhado".
