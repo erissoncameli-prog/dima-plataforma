@@ -526,6 +526,7 @@
       aplicarPrazoDoTipo()
       TK.onCampoTipo('formato')
       renderPessoas('resp'); renderPessoas('obs')
+      if (typeof TkConv !== 'undefined') TkConv.iniciar()
       const ds = document.getElementById('f-desc'); if (ds && ds.value) { ds.style.height = 'auto'; ds.style.height = ds.scrollHeight + 'px' }
     }
     if (t) {
@@ -563,6 +564,7 @@
     tipo: 'mudou o tipo', remocao: 'removeu', anexo_removido: 'removeu o anexo',
     subtarefa_criada: 'criou a subtarefa', subtarefa_editada: 'editou a subtarefa', subtarefa_concluida: 'concluiu a subtarefa',
     subtarefa_reaberta: 'reabriu a subtarefa', subtarefa_excluida: 'excluiu a subtarefa',
+    convidado_incluido: 'convidou (sem cadastro)', convidado_removido: 'retirou o convite de',
     envio_revisao: 'enviou para revisão', aprovacao: 'aprovou a entrega e concluiu', devolucao: 'devolveu a entrega',
   }
   const fmtDT = s => s ? new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
@@ -767,7 +769,7 @@
         const det = Array.isArray(h.detalhes) && h.detalhes.length ? h.detalhes : null
         const resumo = det
           ? `<a href="#" class="hist-mais" onclick="event.preventDefault();TK.histToggle(${i})">${esc(h.para || '')}${ic('chev', 's')}</a>`
-          : (h.de || h.para ? `<span class="hist-dp">${h.de ? esc(h.de) + ' → ' : ''}${esc(h.para || '')}</span>` : '')
+          : (h.de || h.para ? `<span class="hist-dp">${h.de ? esc(h.de) + (h.para ? ' → ' : '') : ''}${esc(h.para || '')}</span>` : '')
         const lista = det ? `<div class="hist-det" id="hist-det-${i}" hidden>${det.map(x => x.longo
           ? `<div class="hd-i"><b>${esc(x.campo)}</b><div class="hd-long"><span>Antes</span>${esc(x.de || '—')}</div><div class="hd-long"><span>Depois</span>${esc(x.para || '—')}</div></div>`
           : `<div class="hd-i"><b>${esc(x.campo)}:</b> <s>${esc(x.de || '—')}</s> → ${esc(x.para || '—')}</div>`).join('')}</div>` : ''
@@ -1065,6 +1067,7 @@
         R('f-restrita', 'Restrita', `<small>${t.restrita ? 'Só envolvidos e super admin' : 'Visível pelas regras normais'}</small><span class="switch${t.restrita ? '' : ' off'}"></span>`))}
       ${tipoLinhas ? grupo(esc(t.tipo === 'reuniao' ? 'Reunião' : tp.nome), tipoLinhas) : ''}
       ${t.tipo === 'reuniao' && typeof Presenca !== 'undefined' ? `<div class="grupo" data-pp-tarefa="${t.id}"></div>` : ''}
+      ${typeof TkConv !== 'undefined' ? TkConv.fichaHtml(t) : ''}
       ${grupo('Vínculos',
         R('atividade', 'Atividade', t.atividade ? `<span class="mono cod">${esc(t.atividade.codigo)}</span> ${esc(t.atividade.nome_pt || '')}` : '', true) +
         (t.atividade || tdrs ? R('tdr', 'TDRs', tdrs ? `<span class="pills">${tdrs}</span>` : '') : '') +
@@ -1107,6 +1110,7 @@
           <div class="tdr-lista" id="f-tdr-lista" hidden></div></div>
         ${campoPessoas('resp', 'Responsáveis' + (S.form.podeDelegar ? '' : ' <span class="opc">só você</span>'), !S.form.podeDelegar)}
         ${campoPessoas('obs', 'Observadores ' + info('Acompanham a tarefa sem executar; recebem os avisos por e-mail e no sino.'), false)}
+        ${typeof TkConv !== 'undefined' ? TkConv.formHtml(t, { usuarios: () => S.usuarios, fornecedores: () => S.fornecedores }) : ''}
         <div class="fld-row">
           <div class="fld"><label>Fornecedor ${info('Parte externa: recebe aviso por e-mail, não acessa a plataforma.')}</label>
             <select id="f-frn" onchange="TK.onFrn()">${optFrn}</select>
@@ -1208,7 +1212,9 @@
       })
       if (error) { toast('Erro ao criar: ' + error.message, 'error'); if (btn) { btn.disabled = false; btn.textContent = 'Criar tarefa' } return }
       await sincronizarTdrs(data, [], tdrsMarcados)
+      const eConv = typeof TkConv !== 'undefined' ? await TkConv.salvar(data, tipo) : null
       toast('Tarefa criada', 'success')
+      if (eConv) toast('Convidados sem cadastro não gravados: ' + eConv, 'error')
       chamarEmail(data, 'atribuicao')
     } else {
       const t = S.tarefas.find(x => x.id === S.editId)
@@ -1239,6 +1245,9 @@
       }
       // Sincroniza responsáveis/observadores (diferença simples)
       const novos = await sincronizarParticipantes(S.editId, responsaveis, observadores)
+      // convidados sem cadastro: o banco põe convite/cancelamento na fila
+      const eConv = typeof TkConv !== 'undefined' ? await TkConv.salvar(S.editId, tipo) : null
+      if (eConv) toast('Convidados sem cadastro não gravados: ' + eConv, 'error')
       // Novos responsáveis e observadores recebem e-mail (cada um com o seu papel;
       // numa reunião, o e-mail leva o convite de agenda)
       if (novos.length) chamarEmail(S.editId, 'atribuicao', { destinatarios: novos })
@@ -1355,6 +1364,7 @@
       document.getElementById('f-tipo').value = cod
       document.querySelectorAll('#f-tipo-grid .tipo-op').forEach(b => b.classList.toggle('on', b.dataset.tipo === cod))
       document.getElementById('f-tipo-bloco').innerHTML = blocoTipo(cod, dados)
+      if (typeof TkConv !== 'undefined') TkConv.mostrar(cod)
       TK.onCampoTipo('formato')
       aplicarPrazoDoTipo()
       const f = document.querySelector('#f-tipo-bloco input, #f-tipo-bloco select'); if (f) f.focus()

@@ -5,6 +5,13 @@
 
 ## Estado atual — 02/12/2026
 
+- **Reunião: convidados sem cadastro e lembretes (02/12, pedido do dono).** Na tarefa de reunião, campo "Convidados sem cadastro"
+  (e-mail; fornecedor com a observação "Fornecedor: X"). Recebem convite, atualização, cancelamento, lembretes (24 h e 1 h, também para a
+  equipe) e o link da presença; nunca acessam a plataforma; "Responder" vai para quem criou. Migração `20261208_reuniao_convidados_lembretes`
+  **aplicada**; `enviar-email-tarefa` (v22) e `presenca-emails` (v3) **publicadas**. Testado no banco em transação desfeita (gravar, recusa de
+  e-mail de usuário, limite 30, e-mail inválido, histórico, fila de convite/atualização/retirada/cancelamento, presença, lembretes sem
+  repetir) e o campo da tela num teste de navegador isolado. **Falta ver no painel de verdade** (criar uma reunião com um convidado seu).
+
 - **"DIMA" fora dos e-mails, telas e documentos (02/12, pedido do dono).** Nome oficial = o de Dados do sistema: "Programa de
   Resiliência Socioambiental nas APAs Igarapé São Francisco e Lago do Amapá" (curto "Programa Resiliência APAs", assunto
   "[Resiliência APAs]"). Fonte única nas funções: `supabase/functions/_shared/projeto.ts` (regra no `CLAUDE.md`). Ramo

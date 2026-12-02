@@ -11,6 +11,11 @@
 // "subtarefa" avisa o responsável da subtarefa; se for fornecedor, envia os
 // anexos da subtarefa e Reply-To com o token da subtarefa (resposta → comentário).
 // {acao:"drenar"} (cron tarefas-emails): envia a fila tarefa_email_fila (tarefas criadas pelo sistema).
+// Reunião (02/12/2026): convidados SEM CADASTRO (tarefa_convidados_sem_cadastro) recebem convite, atualização e
+// cancelamento pelos eventos externo_convite | externo_atualizar | externo_cancelar (destinatarios = ids dos
+// convidados) e os lembretes lembrete_24h | lembrete_1h (todos os envolvidos). Esses eventos só vêm da fila (banco),
+// nunca da tela. O e-mail deles não tem link do painel; "Responder" vai para quem criou a reunião; o .ics de cada
+// um lista só o organizador e a própria pessoa (os e-mails da equipe não vão para fora).
 // "edital" (com rodada_id, sem tarefa_id): aviso do edital publicado de uma rodada de licitação a
 // responsável/substituto da atividade, coordenação e super_admin (fn_lic_destinatarios) e, a quem é
 // responsável, a tarefa "Contatar as empresas da lista curta" com as subtarefas. Só envia o que o banco
@@ -90,13 +95,13 @@ function dobrar (linha: string): string {
   partes.push(cur)
   return partes.join('\r\n ')
 }
-function montarIcs (metodo: 'REQUEST' | 'CANCEL', t: any, participantes: { email: string; nome: string }[]): string {
+function montarIcs (metodo: 'REQUEST' | 'CANCEL', t: any, participantes: { email: string; nome: string }[], comPainel = true): string {
   const d = t.dados_tipo || {}
   const ini = localParaUtc(d.inicio)
   const fim = d.fim && d.fim > d.inicio ? localParaUtc(d.fim) : localParaUtc(d.inicio, 60)
   const link = d.link || ''
   const desc = [d.pauta ? 'Pauta:\n' + d.pauta : '', link ? 'Link: ' + link : '',
-    `Painel: ${SITE_URL}/pages/tarefas.html?tarefa=${t.id}`].filter(Boolean).join('\n\n')
+    comPainel ? `Painel: ${SITE_URL}/pages/tarefas.html?tarefa=${t.id}` : ''].filter(Boolean).join('\n\n')
   const linhas = [
     'BEGIN:VCALENDAR', `PRODID:-//${PROGRAMA}//Painel de Tarefas//PT`, 'VERSION:2.0', 'CALSCALE:GREGORIAN',
     `METHOD:${metodo}`, 'BEGIN:VEVENT',
@@ -112,6 +117,72 @@ function montarIcs (metodo: 'REQUEST' | 'CANCEL', t: any, participantes: { email
     'END:VEVENT', 'END:VCALENDAR',
   ].filter(Boolean)
   return linhas.map(dobrar).join('\r\n') + '\r\n'
+}
+
+const EVENTOS_EXTERNOS = ['externo_convite', 'externo_atualizar', 'externo_cancelar']
+const EVENTOS_LEMBRETE = ['lembrete_24h', 'lembrete_1h']
+const primeiroNomeDe = (n: unknown) => String(n || '').trim().split(/\s+/)[0] || ''
+// "hoje às 14:00" / "amanhã às 09:30" / "em 05/12 às 10:00" (hora local do Acre)
+function quandoRelativo (inicio: string): string {
+  const hojeAcre = new Date(Date.now() - ACRE_UTC_OFFSET_H * 3600e3).toISOString().slice(0, 10)
+  const amanha = new Date(Date.parse(hojeAcre + 'T12:00:00Z') + 86400e3).toISOString().slice(0, 10)
+  const dia = inicio.slice(0, 10), hora = inicio.slice(11, 16)
+  if (dia === hojeAcre) return `hoje às ${hora}`
+  if (dia === amanha) return `amanhã às ${hora}`
+  return `em ${fmtDataHora(inicio).slice(0, 5)} às ${hora}`
+}
+// linhas da reunião para quem é de fora (só o que é da reunião)
+function linhasReuniao (t: any): string {
+  const d = t.dados_tipo || {}
+  const quando = fmtDataHora(d.inicio) + (d.fim ? ' – ' + (d.fim.slice(0, 10) === d.inicio.slice(0, 10) ? d.fim.slice(11, 16) : fmtDataHora(d.fim)) : '')
+  return `REUNIÃO: ${esc(t.titulo)}\n` +
+    `QUANDO: ${esc(quando)} (horário do Acre)\n` +
+    (d.formato ? `FORMATO: ${esc(d.formato)}\n` : '') +
+    (d.local ? `LOCAL: ${esc(d.local)}\n` : '') +
+    (d.link ? `LINK: <a href="${esc(d.link)}" style="color:#059669">${esc(d.link)}</a>\n` : '') +
+    (d.pauta ? `PAUTA: ${esc(d.pauta).replace(/\n/g, '<br>')}\n` : '') +
+    (t.criador?.nome_completo ? `ORGANIZAÇÃO: ${esc(t.criador.nome_completo)}\n` : '')
+}
+// e-mail de um convidado sem cadastro (convite, atualização, cancelamento ou lembrete)
+// deno-lint-ignore no-explicit-any
+function envioExterno (t: any, c: any, evento: string, logos: any): any {
+  const d = t.dados_tipo || {}
+  const quando = fmtDataHora(d.inicio)
+  const frn = c.fornecedor?.nome ? ` (${esc(c.fornecedor.nome)})` : ''
+  const saud = c.nome ? `Olá, ${esc(primeiroNomeDe(c.nome))}${frn}.` : (frn ? `Olá${frn}.` : 'Olá.')
+  const retirado = evento === 'externo_cancelar' && !c.ativo
+  const abertura: Record<string, string> = {
+    externo_convite: `Você foi convidado(a) para uma reunião do ${PROGRAMA}. O convite de agenda segue anexo: use <b>Sim / Não / Talvez</b> no seu e-mail ou agenda para responder.`,
+    externo_atualizar: 'Os dados da reunião abaixo mudaram. O convite na sua agenda será atualizado.',
+    externo_cancelar: retirado
+      ? 'O seu convite para a reunião abaixo foi retirado. O evento será removido da sua agenda.'
+      : 'A reunião abaixo foi <b>cancelada</b>. O evento será removido da sua agenda.',
+    lembrete_24h: `Lembrete: a reunião abaixo é <b>${esc(quandoRelativo(d.inicio))}</b>.`,
+    lembrete_1h: `Lembrete: a reunião abaixo começa <b>${esc(quandoRelativo(d.inicio))}</b>.`,
+  }
+  const assunto: Record<string, string> = {
+    externo_convite: `📅 Convite: ${t.titulo} — ${quando}`,
+    externo_atualizar: `📅 Reunião atualizada: ${t.titulo} — ${quando}`,
+    externo_cancelar: retirado ? `Convite retirado: ${t.titulo} — ${quando}` : `❌ Reunião cancelada: ${t.titulo} — ${quando}`,
+    lembrete_24h: `⏰ Lembrete: ${t.titulo} — ${quandoRelativo(d.inicio)}`,
+    lembrete_1h: `⏰ Lembrete: ${t.titulo} — ${quandoRelativo(d.inicio)}`,
+  }
+  const corpo = `${saud}\n\n${abertura[evento]}\n\n${linhasReuniao(t)}`
+  const responder = t.criador?.ativo && t.criador?.email ? t.criador.email : undefined
+  const metodo = evento === 'externo_cancelar' ? 'CANCEL' : (evento === 'externo_convite' || evento === 'externo_atualizar') ? 'REQUEST' : null
+  return {
+    to: c.email,
+    assunto: assunto[evento],
+    html: wrapHtml(corpo, undefined, logos, assunto[evento], {
+      sobre: PROGRAMA_CURTO,
+      motivo: `Você recebe este e-mail porque foi convidado(a) para uma reunião do ${PROGRAMA}.` +
+        (responder ? ' Para falar com quem organizou, responda a este e-mail.' : ''),
+    }),
+    replyTo: responder,
+    icalEvent: metodo ? { method: metodo, filename: metodo === 'CANCEL' ? 'cancelamento.ics' : 'convite.ics',
+      content: montarIcs(metodo as 'REQUEST' | 'CANCEL', t, [{ email: c.email, nome: c.nome || c.fornecedor?.nome || '' }], false) } : undefined,
+    convidado: evento === 'externo_convite' || evento === 'externo_atualizar' ? c.id : undefined,
+  }
 }
 
 // ── evento 'edital': aviso do edital publicado + tarefa de contato da lista curta ──────────
@@ -240,7 +311,7 @@ async function processar (supabase: any, p: any): Promise<any> {
     .select('id,codigo,titulo,descricao,status,prioridade,dt_prazo,criado_por,fornecedor_id,notificar_fornecedor,' +
             'tipo,dados_tipo,ics_sequencia,tipo_info:tarefa_tipos(nome,icone,campos),' +
             'fornecedor:fornecedores(nome,email,responsavel_nome),' +
-            'criador:usuarios(nome_completo,email)')
+            'criador:usuarios(nome_completo,email,ativo)')
     .eq('id', tarefa_id).single()
   if (eT || !t) throw new Error('tarefa não encontrada')
 
@@ -256,6 +327,20 @@ async function processar (supabase: any, p: any): Promise<any> {
   const reuniao = t.tipo === 'reuniao' && !!t.dados_tipo?.inicio
   if ((evento === 'reuniao_atualizada' || evento === 'cancelada') && !reuniao) {
     return { ok: true, enviados: 0, aviso: 'não é reunião' }
+  }
+  // convidados sem cadastro (só e-mail; nunca acessam a plataforma)
+  const { data: convs } = await supabase.from('tarefa_convidados_sem_cadastro')
+    .select('id,email,nome,ativo,fornecedor:fornecedores(nome)').eq('tarefa_id', tarefa_id)
+  const convAtivos = (convs || []).filter((c: any) => c.ativo)
+  const temData = !!t.dados_tipo?.inicio
+  if (EVENTOS_EXTERNOS.includes(evento)) {
+    if (!temData) return { ok: true, enviados: 0, aviso: 'reunião sem data' }
+    if (evento !== 'externo_cancelar' && (t.tipo !== 'reuniao' || t.status === 'cancelada')) return { ok: true, enviados: 0, aviso: 'reunião cancelada' }
+    const ids: string[] = Array.isArray(destinatarios) ? destinatarios : []
+    // convite/atualização só a quem segue convidado; cancelamento a quem foi indicado (inclusive quem saiu)
+    const alvo = (convs || []).filter((c: any) => ids.includes(c.id) && (evento === 'externo_cancelar' || c.ativo))
+    const logosX = await logosEmail(supabase)
+    return await enviarTodos(supabase, alvo.map((c: any) => envioExterno(t, c, evento, logosX)))
   }
 
   // destinatários internos (dedup por e-mail, excluindo quem originou a ação)
@@ -281,7 +366,11 @@ async function processar (supabase: any, p: any): Promise<any> {
     sub = data
   }
 
-  if (evento === 'concluida') {
+  if (EVENTOS_LEMBRETE.includes(evento)) {
+    if (!reuniao || t.status === 'cancelada' || t.status === 'concluida') return { ok: true, enviados: 0, aviso: 'sem reunião a lembrar' }
+    add(t.criado_por, t.criador?.email, t.criador?.nome_completo)
+    for (const p of (parts || []) as any[]) add(p.usuario_id, p.usuario?.email, p.usuario?.nome_completo)
+  } else if (evento === 'concluida') {
     add(t.criado_por, t.criador?.email, t.criador?.nome_completo)
     responsaveis.forEach(addP)
     observadores.forEach(addP)
@@ -350,10 +439,13 @@ async function processar (supabase: any, p: any): Promise<any> {
     assunto.atribuicao = `📅 Convite: ${t.titulo} — ${quando}`
     assunto.reuniao_atualizada = `📅 Reunião atualizada: ${t.titulo} — ${quando}`
     assunto.cancelada = `❌ Reunião cancelada: ${t.titulo} — ${quando}`
+    assunto.lembrete_24h = assunto.lembrete_1h = `⏰ Lembrete: ${t.titulo} — ${quandoRelativo(t.dados_tipo.inicio)}`
   } else if (t.tipo_info && t.tipo !== 'outras') {
     assunto.atribuicao = `${t.tipo_info.icone} ${t.tipo_info.nome} — ${t.codigo}: ${t.titulo}`
   }
   const abertura = (papel: string): string => {
+    if (EVENTOS_LEMBRETE.includes(evento))
+      return `Lembrete: a reunião abaixo ${evento === 'lembrete_1h' ? 'começa' : 'é'} <b>${esc(quandoRelativo(t.dados_tipo.inicio))}</b>.`
     if (reuniao && evento === 'atribuicao')
       return `Você foi convidado(a) para uma reunião registrada no Painel de Tarefas do ${PROGRAMA}. ` +
              'O convite de agenda segue anexo — use <b>Sim / Não / Talvez</b> no seu e-mail ou agenda para responder.'
@@ -422,6 +514,7 @@ async function processar (supabase: any, p: any): Promise<any> {
     const conv = new Map<string, string>()
     if (t.criador?.email) conv.set(t.criador.email, t.criador.nome_completo || '')
     for (const p of (parts || []) as any[]) if (p.usuario?.email) conv.set(p.usuario.email, p.usuario.nome_completo || '')
+    for (const c of convAtivos as any[]) conv.set(c.email, c.nome || c.fornecedor?.nome || '')
     const metodo = evento === 'cancelada' ? 'CANCEL' : 'REQUEST'
     ics = { method: metodo, filename: metodo === 'CANCEL' ? 'cancelamento.ics' : 'convite.ics',
             content: montarIcs(metodo, t, [...conv].map(([email, nome]) => ({ email, nome }))) }
@@ -436,6 +529,9 @@ async function processar (supabase: any, p: any): Promise<any> {
       icalEvent: ics || undefined,
     })
   }
+
+  // lembrete: convidados sem cadastro também
+  if (EVENTOS_LEMBRETE.includes(evento)) for (const c of convAtivos as any[]) envios.push(envioExterno(t, c, evento, logos))
 
   // fornecedor da tarefa (parte externa) — só em atribuição / prazo, sem link de login
   if ((evento === 'atribuicao' || evento === 'prazo_alterado') && !filtro &&
@@ -497,15 +593,19 @@ async function processar (supabase: any, p: any): Promise<any> {
     })
   }
 
+  return await enviarTodos(supabase, envios)
+}
+
+// Envia a lista; convite/atualização de convidado sem cadastro registra o resultado na linha dele.
+// deno-lint-ignore no-explicit-any
+async function enviarTodos (supabase: any, envios: any[]): Promise<any> {
   if (!envios.length) {
     return { ok: true, enviados: 0, falhas: 0, aviso: 'nenhum destinatário com e-mail' }
   }
-
   const transporter = nodemailer.createTransport({
     host: 'smtp.gmail.com', port: 587, secure: false,
     auth: { user: 'fundobrasilonuacre@gmail.com', pass: Deno.env.get('GMAIL_APP_PASSWORD')! },
   })
-
   const results = await Promise.allSettled(
     envios.map(e => transporter.sendMail({
       from: REMETENTE, to: e.to, subject: e.assunto, html: e.html, replyTo: e.replyTo,
@@ -515,8 +615,15 @@ async function processar (supabase: any, p: any): Promise<any> {
   const enviados = results.filter(r => r.status === 'fulfilled').length
   const falhas   = results.length - enviados
   const erros: string[] = []
-  results.forEach(r => { if (r.status === 'rejected') { erros.push((r.reason as Error)?.message); console.error('sendMail:', (r.reason as Error)?.message) } })
-
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i], e = envios[i]
+    if (r.status === 'rejected') { erros.push((r.reason as Error)?.message); console.error('sendMail:', (r.reason as Error)?.message) }
+    if (e.convidado) {
+      await supabase.from('tarefa_convidados_sem_cadastro').update(r.status === 'fulfilled'
+        ? { convite_enviado_em: new Date().toISOString(), convite_erro: null }
+        : { convite_erro: String((r.reason as Error)?.message || 'falha no envio').slice(0, 300) }).eq('id', e.convidado)
+    }
+  }
   return { ok: enviados > 0, enviados, falhas, erros }
 }
 
@@ -557,6 +664,8 @@ Deno.serve(async (req) => {
     const { tarefa_id, evento = 'atribuicao', rodada_id = null } = corpo
     if (evento === 'edital') return json(await enviarEdital(req, rodada_id))
     if (!tarefa_id) throw new Error('tarefa_id obrigatório')
+    // convites de quem não tem cadastro e lembretes só saem pela fila do banco
+    if (EVENTOS_EXTERNOS.includes(evento) || EVENTOS_LEMBRETE.includes(evento)) throw new Error('evento só pelo sistema')
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,

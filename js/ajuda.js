@@ -952,6 +952,9 @@ Object.assign(AJUDA, {
       ]},
       { titulo: 'Reuniões e e-mails', itens: [
         'Tarefa do tipo reunião envia convite de agenda aos participantes; mudar data ou cancelar atualiza o convite.',
+        'Na reunião, em "Convidados sem cadastro", convide pessoas de fora só pelo e-mail (até 30). Se a pessoa representa um fornecedor, escolha o fornecedor: sem e-mail digitado, o convite vai para o e-mail do cadastro dele. Quem tem cadastro na plataforma entra como responsável ou observador.',
+        'Os convidados sem cadastro recebem o convite de agenda, as mudanças, o cancelamento, os lembretes e o link da lista de presença. Não entram na plataforma. Se responderem ao e-mail, a resposta vai para quem criou a reunião.',
+        'Todos os envolvidos recebem lembrete por e-mail 1 dia e 1 hora antes da reunião.',
         'Subtarefa pode ter um fornecedor como responsável: ele recebe e-mail e a resposta volta como comentário.',
       ]},
       { titulo: 'Lista de presença das reuniões', itens: [
