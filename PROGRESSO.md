@@ -9,11 +9,11 @@
   Resiliência Socioambiental nas APAs Igarapé São Francisco e Lago do Amapá" (curto "Programa Resiliência APAs", assunto
   "[Resiliência APAs]"). Fonte única nas funções: `supabase/functions/_shared/projeto.ts` (regra no `CLAUDE.md`). Ramo
   `claude/gifted-dirac-6w17p5`. Migração `20261202_nome_programa` **aplicada** (texto alternativo da logo).
-  **Falta publicar** as 15 funções (o conector só publica colando o código inteiro; sem CLI na sessão): cron-prestacao,
-  enviar-email-produto, enviar-email-viagem, assinar-remanejamento, presenca-emails, cron-tarefas, enviar-email-tarefa,
-  notificar-unesco-conclusao, chat-auditor, auditor-ia, conferir-nota-tecnica, acesso-emails, conta-acesso e — com
-  `--no-verify-jwt` — prestacao-publica e receber-email-tarefa. **Falta juntar na `main`** (telas). Em produção as versões
-  publicadas eram anteriores ao último commit de cada uma (conferido por data).
+  **Publicado em 02/12** (conector, um por um): presenca-emails, cron-tarefas, enviar-email-tarefa (conferido letra por letra),
+  cron-prestacao, prestacao-publica, notificar-unesco-conclusao (também tirou "Plataforma FundoBrasilONU"), enviar-email-viagem,
+  enviar-email-produto, acesso-emails, conta-acesso, assinar-remanejamento, receber-email-tarefa — todas responderam ao teste vazio.
+  Telas já na `main`. **Ficaram para a próxima publicação de cada uma** (só texto interno, nenhum e-mail): chat-auditor e auditor-ia
+  (texto do assistente/auditor) e conferir-nota-tecnica (autor do .docx do modelo).
 
 ## Estado anterior — 29/11/2026
 
