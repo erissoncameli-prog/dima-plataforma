@@ -34,3 +34,6 @@ PSQL=(psql -h "$TMP" -p "$PORTA" -U postgres -d postgres -v ON_ERROR_STOP=1 -q -
 "${PSQL[@]}" -f "$DIR/70_fotos.sql"
 "${PSQL[@]}" -f "$RAIZ/supabase/migrations/20261121_pat_07_nf_unidades.sql"
 "${PSQL[@]}" -f "$DIR/80_nf_unidades.sql"
+"${PSQL[@]}" -f "$DIR/85_stub_acessos.sql"
+"${PSQL[@]}" -f "$RAIZ/supabase/migrations/20261208_pat_08_devolucao_assinada.sql"
+"${PSQL[@]}" -f "$DIR/90_devolucao_assinada.sql"

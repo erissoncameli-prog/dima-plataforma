@@ -671,6 +671,16 @@ testes `supabase/tests/patrimonio/rodar.sh`). Tela `pages/patrimonio.html` + `js
   custo só registro). Movimento não se estorna: corrige-se com outro movimento. Quem guarda vê o próprio bem (policy
   `pat_bens_responsavel`, aba "Meus bens", inclusive consultor externo); termo legível pelo indicado (`fn_pat_termo_detalhe`).
   Termo impresso pela FolhaA4 (`imprimirTermo`, selo `data-tema="patrimonio"`).
+- **Devolução assinada e termo sem papel (Fase 8, migração `20261208_pat_08_devolucao_assinada` + `_ropa` + `_sql_editor` do sino,
+  testes `90_devolucao_assinada.sql`)**: devolução só com a **senha de quem recebe de volta** (gestor/coordenação com o módulo/super_admin,
+  `fn_pat_pode_gerir_u`) pela Edge Function `patrimonio-termo` `acao:'assinar_devolucao'` → `fn_pat_devolucao_assinar` (só service_role);
+  `fn_pat_devolver` não é mais executável pela tela. Nasce um **termo de devolução** `pat_devolucoes` (TD-AAAA-NNNN, um por pessoa que
+  devolve) + `pat_devolucao_itens` (cópias de número/descrição/série/condição; só inclusão; hash reconferível, `integro`); IP/navegador fora
+  do GRANT da tela. **Quem devolve não assina a própria devolução** (`PAT_SEGREGACAO`); bem que mudou de mãos ⇒ `DOCUMENTO_ALTERADO`.
+  A devolução encerra o termo de empréstimo **e o de uso contínuo** (`devolvido_em`) quando nenhum bem dele fica com a pessoa; quem
+  devolveu é avisado no sino (`patrimonio_devolucao` depois do `_sql_editor`; antes, `tarefa_concluida`). Termo e TD mostram o quadro
+  **Assinaturas** (`assinaturasTermo`/`assinaturasDev` → `htmlAssinaturas` na tela, `a4Assinaturas` no A4; código de verificação = começo do
+  SHA-256) — **nunca** voltar com linhas para assinar à mão no A4. Leitura `fn_pat_devolucao_detalhe`/`fn_pat_devolucoes`; `?devolucao=<id>`.
 - **Ocorrências e baixa (Fase 3, migração `20261117_pat_03_ocorrencias` + `_ropa`, testes `40_ocorrencias.sql`)**: `pat_ocorrencias`
   (OC-AAAA-NNNN; avaria/defeito/mau_uso/extravio/furto/roubo/sinistro; furto/roubo exige `bo_numero`) registrada pelo gestor ou por
   quem guarda (`fn_pat_ocorrencia_registrar`); extravio/furto/roubo ⇒ bem `extraviado`; tarefa "Tratar ocorrência" (`pat_ocorrencia`) para
@@ -2323,7 +2333,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 | `publico-capa` | Capa (JPEG do bucket privado `acervo-capas`) de produto marcado como público no Acervo, para a Galeria do site público; só entrega o que `fn_publico_capa_caminho` libera (service_role), 404 no resto. O site chama com a chave anon no cabeçalho (`fetch` → blob) | ✅ |
 | `publico-produto` | Documento (PDF do bucket privado de entregas) de produto marcado como público no Acervo, para o visualizador da Galeria do site público; só entrega o que `fn_publico_arquivo_caminho` libera (service_role), 404 no resto; `Content-Disposition` com nome genérico. Chamada com a chave anon no cabeçalho | ✅ |
 | `tdr-fase` | Reconfirma a senha e muda a fase do TDR (`fn_tdr_mudar_fase`, só service_role): submeter, abrir avaliação, devolver (motivo ≥ 20), enviar à UNESCO, aprovar, registrar contratação; mesmo bloqueio por tentativas do remanejamento | ✅ |
-| `patrimonio-termo` | Reconfirma a senha e aceita/recusa o termo de responsabilidade ou empréstimo do Patrimônio (`fn_pat_termo_decidir`) e aprova/devolve o pedido de baixa (`acao:'decidir_baixa'` → `fn_pat_baixa_decidir`) e assina o inventário pela comissão (`acao:'assinar_inventario'` → `fn_pat_inv_assinar`), todos só service_role; mesmo bloqueio por tentativas do remanejamento | ✅ |
+| `patrimonio-termo` | Reconfirma a senha e aceita/recusa o termo de responsabilidade ou empréstimo do Patrimônio (`fn_pat_termo_decidir`) e aprova/devolve o pedido de baixa (`acao:'decidir_baixa'` → `fn_pat_baixa_decidir`) e assina o inventário pela comissão (`acao:'assinar_inventario'` → `fn_pat_inv_assinar`) e a devolução de bens por quem recebe de volta (`acao:'assinar_devolucao'` → `fn_pat_devolucao_assinar`), todos só service_role; mesmo bloqueio por tentativas do remanejamento | ✅ |
 | `acesso-emails` | Envia a fila `acesso_notificacoes` (aviso de inatividade, entrada suspensa, entrada liberada, resumo dos suspensos para o super_admin); cron `acesso-emails` (15 min) | ✅ |
 | `conta-acesso` | Sem login: pedido de nova senha (link de 24 h por e-mail) e de voltar a entrar (confirmação por e-mail); página do link (`info`, `definir_senha` sem repetir senha usada, `confirmar_retorno`); logado: `trocar_senha`. Resposta igual para todos nos pedidos sem login | ✅ |
 | `presenca-emails` | Lista de presença: roda `fn_presenca_rotina` e envia a fila `presenca_notificacoes` (link pessoal de cada convidado, 10 min depois do início da reunião); cron `presenca-emails` (a cada minuto, só com pendência) | ✅ |

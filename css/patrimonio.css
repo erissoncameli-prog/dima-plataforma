@@ -266,6 +266,20 @@ body.dgm .pt-termo-card:last-child { border-bottom: 0; }
 body.dgm .pt-termo-card .t { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
 body.dgm .pt-termo-card .t b { color: var(--txt); font-size: 13px; }
 @media (max-width: 760px) { body.dgm .pt-ov .pt-assina { grid-template-columns: minmax(0, 1fr); } }
+/* assinaturas eletrônicas do termo e do termo de devolução (cartão neutro; estado = texto colorido) */
+body.dgm .pt-ov .pt-assinaturas { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+body.dgm .pt-ov .pt-ass { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; background: var(--sup-2);
+  border: 1px solid var(--lin); border-radius: 12px; font-size: 12.5px; min-width: 0; }
+body.dgm .pt-ov .pt-ass .pa-papel { font-size: 11px; font-weight: 600; color: var(--txt-3); text-transform: uppercase; letter-spacing: .04em; }
+body.dgm .pt-ov .pt-ass .pa-nome { color: var(--txt); font-size: 13.5px; }
+body.dgm .pt-ov .pt-ass .pa-como { display: flex; gap: 6px; align-items: center; font-weight: 600; color: var(--txt-2); }
+body.dgm .pt-ov .pt-ass .pa-como.ok { color: var(--ok-txt); }
+body.dgm .pt-ov .pt-ass .pa-como.al { color: var(--alerta-txt); }
+body.dgm .pt-ov .pt-ass .pa-como.er { color: var(--erro-txt); }
+body.dgm .pt-ov .pt-ass :is(.pa-quando, .pa-extra) { color: var(--txt-2); }
+body.dgm .pt-ov .pt-ass .pa-cod { font-size: 11px; color: var(--txt-3); }
+body.dgm .pt-ov .pt-ass .pa-cod-n { font-family: var(--font-mono); white-space: nowrap; color: var(--txt-2); }
+body.dgm .pt-ov .pt-ass .pt-link { align-self: flex-start; margin-top: 2px; }
 
 /* inventário (Fase 4) */
 body.dgm :is(.main-content, .pt-ov) .pt-inv-barra { height: 6px; border-radius: 99px; background: var(--bg-2); overflow: hidden; margin: 4px 0 2px; max-width: 360px; }

@@ -482,3 +482,29 @@ padronizado); aceitar XML sem exigir dos fornecedores; consumo pelos **dois** cr
   sai da descrição e o NCM só apoia.
 - Placas: escolha de tamanho bem a bem (etiqueta pequena para microfone, controle, adaptador), em folha à parte.
 
+
+---
+
+## 19. Devolução assinada com senha e termo sem papel (02/12/2026)
+
+Pedido do dono: ao ceder um bem (uso contínuo = termo de responsabilidade; temporário = empréstimo) quem recebe confirma com a
+senha — sem imprimir para assinar —, o termo é visto **com as assinaturas**, e na devolução quem recebe de volta também assina com a senha.
+Decisões: só quem **recebe** assina (na entrega, a pessoa indicada; na devolução, o gestor ou a coordenação); quem emite o termo fica
+registrado pelo login; quem devolve não assina (a devolução o libera da guarda), é avisado no sino e vê o comprovante.
+- Migração `20261208_pat_08_devolucao_assinada` (+ `_ropa`, + `_sql_editor` do tipo `patrimonio_devolucao` no sino):
+  `pat_devolucoes` (TD-AAAA-NNNN, um por pessoa que devolve; quem devolveu, quem recebeu, local, data, observação, hash, data da
+  assinatura, IP e navegador — estes dois fora do GRANT da tela) e `pat_devolucao_itens` (cópia de número, descrição, série, termo,
+  condição antes e depois). Só inclusão; o hash é das cópias gravadas e se reconfere (`integro` no detalhe).
+- `fn_pat_devolucao_assinar` (só service_role) pela Edge Function `patrimonio-termo` `acao:'assinar_devolucao'` (mesma senha e
+  bloqueio): recebe = `fn_pat_pode_gerir_u` (gestor/coordenação com o módulo/super_admin); **quem devolve não assina a própria
+  devolução** (`PAT_SEGREGACAO`); bem que mudou de mãos desde que a janela abriu ⇒ `DOCUMENTO_ALTERADO`; data até 30 dias atrás.
+  Encerra o termo de empréstimo **e o de uso contínuo** quando nenhum bem dele fica com a pessoa (`pat_termos.devolvido_em`).
+  `fn_pat_devolver` (sem senha) perdeu o EXECUTE da tela.
+- Leitura: `fn_pat_devolucao_detalhe`, `fn_pat_devolucoes` (gestão/catálogo vê todas; quem devolveu ou recebeu, as suas);
+  `fn_pat_termo_detalhe` traz quem emitiu e as devoluções que encerram o termo.
+- Tela: quadro **Assinaturas** no termo (Entregou pelo login · Recebeu com senha + código de verificação · Recebeu de volta, com link
+  para o TD) e no termo de devolução; A4 sem linhas para assinar (tabela "Assinaturas eletrônicas"; pendente sai "Aguardando
+  assinatura — ainda não vale como termo"); "Registrar devolução" pede a senha de quem recebe; "Bens que você devolveu" em Meus
+  bens; "Termos de devolução" na aba Termos; histórico do bem diz se a devolução foi assinada; `patrimonio.html?devolucao=<id>`.
+- Auditor: devolução sem termo assinado depois da 1ª assinada (alto); devoluções antigas, de antes (info, uma linha).
+- Testes: `supabase/tests/patrimonio/90_devolucao_assinada.sql` (+ `85_stub_acessos.sql` para o runner local).

@@ -5,6 +5,17 @@
 
 ## Estado atual — 02/12/2026
 
+- **Patrimônio: devolução assinada com senha e termo sem papel (02/12, pedido do dono, proposta aprovada).** Na entrega (uso contínuo
+  ou empréstimo) quem recebe já aceitava com a senha; agora o termo mostra o quadro **Assinaturas** (entregou pelo login · recebeu com
+  senha + código de verificação · recebeu de volta) na tela e no A4, sem linhas para assinar à mão. A devolução passou a exigir a
+  **senha de quem recebe de volta** (gestor/coordenação; quem devolve não assina a própria) e gera o **termo de devolução TD-AAAA-NNNN**;
+  encerra também o termo de uso contínuo; quem devolveu é avisado e vê o comprovante em Meus bens. Ramo `claude/patrimonio-assinatura-senha-0dde5b`.
+  **Aplicado em 02/12**: migrações `20261208_pat_08_devolucao_assinada` e `_ropa`; Edge Function `patrimonio-termo` **v4** (respondeu
+  ao teste); tipo `patrimonio_devolucao` no sino (o `_sql_editor` corrigido rodou pelo conector). Teste em produção numa transação
+  desfeita: recusa sem permissão, segregação, bem que mudou de mãos, devolução assinada (bem no estoque, hash, evento, aviso), imutável,
+  leitura sem IP, termo com quem emitiu, auditor (1 devolução antiga = info) e permissões — tudo certo; contador TD voltou ao 1.
+  Tela: `tests/patrimonio-devolucao/telas.js` passou. Ainda não usado com bem real (hoje ninguém está com bem sob guarda).
+
 - **"DIMA" fora dos e-mails, telas e documentos (02/12, pedido do dono).** Nome oficial = o de Dados do sistema: "Programa de
   Resiliência Socioambiental nas APAs Igarapé São Francisco e Lago do Amapá" (curto "Programa Resiliência APAs", assunto
   "[Resiliência APAs]"). Fonte única nas funções: `supabase/functions/_shared/projeto.ts` (regra no `CLAUDE.md`). Ramo
