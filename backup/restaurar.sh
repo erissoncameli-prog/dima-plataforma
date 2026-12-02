@@ -45,7 +45,7 @@ union all select 'triggers: '||count(*) from pg_trigger t join pg_class c on c.o
 union all select 'linhas:   '||coalesce(sum((xpath('/row/c/text()', query_to_xml(format('select count(*) as c from public.%I', c.relname), false, true, '')))[1]::text::bigint),0)
   from pg_class c join pg_namespace ns on ns.oid=c.relnamespace where ns.nspname='public' and c.relkind='r';"
 echo
-echo "→ Esperado: 140 tabelas · 23 views · 325 funcoes · 254 policies · 141 triggers · 63183 linhas"
+echo "→ Esperado: 203 tabelas · 28 views · 684 funcoes · 300 policies · 232 triggers · 72014 linhas"
 echo
 echo "Conecte com:"
 echo "  PGPASSWORD=$PGPASSWORD psql -h $PGHOST -p $PGPORT -U $PGUSER -d $PGDATABASE"
