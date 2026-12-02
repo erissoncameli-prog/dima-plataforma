@@ -12,8 +12,8 @@
   **Publicado em 02/12** (conector, um por um): presenca-emails, cron-tarefas, enviar-email-tarefa (conferido letra por letra),
   cron-prestacao, prestacao-publica, notificar-unesco-conclusao (também tirou "Plataforma FundoBrasilONU"), enviar-email-viagem,
   enviar-email-produto, acesso-emails, conta-acesso, assinar-remanejamento, receber-email-tarefa — todas responderam ao teste vazio.
-  Telas já na `main`. **Ficaram para a próxima publicação de cada uma** (só texto interno, nenhum e-mail): chat-auditor e auditor-ia
-  (texto do assistente/auditor) e conferir-nota-tecnica (autor do .docx do modelo).
+  Telas já na `main`. Depois, também publicadas: conferir-nota-tecnica (v8, autor do .docx do modelo), auditor-ia (v31) e
+  chat-auditor (v23) — texto do auditor e do assistente; as duas recusam chamada sem sessão (401), como antes.
 
 ## Estado anterior — 29/11/2026
 
