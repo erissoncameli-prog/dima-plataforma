@@ -671,6 +671,16 @@ testes `supabase/tests/patrimonio/rodar.sh`). Tela `pages/patrimonio.html` + `js
   custo só registro). Movimento não se estorna: corrige-se com outro movimento. Quem guarda vê o próprio bem (policy
   `pat_bens_responsavel`, aba "Meus bens", inclusive consultor externo); termo legível pelo indicado (`fn_pat_termo_detalhe`).
   Termo impresso pela FolhaA4 (`imprimirTermo`, selo `data-tema="patrimonio"`).
+- **Devolução assinada e termo sem papel (Fase 8, migração `20261208_pat_08_devolucao_assinada` + `_ropa` + `_sql_editor` do sino,
+  testes `90_devolucao_assinada.sql`)**: devolução só com a **senha de quem recebe de volta** (gestor/coordenação com o módulo/super_admin,
+  `fn_pat_pode_gerir_u`) pela Edge Function `patrimonio-termo` `acao:'assinar_devolucao'` → `fn_pat_devolucao_assinar` (só service_role);
+  `fn_pat_devolver` não é mais executável pela tela. Nasce um **termo de devolução** `pat_devolucoes` (TD-AAAA-NNNN, um por pessoa que
+  devolve) + `pat_devolucao_itens` (cópias de número/descrição/série/condição; só inclusão; hash reconferível, `integro`); IP/navegador fora
+  do GRANT da tela. **Quem devolve não assina a própria devolução** (`PAT_SEGREGACAO`); bem que mudou de mãos ⇒ `DOCUMENTO_ALTERADO`.
+  A devolução encerra o termo de empréstimo **e o de uso contínuo** (`devolvido_em`) quando nenhum bem dele fica com a pessoa; quem
+  devolveu é avisado no sino (`patrimonio_devolucao` depois do `_sql_editor`; antes, `tarefa_concluida`). Termo e TD mostram o quadro
+  **Assinaturas** (`assinaturasTermo`/`assinaturasDev` → `htmlAssinaturas` na tela, `a4Assinaturas` no A4; código de verificação = começo do
+  SHA-256) — **nunca** voltar com linhas para assinar à mão no A4. Leitura `fn_pat_devolucao_detalhe`/`fn_pat_devolucoes`; `?devolucao=<id>`.
 - **Ocorrências e baixa (Fase 3, migração `20261117_pat_03_ocorrencias` + `_ropa`, testes `40_ocorrencias.sql`)**: `pat_ocorrencias`
   (OC-AAAA-NNNN; avaria/defeito/mau_uso/extravio/furto/roubo/sinistro; furto/roubo exige `bo_numero`) registrada pelo gestor ou por
   quem guarda (`fn_pat_ocorrencia_registrar`); extravio/furto/roubo ⇒ bem `extraviado`; tarefa "Tratar ocorrência" (`pat_ocorrencia`) para
@@ -1140,9 +1150,18 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
   `tdr_licitacao_prorrogacoes` (só inclusão); lista curta e quem propôs em `tdr_licitacao_empresas` (contato = dado pessoal, TRAT-003,
   `fn_trg_audit`; sair da lista = `ativo=false`). **Nunca gravar valor de proposta.** Leitura = quem vê o TDR; escrita só pelas RPCs
   `fn_lic_enviar/editar/prorrogar/resultado/relancar`, permitidas a super_admin/coordenação ou responsável/substituto da atividade (`fn_lic_pode`).
-- Regras por modalidade em `fn_lic_classe`/`fn_lic_validar` (banco) e `LIC_REGRA` (tela, `js/tdr-licitacao.js`): pregão/concorrência =
-  edital + prazo; convite/cotação = prazo + empresas; dispensa = fundamento (prazo opcional); inexigibilidade = fundamento + justificativa
-  (≥ 30) + exatamente 1 empresa, sem prazo nem edital. Mudou num ⇒ muda no outro.
+- **Modalidades da UNESCO** (migração `20261209_licitacao_unesco`, aplicada 02/12 por outra sessão; tela só no deploy de 02/12): só aceita
+  Contratação direta (≤ US$ 5 mil), RFQ (< 50 mil), RFP (< 150 mil, prazo ≥ 30 dias), Concorrência internacional (≥ 150 mil, ≥ 45 dias,
+  jornal/UNDB/UNGM em `publicacoes`), Seleção de consultor individual (só PF) e Contratação direta por fonte única (= inexigibilidade);
+  nomes antigos só valem em rodada antiga. `fn_lic_orientacao(tdr)` dá a faixa pelo US$ do TDR, a sugerida e o aviso de fracionamento;
+  PJ abaixo da faixa exige `justificativa_faixa` ≥ 30; RFP/internacional com < 3 propostas exige observação ≥ 20.
+  Regras em `fn_lic_classe`/`fn_lic_validar`/`fn_lic_prazo_minimo` (banco) e `LIC_REGRA`/`LIC_UNESCO` (tela, `js/tdr-licitacao.js`). Mudou num ⇒ muda no outro.
+- **Link do edital é opcional e a licitação já encerrada pode ser lançada** (migração `20261210_lic_retroativo_edital_opcional`, pedido do dono
+  02/12): links (edital, UNDB, UNGM) só têm o formato conferido; abertura e prazo podem estar no passado, só a abertura não passa do
+  encerramento (`fn_lic_abertura_ok`); prorrogação também pode ser no passado (depois do prazo atual). Prazo já vencido (ou "Contratação já
+  encerrada" marcada, sem prazo) ⇒ `tdr_licitacao_rodadas.retroativo = true`: sem prazo mínimo, sem aviso no sino/e-mail do edital, sem tarefa
+  de contatar as empresas e sem tarefa de resultado sem prazo; a tela abre o registro do resultado em seguida. Selo "Registro de licitação já
+  encerrada". Testes: `supabase/tests/licitacao/10_retroativo.sql` (produção em transação desfeita) e `node tests/tdr-licitacao/conferir.js`.
 - `tdrs.status → em_licitacao` só por `fn_lic_enviar` (`trg_tdr_guarda_licitacao`, chave `dima.licitacao='rpc'`). Os campos
   `modalidade_licitacao/numero_processo/dt_licitacao` espelham a rodada vigente. TDR contratado/cancelado fecha a rodada e as tarefas
   (`trg_tdr_licitacao_fase`). Relançar grava também em `tdr_licitacoes` (histórico usado pela cadeia de cancelamento).
@@ -2337,7 +2356,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 | `publico-capa` | Capa (JPEG do bucket privado `acervo-capas`) de produto marcado como público no Acervo, para a Galeria do site público; só entrega o que `fn_publico_capa_caminho` libera (service_role), 404 no resto. O site chama com a chave anon no cabeçalho (`fetch` → blob) | ✅ |
 | `publico-produto` | Documento (PDF do bucket privado de entregas) de produto marcado como público no Acervo, para o visualizador da Galeria do site público; só entrega o que `fn_publico_arquivo_caminho` libera (service_role), 404 no resto; `Content-Disposition` com nome genérico. Chamada com a chave anon no cabeçalho | ✅ |
 | `tdr-fase` | Reconfirma a senha e muda a fase do TDR (`fn_tdr_mudar_fase`, só service_role): submeter, abrir avaliação, devolver (motivo ≥ 20), enviar à UNESCO, aprovar, registrar contratação; mesmo bloqueio por tentativas do remanejamento | ✅ |
-| `patrimonio-termo` | Reconfirma a senha e aceita/recusa o termo de responsabilidade ou empréstimo do Patrimônio (`fn_pat_termo_decidir`) e aprova/devolve o pedido de baixa (`acao:'decidir_baixa'` → `fn_pat_baixa_decidir`) e assina o inventário pela comissão (`acao:'assinar_inventario'` → `fn_pat_inv_assinar`), todos só service_role; mesmo bloqueio por tentativas do remanejamento | ✅ |
+| `patrimonio-termo` | Reconfirma a senha e aceita/recusa o termo de responsabilidade ou empréstimo do Patrimônio (`fn_pat_termo_decidir`) e aprova/devolve o pedido de baixa (`acao:'decidir_baixa'` → `fn_pat_baixa_decidir`) e assina o inventário pela comissão (`acao:'assinar_inventario'` → `fn_pat_inv_assinar`) e a devolução de bens por quem recebe de volta (`acao:'assinar_devolucao'` → `fn_pat_devolucao_assinar`), todos só service_role; mesmo bloqueio por tentativas do remanejamento | ✅ |
 | `acesso-emails` | Envia a fila `acesso_notificacoes` (aviso de inatividade, entrada suspensa, entrada liberada, resumo dos suspensos para o super_admin); cron `acesso-emails` (15 min) | ✅ |
 | `conta-acesso` | Sem login: pedido de nova senha (link de 24 h por e-mail) e de voltar a entrar (confirmação por e-mail); página do link (`info`, `definir_senha` sem repetir senha usada, `confirmar_retorno`); logado: `trocar_senha`. Resposta igual para todos nos pedidos sem login | ✅ |
 | `presenca-emails` | Lista de presença: roda `fn_presenca_rotina` e envia a fila `presenca_notificacoes` (link pessoal de cada convidado, 10 min depois do início da reunião); cron `presenca-emails` (a cada minuto, só com pendência) | ✅ |

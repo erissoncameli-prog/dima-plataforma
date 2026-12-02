@@ -87,7 +87,7 @@
     aba: 'painel', filtro: { q: '', cat: '', local: '', sit: 'ativos', cond: '', aviso: '' }, sel: new Set(),
     ficha: null, fichaAba: 'dados', eventos: [], docs: [],
     termos: [], usuarios: [], soMeus: false, eu: null, termo: null, ocorrencias: [], baixas: [], doc: null,
-    invs: [], inv: null, invUi: null,
+    invs: [], inv: null, invUi: null, devs: [], dev: null,
   }
   const $ = id => document.getElementById(id)
 
@@ -254,6 +254,7 @@
     if (['painel', 'bens', 'meus', 'termos', 'ocorrencias', 'inventarios', 'cadastros', 'guia'].includes(q.get('aba')) && (!S.soMeus || q.get('aba') === 'inventarios')) S.aba = q.get('aba')
     await carregar()
     if (q.get('termo')) abrirTermo(q.get('termo'))
+    if (q.get('devolucao')) abrirDevolucao(q.get('devolucao'))
     if (q.get('ocorrencia')) abrirOcorrencia(q.get('ocorrencia'))
     if (q.get('baixa')) abrirBaixa(q.get('baixa'))
     if (q.get('inventario')) { S.aba = 'inventarios'; render(); abrirInventario(q.get('inventario')) }
@@ -267,7 +268,7 @@
 
   async function carregar() {
     try {
-      const [b, c, l, f, t, u, o, x, iv] = await Promise.all([
+      const [b, c, l, f, t, u, o, x, iv, dv] = await Promise.all([
         db.from('vw_pat_bens').select('*').order('numero'),
         db.from('pat_categorias').select('*').order('ordem').order('nome'),
         db.from('pat_locais').select('*').order('nome'),
@@ -281,8 +282,11 @@
         S.soMeus ? Promise.resolve({ data: [] }) : db.from('pat_baixas').select('id,numero,bem_id,ocorrencia_id,motivo,situacao,pedido_por,pedido_em,decidido_em,'
           + 'bem:pat_bens!pat_baixas_bem_id_fkey(numero,descricao),pedidor:usuarios!pat_baixas_pedido_por_fkey(nome_completo)').order('pedido_em', { ascending: false }),
         db.rpc('fn_pat_inv_lista'),
+        // termos de devolução assinados (fase 8); sem a migração, a lista fica vazia e o resto segue
+        db.rpc('fn_pat_devolucoes').then(r => r, () => ({ data: [] })),
       ])
       for (const r of [b, c, l, f, t, u, o, x, iv]) if (r.error) throw r.error
+      S.devs = dv.error ? [] : (dv.data || [])
       S.invs = iv.data || []
       S.ocorrencias = o.data || []; S.baixas = x.data || []
       S.bens = b.data || []; S.cats = c.data || []; S.locais = l.data || []; S.fila = f.data || []
@@ -1161,6 +1165,7 @@
       if (e.responsavel_de_nome) partes.push('devolvido por ' + e.responsavel_de_nome)
       if (e.local_para_nome) partes.push('guardado em ' + e.local_para_nome)
       if (e.condicao_de !== e.condicao_para) partes.push((COND[e.condicao_de] || e.condicao_de) + ' → ' + (COND[e.condicao_para] || e.condicao_para))
+      partes.push(d.devolucao ? 'termo de devolução ' + d.devolucao + ' assinado com senha' : 'sem assinatura (registro antigo)')
     } else if (e.tipo === 'ocorrencia') {
       if (d.ocorrencia) partes.push(d.ocorrencia)
       if (d.tipo) partes.push(OC_TIPO[d.tipo] || d.tipo)
@@ -1193,6 +1198,7 @@
         (e.estornado ? ' <span class="pt-pill ne">estornado</span>' : '') +
         '<div class="q">' + dt(e.dt_evento) + ' · registrado por ' + esc(e.registrado_por_nome || '—') + ' em ' + dtHora(e.registrado_em) + '</div>' +
         (d ? '<div class="d">' + esc(d) + '</div>' : '') + (e.observacao ? '<div>' + esc(e.observacao) + '</div>' : '') +
+        (e.tipo === 'devolucao' && e.detalhes?.devolucao_id ? '<button type="button" class="pt-link" data-acao="devolucao" data-id="' + esc(e.detalhes.devolucao_id) + '">Ver termo de devolução</button>' : '') +
         (C && ult && ult.id === e.id && e.tipo !== 'incorporacao' && ['condicao', 'correcao'].includes(e.tipo)
           ? '<div style="margin-top:6px"><button type="button" class="pt-btn peq" data-acao="estornar" data-ev="' + esc(e.id) + '">' + ptIc('desfazer', 'p') + 'Estornar</button></div>' : '') +
         '</li>'
@@ -1894,24 +1900,61 @@
     $('pt-form-corpo').querySelectorAll('input[name="ft-tipo"]').forEach(x => x.onchange = () => { $('ft-ate-w').hidden = x.value !== 'emprestimo' || !x.checked })
   }
 
+  // Devolução: quem recebe de volta confere e assina com a senha (Edge Function patrimonio-termo,
+  // acao 'assinar_devolucao'); nasce um termo de devolução TD-… por pessoa que devolve.
   function formDevolver(ids) {
     const lista = bensDe(ids).filter(b => b.responsavel_id && ['em_uso', 'emprestado'].includes(b.situacao) && !b.termo_pendente)
     if (!lista.length) { toast('Nenhum dos bens escolhidos está com alguém para devolver.', 'warning'); return }
+    if (lista.some(b => b.responsavel_id === S.eu)) {
+      toast('Há bem sob a sua própria guarda na lista: quem devolve não assina a própria devolução. Peça a outro gestor ou à coordenação para receber.', 'warning'); return
+    }
+    const pessoas = [...new Set(lista.map(b => b.responsavel_id))]
     const condSel = b => '<select class="form-control" data-cond="' + esc(b.id) + '" aria-label="Condição de ' + esc(b.numero) + '">' +
       Object.keys(COND).filter(k => k !== 'novo' || b.condicao === 'novo').map(k => '<option value="' + k + '"' + (k === b.condicao ? ' selected' : '') + '>' + COND[k] + '</option>').join('') + '</select>'
+    const minData = new Date(); minData.setDate(minData.getDate() - 30)
     abrirForm({
-      titulo: 'Registrar devolução', botao: 'Registrar devolução',
-      sub: 'Quem recebe confere cada bem. Eles voltam para o estoque e saem da responsabilidade de quem devolveu.',
+      titulo: 'Registrar devolução', botao: 'Recebi de volta — assinar',
+      sub: 'Confira cada bem. Ao assinar com a sua senha nasce o termo de devolução, e os bens saem da guarda de quem devolveu.',
       corpo: tabelaBens(lista, { tit: 'Condição na volta', cel: condSel }) +
+        (pessoas.length > 1 ? '<p class="pt-sub" style="margin:8px 0 0">Os bens estão com ' + pessoas.length + ' pessoas: sai um termo de devolução para cada uma.</p>' : '') +
         '<div class="pt-g2" style="margin-top:12px"><div class="form-group"><label class="form-label" for="fd-local">Guardar em *</label><select class="form-control" id="fd-local">' +
           optLocais((S.locais.find(l => l.tipo === 'deposito' && l.ativo) || {}).id) + '</select></div>' +
-        '<div class="form-group"><label class="form-label" for="fd-data">Data</label><input class="form-control" type="date" id="fd-data" max="' + hoje() + '" value="' + hoje() + '"></div></div>' +
-        '<div class="form-group"><label class="form-label" for="fd-obs">Observação</label><input class="form-control" id="fd-obs" placeholder="ex.: voltou sem a capa de proteção"></div>',
+        '<div class="form-group"><label class="form-label" for="fd-data">Data da devolução</label><input class="form-control" type="date" id="fd-data" min="' +
+          minData.toISOString().slice(0, 10) + '" max="' + hoje() + '" value="' + hoje() + '"></div></div>' +
+        '<div class="form-group"><label class="form-label" for="fd-obs">Observação</label><input class="form-control" id="fd-obs" placeholder="ex.: voltou sem a capa de proteção"></div>' +
+        '<div class="pt-declara">Declaro que recebi de volta os bens listados acima, conferi a condição de cada um e os guardei no local indicado. ' +
+          'Com esta devolução, os bens deixam a guarda de quem os devolveu.</div>' +
+        '<div class="pt-sec">' + ptIc('chave', 'p') + 'Assinar com a sua senha</div>' +
+        '<div class="form-group"><label class="form-label" for="fd-senha">Senha de entrada na plataforma de ' + esc(appState.usuario?.nome_completo || 'quem recebe') + '</label>' +
+          '<input class="form-control" type="password" id="fd-senha" autocomplete="current-password"></div>' +
+        '<p class="pt-sub" style="margin:0">Não precisa imprimir: o termo de devolução fica na plataforma, assinado, e quem devolveu é avisado.</p>',
       aoSalvar: async r => {
-        const itens = lista.map(b => ({ bem_id: b.id, condicao: r.querySelector('[data-cond="' + b.id + '"]').value }))
-        const res = await rpc('fn_pat_devolver', { p: { local_id: val(r, '#fd-local'), data: val(r, '#fd-data'), observacao: val(r, '#fd-obs'), itens } })
-        toast(res.devolvidos + ' bem(ns) devolvido(s).', 'success'); S.sel.clear(); await recarregarFicha()
+        const campoSenha = r.querySelector('#fd-senha'), senha = campoSenha.value
+        if (!senha) { campoSenha.focus(); throw new Error('Digite a sua senha para assinar.') }
+        const devolucao = { local_id: val(r, '#fd-local'), data: val(r, '#fd-data'), observacao: val(r, '#fd-obs'),
+          itens: lista.map(b => ({ bem_id: b.id, responsavel_id: b.responsavel_id, condicao: r.querySelector('[data-cond="' + b.id + '"]').value })) }
+        let j
+        try {
+          const { data: { session } } = await db.auth.getSession()
+          const resp = await fetch(SUPABASE_URL + '/functions/v1/patrimonio-termo', { method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (session?.access_token || ''), apikey: SUPABASE_ANON_KEY },
+            body: JSON.stringify({ acao: 'assinar_devolucao', devolucao, senha }) })
+          j = await resp.json().catch(() => ({}))
+        } finally { campoSenha.value = '' }
+        if (!j.ok) {
+          const e = String(j.erro || '')
+          if (e === 'SENHA_INVALIDA') throw new Error('Senha incorreta.')
+          if (e === 'SENHA_BLOQUEADA') throw new Error('Muitas tentativas com senha errada. Tente de novo depois de ' + dtHora(j.bloqueado_ate) + '.')
+          if (e.includes('DOCUMENTO_ALTERADO')) throw new Error(e.replace(/^.*DOCUMENTO_ALTERADO:\s*/, '') + '. Feche esta janela e abra a devolução de novo.')
+          throw new Error(erroMsg(e))
+        }
+        const devs = j.resultado?.devolucoes || []
+        toast(devs.length === 1 ? 'Devolução assinada: termo ' + devs[0].numero + '.'
+          : devs.length + ' termos de devolução assinados: ' + devs.map(d => d.numero).join(', ') + '.', 'success')
+        S.sel.clear(); await recarregarFicha()
+        if (devs[0]) setTimeout(() => abrirDevolucao(devs[0].id), 0)
       },
+      foco: 'select',
     })
   }
 
@@ -1967,6 +2010,7 @@
   function renderMeus() {
     const pend = S.termos.filter(t => t.responsavel_id === S.eu && t.situacao === 'aguardando_aceite')
     const meus = S.bens.filter(b => b.responsavel_id === S.eu && ativo(b))
+    const minhasDev = S.devs.filter(d => d.devolvido_por === S.eu)
     const h = hoje()
     $('pt-conteudo').innerHTML =
       (pend.length ? '<div class="pt-card"><div class="pt-card-h">' + ptIc('assina', 'p') + 'Termos para você aceitar</div>' + pend.map(t =>
@@ -1982,7 +2026,9 @@
         (b.devolver_ate ? '<div>' + selo(b.devolver_ate < h ? 'er' : 'ne', 'devolver até ' + dt(b.devolver_ate)) + '</div>' : '') + '</td>' +
         '<td class="dir"><button type="button" class="pt-btn peq" data-acao="ocorrencia-bem" data-id="' + esc(b.id) + '">' + ptIc('alerta', 'p') + 'Comunicar ocorrência</button></td></tr>').join('') + '</tbody></table>'
         : '<div class="pt-vazio">' + ptIc('caixa') + 'Nenhum bem do projeto está sob a sua guarda.</div>') +
-      '<div class="pt-aviso in">' + ptIc('info', 'p') + '<span class="t">Quem guarda um bem responde por ele: comunique ao gestor patrimonial qualquer avaria, extravio, furto ou acidente, e devolva quando for pedido ou no prazo do empréstimo.</span></div></div>'
+      '<div class="pt-aviso in">' + ptIc('info', 'p') + '<span class="t">Quem guarda um bem responde por ele: comunique ao gestor patrimonial qualquer avaria, extravio, furto ou acidente, e devolva quando for pedido ou no prazo do empréstimo.</span></div></div>' +
+      (minhasDev.length ? '<div class="pt-card" style="margin-top:16px"><div class="pt-card-h">' + ptIc('desfazer', 'p') + 'Bens que você devolveu<span class="pt-sub">termo de devolução assinado por quem recebeu</span></div>' +
+        listaDevolucoes(minhasDev, false) + '</div>' : '')
   }
 
   // ── Termos (gestor) ───────────────────────────────────────────────────────
@@ -1996,7 +2042,10 @@
           '<td>' + selo('t-' + t.situacao, TERMO_SIT[t.situacao]) + (t.devolvido_em ? '<div class="pt-sub">devolvido ' + dtHora(t.devolvido_em) + '</div>' : '') + '</td>' +
           '<td class="mono">' + dtHora(t.decidido_em || t.criado_em) + '</td>' +
           '<td class="dir"><button type="button" class="pt-btn peq" data-acao="termo" data-id="' + esc(t.id) + '">Abrir</button></td></tr>').join('') + '</tbody></table></div>'
-        : '<div class="pt-vazio">' + ptIc('assina') + 'Nenhum termo ainda.</div>') + '</div>'
+        : '<div class="pt-vazio">' + ptIc('assina') + 'Nenhum termo ainda.</div>') + '</div>' +
+      '<div class="pt-card" style="margin-top:16px"><div class="pt-card-h">' + ptIc('desfazer', 'p') + 'Termos de devolução' +
+      '<span class="pt-sub">assinados com a senha de quem recebeu de volta; para devolver, abra a ficha do bem ou marque os bens e use "Registrar devolução"</span></div>' +
+      listaDevolucoes(S.devs, true) + '</div>'
   }
 
   // ── Janela do termo: conferir, aceitar com senha, recusar, cancelar, imprimir ──
@@ -2029,7 +2078,8 @@
           '<div class="pt-sub">' + esc([b.marca, b.modelo].filter(Boolean).join(' ')) + '</div></td><td class="mono">' + esc(b.numero_serie || '—') + '</td>' +
           '<td>' + esc(COND[b.condicao] || b.condicao) + '</td><td>' + esc(b.responsavel_de || 'estoque') + '<div class="pt-sub">' + esc(b.local_de || '') + '</div></td></tr>').join('') + '</tbody></table></div>' +
       '<div class="pt-declara">' + esc(declaracao(t)) + '</div>' +
-      (t.situacao === 'aceito' ? '<div class="pt-hash">Aceito eletronicamente com senha por ' + esc(t.responsavel_nome) + ' em ' + dtHora(t.decidido_em) + ' · SHA-256 ' + esc(t.hash_aceito || '') + '</div>' : '') +
+      htmlAssinaturas(assinaturasTermo(t)) +
+      (t.situacao === 'aceito' ? '<div class="pt-hash" style="margin-top:8px">SHA-256 do termo aceito: ' + esc(t.hash_aceito || '') + '</div>' : '') +
       (pend && euIndicado ? '<div class="pt-sec" style="margin-top:16px">' + ptIc('chave', 'p') + 'Aceitar com a sua senha</div>' +
         '<div class="pt-assina"><div><label class="form-label" for="pt-senha">Senha de entrada na plataforma</label><input class="form-control" type="password" id="pt-senha" autocomplete="current-password"></div>' +
         '<button type="button" class="pt-btn" data-acao="termo-recusar">Recusar</button><button type="button" class="pt-btn pri" data-acao="termo-aceitar">' + ptIc('assina', 'p') + 'Aceitar o termo</button></div>' +
@@ -2038,7 +2088,7 @@
         '<div class="pt-hash" style="margin-top:8px">Documento conferido: SHA-256 ' + esc(t.hash) + '</div>'
         : pend ? '<div class="pt-aviso-f in">' + ptIc('relogio', 'p') + '<span>Aguardando o aceite de ' + esc(t.responsavel_nome) + ', que recebeu uma tarefa. Os bens só mudam de mãos com o aceite.</span></div>' : '')
     $('pt-termo-rodape').innerHTML = '<span class="esq">' + (pend && S.pode.gerir ? '<button type="button" class="pt-btn perigo" data-acao="termo-cancelar">Cancelar termo</button>' : '') + '</span>' +
-      '<button type="button" class="pt-btn" data-acao="termo-imprimir">' + ptIc('imprimir', 'p') + 'Imprimir (A4)</button>'
+      '<button type="button" class="pt-btn" data-acao="termo-imprimir">' + ptIc('imprimir', 'p') + 'Imprimir ou salvar PDF (A4)</button>'
   }
   async function decidirTermo(decisao) {
     const t = S.termo, senha = $('pt-senha')?.value || '', erro = m => { $('pt-termo-erro').innerHTML = '<div class="pt-aviso-f er">' + ptIc('alerta', 'p') + '<span>' + esc(m) + '</span></div>'; $('pt-termo-corpo').scrollTop = 0 }
@@ -2086,12 +2136,116 @@
         '<tr><td class="c-min"><b>Situação</b></td><td>' + esc(TERMO_SIT[t.situacao]) + (t.decidido_em ? ' em ' + dtHora(t.decidido_em) : '') + '</td></tr></tbody></table></div>' +
       '<div class="rep-secao"><div class="rep-secao-titulo">Bens (' + (t.bens || []).length + ')</div><table class="rep-tbl"><thead><tr><th>Nº</th><th>Bem</th><th>Série</th><th>Condição</th></tr></thead><tbody>' + linhas + '</tbody></table></div>' +
       '<div class="rep-secao"><div class="rep-secao-titulo">Declaração</div><p>' + esc(declaracao(t)) + '</p>' +
-        (t.situacao === 'aceito' ? '<p class="mono" style="font-size:8pt">Aceito eletronicamente com senha de acesso por ' + esc(t.responsavel_nome) + ' em ' + dtHora(t.decidido_em) + '. SHA-256 do documento: ' + esc(t.hash_aceito || '') + '</p>'
-          : '<p><b>' + esc(TERMO_SIT[t.situacao]) + '.</b> Este documento só vale como termo depois do aceite eletrônico.</p>') + '</div>' +
-      '<div class="rep-secao"><table class="rep-tbl"><tbody><tr><td style="height:22mm;vertical-align:bottom;text-align:center">______________________________<br>' + esc(t.criado_por_nome) + '<br><small>entregou</small></td>' +
-        '<td style="height:22mm;vertical-align:bottom;text-align:center">______________________________<br>' + esc(t.responsavel_nome) + '<br><small>recebeu</small></td></tr></tbody></table></div>'
+        (t.situacao === 'aceito' ? '' : '<p><b>' + (t.situacao === 'aguardando_aceite' ? 'Aguardando assinatura — ainda não vale como termo' : esc(TERMO_SIT[t.situacao])) +
+          '.</b> Este documento só vale como termo depois do aceite eletrônico com senha.</p>') + '</div>' +
+      a4Assinaturas(assinaturasTermo(t)) +
+      (t.situacao === 'aceito' ? '<p class="mono rep-sm">SHA-256 do termo aceito: ' + esc(t.hash_aceito || '') + '</p>' : '')
     FolhaA4.escrever(w, { titulo: TERMO_TIPO[t.tipo] + ' ' + t.numero, selo: 'Patrimônio', tema: 'patrimonio', corpo, nomeArquivo: 'termo-' + t.numero })
   }
+
+  // ── Assinaturas (termo e devolução): na tela e no A4, sem papel para assinar ──
+  const codVerif = h => String(h || '').slice(0, 16).toUpperCase().replace(/(.{4})(?=.)/g, '$1-')
+  const ASS_COMO = {
+    senha: ['ok', 'check', 'Assinado eletronicamente com senha'],
+    login: ['ne', 'pessoa', 'Registrado pelo acesso à plataforma'],
+    pendente: ['al', 'relogio', 'Aguardando a assinatura com senha'],
+    recusa: ['er', 'x', 'Recusou com senha'],
+    cancelado: ['ne', 'x', 'Termo cancelado antes do aceite'],
+    entregou: ['ne', 'pessoa', 'Entregou os bens a quem assina ao lado'],
+  }
+  function assinaturasTermo(t) {
+    const L = [{ papel: 'Entregou', nome: t.criado_por_nome, tipo: 'login', quando: t.criado_em, como: 'Emitiu o termo pelo acesso à plataforma' }]
+    if (t.situacao === 'aceito') L.push({ papel: 'Recebeu', nome: t.responsavel_nome, tipo: 'senha', quando: t.decidido_em, hash: t.hash_aceito })
+    else if (t.situacao === 'aguardando_aceite') L.push({ papel: 'Recebe', nome: t.responsavel_nome, tipo: 'pendente' })
+    else if (t.situacao === 'recusado') L.push({ papel: 'Indicado(a)', nome: t.responsavel_nome, tipo: 'recusa', quando: t.decidido_em })
+    else L.push({ papel: 'Indicado(a)', nome: t.responsavel_nome, tipo: 'cancelado', quando: t.cancelado_em })
+    ;(t.devolucoes || []).forEach(d => L.push({ papel: 'Recebeu de volta · ' + d.numero, nome: d.recebido_por_nome, tipo: 'senha', quando: d.assinado_em,
+      hash: d.hash, dev: d.id, extra: d.bens + ' bem(ns) devolvido(s) por ' + d.devolvido_por_nome }))
+    return L
+  }
+  function assinaturasDev(x) {
+    return [
+      { papel: 'Devolveu', nome: x.devolvido_por_nome, tipo: 'entregou', extra: 'em ' + dt(x.dt_devolucao) },
+      { papel: 'Recebeu de volta', nome: x.recebido_por_nome, tipo: 'senha', quando: x.assinado_em, hash: x.hash },
+    ]
+  }
+  function htmlAssinaturas(L) {
+    return '<div class="pt-sec" style="margin-top:14px">' + ptIc('assina', 'p') + 'Assinaturas</div><div class="pt-assinaturas">' + L.map(a => {
+      const c = ASS_COMO[a.tipo]
+      return '<div class="pt-ass"><span class="pa-papel">' + esc(a.papel) + '</span><b class="pa-nome">' + esc(a.nome || '—') + '</b>' +
+        '<span class="pa-como ' + c[0] + '">' + ptIc(c[1], 'p') + esc(a.como || c[2]) + '</span>' +
+        (a.quando ? '<span class="pa-quando">' + dtHora(a.quando) + '</span>' : '') +
+        (a.extra ? '<span class="pa-extra">' + esc(a.extra) + '</span>' : '') +
+        (a.hash ? '<span class="pa-cod" title="SHA-256 ' + esc(a.hash) + '">Código de verificação <span class="pa-cod-n">' + esc(codVerif(a.hash)) + '</span></span>' : '') +
+        (a.dev ? '<button type="button" class="pt-link" data-acao="devolucao" data-id="' + esc(a.dev) + '">Ver termo de devolução</button>' : '') + '</div>'
+    }).join('') + '</div>'
+  }
+  function a4Assinaturas(L) {
+    return '<div class="rep-secao"><div class="rep-secao-titulo">Assinaturas eletrônicas</div><table class="rep-tbl"><thead><tr><th>Papel</th><th>Nome</th><th>Assinatura</th><th>Data e hora</th><th>Código</th></tr></thead><tbody>' +
+      L.map(a => '<tr><td>' + esc(a.papel) + '</td><td>' + esc(a.nome || '—') + (a.extra ? '<br><small>' + esc(a.extra) + '</small>' : '') + '</td><td>' + esc(a.como || ASS_COMO[a.tipo][2]) + '</td>' +
+        '<td><span class="mono">' + (a.quando ? dtHora(a.quando) : '—') + '</span></td><td><span class="mono">' + (a.hash ? esc(codVerif(a.hash)) : '—') + '</span></td></tr>').join('') +
+      '</tbody></table><p class="rep-sm">Assinatura com a senha de entrada na plataforma, conferida no servidor; não há assinatura em papel. ' +
+      'O código de verificação é o começo do SHA-256 do documento assinado.</p></div>'
+  }
+
+  // ── Termo de devolução (TD-…): só leitura, já nasce assinado ──
+  async function abrirDevolucao(id) {
+    $('pt-termo-tit').textContent = 'Termo de devolução'; $('pt-termo-sub').textContent = ''
+    $('pt-termo-corpo').innerHTML = '<div class="pt-carregando">Carregando…</div>'; $('pt-termo-rodape').innerHTML = ''
+    ptAbrir('pt-termo')
+    try { S.dev = await rpc('fn_pat_devolucao_detalhe', { p_dev: id }) } catch (e) { S.dev = null }
+    if (!S.dev) { $('pt-termo-corpo').innerHTML = '<div class="pt-aviso-f er">' + ptIc('alerta', 'p') + '<span>Termo de devolução não encontrado ou sem acesso.</span></div>'; return }
+    renderDevolucao()
+  }
+  function declaracaoDev(x) {
+    return 'Declaro que recebi de volta os bens listados acima, conferi a condição de cada um e os guardei em ' + x.local_nome +
+      '. Com esta devolução, os bens deixam a guarda de ' + x.devolvido_por_nome + '.'
+  }
+  function renderDevolucao() {
+    const x = S.dev, bens = x.bens || []
+    $('pt-termo-tit').textContent = x.numero + ' · Termo de devolução'
+    $('pt-termo-sub').innerHTML = selo('t-aceito', 'Assinado com senha') + ' <span class="pt-sub">em ' + dtHora(x.assinado_em) + '</span>'
+    $('pt-termo-corpo').innerHTML = (x.integro === false ? '<div class="pt-aviso-f er">' + ptIc('alerta', 'p') + '<span>O conteúdo gravado não confere com o código de verificação. Avise o super_admin.</span></div>' : '') +
+      '<div class="pt-dados">' + campo('Devolveu', esc(x.devolvido_por_nome)) + campo('Recebeu de volta', esc(x.recebido_por_nome)) +
+      campo('Guardado em', esc(x.local_nome)) + campo('Data da devolução', dt(x.dt_devolucao)) +
+      (x.observacao ? campo('Observação', esc(x.observacao)) : '') + '</div>' +
+      '<div class="pt-sec" style="margin-top:14px">' + ptIc('caixa', 'p') + 'Bens (' + bens.length + ')</div>' +
+      '<div class="pt-lista-bens" style="max-height:none"><table class="pt-mini"><thead><tr><th>Nº</th><th>Bem</th><th>Série</th><th>Termo</th><th>Condição</th></tr></thead><tbody>' +
+        bens.map(b => '<tr><td class="mono">' + esc(b.numero) + '</td><td>' + esc(b.descricao) + '</td><td class="mono">' + esc(b.numero_serie || '—') + '</td>' +
+          '<td>' + (b.termo_id ? '<button type="button" class="pt-link" data-acao="termo" data-id="' + esc(b.termo_id) + '">' + esc(b.termo) + '</button>' : '—') + '</td>' +
+          '<td>' + esc(COND[b.condicao_de] || b.condicao_de) + (b.condicao_de !== b.condicao_para ? ' → <b>' + esc(COND[b.condicao_para] || b.condicao_para) + '</b>' : '') + '</td></tr>').join('') +
+      '</tbody></table></div>' +
+      '<div class="pt-declara">' + esc(declaracaoDev(x)) + '</div>' +
+      htmlAssinaturas(assinaturasDev(x)) +
+      '<div class="pt-hash" style="margin-top:8px">SHA-256 do termo de devolução: ' + esc(x.hash) + '</div>'
+    $('pt-termo-rodape').innerHTML = '<span class="esq"></span>' +
+      '<button type="button" class="pt-btn" data-acao="dev-imprimir">' + ptIc('imprimir', 'p') + 'Imprimir ou salvar PDF (A4)</button>'
+  }
+  function imprimirDevolucao() {
+    const x = S.dev; if (!x || typeof FolhaA4 === 'undefined') return
+    const w = FolhaA4.janela()
+    const linhas = (x.bens || []).map(b => '<tr><td class="mono">' + esc(b.numero) + '</td><td>' + esc(b.descricao) + '</td><td class="mono">' + esc(b.numero_serie || '—') + '</td>' +
+      '<td class="mono">' + esc(b.termo || '—') + '</td><td>' + esc(COND[b.condicao_de] || b.condicao_de) + '</td><td>' + esc(COND[b.condicao_para] || b.condicao_para) + '</td></tr>').join('')
+    const corpo = '<div class="rep-secao"><table class="rep-tbl"><tbody>' +
+        '<tr><td class="c-min"><b>Termo</b></td><td><span class="mono">' + esc(x.numero) + '</span> — Termo de devolução</td></tr>' +
+        '<tr><td class="c-min"><b>Devolveu</b></td><td>' + esc(x.devolvido_por_nome) + '</td></tr>' +
+        '<tr><td class="c-min"><b>Recebeu de volta</b></td><td>' + esc(x.recebido_por_nome) + '</td></tr>' +
+        '<tr><td class="c-min"><b>Guardado em</b></td><td>' + esc(x.local_nome) + '</td></tr>' +
+        '<tr><td class="c-min"><b>Data da devolução</b></td><td class="mono">' + dt(x.dt_devolucao) + '</td></tr>' +
+        (x.observacao ? '<tr><td class="c-min"><b>Observação</b></td><td>' + esc(x.observacao) + '</td></tr>' : '') + '</tbody></table></div>' +
+      '<div class="rep-secao"><div class="rep-secao-titulo">Bens (' + (x.bens || []).length + ')</div><table class="rep-tbl"><thead><tr><th>Nº</th><th>Bem</th><th>Série</th><th>Termo</th><th>Condição antes</th><th>Condição na volta</th></tr></thead><tbody>' + linhas + '</tbody></table></div>' +
+      '<div class="rep-secao"><div class="rep-secao-titulo">Declaração</div><p>' + esc(declaracaoDev(x)) + '</p></div>' +
+      a4Assinaturas(assinaturasDev(x)) +
+      '<p class="mono rep-sm">SHA-256 do termo de devolução: ' + esc(x.hash) + '</p>'
+    FolhaA4.escrever(w, { titulo: 'Termo de devolução ' + x.numero, selo: 'Patrimônio', tema: 'patrimonio', corpo, nomeArquivo: 'devolucao-' + x.numero })
+  }
+  const listaDevolucoes = (l, quem) => l.length
+    ? '<div class="pt-tbl-w"><table class="pt-mini"><thead><tr><th>Termo</th>' + (quem ? '<th>Devolveu</th>' : '') + '<th>Recebeu e assinou</th><th class="dir">Bens</th><th>Termos encerrados</th><th>Data</th><th></th></tr></thead><tbody>' +
+      l.map(d => '<tr><td class="mono">' + esc(d.numero) + '</td>' + (quem ? '<td>' + esc(d.devolvido_por_nome) + '</td>' : '') +
+        '<td>' + esc(d.recebido_por_nome) + '<div class="pt-sub">' + esc(d.local_nome || '') + '</div></td><td class="dir mono">' + d.bens + '</td>' +
+        '<td class="mono">' + esc((d.termos || []).join(', ') || '—') + '</td><td>' + dt(d.dt_devolucao) + '<div class="pt-sub">assinado ' + dtHora(d.assinado_em) + '</div></td>' +
+        '<td class="dir"><button type="button" class="pt-btn peq" data-acao="devolucao" data-id="' + esc(d.id) + '">Abrir</button></td></tr>').join('') + '</tbody></table></div>'
+    : '<div class="pt-vazio">' + ptIc('desfazer') + 'Nenhum termo de devolução ainda.</div>'
 
   // ── Fase 3: ocorrências, sinistros e baixa ────────────────────────────────
   function renderOcorrencias() {
@@ -2387,6 +2541,8 @@
       case 'termo-recusar-ok': decidirTermo('recusar'); break
       case 'termo-cancelar': formCancelarTermo(); break
       case 'termo-imprimir': imprimirTermo(); break
+      case 'devolucao': abrirDevolucao(el.dataset.id); break
+      case 'dev-imprimir': imprimirDevolucao(); break
       case 'ocorrencia-um': formOcorrencia(S.ficha.id); break
       case 'ocorrencia-bem': formOcorrencia(el.dataset.id); break
       case 'baixa-um': formBaixa(S.ficha.id); break

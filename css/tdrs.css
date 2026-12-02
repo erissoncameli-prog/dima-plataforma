@@ -435,6 +435,11 @@ body.dgm .td-lic-aviso { display: flex; gap: 8px; align-items: flex-start; font-
   border-radius: var(--r-ctl); padding: 8px 12px; margin-bottom: 8px; }
 body.dgm .td-lic-aviso .td-ic, body.dgm .td-lic-alerta .td-ic { width: 15px; height: 15px; flex-shrink: 0; }
 body.dgm .td-lic-alerta { display: flex; gap: 6px; align-items: center; color: var(--alerta-txt); margin-top: 6px; }
+/* licitação lançada depois de encerrada (retroativo): aviso informativo, sem cor de alerta */
+body.dgm .td-lic-alerta.td-lic-info { color: var(--txt-2); align-items: flex-start; }
+body.dgm .td-selo.td-lic-retro { --c: var(--txt-2); --c-bg: var(--sup-2); }
+body.dgm .td-lic-ori { margin-bottom: 12px; }
+body.dgm .td-lic-ori .td-lic-alerta { margin-top: 6px; align-items: flex-start; }
 body.dgm .td-lic-sub { font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--txt-3); margin: 12px 0 6px; }
 body.dgm .td-lic-tw { overflow-x: auto; }
 body.dgm .td-lic-tb { width: 100%; border-collapse: collapse; font-size: 12.5px; }

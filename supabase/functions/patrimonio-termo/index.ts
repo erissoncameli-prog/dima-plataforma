@@ -17,6 +17,12 @@
 // { acao: 'assinar_inventario', inventario_id, hash, senha }
 //   ASSINATURA DO INVENTÁRIO (migração 20261118_pat_04_inventario): membro da comissão assina o resultado;
 //   fn_pat_inv_assinar (só service_role) confere o hash; a última assinatura efetiva o inventário.
+//
+// { acao: 'assinar_devolucao', devolucao: { local_id, data?, observacao?, itens: [{ bem_id, condicao, responsavel_id }] }, senha }
+//   TERMO DE DEVOLUÇÃO (migração 20261208_pat_08_devolucao_assinada): quem recebe os bens de volta
+//   (gestor patrimonial ou coordenação, nunca quem devolve) assina com a senha; fn_pat_devolucao_assinar
+//   (só service_role) confere que cada bem ainda está com quem a tela mostrou (mudou ⇒ DOCUMENTO_ALTERADO)
+//   e grava um TD-AAAA-NNNN por pessoa que devolve.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const CORS = {
@@ -45,11 +51,20 @@ Deno.serve(async (req) => {
   const { acao, termo_id, baixa_id, inventario_id, decisao, motivo, hash, senha } = corpo as Record<string, string>
   const ehBaixa = acao === 'decidir_baixa'
   const ehInv = acao === 'assinar_inventario'
-  const alvo = ehInv ? inventario_id : ehBaixa ? baixa_id : termo_id
-  const decisoes = ehBaixa ? ['aprovar', 'devolver'] : ['aceitar', 'recusar']
-  const decisaoOk = ehInv || decisoes.includes(decisao)
-  if (!alvo || !decisaoOk || !hash || typeof senha !== 'string' || !senha) {
-    return resp({ ok: false, erro: 'Dados incompletos (documento, decisão, hash e senha).' }, 400)
+  const ehDev = acao === 'assinar_devolucao'
+  const devolucao = corpo.devolucao as Record<string, unknown> | undefined
+  if (ehDev) {
+    const itens = devolucao?.itens
+    if (!devolucao || typeof devolucao !== 'object' || !Array.isArray(itens) || !itens.length || typeof senha !== 'string' || !senha) {
+      return resp({ ok: false, erro: 'Dados incompletos (bens devolvidos, local e senha).' }, 400)
+    }
+  } else {
+    const alvo = ehInv ? inventario_id : ehBaixa ? baixa_id : termo_id
+    const decisoes = ehBaixa ? ['aprovar', 'devolver'] : ['aceitar', 'recusar']
+    const decisaoOk = ehInv || decisoes.includes(decisao)
+    if (!alvo || !decisaoOk || !hash || typeof senha !== 'string' || !senha) {
+      return resp({ ok: false, erro: 'Dados incompletos (documento, decisão, hash e senha).' }, 400)
+    }
   }
 
   const { data: bloqueadoAte } = await admin.rpc('fn_rem_senha_bloqueada_ate', { p_usuario_id: usuarioId })
@@ -61,7 +76,11 @@ Deno.serve(async (req) => {
 
   const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || null
   const ua = req.headers.get('user-agent')
-  const { data, error } = ehInv
+  const { data, error } = ehDev
+    ? await admin.rpc('fn_pat_devolucao_assinar', {
+        p_usuario_id: usuarioId, p: devolucao, p_ip: ip, p_user_agent: ua,
+      })
+    : ehInv
     ? await admin.rpc('fn_pat_inv_assinar', {
         p_usuario_id: usuarioId, p_inv: inventario_id, p_hash: hash, p_ip: ip, p_user_agent: ua,
       })

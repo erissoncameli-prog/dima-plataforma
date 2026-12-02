@@ -7,3 +7,5 @@ tests/produtos-conferencia/saida/
 tests/produtos-aderencia/saida/
 tests/visao-geral/saida/
 tests/viagens-prestacao/saida/
+tests/patrimonio-devolucao/saida/
+tests/tdr-licitacao/saida/

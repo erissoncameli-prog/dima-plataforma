@@ -1,4 +1,5 @@
-// Licitação do TDR em rodadas — tela (pages/tdrs.html). Regras no banco: migração 20261013_licitacao_rodadas.
+// Licitação do TDR em rodadas — tela (pages/tdrs.html). Regras no banco: migrações 20261013_licitacao_rodadas,
+// 20261209_licitacao_unesco (modalidades da UNESCO) e 20261210_lic_retroativo_edital_opcional.
 // Cada envio para licitação/contratação direta é uma rodada (tdr_licitacao_rodadas): edital, prazo com
 // prorrogação (tdr_licitacao_prorrogacoes), lista curta (tdr_licitacao_empresas) e resultado sem valores.
 // A tela só monta e pede: fn_lic_enviar / fn_lic_editar / fn_lic_prorrogar / fn_lic_resultado / fn_lic_relancar.
@@ -6,24 +7,53 @@
 // Usa globais da página: db, esc, tdIc, fmtData, tdrAtual, todosTDRs, pedirSenhaTDR, fecharModal,
 // abrirTDR, carregar, abrirCancelamento, msgCanc, toast, SUPABASE_URL, SUPABASE_ANON_KEY, appState.
 
-const LIC_CLASSES = { 'Pregão Eletrônico': 'aberta', 'Concorrência': 'aberta', 'Carta-Convite': 'convite',
+// Modalidades da UNESCO (Guia de Execução UBO 1.5.1) — só elas abrem rodada nova (fn_lic_nomes_unesco).
+const LIC_UNESCO = ['Contratação direta', 'RFQ (Solicitação de Cotação)', 'RFP (Solicitação de Proposta)',
+  'Concorrência internacional', 'Seleção de consultor individual', 'Contratação direta por fonte única']
+// nome → classe (igual a fn_lic_classe); as antigas seguem para as rodadas já gravadas
+const LIC_CLASSES = {
+  'Contratação direta': 'direta', 'RFQ (Solicitação de Cotação)': 'rfq', 'RFP (Solicitação de Proposta)': 'rfp',
+  'Concorrência internacional': 'internacional', 'Seleção de consultor individual': 'consultor',
+  'Contratação direta por fonte única': 'inexigibilidade',
+  'Pregão Eletrônico': 'aberta', 'Concorrência': 'aberta', 'Carta-Convite': 'convite',
   'Cotação/Shopping (ONU)': 'cotacao', 'Dispensa de Licitação': 'dispensa', 'Inexigibilidade': 'inexigibilidade' }
 const licClasse = m => LIC_CLASSES[m] || 'outra'
-// edital/prazo: obr | opc | nao · lista: livre | obr | uma
+// edital: rec (opcional, o guia da UNESCO pede) | opc | nao · prazo: obr | opc | nao · lista: livre | obr | uma
+// min = prazo mínimo em dias corridos da abertura (fn_lic_prazo_minimo; não vale para registro retroativo)
 const LIC_REGRA = {
-  aberta: { edital: 'obr', prazo: 'obr', lista: 'livre' },
+  direta: { edital: 'opc', prazo: 'opc', lista: 'obr' },
+  rfq: { edital: 'rec', prazo: 'obr', lista: 'obr' },
+  rfp: { edital: 'rec', prazo: 'obr', lista: 'livre', min: 30 },
+  internacional: { edital: 'rec', prazo: 'obr', lista: 'livre', min: 45, pub: true },
+  consultor: { edital: 'rec', prazo: 'obr', lista: 'livre' },
+  aberta: { edital: 'rec', prazo: 'obr', lista: 'livre' },
   convite: { edital: 'opc', prazo: 'obr', lista: 'obr' },
   cotacao: { edital: 'opc', prazo: 'obr', lista: 'obr' },
   dispensa: { edital: 'opc', prazo: 'opc', lista: 'obr' },
   inexigibilidade: { edital: 'nao', prazo: 'nao', lista: 'uma' },
   outra: { edital: 'opc', prazo: 'obr', lista: 'livre' },
 }
+// o que cada modalidade da UNESCO é (texto da janela)
+const LIC_DICA = {
+  direta: 'Até US$ 5 mil: cotação direta com ao menos uma empresa.',
+  rfq: 'Até US$ 50 mil: solicitação de cotação divulgada na internet, com as empresas consultadas.',
+  rfp: 'Até US$ 150 mil: solicitação de proposta com prazo de no mínimo 30 dias e pelo menos 3 propostas válidas.',
+  internacional: 'Acima de US$ 150 mil: publicação em jornal de grande circulação, UNDB e UNGM; prazo de no mínimo 45 dias.',
+  consultor: 'TDR de pessoa física: seleção de consultor individual com edital publicado.',
+  inexigibilidade: 'Só uma empresa pode executar o objeto (exclusividade ou notória especialização).',
+}
+const LIC_NIVEL = { direta: 1, rfq: 2, rfp: 3, internacional: 4 }   // fn_lic_nivel
+const licCotacao = cl => ['dispensa', 'cotacao', 'direta', 'rfq'].includes(cl)     // fala em "cotações"
+const licDireta = cl => ['dispensa', 'inexigibilidade', 'direta'].includes(cl)    // contratação direta
 const LIC_FUND = { exclusivo: 'Fornecedor exclusivo', notoria: 'Notória especialização', outro: 'Outro' }
 const LIC_SIT = {
   aberta: 'Aberta', com_propostas: 'Com propostas', deserta: 'Deserta', fracassada: 'Fracassada',
   sem_proposta: 'Sem proposta', cancelada: 'Encerrada (TDR cancelado)',
 }
-const licSitTexto = (r) => r.situacao === 'deserta' && ['dispensa', 'cotacao'].includes(licClasse(r.modalidade)) ? 'Sem cotações' : (LIC_SIT[r.situacao] || r.situacao)
+const licSitTexto = (r) => r.situacao === 'deserta' && licCotacao(licClasse(r.modalidade)) ? 'Sem cotações' : (LIC_SIT[r.situacao] || r.situacao)
+const licUsd = v => 'US$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+// dia (AAAA-MM-DD) de um instante, no fuso do Acre
+const licDiaAcre = ts => new Date(ts).toLocaleDateString('en-CA', { timeZone: 'America/Rio_Branco' })
 const LIC_SEM_EXITO = ['deserta', 'fracassada', 'sem_proposta']
 
 let licPorTdr = {}            // cartões: rodada que pede atenção por TDR
@@ -60,7 +90,7 @@ async function licCarregarLista () {
 function licSelo (t) {
   const r = licPorTdr[t.id]; if (!r) return ''
   if (r.situacao !== 'aberta') return `<span class="td-selo td-lic-ruim" title="${esc(r.rodada + 'ª rodada · ' + r.modalidade)}">Licitação ${esc(licSitTexto(r).toLowerCase())} · definir medida</span>`
-  if (!r.prazo_em) return `<span class="td-selo td-lic-aberta">${licClasse(r.modalidade) === 'inexigibilidade' || licClasse(r.modalidade) === 'dispensa' ? 'Contratação direta em andamento' : 'Licitação sem prazo informado'}</span>`
+  if (!r.prazo_em) return `<span class="td-selo td-lic-aberta">${licDireta(licClasse(r.modalidade)) ? 'Contratação direta em andamento' : 'Licitação sem prazo informado'}</span>`
   const d = licDias(r.prazo_em)
   if (new Date(r.prazo_em) <= new Date()) return `<span class="td-selo td-lic-ruim">Prazo encerrado · registrar resultado</span>`
   if (d <= 2) return `<span class="td-selo td-lic-vence">Propostas até ${esc(licDtHr(r.prazo_em))}</span>`
@@ -110,21 +140,24 @@ function licBloco (t) {
     let estado
     if (r.situacao !== 'aberta') estado = `<span class="td-selo td-lic-ruim">${esc(licSitTexto(r))} · definir medida</span>`
     else if (!r.prazo_em) estado = cl === 'inexigibilidade' ? '<span class="td-selo td-lic-aberta">Aguardando a proposta</span>'
-      : `<span class="td-selo td-lic-aberta">${cl === 'dispensa' ? 'Aguardando as cotações (sem prazo)' : 'Prazo não informado'}</span>`
+      : `<span class="td-selo td-lic-aberta">${licDireta(cl) ? 'Aguardando as cotações (sem prazo)' : 'Prazo não informado'}</span>`
     else if (venceu) estado = `<span class="td-selo td-lic-ruim">Prazo encerrado em ${esc(licDtHr(r.prazo_em))} · registrar resultado</span>`
     else estado = `<span class="td-selo ${licDias(r.prazo_em) <= 2 ? 'td-lic-vence' : 'td-lic-aberta'}">Propostas até ${esc(licDtHr(r.prazo_em))} · ${licDias(r.prazo_em)} dia(s)</span>`
     const dados = [
       r.numero_processo ? `<span>Processo <b class="td-mono">${esc(r.numero_processo)}</b></span>` : '',
       r.dt_abertura ? `<span>Aberta em <b>${fmtData(r.dt_abertura)}</b></span>` : '',
-      r.edital_url && licUrlOk(r.edital_url) ? `<a href="${esc(r.edital_url)}" target="_blank" rel="noopener noreferrer">${tdIc('link')}${cl === 'dispensa' || cl === 'cotacao' ? 'Aviso / pedido de cotação' : 'Edital publicado'}</a>` : (cl === 'aberta' ? '<span class="td-lic-falta">Sem link do edital</span>' : ''),
+      r.edital_url && licUrlOk(r.edital_url) ? `<a href="${esc(r.edital_url)}" target="_blank" rel="noopener noreferrer">${tdIc('link')}${licCotacao(cl) ? 'Aviso / pedido de cotação' : 'Edital publicado'}</a>` : '',
+      ...['undb', 'ungm'].map(k => r.publicacoes?.[k] && licUrlOk(r.publicacoes[k]) ? `<a href="${esc(r.publicacoes[k])}" target="_blank" rel="noopener noreferrer">${tdIc('link')}${k.toUpperCase()}</a>` : ''),
+      r.publicacoes?.jornal ? `<span>Jornal: <b>${esc(r.publicacoes.jornal)}</b></span>` : '',
       r.prazo_original && r.prazo_em && r.prazo_original !== r.prazo_em ? `<span>Prazo original ${esc(licDtHr(r.prazo_original))}</span>` : '',
     ].filter(Boolean).join('')
+    const faixa = r.justificativa_faixa ? `<div class="td-lic-fund"><b>Abaixo da faixa de valor</b>${r.faixa_sugerida ? ` (a UNESCO pede ${esc(r.faixa_sugerida)})` : ''}<div>${esc(r.justificativa_faixa)}</div></div>` : ''
     const fund = r.fundamento_tipo || r.fundamento || r.justificativa ? `<div class="td-lic-fund">
         ${r.fundamento_tipo ? `<b>${esc(LIC_FUND[r.fundamento_tipo] || r.fundamento_tipo)}</b>` : ''}${r.fundamento ? `${r.fundamento_tipo ? ' · ' : '<b>Fundamento:</b> '}${esc(r.fundamento)}` : ''}
         ${r.justificativa ? `<div>${esc(r.justificativa)}</div>` : ''}</div>` : ''
     const prorr = pr.length ? `<div class="td-lic-sub">Prorrogações</div><ul class="td-lic-hist">${pr.map(p => `<li>${esc(licDtHr(p.prazo_anterior))} → <b>${esc(licDtHr(p.prazo_novo))}</b> · ${esc(p.motivo)}
         ${p.aviso_url && licUrlOk(p.aviso_url) ? ` · <a href="${esc(p.aviso_url)}" target="_blank" rel="noopener noreferrer">aviso</a>` : ''} <span class="td-peq">(${esc(p.quem?.nome_completo || '—')}, ${fmtData(p.criado_em)})</span></li>`).join('')}</ul>` : ''
-    const incompleto = r.situacao === 'aberta' && ((LIC_REGRA[cl].prazo === 'obr' && !r.prazo_em) || (LIC_REGRA[cl].edital === 'obr' && !r.edital_url) || r.modalidade === 'Não informada')
+    const incompleto = r.situacao === 'aberta' && ((LIC_REGRA[cl].prazo === 'obr' && !r.prazo_em) || r.modalidade === 'Não informada')
     const podeRes = r.situacao === 'aberta' && (!r.prazo_em || venceu)
     const acoes = !licEst.pode ? '' : r.situacao === 'aberta'
       ? `<button class="btn btn-sm btn-secondary" onclick="licAbrirEditar()">${tdIc('editar')}Editar dados e lista curta</button>
@@ -133,14 +166,14 @@ function licBloco (t) {
       : `<button class="btn btn-sm btn-primary" onclick="licAbrirRelancar()">${tdIc('desfazer')}Relançar (nova rodada)</button>
          ${['super_admin', 'coordenacao'].includes(appState.perfil) ? `<button class="btn btn-sm td-btn-perigo" onclick="licPedirCancelamento()">${tdIc('xcirc')}Pedir cancelamento do TDR</button>` : ''}`
     h += `<section class="td-lic${r.situacao === 'aberta' ? '' : ' ruim'}" aria-label="Licitação">
-      <div class="td-lic-h"><b>${r.rodada}ª rodada · ${esc(r.modalidade)}</b>${estado}</div>
-      ${incompleto ? `<div class="td-lic-aviso">${tdIc('alerta')}Complete os dados desta licitação (${[r.modalidade === 'Não informada' ? 'modalidade' : '', LIC_REGRA[cl].prazo === 'obr' && !r.prazo_em ? 'prazo para propostas' : '', LIC_REGRA[cl].edital === 'obr' && !r.edital_url ? 'link do edital' : ''].filter(Boolean).join(', ')}) em "Editar dados e lista curta".</div>` : ''}
+      <div class="td-lic-h"><b>${r.rodada}ª rodada · ${esc(r.modalidade)}</b>${estado}${r.retroativo ? '<span class="td-selo td-lic-retro" title="Lançada depois de encerrada: sem aviso à equipe nem tarefa de contato">Registro de licitação já encerrada</span>' : ''}</div>
+      ${incompleto ? `<div class="td-lic-aviso">${tdIc('alerta')}Complete os dados desta licitação (${[r.modalidade === 'Não informada' ? 'modalidade' : '', LIC_REGRA[cl].prazo === 'obr' && !r.prazo_em ? 'prazo para propostas' : ''].filter(Boolean).join(', ')}) em "Editar dados e lista curta".</div>` : ''}
       ${dados ? `<div class="td-lic-dados">${dados}</div>` : ''}
-      ${fund}
+      ${faixa}${fund}
       ${r.situacao !== 'aberta' ? `<div class="td-lic-res">${r.n_propostas ? `<b>${r.n_propostas} proposta(s)</b> · ` : ''}${esc(r.resultado_obs || '')}
         <span class="td-peq"> — registrado ${r.resultado_em ? 'em ' + fmtData(r.resultado_em) : ''}${r.registrou ? ' por ' + esc(r.registrou.nome_completo) : ''}</span>
         <div class="td-peq" style="margin-top:4px">Escolha a medida: relançar (abre a próxima rodada, dá para trocar a modalidade e ampliar a lista) ou pedir o cancelamento do TDR.</div></div>` : ''}
-      <div class="td-lic-sub">${cl === 'inexigibilidade' ? 'Empresa' : cl === 'dispensa' || cl === 'cotacao' ? 'Empresas consultadas' : 'Lista curta'}${emps.length ? ` (${emps.length})` : ''}</div>
+      <div class="td-lic-sub">${cl === 'inexigibilidade' ? 'Empresa' : licCotacao(cl) ? 'Empresas consultadas' : 'Lista curta'}${emps.length ? ` (${emps.length})` : ''}</div>
       ${licTabelaEmpresas(emps, r.situacao !== 'aberta')}
       ${cl !== 'inexigibilidade' && emps.filter(e => e.convidada).length > 0 && emps.filter(e => e.convidada).length < 3 && r.situacao === 'aberta' ? `<div class="td-peq td-lic-alerta">${tdIc('alerta')}Menos de 3 empresas na lista — a competição pode ficar fraca.</div>` : ''}
       ${prorr}
@@ -161,62 +194,105 @@ function licBloco (t) {
 }
 
 // ── janela Enviar para licitação / Editar dados ──────────────────────────
+// Rodada nova: só as modalidades da UNESCO. Editando: mostra a da rodada (pode ser antiga).
 function licOpcoesModalidade (atual) {
-  const ops = Object.keys(LIC_CLASSES)
-  const outro = atual && !ops.includes(atual) && atual !== 'Não informada'
-  return `<option value="">Selecionar modalidade…</option>${ops.map(o => `<option value="${esc(o)}"${o === atual ? ' selected' : ''}>${esc(o)}</option>`).join('')}
-    <option value="__outro"${outro ? ' selected' : ''}>Outro…</option>`
+  const pj = licForm.ori && licForm.ori.tipo && licForm.ori.tipo !== 'PF'
+  const ops = licForm.modo === 'editar' ? [...new Set([...(atual && atual !== 'Não informada' ? [atual] : []), ...LIC_UNESCO])] : LIC_UNESCO
+  return `<option value="">Selecionar modalidade…</option>${ops.map(o => {
+    const so = o === 'Seleção de consultor individual' && pj
+    return `<option value="${esc(o)}"${o === atual ? ' selected' : ''}${so ? ' disabled' : ''}>${esc(o)}${so ? ' (só TDR de pessoa física)' : ''}</option>`
+  }).join('')}`
 }
-function abrirLicitacao () {
+async function abrirLicitacao () {
   if (!tdrAtual) return
   // nova rodada: reaproveita a lista curta da rodada anterior (relançamento)
   const ant = licEst.rodadas.slice(-1)[0]
-  licForm = { modo: 'novo', rodada: null,
+  licForm = { modo: 'novo', rodada: null, ori: null,
     empresas: ant ? (licEst.empresas[ant.id] || []).filter(e => e.convidada).map(e => ({ empresa: e.empresa, contato: e.contato, telefone: e.telefone, email: e.email, fornecedor_id: e.fornecedor_id })) : [] }
+  // faixa da UNESCO pelo valor do TDR e aviso de fracionamento (só orientação; quem decide é o banco)
+  try { const { data } = await db.rpc('fn_lic_orientacao', { p_tdr: tdrAtual.id }); licForm.ori = data || null } catch (e) { licForm.ori = null }
   document.getElementById('lic-tit').textContent = 'Enviar para licitação'
-  document.getElementById('lic-intro').innerHTML = `O TDR aprovado avança para <strong>Em Licitação</strong>${ant ? ` (${ant.rodada + 1}ª rodada; a lista curta da rodada anterior já vem preenchida)` : ''}. Os campos mudam conforme a modalidade.`
-  document.getElementById('lic-modalidade').innerHTML = licOpcoesModalidade('')
-  document.getElementById('lic-modalidade').disabled = false
-  document.getElementById('lic-modalidade-outro').value = ''
+  document.getElementById('lic-intro').innerHTML = `O TDR aprovado avança para <strong>Em Licitação</strong>${ant ? ` (${ant.rodada + 1}ª rodada; a lista curta da rodada anterior já vem preenchida)` : ''}. Os campos mudam conforme a modalidade da UNESCO. Licitação que já se encerrou também pode ser lançada: informe as datas reais e depois registre o resultado.`
+  const sel = document.getElementById('lic-modalidade')
+  sel.innerHTML = licOpcoesModalidade(licForm.ori?.sugerida || '')
+  sel.disabled = false
+  document.getElementById('lic-outro-wrap').style.display = 'none'
   document.getElementById('lic-ok').innerHTML = `${tdIc('seta')}Confirmar licitação`
   licRenderCampos({})
   document.getElementById('modal-licitacao').classList.add('aberto')
 }
 function licAbrirEditar () {
   const r = licAtual(); if (!r) return
-  licForm = { modo: 'editar', rodada: r, empresas: (licEst.empresas[r.id] || []).filter(e => e.convidada).map(e => ({ ...e })) }
+  licForm = { modo: 'editar', rodada: r, ori: null, empresas: (licEst.empresas[r.id] || []).filter(e => e.convidada).map(e => ({ ...e })) }
   document.getElementById('lic-tit').textContent = `Editar dados da ${r.rodada}ª rodada`
   document.getElementById('lic-intro').innerHTML = 'Corrija os dados ou a lista curta. O prazo, depois de informado, só muda por <strong>Prorrogar prazo</strong> (fica no histórico).'
   const sel = document.getElementById('lic-modalidade')
-  sel.innerHTML = licOpcoesModalidade(r.modalidade); sel.disabled = r.modalidade !== 'Não informada'
-  document.getElementById('lic-modalidade-outro').value = !LIC_CLASSES[r.modalidade] && r.modalidade !== 'Não informada' ? r.modalidade : ''
+  sel.innerHTML = licOpcoesModalidade(r.modalidade); sel.disabled = true
+  document.getElementById('lic-outro-wrap').style.display = 'none'
   document.getElementById('lic-ok').innerHTML = `${tdIc('salvar')}Salvar`
-  licRenderCampos(r)
+  licRenderCampos({ ...r, _pub: r.publicacoes || {} })
   document.getElementById('modal-licitacao').classList.add('aberto')
 }
 function toggleModalidadeOutro () { licRenderCampos(licLerCampos(true)) }
-function licModalidade () {
-  const v = document.getElementById('lic-modalidade').value
-  return v === '__outro' ? document.getElementById('lic-modalidade-outro').value.trim() : v
+function licModalidade () { return document.getElementById('lic-modalidade').value }
+
+// modalidade escolhida abaixo da faixa de valor (TDR PJ) ⇒ justificativa obrigatória (igual a fn_lic_enviar)
+function licAbaixoFaixa (cl) {
+  const o = licForm.ori
+  return licForm.modo === 'novo' && o && o.confere_faixa && o.faixa && LIC_NIVEL[cl] && LIC_NIVEL[o.faixa] && LIC_NIVEL[cl] < LIC_NIVEL[o.faixa]
+}
+// dias corridos entre a abertura (ou hoje) e o encerramento, no fuso do Acre
+function licDiasPrazo (abertura, prazoIso) {
+  const base = abertura || licDiaAcre(Date.now())
+  return Math.round((new Date(licDiaAcre(prazoIso) + 'T12:00:00Z') - new Date(base + 'T12:00:00Z')) / 864e5)
+}
+// aviso ao vivo do prazo: já passou (registro retroativo) ou menor que o mínimo da modalidade
+function licPrazoAviso () {
+  const el = document.getElementById('lic-pz-aviso'); if (!el) return
+  const cl = licClasse(licModalidade()), rg = LIC_REGRA[cl] || {}
+  const d = document.getElementById('lic-pz-d')?.value, hh = document.getElementById('lic-pz-h')?.value
+  const ab = document.getElementById('lic-data')?.value || ''
+  let msg = '', retro = false
+  if (d && !document.getElementById('lic-pz-d').disabled) {
+    const iso = licIso(d, hh)
+    if (ab && ab > d) msg = 'A data de abertura é depois do encerramento.'
+    else if (new Date(iso) <= new Date()) {
+      retro = true
+      msg = 'Prazo já encerrado: a licitação será registrada como já encerrada, sem aviso à equipe nem tarefa de contatar as empresas. Depois de confirmar, registre o resultado.'
+    } else if (rg.min && licDiasPrazo(ab, iso) < rg.min) msg = `Na ${licModalidade()} o prazo é de no mínimo ${rg.min} dias corridos a partir da abertura.`
+  }
+  el.innerHTML = msg ? (retro ? tdIc('info') : tdIc('alerta')) + esc(msg) : ''
+  el.hidden = !msg
+  el.classList.toggle('td-lic-info', retro)
 }
 
 function licRenderCampos (v) {
   const sel = document.getElementById('lic-modalidade').value
-  document.getElementById('lic-outro-wrap').style.display = sel === '__outro' ? 'block' : 'none'
   const mod = licModalidade(), cl = licClasse(mod === '' ? '__nada' : mod), rg = LIC_REGRA[cl]
   const box = document.getElementById('lic-campos')
-  if (!sel) { box.innerHTML = '<p class="td-peq">Escolha a modalidade para ver os campos.</p>'; return }
+  const ori = licForm.ori
+  const oriHtml = ori && licForm.modo === 'novo' ? `<div class="td-lic-fund td-lic-ori">${ori.tipo === 'PF'
+      ? `TDR de pessoa física: a UNESCO indica a <b>Seleção de consultor individual</b>.`
+      : ori.faixa_nome ? `Pelo valor do TDR (${esc(licUsd(ori.valor_usd))}) a UNESCO indica <b>${esc(ori.faixa_nome)}</b>.` : 'O TDR não tem valor em US$: a faixa da UNESCO não pôde ser calculada.'}
+      ${cl === 'direta' && ori.fracionamento?.tdrs?.length ? `<div class="td-lic-alerta">${tdIc('alerta')}Nesta atividade já houve contratação direta nos últimos 12 meses (${esc(ori.fracionamento.tdrs.join(', '))}; ${esc(licUsd(ori.fracionamento.outros_usd))} somados). Cuidado com o fracionamento da despesa.</div>` : ''}</div>` : ''
+  if (!sel) { box.innerHTML = oriHtml + '<p class="td-peq">Escolha a modalidade para ver os campos.</p>'; return }
   const editando = licForm.modo === 'editar', r = licForm.rodada
   const prazoTrav = editando && r && r.prazo_em
   const pz = v.prazo_em ? new Date(v.prazo_em) : null
-  const pzD = v._pzD ?? (pz ? pz.toLocaleDateString('en-CA', { timeZone: 'America/Rio_Branco' }) : '')
+  const pzD = v._pzD ?? (pz ? licDiaAcre(pz) : '')
   const pzH = v._pzH ?? (pz ? pz.toLocaleTimeString('pt-BR', { timeZone: 'America/Rio_Branco', hour: '2-digit', minute: '2-digit' }) : '17:00')
   const ob = s => s === 'obr' ? ' <span class="obrig">*</span>' : ' <span class="td-peq">(opcional)</span>'
-  let h = `<div class="grid-2">
+  const pub = v._pub || {}
+  let h = oriHtml + (LIC_DICA[cl] && !editando ? `<p class="td-peq" style="margin:0 0 12px">${esc(LIC_DICA[cl])}</p>` : '')
+  if (licAbaixoFaixa(cl)) {
+    h += `<div class="form-group"><label class="form-label" for="lic-jfaixa">Por que usar ${esc(mod)} e não ${esc(ori.faixa_nome)} <span class="obrig">*</span></label>
+      <textarea class="form-control" id="lic-jfaixa" rows="3" placeholder="Pelo valor do TDR a UNESCO pede ${esc(ori.faixa_nome)}. Explique a escolha (mínimo 30 caracteres).">${esc(v.justificativa_faixa || '')}</textarea></div>`
+  }
+  h += `<div class="grid-2">
     <div class="form-group"><label class="form-label" for="lic-processo">Nº do processo</label>
       <input class="form-control" type="text" id="lic-processo" placeholder="Ex.: 0001/2026" value="${esc(v.numero_processo || '')}"></div>
     <div class="form-group"><label class="form-label" for="lic-data">Data de abertura</label>
-      <input class="form-control" type="date" id="lic-data" value="${esc(v.dt_abertura || '')}"></div></div>`
+      <input class="form-control" type="date" id="lic-data" value="${esc(v.dt_abertura || '')}" oninput="licPrazoAviso()"></div></div>`
   if (cl === 'dispensa') {
     h += `<div class="form-group"><label class="form-label" for="lic-fund">Fundamento legal <span class="obrig">*</span></label>
       <input class="form-control" type="text" id="lic-fund" placeholder="Ex.: dispensa por valor (art. 75, II) / emergência" value="${esc(v.fundamento || '')}"></div>`
@@ -230,16 +306,33 @@ function licRenderCampos (v) {
         <textarea class="form-control" id="lic-just" rows="3" placeholder="Por que só esta empresa pode executar o objeto (mínimo 30 caracteres)">${esc(v.justificativa || '')}</textarea></div>`
   }
   if (rg.edital !== 'nao') {
-    h += `<div class="form-group"><label class="form-label" for="lic-edital">${cl === 'dispensa' || cl === 'cotacao' ? 'Link do aviso ou do pedido de cotação' : 'Link da publicação do edital'}${ob(rg.edital)}</label>
-      <input class="form-control" type="url" id="lic-edital" placeholder="https://…" value="${esc(v.edital_url || '')}"></div>`
+    h += `<div class="form-group"><label class="form-label" for="lic-edital">${licCotacao(cl) ? 'Link do aviso ou do pedido de cotação' : 'Link da publicação do edital'}${ob(rg.edital)}</label>
+      <input class="form-control" type="url" id="lic-edital" placeholder="https://…" value="${esc(v.edital_url || '')}">
+      ${rg.edital === 'rec' ? `<div class="td-peq">O guia da UNESCO pede a ${cl === 'rfq' ? 'divulgação na internet' : 'publicação do edital'}; se tiver o link, informe.</div>` : ''}</div>`
+  }
+  if (rg.pub) {
+    h += `<div class="td-lic-sub">Publicações da concorrência internacional <span class="td-peq">(opcionais)</span></div>
+      <div class="form-group"><label class="form-label" for="lic-pub-jornal">Jornal de grande circulação nacional e data</label>
+        <input class="form-control" type="text" id="lic-pub-jornal" placeholder="Ex.: Folha de S.Paulo, 10/03/2026" value="${esc(pub.jornal || '')}"></div>
+      <div class="grid-2">
+        <div class="form-group"><label class="form-label" for="lic-pub-undb">Link no UNDB</label>
+          <input class="form-control" type="url" id="lic-pub-undb" placeholder="https://…" value="${esc(pub.undb || '')}"></div>
+        <div class="form-group"><label class="form-label" for="lic-pub-ungm">Link no UNGM</label>
+          <input class="form-control" type="url" id="lic-pub-ungm" placeholder="https://…" value="${esc(pub.ungm || '')}"></div></div>`
   }
   if (rg.prazo !== 'nao') {
-    h += `<div class="form-group"><label class="form-label" for="lic-pz-d">${cl === 'dispensa' || cl === 'cotacao' ? 'Cotações até' : 'Propostas até'}${ob(rg.prazo)}</label>
-      <div class="td-lic-pz"><input class="form-control" type="date" id="lic-pz-d" value="${esc(pzD)}"${prazoTrav ? ' disabled' : ''}>
-      <input class="form-control" type="time" id="lic-pz-h" value="${esc(pzH)}"${prazoTrav ? ' disabled' : ''}><span class="td-peq">hora do Acre</span></div>
-      ${prazoTrav ? '<div class="td-peq">Para mudar, use "Prorrogar prazo".</div>' : cl === 'dispensa' ? '<div class="td-peq">Sem prazo, o sistema cria a tarefa de registrar o resultado com 15 dias.</div>' : '<div class="td-peq">Dois dias antes o sistema avisa; no vencimento cria a tarefa de registrar o resultado.</div>'}</div>`
+    h += `<div class="form-group"><label class="form-label" for="lic-pz-d">${licCotacao(cl) ? 'Cotações até' : 'Propostas até'} (encerramento)${ob(rg.prazo)}</label>
+      <div class="td-lic-pz"><input class="form-control" type="date" id="lic-pz-d" value="${esc(pzD)}"${prazoTrav ? ' disabled' : ''} oninput="licPrazoAviso()">
+      <input class="form-control" type="time" id="lic-pz-h" value="${esc(pzH)}"${prazoTrav ? ' disabled' : ''} oninput="licPrazoAviso()"><span class="td-peq">hora do Acre</span></div>
+      ${prazoTrav ? '<div class="td-peq">Para mudar, use "Prorrogar prazo".</div>' : rg.prazo === 'opc' ? '<div class="td-peq">Sem prazo, o sistema cria a tarefa de registrar o resultado com 15 dias.</div>' : `<div class="td-peq">Pode ser uma data que já passou. Com data futura, dois dias antes o sistema avisa e, no vencimento, cria a tarefa de registrar o resultado.${rg.min ? ` Mínimo de ${rg.min} dias corridos da abertura.` : ''}</div>`}
+      <div class="td-peq td-lic-alerta" id="lic-pz-aviso" role="status" hidden></div></div>`
   }
-  const tit = cl === 'inexigibilidade' ? 'Empresa (exatamente uma)' : cl === 'dispensa' || cl === 'cotacao' ? 'Empresas consultadas' : 'Lista curta de possíveis fornecedores'
+  // modalidade sem prazo (direta, fonte única): marcar quando já se encerrou
+  if (!editando && rg.prazo !== 'obr') {
+    h += `<div class="form-group td-lic-op"><label><input type="checkbox" id="lic-retro"${v.retroativo ? ' checked' : ''}>
+      <span>Contratação já encerrada: só registrar (sem aviso à equipe nem tarefa). Depois de confirmar, registre o resultado.</span></label></div>`
+  }
+  const tit = cl === 'inexigibilidade' ? 'Empresa (exatamente uma)' : licCotacao(cl) ? 'Empresas consultadas' : 'Lista curta de possíveis fornecedores'
   h += `<div class="td-lic-sub">${tit}${rg.lista === 'obr' ? ' <span class="obrig">*</span>' : ''}</div>
     <div id="lic-emps"></div>
     <div class="td-lin" style="margin-top:8px">
@@ -248,6 +341,7 @@ function licRenderCampos (v) {
     </div>
     <div class="td-peq td-lic-alerta" id="lic-emp-aviso" hidden></div>`
   box.innerHTML = h
+  licPrazoAviso()
   licRenderEmpresas()
   licCarregarForn()
 }
@@ -300,6 +394,8 @@ function licLerCampos () {
     edital_url: licUrlNorm(g('lic-edital')?.value), fundamento: g('lic-fund')?.value.trim() || '',
     fundamento_tipo: ft ? ft.value : '', justificativa: g('lic-just')?.value.trim() || '',
     _pzD: g('lic-pz-d')?.value ?? '', _pzH: g('lic-pz-h')?.value ?? '17:00',
+    justificativa_faixa: g('lic-jfaixa')?.value.trim() || '', retroativo: !!g('lic-retro')?.checked,
+    _pub: { jornal: g('lic-pub-jornal')?.value.trim() || '', undb: licUrlNorm(g('lic-pub-undb')?.value), ungm: licUrlNorm(g('lic-pub-ungm')?.value) },
   }
 }
 
@@ -314,16 +410,28 @@ async function salvarLicitacao () {
   if (emps.some(e => e.empresa.length < 2)) { erro('Informe o nome de cada empresa da lista (ou tire a linha vazia).'); return }
   if (emps.some(e => e.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e.email.trim()))) { erro('Há e-mail inválido na lista.'); return }
   if (v.edital_url && !licUrlOk(v.edital_url)) { erro('O link do edital deve ser o endereço completo, começando com http:// ou https://.', 'lic-edital'); return }
-  if (rg.edital === 'obr' && !v.edital_url && !(licForm.modo === 'editar' && licForm.rodada?.edital_url)) { erro('Informe o link da publicação do edital.', 'lic-edital'); return }
+  if (rg.pub) {
+    if (v._pub.undb && !licUrlOk(v._pub.undb)) { erro('O link do UNDB deve ser o endereço completo, começando com http:// ou https://.', 'lic-pub-undb'); return }
+    if (v._pub.ungm && !licUrlOk(v._pub.ungm)) { erro('O link do UNGM deve ser o endereço completo, começando com http:// ou https://.', 'lic-pub-ungm'); return }
+  }
+  if (licAbaixoFaixa(cl) && v.justificativa_faixa.length < 30) {
+    erro(`Pelo valor do TDR a UNESCO pede ${licForm.ori.faixa_nome}. Explique por que usar ${mod} (mínimo 30 caracteres).`, 'lic-jfaixa'); return
+  }
   const prazo = rg.prazo !== 'nao' && v._pzD ? licIso(v._pzD, v._pzH) : null
   const temPrazo = licForm.modo === 'editar' && licForm.rodada?.prazo_em
   if (rg.prazo === 'obr' && !prazo && !temPrazo && licForm.modo === 'novo') { erro('Informe até quando as propostas são recebidas.', 'lic-pz-d'); return }
-  if (prazo && !temPrazo && new Date(prazo) <= new Date()) { erro('O prazo precisa ser uma data futura.', 'lic-pz-d'); return }
+  // a data pode já ter passado (registro de licitação encerrada); só a abertura não pode ser depois do encerramento
+  const fimPrazo = temPrazo ? licForm.rodada.prazo_em : prazo
+  if (v.dt_abertura && fimPrazo && v.dt_abertura > licDiaAcre(fimPrazo)) { erro('A data de abertura é depois do encerramento das propostas.', 'lic-data'); return }
+  const retro = (prazo && !temPrazo && new Date(prazo) <= new Date()) || (licForm.modo === 'editar' && licForm.rodada?.retroativo)
+  if (prazo && !temPrazo && !retro && rg.min && licDiasPrazo(v.dt_abertura, prazo) < rg.min) {
+    erro(`Na ${mod} o prazo para propostas é de no mínimo ${rg.min} dias corridos a partir da abertura.`, 'lic-pz-d'); return
+  }
   if (rg.lista === 'obr' && !emps.length) { erro('Informe ao menos uma empresa consultada.'); return }
-  if (rg.lista === 'uma' && emps.length !== 1) { erro('Na inexigibilidade informe exatamente uma empresa.'); return }
+  if (rg.lista === 'uma' && emps.length !== 1) { erro('Na contratação por fonte única informe exatamente uma empresa.'); return }
   if (cl === 'dispensa' && v.fundamento.length < 5) { erro('Informe o fundamento legal da dispensa.', 'lic-fund'); return }
   if (cl === 'inexigibilidade') {
-    if (!v.fundamento_tipo) { erro('Escolha o fundamento da inexigibilidade.'); return }
+    if (!v.fundamento_tipo) { erro('Escolha o fundamento da contratação por fonte única.'); return }
     if (v.fundamento_tipo === 'outro' && v.fundamento.length < 5) { erro('Descreva o fundamento.', 'lic-fund'); return }
     if (v.justificativa.length < 30) { erro('Escreva a justificativa (mínimo 30 caracteres).', 'lic-just'); return }
   }
@@ -331,6 +439,10 @@ async function salvarLicitacao () {
     fundamento: v.fundamento, fundamento_tipo: v.fundamento_tipo || null, justificativa: v.justificativa,
     empresas: emps.map(e => ({ id: e.id || null, empresa: e.empresa, contato: e.contato || '', telefone: e.telefone || '', email: (e.email || '').trim(), fornecedor_id: e.fornecedor_id || null })) }
   if (prazo && !temPrazo) p.prazo_em = prazo
+  if (rg.pub) p.publicacoes = v._pub
+  if (licAbaixoFaixa(cl)) p.justificativa_faixa = v.justificativa_faixa
+  if (licForm.modo === 'novo' && !prazo && v.retroativo) p.retroativo = true
+  const jaEncerrada = licForm.modo === 'novo' && (retro || p.retroativo)
 
   if (licForm.modo === 'editar') {
     const { error } = await db.rpc('fn_lic_editar', { p_rodada: licForm.rodada.id, p })
@@ -345,8 +457,15 @@ async function salvarLicitacao () {
     const { data, error } = await db.rpc('fn_lic_enviar', { p_tdr: id, p })
     if (error) { toast('Não foi enviado: ' + msgCanc(error.message), 'error', 9000); document.getElementById('modal-licitacao').classList.add('aberto'); return }
     if (data?.tarefa_id) licEmailTarefa(data.tarefa_id)
+    if (data?.retroativo || jaEncerrada) {
+      // licitação que já se encerrou: abre o TDR e segue direto para o resultado
+      toast('Licitação registrada como já encerrada (sem aviso à equipe). Agora registre o resultado.', 'success', 8000)
+      fecharModal('modal-tdr'); await carregar(); await abrirTDR(id)
+      if (licAtual()) licAbrirResultado()
+      return
+    }
     if (data?.rodada_id) licEmailEdital(data.rodada_id)
-    toast(cl === 'inexigibilidade' || (cl === 'dispensa' && !prazo)
+    toast(licDireta(cl) && !prazo
       ? 'TDR em contratação direta. Foi criada a tarefa de registrar o resultado (15 dias).'
       : 'TDR enviado para licitação. O sistema avisa 2 dias antes do prazo e cria a tarefa do resultado no vencimento.', 'success', 8000)
     fecharModal('modal-tdr'); await carregar()
@@ -385,7 +504,8 @@ async function licEmailEdital (rodadaId) {
 function licAbrirProrrogar () {
   const r = licAtual(); if (!r) return
   document.getElementById('lpr-sub').textContent = `${r.rodada}ª rodada · prazo atual ${licDtHr(r.prazo_em)}`
-  const base = new Date(Math.max(Date.now(), new Date(r.prazo_em).getTime()) + 7 * 864e5)
+  // rodada lançada depois de encerrada: a prorrogação também já aconteceu — sugere a semana seguinte ao prazo atual
+  const base = new Date((r.retroativo ? new Date(r.prazo_em).getTime() : Math.max(Date.now(), new Date(r.prazo_em).getTime())) + 7 * 864e5)
   document.getElementById('lpr-d').value = base.toLocaleDateString('en-CA', { timeZone: 'America/Rio_Branco' })
   document.getElementById('lpr-h').value = new Date(r.prazo_em).toLocaleTimeString('pt-BR', { timeZone: 'America/Rio_Branco', hour: '2-digit', minute: '2-digit' })
   document.getElementById('lpr-motivo').value = ''; document.getElementById('lpr-aviso').value = ''
@@ -417,8 +537,8 @@ function licAbrirResultado () {
   document.getElementById('lrs-sub').textContent = `${r.rodada}ª rodada · ${r.modalidade}${r.prazo_em ? ' · prazo encerrado em ' + licDtHr(r.prazo_em) : ''}`
   const ops = cl === 'inexigibilidade'
     ? [['com_propostas', 'Proposta recebida'], ['sem_proposta', 'Sem proposta (a empresa recusou ou não apresentou a documentação)']]
-    : [['com_propostas', cl === 'dispensa' || cl === 'cotacao' ? 'Houve cotações' : 'Houve propostas'],
-       ['deserta', cl === 'dispensa' || cl === 'cotacao' ? 'Nenhuma cotação recebida' : 'Não houve propostas (deserta)'],
+    : [['com_propostas', licCotacao(cl) ? 'Houve cotações' : 'Houve propostas'],
+       ['deserta', licCotacao(cl) ? 'Nenhuma cotação recebida' : 'Não houve propostas (deserta)'],
        ['fracassada', 'Houve propostas, mas todas foram desclassificadas (fracassada)']]
   document.getElementById('lrs-ops').innerHTML = ops.map(([k, l]) => `<label><input type="radio" name="lrs-sit" value="${k}" onchange="licResSit(this.value)"> ${esc(l)}</label>`).join('')
   document.getElementById('lrs-det').innerHTML = ''
@@ -432,9 +552,9 @@ function licResSit (sit) {
   const el = document.getElementById('lrs-det')
   document.getElementById('lrs-obs-rot').innerHTML = ['deserta', 'fracassada', 'sem_proposta'].includes(sit) ? 'O que aconteceu <span class="obrig">*</span>' : 'Observação <span class="td-peq">(opcional)</span>'
   if (sit === 'deserta' || sit === 'sem_proposta') { el.innerHTML = '<p class="td-peq">Sem propostas. Depois de registrar, o sistema cria a tarefa "definir medida": relançar ou pedir o cancelamento do TDR.</p>'; return }
-  el.innerHTML = `${cl === 'inexigibilidade' ? '' : `<div class="form-group"><label class="form-label" for="lrs-n">Quantas ${cl === 'dispensa' || cl === 'cotacao' ? 'cotações' : 'propostas'} foram recebidas <span class="obrig">*</span></label>
+  el.innerHTML = `${cl === 'inexigibilidade' ? '' : `<div class="form-group"><label class="form-label" for="lrs-n">Quantas ${licCotacao(cl) ? 'cotações' : 'propostas'} foram recebidas <span class="obrig">*</span></label>
       <input class="form-control" type="number" min="1" step="1" id="lrs-n" style="max-width:140px"></div>`}
-    <div class="td-lic-sub">Quais empresas apresentaram ${cl === 'dispensa' || cl === 'cotacao' ? 'cotação' : 'proposta'} <span class="td-peq">(sem valores)</span></div>
+    <div class="td-lic-sub">Quais empresas apresentaram ${licCotacao(cl) ? 'cotação' : 'proposta'} <span class="td-peq">(sem valores)</span></div>
     <div class="td-lic-op">${emps.map(e => `<label><input type="checkbox" class="lrs-emp" value="${e.id}"${cl === 'inexigibilidade' ? ' checked' : ''}> ${esc(e.empresa)}</label>`).join('') || '<span class="td-peq">Nenhuma empresa na lista curta.</span>'}</div>
     <div id="lrs-novas"></div>
     ${cl === 'inexigibilidade' ? '' : `<button type="button" class="btn btn-sm btn-secondary" style="margin-bottom:12px" onclick="licResNova()">${tdIc('mais')}Empresa fora da lista</button>`}
@@ -469,6 +589,10 @@ function licSalvarResultado () {
     if (marcadas.length + novas.length > n) { erro('Há mais empresas marcadas do que propostas.'); return }
   }
   if (sit !== 'com_propostas' && obs.length < 10) { erro('Descreva o que aconteceu (mínimo 10 caracteres).'); return }
+  // RFP e concorrência internacional: a UNESCO pede no mínimo 3 propostas válidas (fn_lic_resultado)
+  if (sit === 'com_propostas' && ['rfp', 'internacional'].includes(cl) && n < 3 && obs.length < 20) {
+    erro(`A UNESCO pede no mínimo 3 propostas válidas na ${r.modalidade}. Com ${n} proposta(s), explique na observação por que a rodada segue (mínimo 20 caracteres) ou registre como fracassada.`, 'lrs-obs'); return
+  }
   fecharModal('modal-lic-res')
   pedirSenhaTDR('Registrar resultado', `${r.rodada}ª rodada · ${licSitTexto({ ...r, situacao: sit })}`, async () => {
     const { data, error } = await db.rpc('fn_lic_resultado', { p_rodada: r.id, p_situacao: sit, p_n: n,
