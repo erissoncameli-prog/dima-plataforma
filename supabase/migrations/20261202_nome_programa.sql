@@ -4,12 +4,12 @@
 -- do projeto em Dados do sistema, só se ainda falarem em DIMA. Nada mais muda.
 update public.configuracoes_sistema
    set logo_projeto = jsonb_set(logo_projeto, '{alt}',
-         to_jsonb('Programa de Resiliência Socioambiental das APAs São Francisco e Lago do Amapá'::text))
+         to_jsonb('Programa de Resiliência Socioambiental nas APAs Igarapé São Francisco e Lago do Amapá'::text))
  where projeto_id = 'default'
    and logo_projeto ? 'alt'
    and logo_projeto->>'alt' ilike '%DIMA%';
 
 update public.configuracoes_sistema
-   set projeto_nome = 'Programa de Resiliência Socioambiental das APAs São Francisco e Lago do Amapá'
+   set projeto_nome = 'Programa de Resiliência Socioambiental nas APAs Igarapé São Francisco e Lago do Amapá'
  where projeto_id = 'default'
    and projeto_nome ilike '%DIMA%';

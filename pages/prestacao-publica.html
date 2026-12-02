@@ -127,7 +127,7 @@ input[type=file]{display:none}
   <div class="msg">
     <div class="msg-icon">✅</div>
     <div class="msg-titulo">Prestação enviada!</div>
-    <p class="msg-sub">Seus documentos foram recebidos com sucesso. A equipe de gestão do Programa de Resiliência Socioambiental das APAs São Francisco e Lago do Amapá foi notificada.</p>
+    <p class="msg-sub">Seus documentos foram recebidos com sucesso. A equipe de gestão do Programa de Resiliência Socioambiental nas APAs Igarapé São Francisco e Lago do Amapá foi notificada.</p>
   </div>
 </div>
 
@@ -159,7 +159,7 @@ function show(id){ document.getElementById(id).style.display='' }
 function hide(id){ document.getElementById(id).style.display='none' }
 
 async function init(){
-  if(!token){ mostrarErro('Link inválido','Acesse este link pelo e-mail de alerta enviado pelo Programa de Resiliência Socioambiental das APAs São Francisco e Lago do Amapá.'); return }
+  if(!token){ mostrarErro('Link inválido','Acesse este link pelo e-mail de alerta enviado pelo Programa de Resiliência Socioambiental nas APAs Igarapé São Francisco e Lago do Amapá.'); return }
 
   const res = await fetch(`${FN}?action=info&token=${encodeURIComponent(token)}`).catch(()=>null)
   if(!res||!res.ok){ mostrarErro('Link inválido ou expirado','Este link não é mais válido. Contate a equipe de gestão do Programa.'); return }
