@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="/assets/marca/apple-touch-icon-180.png">
 <meta name="author" content="Erisson Cameli Santiago">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DIMA — Envio de Prestação de Contas</title>
+<title>Envio de Prestação de Contas · Programa Resiliência APAs</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -74,7 +74,7 @@ input[type=file]{display:none}
 
 <div class="card" id="card-loading">
   <div class="logo">
-    <span class="logo-badge">DIMA</span>
+    <span class="logo-badge">Resiliência APAs</span>
     <span class="logo-text">UNESCO / SEMA-AC</span>
   </div>
   <div style="text-align:center;padding:32px;color:#64748B;font-size:13px">Carregando...</div>
@@ -82,7 +82,7 @@ input[type=file]{display:none}
 
 <div class="card" id="card-form" style="display:none">
   <div class="logo">
-    <span class="logo-badge">DIMA</span>
+    <span class="logo-badge">Resiliência APAs</span>
     <span class="logo-text">UNESCO / SEMA-AC</span>
   </div>
   <h1>Prestação de Contas</h1>
@@ -121,25 +121,25 @@ input[type=file]{display:none}
 
 <div class="card" id="card-sucesso" style="display:none">
   <div class="logo">
-    <span class="logo-badge">DIMA</span>
+    <span class="logo-badge">Resiliência APAs</span>
     <span class="logo-text">UNESCO / SEMA-AC</span>
   </div>
   <div class="msg">
     <div class="msg-icon">✅</div>
     <div class="msg-titulo">Prestação enviada!</div>
-    <p class="msg-sub">Seus documentos foram recebidos com sucesso. A equipe de gestão do Projeto DIMA foi notificada.</p>
+    <p class="msg-sub">Seus documentos foram recebidos com sucesso. A equipe de gestão do Programa de Resiliência Socioambiental das APAs São Francisco e Lago do Amapá foi notificada.</p>
   </div>
 </div>
 
 <div class="card" id="card-erro" style="display:none">
   <div class="logo">
-    <span class="logo-badge">DIMA</span>
+    <span class="logo-badge">Resiliência APAs</span>
     <span class="logo-text">UNESCO / SEMA-AC</span>
   </div>
   <div class="msg">
     <div class="msg-icon">⚠️</div>
     <div class="msg-titulo" id="erro-titulo">Link inválido ou expirado</div>
-    <p class="msg-sub" id="erro-msg">Este link de prestação de contas não é mais válido. Entre em contato com a equipe DIMA.</p>
+    <p class="msg-sub" id="erro-msg">Este link de prestação de contas não é mais válido. Entre em contato com a equipe de gestão do Programa.</p>
   </div>
 </div>
 
@@ -159,10 +159,10 @@ function show(id){ document.getElementById(id).style.display='' }
 function hide(id){ document.getElementById(id).style.display='none' }
 
 async function init(){
-  if(!token){ mostrarErro('Link inválido','Acesse este link pelo e-mail de alerta enviado pelo Projeto DIMA.'); return }
+  if(!token){ mostrarErro('Link inválido','Acesse este link pelo e-mail de alerta enviado pelo Programa de Resiliência Socioambiental das APAs São Francisco e Lago do Amapá.'); return }
 
   const res = await fetch(`${FN}?action=info&token=${encodeURIComponent(token)}`).catch(()=>null)
-  if(!res||!res.ok){ mostrarErro('Link inválido ou expirado','Este link não é mais válido. Contate a equipe DIMA.'); return }
+  if(!res||!res.ok){ mostrarErro('Link inválido ou expirado','Este link não é mais válido. Contate a equipe de gestão do Programa.'); return }
 
   const data = await res.json()
   if(!data.ok){ mostrarErro('Link inválido ou expirado', data.error||''); return }

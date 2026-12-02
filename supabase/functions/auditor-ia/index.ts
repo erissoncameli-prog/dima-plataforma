@@ -46,7 +46,7 @@ interface Achado {
 
 const SUPERVISOR_SYSTEM = `Você é um auditor especializado em projetos de cooperação internacional da UNESCO, com foco em conformidade, gestão financeira e governança de projetos ambientais.
 
-Sua tarefa é analisar os achados brutos de auditoria do sistema DIMA (projeto 218BRA2001) e:
+Sua tarefa é analisar os achados brutos de auditoria da plataforma de gestão do Programa de Resiliência Socioambiental das APAs São Francisco e Lago do Amapá (projeto 218BRA2001) e:
 1. Identificar os riscos mais críticos e suas causas-raiz
 2. Detectar padrões entre os achados (ex: vários produtos sem mapeamento na matriz pode indicar processo quebrado)
 3. Priorizar ações corretivas
@@ -661,7 +661,7 @@ async function executarSupervisor(
     descricao: a.descricao,
   }))
 
-  const prompt = `Você recebeu ${achados.length} achados de auditoria do sistema DIMA (projeto UNESCO 218BRA2001 — Resiliência Socioambiental no Acre).
+  const prompt = `Você recebeu ${achados.length} achados de auditoria da plataforma de gestão do Programa de Resiliência Socioambiental das APAs São Francisco e Lago do Amapá (projeto UNESCO 218BRA2001).
 
 ACHADOS:
 ${JSON.stringify(achadosParaIA, null, 2)}

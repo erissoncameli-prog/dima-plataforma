@@ -3,6 +3,7 @@ import nodemailer from 'npm:nodemailer@6'
 import { Buffer } from 'node:buffer'
 import { logosEmail } from '../_shared/logos-email.ts'
 import { emailDeTexto } from '../_shared/email-modelo.ts'
+import { PLATAFORMA, PREFIXO, PROGRAMA, REMETENTE } from '../_shared/projeto.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -13,7 +14,6 @@ function corsHeaders(_req: Request): Record<string, string> {
   return CORS
 }
 
-const REMETENTE = '"Projeto DIMA – UNESCO/SEMA-AC" <fundobrasilonuacre@gmail.com>'
 const UNESCO_EMAIL = 'm.lang@unesco.org'
 const SITE_URL = 'https://fundobrasilonu-plataforma.vercel.app'
 
@@ -43,7 +43,7 @@ const linkar = (t: string) => escH(t).replace(/https:\/\/[^\s<]+/g, (u) => `<a h
 
 // ── Wrapper HTML com barra de logos (mesmo padrão dos demais e-mails do sistema) ──
 function wrapHtml(corpo: string, linkBtn: { url: string; label: string } | undefined, logos: any, assunto = ''): string {
-  return emailDeTexto(corpo, { logos, assunto, botao: linkBtn, sobre: 'Viagens e diárias · Conclusão', motivo: 'Enviado à UNESCO pela Plataforma do Projeto DIMA.' })
+  return emailDeTexto(corpo, { logos, assunto, botao: linkBtn, sobre: 'Viagens e diárias · Conclusão', motivo: `Enviado à UNESCO pela ${PLATAFORMA}.` })
 }
 
 function fmtData(s: string | null): string {
@@ -243,7 +243,8 @@ ${
 ${linksSection}${skipNote}
 
 Atenciosamente,
-Equipe de Gestão – Projeto DIMA
+Equipe de Gestão
+${PROGRAMA}
 UNESCO / SEMA-AC
 fundobrasilonuacre@gmail.com`
 
@@ -260,7 +261,7 @@ fundobrasilonuacre@gmail.com`
       await transporter.sendMail({
         from: REMETENTE,
         to: UNESCO_EMAIL,
-        subject: `[DIMA] Protocolo ${num} — Conclusão e Prestação de Contas`,
+        subject: `[${PREFIXO}] Protocolo ${num} — Conclusão e Prestação de Contas`,
         text: corpo,
         html: wrapHtml(corpo, { url: `${SITE_URL}/pages/viagens.html`, label: 'Ver na plataforma' }, await logosEmail(supabase), `Protocolo ${num} — conclusão e prestação de contas`),
         attachments,

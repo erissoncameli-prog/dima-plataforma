@@ -577,7 +577,7 @@ function gerarPdfTraducao(txt,c){
 
   function addHeader(pg){
     doc.setFontSize(7.5);doc.setFont('helvetica','normal');doc.setTextColor(140);
-    doc.text('UNESCO · DIMA · 218BRA2001  |  Contrato Nº '+(c.numero||''),mL,11);
+    doc.text('UNESCO · 218BRA2001  |  Contrato Nº '+(c.numero||''),mL,11);
     doc.text('TRADUÇÃO PARA O PORTUGUÊS',pageW/2,11,{align:'center'});
     doc.text('Página '+pg,pageW-mR,11,{align:'right'});
     doc.setDrawColor(180);doc.setLineWidth(0.25);

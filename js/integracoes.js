@@ -160,7 +160,7 @@ function inPainelAcessos () {
   </tbody></table></div>`
 }
 
-const IN_MODELO = `Assunto: Pedido de acesso à API do DIMA
+const IN_MODELO = `Assunto: Pedido de acesso à API do Programa Resiliência APAs
 
 Órgão: (nome da instituição)
 Responsável técnico: (nome e cargo)

@@ -13,7 +13,7 @@ const RESERVA = {
     { url: '/assets/governo-acre-hd.png', alt: 'Governo do Acre' },
     { url: '/assets/logo-sema-hd.png', alt: 'SEMA/AC' },
   ] as Logo[],
-  projeto: { url_escuro: '/assets/logo-resiliencia.png', alt: 'Projeto DIMA' } as Logo,
+  projeto: { url_escuro: '/assets/logo-resiliencia.png', alt: 'Programa de Resiliência Socioambiental das APAs São Francisco e Lago do Amapá' } as Logo,
   parceiros: [
     { url: '/assets/UNESCO_logo_hor_blue_transparent.png.png', alt: 'UNESCO' },
     { url: '/assets/UNCT_Logo_RGB_Brazil_Portuguese_horiz_color.png', alt: 'ONU Brasil' },

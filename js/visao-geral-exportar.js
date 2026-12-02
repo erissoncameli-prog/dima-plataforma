@@ -449,7 +449,7 @@
     const P = M.projeto || {}
     const ancora = id => 'guia-' + id
     const doc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Visão Geral — ${escT(P.projeto_codigo || 'DIMA')} — ${escT(M.geradoEm)}</title>
+<title>Visão Geral — ${escT(P.projeto_codigo || 'Programa Resiliência APAs')} — ${escT(M.geradoEm)}</title>
 <style>
 :root{color-scheme:light}
 *{box-sizing:border-box}
@@ -495,7 +495,7 @@ ${VGX_CSS}
   // ── Excel ─────────────────────────────────────────────────────────────────
   async function gerarXlsx (M) {
     await puxLib('../js/vendor/exceljs-4.4.0.bare.min.js', 'ExcelJS')
-    const wb = new ExcelJS.Workbook(); wb.creator = 'DIMA · Visão Geral'; wb.created = new Date()
+    const wb = new ExcelJS.Workbook(); wb.creator = 'Programa Resiliência APAs · Visão Geral'; wb.created = new Date()
     const VERDE = 'FF' + M.cor, P = M.projeto || {}
     const usados = new Set()
     const nomeAba = n => { let b = n.replace(/[[\]:*?/\\]/g, ' ').slice(0, 31).trim(), k = b, i = 2; while (usados.has(k)) k = b.slice(0, 28) + ' ' + i++; usados.add(k); return k }

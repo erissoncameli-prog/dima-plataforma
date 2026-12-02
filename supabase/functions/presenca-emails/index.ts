@@ -7,8 +7,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import nodemailer from 'npm:nodemailer@6'
 import { logosEmail } from '../_shared/logos-email.ts'
 import { moldeEmail } from '../_shared/email-modelo.ts'
+import { PLATAFORMA, REMETENTE } from '../_shared/projeto.ts'
 
-const REMETENTE = '"Projeto DIMA – UNESCO/SEMA-AC" <fundobrasilonuacre@gmail.com>'
 const SITE_URL = 'https://fundobrasilonu-plataforma.vercel.app'
 const MAX_TENTATIVAS = 5
 const CORS = {
@@ -54,7 +54,7 @@ function montar (d: any, link: string, logos: any) {
     projetado na reunião.</p>`
   const html = moldeEmail({ logos, sobre: 'Painel de Tarefas · ' + (d.codigo || 'Reunião'), titulo: 'Assine a lista de presença',
     html: `<div style="font-size:15px;line-height:1.6;color:#424245">${corpo}</div>`,
-    motivo: 'Você recebe este e-mail porque foi convidado(a) para esta reunião na Plataforma DIMA. Não responda a este e-mail.' })
+    motivo: `Você recebe este e-mail porque foi convidado(a) para esta reunião na ${PLATAFORMA}. Não responda a este e-mail.` })
   return { assunto, html }
 }
 

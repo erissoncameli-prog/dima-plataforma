@@ -142,7 +142,7 @@ const DiagFoto = (function () {
     const dh = dataHoraAcre(m.quando).exif
     const ifd0 = [
       { tag: 0x010E, tipo: 'ASCII', dados: ascii(m.codigo + ' · ' + m.tema) },
-      { tag: 0x0131, tipo: 'ASCII', dados: ascii('DIMA Diagnóstico ' + (m.appVersao || '')) },
+      { tag: 0x0131, tipo: 'ASCII', dados: ascii('Diagnóstico Socioambiental ' + (m.appVersao || '')) },
       { tag: 0x0132, tipo: 'ASCII', dados: ascii(dh) },
       { tag: 0x013B, tipo: 'ASCII', dados: ascii(m.entrevistador || '') },
       { tag: 0x8769, tipo: 'LONG', dados: long(0) },

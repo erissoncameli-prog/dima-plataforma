@@ -13,7 +13,7 @@ function mapaCatalogoRegistrar(mapa) {
 
   // ── Projeto ──
   C.registrar({
-    id: 'projeto:pontos', grupo: 'projeto', nome: 'Pontos de entrega', fonte: 'Plataforma DIMA', tipo: 'pontos',
+    id: 'projeto:pontos', grupo: 'projeto', nome: 'Pontos de entrega', fonte: 'Plataforma de gestão do Programa', tipo: 'pontos',
     ligada: () => noMapa(clusters),
     ligar: on => { if (!clusters) return; on ? mapa.addLayer(clusters) : mapa.removeLayer(clusters) },
     camadas: () => [clusters],
@@ -30,7 +30,7 @@ function mapaCatalogoRegistrar(mapa) {
     },
   })
   C.registrar({
-    id: 'projeto:geometrias', grupo: 'projeto', nome: 'Áreas e trilhas de entrega', fonte: 'Plataforma DIMA',
+    id: 'projeto:geometrias', grupo: 'projeto', nome: 'Áreas e trilhas de entrega', fonte: 'Plataforma de gestão do Programa',
     ligada: () => (geometryLayers || []).some(noMapa),
     ligar: on => (geometryLayers || []).forEach(l => on ? mapa.addLayer(l) : mapa.removeLayer(l)),
     camadas: () => geometryLayers || [],

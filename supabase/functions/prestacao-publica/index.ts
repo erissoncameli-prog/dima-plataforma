@@ -2,13 +2,13 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import nodemailer from 'npm:nodemailer@6'
 import { logosEmail } from '../_shared/logos-email.ts'
 import { emailDeTexto } from '../_shared/email-modelo.ts'
+import { PREFIXO, PROGRAMA, REMETENTE } from '../_shared/projeto.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const REMETENTE = '"Projeto DIMA – UNESCO/SEMA-AC" <fundobrasilonuacre@gmail.com>'
 const SITE_URL  = 'https://fundobrasilonu-plataforma.vercel.app'
 
 function emailPrestacaoAdmin(proto: any, viajante: any, logos: any): string {
@@ -21,7 +21,7 @@ function emailPrestacaoAdmin(proto: any, viajante: any, logos: any): string {
     `VIAJANTE: ${esc(nome)}\nPROTOCOLO: ${esc(num)}\nDESTINO: ${esc(dest)}\nENVIADO EM: ${esc(agora)}`,
     { logos, titulo: 'Prestação de contas enviada — aguarda validação', sobre: `Viagens e diárias · ${num}`,
       botao: { url: `${SITE_URL}/pages/viagens.html`, label: 'Validar na plataforma' },
-      motivo: 'Você recebe este e-mail porque acompanha as viagens do Projeto DIMA.' })
+      motivo: `Você recebe este e-mail porque acompanha as viagens do ${PROGRAMA}.` })
 }
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 
@@ -207,7 +207,7 @@ Deno.serve(async (req) => {
           })
 
           const htmlEmail = emailPrestacaoAdmin(proto, viajante, await logosEmail(supabase))
-          const assunto   = `[DIMA] 📋 Prestação de contas aguarda validação — Protocolo ${proto?.numero || ''}`
+          const assunto   = `[${PREFIXO}] 📋 Prestação de contas aguarda validação — Protocolo ${proto?.numero || ''}`
 
           await Promise.allSettled(
             adminEmails.map(to =>

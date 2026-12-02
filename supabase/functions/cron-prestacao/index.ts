@@ -2,6 +2,7 @@
 import nodemailer from 'npm:nodemailer@6'
 import { logosEmail } from '../_shared/logos-email.ts'
 import { emailDeTexto } from '../_shared/email-modelo.ts'
+import { PREFIXO, PROGRAMA, REMETENTE } from '../_shared/projeto.ts'
 
 // Avisos diários de prestação de contas de viagem (cron cron-prestacao-diario).
 // Regra por VIAJANTE, igual à da tela e do banco (vw_viagem_prestacao_viajante, migração
@@ -17,7 +18,6 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const REMETENTE = '"Projeto DIMA – UNESCO/SEMA-AC" <fundobrasilonuacre@gmail.com>'
 const SITE_URL = 'https://fundobrasilonu-plataforma.vercel.app'
 const ATRASO_MAX = 15   // mesmo número de fn_viagem_bloqueio_calc
 
@@ -69,11 +69,11 @@ function instrucoes(numero: string, falta: string[], link: string): string {
   const partes: string[] = []
   if (docs) {
     partes.push(link
-      ? 'Envie os documentos agora, sem precisar de login, usando o botão abaixo. Ou acesse: Sistema DIMA → Viagens → Protocolo ' + numero + ' → "Prestação de contas".'
-      : `Envie os documentos em: Sistema DIMA → Viagens → Protocolo ${numero} → "Prestação de contas".`)
+      ? 'Envie os documentos agora, sem precisar de login, usando o botão abaixo. Ou acesse: Plataforma → Viagens → Protocolo ' + numero + ' → "Prestação de contas".'
+      : `Envie os documentos em: Plataforma → Viagens → Protocolo ${numero} → "Prestação de contas".`)
   }
   if (dev) {
-    partes.push(`Para a devolução das diárias: faça o depósito na conta da UNESCO e anexe o comprovante em Sistema DIMA → Viagens → Protocolo ${numero} → seu nome → "Informar devolução".`)
+    partes.push(`Para a devolução das diárias: faça o depósito na conta da UNESCO e anexe o comprovante em Plataforma → Viagens → Protocolo ${numero} → seu nome → "Informar devolução".`)
   }
   return partes.join('\n\n')
 }
@@ -143,18 +143,19 @@ O prazo da sua prestação de contas do Protocolo ${v.numero} venceu em ${fmtDat
 Ainda falta:
 ${listaFalta}
 
-⚠ ATENÇÃO: se não regularizar até ${limiteBloqueio}, você ficará IMPEDIDO(A) de participar de novas viagens pelo Projeto DIMA. A pendência é só sua: o que os outros viajantes do protocolo fizerem não muda a sua situação.
+⚠ ATENÇÃO: se não regularizar até ${limiteBloqueio}, você ficará IMPEDIDO(A) de participar de novas viagens pelo ${PROGRAMA}. A pendência é só sua: o que os outros viajantes do protocolo fizerem não muda a sua situação.
 
 ${instrucoes(v.numero, falta, linkAlerta)}
 
 Atenciosamente,
-Equipe de Gestão – Projeto DIMA
+Equipe de Gestão
+${PROGRAMA}
 UNESCO / SEMA-AC
 fundobrasilonuacre@gmail.com`
           await transporter.sendMail({
             from: REMETENTE,
             to: email,
-            subject: `[DIMA] ⚠ Prazo vencido — Prestação de contas obrigatória — ${v.numero}`,
+            subject: `[${PREFIXO}] ⚠ Prazo vencido — Prestação de contas obrigatória — ${v.numero}`,
             text: corpoAlerta,
             html: wrapHtml(corpoAlerta, linkAlerta ? { url: linkAlerta, label: 'Enviar os documentos' } : undefined, logos, 'Prazo vencido — prestação de contas obrigatória'),
           })
@@ -173,7 +174,7 @@ fundobrasilonuacre@gmail.com`
         try {
           const corpoBloqueio = `Prezado(a) ${v.nome || 'beneficiário(a)'},
 
-Informamos que você está BLOQUEADO(A) de participar de novas viagens pelo Projeto DIMA.
+Informamos que você está BLOQUEADO(A) de participar de novas viagens pelo ${PROGRAMA}.
 
 MOTIVO: a sua prestação de contas do Protocolo ${v.numero} está atrasada há ${v.dias_atraso} dias (prazo: ${fmtData(v.prazo)}; o limite é de ${ATRASO_MAX} dias depois do prazo).
 
@@ -185,13 +186,14 @@ ${instrucoes(v.numero, falta, linkBloqueio)}
 O bloqueio sai sozinho assim que a sua parte for entregue.
 
 Atenciosamente,
-Equipe de Gestão – Projeto DIMA
+Equipe de Gestão
+${PROGRAMA}
 UNESCO / SEMA-AC
 fundobrasilonuacre@gmail.com`
           await transporter.sendMail({
             from: REMETENTE,
             to: email,
-            subject: `[DIMA] 🚫 Bloqueio ativado — Prestação de contas pendente — ${v.numero}`,
+            subject: `[${PREFIXO}] 🚫 Bloqueio ativado — Prestação de contas pendente — ${v.numero}`,
             text: corpoBloqueio,
             html: wrapHtml(corpoBloqueio, linkBloqueio ? { url: linkBloqueio, label: 'Enviar os documentos' } : undefined, logos, 'Bloqueio ativado — prestação de contas pendente'),
           })

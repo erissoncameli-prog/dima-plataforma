@@ -56,7 +56,7 @@ async function pulsoExportar(cicloId, formato) {
 // ── Planilha ──────────────────────────────────────────────────────────
 async function puxXlsx(R) {
   await puxLib('../js/vendor/exceljs-4.4.0.bare.min.js', 'ExcelJS')
-  const wb = new ExcelJS.Workbook(); wb.creator = 'DIMA · Pulso da Equipe'; wb.created = new Date()
+  const wb = new ExcelJS.Workbook(); wb.creator = 'Programa Resiliência APAs · Pulso da Equipe'; wb.created = new Date()
   const g = R.geral, pp = g.por_pergunta, P = R.perguntas, part = puxParticipacao(R), L = pulsoLeitura(g, P)
   const cab = ws => { const r = ws.getRow(1); r.font = { bold: true, color: { argb: 'FFFFFFFF' } }; r.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + PUX_COR.verde } }; ws.views = [{ state: 'frozen', ySplit: 1 }] }
 
@@ -296,7 +296,7 @@ async function pulsoExportarLista() {
   const { data, error } = await db.rpc('fn_pulso_exportar_lista')
   if (error) throw new Error(pulsoErro(error))
   await puxLib('../js/vendor/exceljs-4.4.0.bare.min.js', 'ExcelJS')
-  const wb = new ExcelJS.Workbook(); wb.creator = 'DIMA · Pulso da Equipe'
+  const wb = new ExcelJS.Workbook(); wb.creator = 'Programa Resiliência APAs · Pulso da Equipe'
   const ws = wb.addWorksheet('Ciclos')
   ws.columns = [{ header: 'Ciclo', key: 't', width: 40 }, { header: 'Criado por', key: 'a', width: 24 }, { header: 'Criado em', key: 'c', width: 12 },
     { header: 'Situação', key: 's', width: 11 }, { header: 'Fecha em', key: 'f', width: 17 }, { header: 'Perguntas', key: 'p', width: 10 },

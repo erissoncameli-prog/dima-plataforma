@@ -2,13 +2,13 @@
 import nodemailer from 'npm:nodemailer@6'
 import { logosEmail } from '../_shared/logos-email.ts'
 import { emailDeTexto } from '../_shared/email-modelo.ts'
+import { ASSINATURA, PLATAFORMA, PREFIXO, REMETENTE } from '../_shared/projeto.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const REMETENTE           = '"Projeto DIMA – UNESCO/SEMA-AC" <fundobrasilonuacre@gmail.com>'
 const SITE_URL            = 'https://fundobrasilonu-plataforma.vercel.app'
 const COORDENADOR_UNESCO  = Deno.env.get('COORDENADOR_UNESCO_EMAIL') || ''
 
@@ -56,7 +56,7 @@ function docsObrigatorios(temPassagem: boolean): string {
   return lista.join('\n')
 }
 
-const ASS = `\n\nAtenciosamente,\nEquipe de Gestão – Projeto DIMA\nUNESCO / SEMA-AC\nfundobrasilonuacre@gmail.com`
+const ASS = ASSINATURA
 
 type Tpl = { assunto: string; corpo: string; linkBtn?: { url: string; label: string } }
 
@@ -85,10 +85,10 @@ function tplCriador(evento: string, p: any): Tpl | null {
   const spd = descSPD(algumPassagem, algumaDiaria)
 
   if (evento === 'solicitado') return {
-    assunto: `[DIMA] Protocolo ${num} | ${nomes} — Solicitação registrada`,
+    assunto: `[${PREFIXO}] Protocolo ${num} | ${nomes} — Solicitação registrada`,
     corpo: `Prezado(a) solicitante,
 
-Sua solicitação de viagem foi registrada com sucesso na Plataforma DIMA.
+Sua solicitação de viagem foi registrada com sucesso na ${PLATAFORMA}.
 
 PROTOCOLO : ${num}${sei}
 DESTINO   : ${dest}
@@ -103,7 +103,7 @@ A solicitação está aguardando análise e aprovação pela coordenação. Voc�
   }
 
   if (evento === 'aprovado') return {
-    assunto: `[DIMA] Protocolo ${num} | ${nomes} — APROVADO ✓`,
+    assunto: `[${PREFIXO}] Protocolo ${num} | ${nomes} — APROVADO ✓`,
     corpo: `Prezado(a) solicitante,
 
 A solicitação de viagem foi APROVADA.
@@ -121,7 +121,7 @@ Os respectivos SPDs de ${spd} serão processados junto à UNESCO.${ASS}`,
   }
 
   if (evento === 'rejeitado') return {
-    assunto: `[DIMA] Protocolo ${num} | ${nomes} — Não aprovado`,
+    assunto: `[${PREFIXO}] Protocolo ${num} | ${nomes} — Não aprovado`,
     corpo: `Prezado(a) solicitante,
 
 Informamos que o Protocolo ${num} não foi aprovado.
@@ -140,7 +140,7 @@ Caso necessário, entre em contato com a coordenação do projeto para esclareci
       : '  • Relatório de viagem (PDF assinado)'
 
     return {
-      assunto: `[DIMA] Protocolo ${num} | ${nomes} — Fase de prestação de contas`,
+      assunto: `[${PREFIXO}] Protocolo ${num} | ${nomes} — Fase de prestação de contas`,
       corpo: `Prezado(a) solicitante,
 
 O Protocolo ${num} entrou na fase de prestação de contas.
@@ -156,10 +156,10 @@ ${docsTxt}${ASS}`,
   }
 
   if (evento === 'realizado') return {
-    assunto: `[DIMA] Protocolo ${num} | ${nomes} — Concluído ✓`,
+    assunto: `[${PREFIXO}] Protocolo ${num} | ${nomes} — Concluído ✓`,
     corpo: `Prezado(a) solicitante,
 
-O Protocolo ${num} foi concluído e encerrado com sucesso na Plataforma DIMA.
+O Protocolo ${num} foi concluído e encerrado com sucesso na ${PLATAFORMA}.
 
 PROTOCOLO : ${num}${sei}
 DESTINO   : ${dest}
@@ -170,7 +170,7 @@ Os valores referentes a ${spd} foram lançados no módulo financeiro.${ASS}`,
   }
 
   if (evento === 'cancelado') return {
-    assunto: `[DIMA] Protocolo ${num} | ${nomes} — Cancelado`,
+    assunto: `[${PREFIXO}] Protocolo ${num} | ${nomes} — Cancelado`,
     corpo: `Prezado(a) solicitante,
 
 Informamos que o Protocolo ${num} foi CANCELADO.
@@ -202,10 +202,10 @@ function tplViajante(evento: string, p: any, v: any, linkPrestacao?: string): Tp
   const spd    = descSPD(pass, diaria)
 
   if (evento === 'solicitado') return {
-    assunto: `[DIMA] Protocolo ${num} | ${nome} — Incluído(a) como viajante`,
+    assunto: `[${PREFIXO}] Protocolo ${num} | ${nome} — Incluído(a) como viajante`,
     corpo: `Prezado(a) ${nome},
 
-Informamos que você foi incluído(a) em uma solicitação de viagem na Plataforma DIMA.
+Informamos que você foi incluído(a) em uma solicitação de viagem na ${PLATAFORMA}.
 
 PROTOCOLO  : ${num}
 DESTINO    : ${dest}
@@ -217,7 +217,7 @@ A solicitação está em análise. Você receberá uma nova notificação quando
   }
 
   if (evento === 'aprovado') return {
-    assunto: `[DIMA] Protocolo ${num} | ${nome} — Viagem confirmada ✓`,
+    assunto: `[${PREFIXO}] Protocolo ${num} | ${nome} — Viagem confirmada ✓`,
     corpo: `Prezado(a) ${nome},
 
 Sua participação no Protocolo ${num} foi aprovada.
@@ -238,7 +238,7 @@ ${pass && diaria
   }
 
   if (evento === 'em_prestacao') return {
-    assunto: `[DIMA] Protocolo ${num} | ${nome} — Envie sua prestação de contas`,
+    assunto: `[${PREFIXO}] Protocolo ${num} | ${nome} — Envie sua prestação de contas`,
     corpo: `Prezado(a) ${nome},
 
 O Protocolo ${num} está na fase de prestação de contas.
@@ -253,14 +253,14 @@ ${docsObrigatorios(pass)}
 Você pode enviar os documentos sem precisar de login utilizando o botão abaixo.${ASS}`,
     linkBtn: linkPrestacao
       ? { url: linkPrestacao, label: '📤 Enviar Documentos Agora' }
-      : { url: `${SITE_URL}/pages/viagens.html`, label: '🔗 Acessar Plataforma DIMA' },
+      : { url: `${SITE_URL}/pages/viagens.html`, label: '🔗 Acessar a plataforma' },
   }
 
   if (evento === 'realizado') return {
-    assunto: `[DIMA] Protocolo ${num} | ${nome} — Encerrado`,
+    assunto: `[${PREFIXO}] Protocolo ${num} | ${nome} — Encerrado`,
     corpo: `Prezado(a) ${nome},
 
-Informamos que o Protocolo ${num} foi encerrado com sucesso na Plataforma DIMA.
+Informamos que o Protocolo ${num} foi encerrado com sucesso na ${PLATAFORMA}.
 
 DESTINO  : ${dest}
 PERÍODO  : ${saida} a ${ret}
@@ -270,7 +270,7 @@ Obrigado(a) pela sua participação!${ASS}`,
   }
 
   if (evento === 'cancelado') return {
-    assunto: `[DIMA] Protocolo ${num} | ${nome} — Cancelado`,
+    assunto: `[${PREFIXO}] Protocolo ${num} | ${nome} — Cancelado`,
     corpo: `Prezado(a) ${nome},
 
 Informamos que o Protocolo ${num} foi CANCELADO.
@@ -302,10 +302,10 @@ function tplSuperAdmin(p: any): Tpl {
     .join('\n') || '  —'
 
   return {
-    assunto: `[DIMA] ⏳ Protocolo ${num} aguarda sua aprovação`,
+    assunto: `[${PREFIXO}] ⏳ Protocolo ${num} aguarda sua aprovação`,
     corpo: `Prezado(a) Administrador(a),
 
-Um novo protocolo de viagem foi registrado na Plataforma DIMA e está aguardando sua aprovação.
+Um novo protocolo de viagem foi registrado na ${PLATAFORMA} e está aguardando sua aprovação.
 
 PROTOCOLO : ${num}${sei}
 DESTINO   : ${dest}
@@ -425,7 +425,7 @@ ${linhasTrechos}`
   }).join('\n')
 
   return {
-    assunto: `[DIMA] ✅ Protocolo ${num} aprovado — Providenciar ${spd}`,
+    assunto: `[${PREFIXO}] ✅ Protocolo ${num} aprovado — Providenciar ${spd}`,
     corpo: `Prezado(a) Coordenador(a),
 
 O Protocolo de viagem abaixo foi aprovado pela gestão do Projeto. Solicitamos as providências para emissão dos SPDs de ${spd}.

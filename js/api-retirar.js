@@ -12,7 +12,7 @@
   const ERROS = {
     LINK_INVALIDO: 'Este link não vale mais: ele já foi usado ou foi substituído por um mais novo. Se você não chegou a ver a chave, responda ao e-mail de aprovação pedindo um novo link.',
     LINK_EXPIRADO: 'Este link venceu (vale 72 horas). Responda ao e-mail de aprovação pedindo um novo link.',
-    ACESSO_REVOGADO: 'Este acesso foi revogado pela administração do DIMA e a chave não pode mais ser retirada.',
+    ACESSO_REVOGADO: 'Este acesso foi revogado pela administração da plataforma e a chave não pode mais ser retirada.',
   }
   const $ = id => document.getElementById(id)
   const pinta = L => DimaLogos.pintar(L)

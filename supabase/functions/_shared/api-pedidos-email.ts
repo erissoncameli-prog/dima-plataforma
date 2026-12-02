@@ -9,8 +9,8 @@
 import nodemailer from 'npm:nodemailer@6'
 import { logosEmail } from './logos-email.ts'
 import { moldeEmail } from './email-modelo.ts'
+import { PLATAFORMA, PROGRAMA, PROGRAMA_CURTO, REMETENTE } from './projeto.ts'
 
-const REMETENTE = '"Projeto DIMA – UNESCO/SEMA-AC" <fundobrasilonuacre@gmail.com>'
 const SITE_URL = 'https://fundobrasilonu-plataforma.vercel.app'
 export const API_ENDERECO_PEDIDO = 'fundobrasilonuacre+api@gmail.com'
 const API_BASE = 'https://wfymnmlinonvdqfucjya.supabase.co/functions/v1/api-dados/v1'
@@ -98,10 +98,10 @@ function montar (evento: string, p: any, c: any, link: string | null, logos: any
     assunto = `Re: ${p.assunto || 'Pedido de acesso à API'} — recebido (${p.numero})`
     titulo = 'Recebemos seu pedido de acesso à API'
     corpo = `<p>Seu pedido foi registrado com o número <strong>${esc(p.numero)}</strong> e será analisado pela administração do
-      DIMA. A resposta virá para este mesmo endereço.</p>
+      ${PROGRAMA}. A resposta virá para este mesmo endereço.</p>
       <p>Não é preciso enviar mais nada. Por segurança, nunca enviaremos a chave da API no corpo de um e-mail.</p>`
   } else if (evento === 'aprovado') {
-    assunto = `Acesso à API do DIMA aprovado (${p.numero}) — retire sua chave`
+    assunto = `Acesso à API do ${PROGRAMA_CURTO} aprovado (${p.numero}) — retire sua chave`
     titulo = 'Seu acesso à API foi aprovado'
     corpo = `<p>O pedido <strong>${esc(p.numero)}</strong> foi aprovado.</p>${quadroAcesso}
       ${p.parecer ? `<p style="color:#374151"><em>${esc(p.parecer)}</em></p>` : ''}
@@ -114,13 +114,13 @@ function montar (evento: string, p: any, c: any, link: string | null, logos: any
       <p style="font-size:12px;color:#6B7280">Endereço da API: ${esc(API_BASE)}. A página da retirada mostra exemplos de uso.
       Se o link vencer, peça um novo respondendo a este e-mail.</p>`
   } else if (evento === 'recusado') {
-    assunto = `Pedido de acesso à API do DIMA não aprovado (${p.numero})`
+    assunto = `Pedido de acesso à API do ${PROGRAMA_CURTO} não aprovado (${p.numero})`
     titulo = 'Seu pedido de acesso à API não foi aprovado'
     corpo = `<p>O pedido <strong>${esc(p.numero)}</strong> foi analisado e não foi aprovado.</p>
       <p><strong>Motivo:</strong> ${esc(p.parecer)}</p>
       <p>Se quiser, envie um novo pedido para <strong>${API_ENDERECO_PEDIDO}</strong> com as informações que faltaram.</p>`
   } else {
-    assunto = `Sua chave da API do DIMA vence em ${dataBR(c.expira_em)}`
+    assunto = `Sua chave da API do ${PROGRAMA_CURTO} vence em ${dataBR(c.expira_em)}`
     titulo = 'Sua chave da API vai vencer'
     corpo = `<p>A chave <strong>${esc(c.chave_prefixo || '')}…</strong> (${esc(c.nome)}) vence em <strong>${dataBR(c.expira_em)}</strong>.
       Depois dessa data a API passa a recusar as chamadas com ela.</p>${quadroAcesso}
@@ -129,7 +129,7 @@ function montar (evento: string, p: any, c: any, link: string | null, logos: any
 
   const html = moldeEmail({ logos, sobre: 'API de dados', titulo,
     html: `<div style="font-size:15px;line-height:1.6;color:#424245">${corpo}</div>`,
-    motivo: 'Mensagem automática da Plataforma DIMA. A API entrega só números agregados do projeto, sem dados pessoais.' })
+    motivo: `Mensagem automática da ${PLATAFORMA}. A API entrega só números agregados do projeto, sem dados pessoais.` })
   return { assunto, html }
 }
 

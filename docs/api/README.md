@@ -1,4 +1,4 @@
-# API de dados do DIMA — v1
+# API de dados do Programa Resiliência APAs — v1
 
 API **somente leitura**, com **números agregados** (o conteúdo numérico da ficha A5 —
 "Ficha completa da atividade"), para painéis HTML e ferramentas de BI (Power BI, Excel,
@@ -19,7 +19,7 @@ Página pública com este passo a passo, o modelo e o botão que abre o e-mail p
 Escreva para **fundobrasilonuacre+api@gmail.com** com este modelo:
 
 ```
-Assunto: Pedido de acesso à API do DIMA
+Assunto: Pedido de acesso à API do Programa Resiliência APAs
 
 Órgão: (nome da instituição)
 Responsável técnico: (nome e cargo)
@@ -31,7 +31,7 @@ Prazo: (até quando precisa do acesso; o padrão é 1 ano)
 
 1. Se o seu domínio for confirmado pelo Gmail (DMARC/DKIM), você recebe na hora a resposta
    "recebido" com o número do pedido (`API-2026-001`).
-2. A administração do DIMA analisa. Se aprovar, você recebe um **link de retirada** que vale
+2. A administração da plataforma analisa. Se aprovar, você recebe um **link de retirada** que vale
    **72 horas** e funciona **uma vez**.
 3. Abra o link e clique em **Mostrar minha chave**. A chave é gerada nesse momento e aparece
    **uma única vez**: copie e guarde. Ela nunca vai no corpo de um e-mail.

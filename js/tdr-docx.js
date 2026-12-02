@@ -123,7 +123,7 @@
 <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="26"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="60"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/><w:sz w:val="23"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading4"><w:name w:val="heading 4"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="160" w:after="40"/><w:outlineLvl w:val="3"/></w:pPr><w:rPr><w:b/><w:i/><w:sz w:val="22"/></w:rPr></w:style>
-<w:style w:type="table" w:styleId="TabelaDima"><w:name w:val="Tabela DIMA"/><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="B8C2BC"/><w:left w:val="single" w:sz="4" w:color="B8C2BC"/><w:bottom w:val="single" w:sz="4" w:color="B8C2BC"/><w:right w:val="single" w:sz="4" w:color="B8C2BC"/><w:insideH w:val="single" w:sz="4" w:color="B8C2BC"/><w:insideV w:val="single" w:sz="4" w:color="B8C2BC"/></w:tblBorders><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>
+<w:style w:type="table" w:styleId="TabelaDima"><w:name w:val="Tabela do TDR"/><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="B8C2BC"/><w:left w:val="single" w:sz="4" w:color="B8C2BC"/><w:bottom w:val="single" w:sz="4" w:color="B8C2BC"/><w:right w:val="single" w:sz="4" w:color="B8C2BC"/><w:insideH w:val="single" w:sz="4" w:color="B8C2BC"/><w:insideV w:val="single" w:sz="4" w:color="B8C2BC"/></w:tblBorders><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>
 </w:styles>`;
 
   async function gerar(doc){
@@ -150,8 +150,8 @@
     z.file('word/styles.xml', ESTILOS);
     const agora = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
     z.file('docProps/core.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
-      + `<dc:title>TDR ${xe(doc.tdr?.numero || '')}</dc:title><dc:creator>Plataforma DIMA</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${agora}</dcterms:created></cp:coreProperties>`);
-    z.file('docProps/app.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Plataforma DIMA</Application></Properties>');
+      + `<dc:title>TDR ${xe(doc.tdr?.numero || '')}</dc:title><dc:creator>Plataforma Inteligente de Gestão de Projetos</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${agora}</dcterms:created></cp:coreProperties>`);
+    z.file('docProps/app.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Plataforma Inteligente de Gestão de Projetos</Application></Properties>');
     z.file('docProps/custom.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
       + Object.entries(props).map(([k, v], i) => `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="${i + 2}" name="${k}"><vt:lpwstr>${xe(v)}</vt:lpwstr></property>`).join('') + '</Properties>');
     return z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });

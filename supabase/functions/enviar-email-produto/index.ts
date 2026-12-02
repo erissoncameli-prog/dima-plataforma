@@ -3,20 +3,20 @@ import nodemailer from 'npm:nodemailer@6'
 import { Buffer } from 'node:buffer'
 import { logosEmail } from '../_shared/logos-email.ts'
 import { emailDeTexto } from '../_shared/email-modelo.ts'
+import { ASSINATURA, PLATAFORMA, PREFIXO, REMETENTE } from '../_shared/projeto.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const REMETENTE  = '"Projeto DIMA – UNESCO/SEMA-AC" <fundobrasilonuacre@gmail.com>'
 const UNESCO_EMAILS = ['projetounesco.acre@gmail.com', 'm.lang@unesco.org']
 const SITE_URL   = 'https://fundobrasilonu-plataforma.vercel.app'
 
 function wrapHtml(corpo: string, logos: any, assunto = '', tipo = ''): string {
   return emailDeTexto(corpo, { logos, assunto, sobre: tipo === 'unesco' ? 'Produtos entregues · Encaminhamento à UNESCO' : 'Produtos entregues',
     botao: tipo === 'fornecedor' || tipo === 'unesco' ? undefined : { url: `${SITE_URL}/pages/produtos.html`, label: 'Abrir na plataforma' },
-    motivo: tipo === 'unesco' ? 'Enviado à UNESCO pela Plataforma do Projeto DIMA após a aprovação do produto.' : 'Você recebe este e-mail porque participa deste contrato.' })
+    motivo: tipo === 'unesco' ? `Enviado à UNESCO pela ${PLATAFORMA} após a aprovação do produto.` : 'Você recebe este e-mail porque participa deste contrato.' })
 }
 
 function fmtData(s: string | null): string {
@@ -29,7 +29,7 @@ function fmtBRL(v: number): string {
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
-const ASS = `\n\nAtenciosamente,\nEquipe de Gestão – Projeto DIMA\nUNESCO / SEMA-AC\nfundobrasilonuacre@gmail.com`
+const ASS = ASSINATURA
 
 function tplResponsavelAprovado(evento: string, p: any, entrega: any): { assunto: string; corpo: string } {
   const numProd  = p.numero_produto || '—'
@@ -47,11 +47,11 @@ function tplResponsavelAprovado(evento: string, p: any, entrega: any): { assunto
 
   return {
     assunto: parcial
-      ? `[DIMA | ${forn}] Produto Nº ${numProd} — Aprovação parcial registrada (${pct}%)`
-      : `[DIMA | ${forn}] Produto Nº ${numProd} — Aprovação registrada ✓`,
+      ? `[${PREFIXO} | ${forn}] Produto Nº ${numProd} — Aprovação parcial registrada (${pct}%)`
+      : `[${PREFIXO} | ${forn}] Produto Nº ${numProd} — Aprovação registrada ✓`,
     corpo: `Prezado(a) responsável,\n\n${parcial
-      ? `A aprovação parcial (${pct}%) do Produto Nº ${numProd} foi registrada com sucesso na Plataforma DIMA.`
-      : `A aprovação integral do Produto Nº ${numProd} foi registrada com sucesso na Plataforma DIMA.`}\n\nPRODUTO   : Nº ${numProd} — ${desc}\nATIVIDADE : ${ativDesc}\nCONTRATO  : ${cont}\nFORNECEDOR: ${forn}\nDESPACHO  : ${numDesp} (${dtDesp})\nVALOR     : ${valor > 0 ? fmtBRL(valor) : '—'}\n\nPARECER TÉCNICO:\n${despacho}\n\nO fornecedor foi notificado e o processo foi encaminhado para pagamento.${ASS}`,
+      ? `A aprovação parcial (${pct}%) do Produto Nº ${numProd} foi registrada com sucesso na ${PLATAFORMA}.`
+      : `A aprovação integral do Produto Nº ${numProd} foi registrada com sucesso na ${PLATAFORMA}.`}\n\nPRODUTO   : Nº ${numProd} — ${desc}\nATIVIDADE : ${ativDesc}\nCONTRATO  : ${cont}\nFORNECEDOR: ${forn}\nDESPACHO  : ${numDesp} (${dtDesp})\nVALOR     : ${valor > 0 ? fmtBRL(valor) : '—'}\n\nPARECER TÉCNICO:\n${despacho}\n\nO fornecedor foi notificado e o processo foi encaminhado para pagamento.${ASS}`,
   }
 }
 
@@ -65,8 +65,8 @@ function tplResponsavelPago(p: any, entrega: any): { assunto: string; corpo: str
   const valor    = parseFloat(entrega?.valor_entregue || 0)
 
   return {
-    assunto: `[DIMA | ${forn}] Produto Nº ${numProd} — Pagamento confirmado ✓`,
-    corpo: `Prezado(a) responsável,\n\nInformamos que o pagamento referente ao Produto Nº ${numProd} foi confirmado e registrado no módulo financeiro da Plataforma DIMA.\n\nPRODUTO   : Nº ${numProd} — ${desc}\nATIVIDADE : ${ativDesc}\nCONTRATO  : ${cont}\nFORNECEDOR: ${forn}\nVALOR PAGO: ${valor > 0 ? fmtBRL(valor) : '—'}${ASS}`,
+    assunto: `[${PREFIXO} | ${forn}] Produto Nº ${numProd} — Pagamento confirmado ✓`,
+    corpo: `Prezado(a) responsável,\n\nInformamos que o pagamento referente ao Produto Nº ${numProd} foi confirmado e registrado no módulo financeiro da ${PLATAFORMA}.\n\nPRODUTO   : Nº ${numProd} — ${desc}\nATIVIDADE : ${ativDesc}\nCONTRATO  : ${cont}\nFORNECEDOR: ${forn}\nVALOR PAGO: ${valor > 0 ? fmtBRL(valor) : '—'}${ASS}`,
   }
 }
 
@@ -81,8 +81,8 @@ function tplResponsavel(p: any, entrega: any): { assunto: string; corpo: string 
   const link     = `${SITE_URL}/pages/produtos.html?entrega=${entrega?.id || ''}`
 
   return {
-    assunto: `[DIMA | ${forn}] Produto Nº ${numProd} — Entrega recebida, aguarda avaliação`,
-    corpo: `Prezado(a) responsável,\n\nUma nova entrega foi registrada e aguarda sua avaliação na Plataforma DIMA.\n\nPRODUTO   : Nº ${numProd} — ${desc}\nATIVIDADE : ${ativDesc}\nCONTRATO  : ${cont}\nFORNECEDOR: ${forn}\nENTREGA   : ${dtEnt}\n\nAcesse a plataforma para avaliar:\n${link}${ASS}`,
+    assunto: `[${PREFIXO} | ${forn}] Produto Nº ${numProd} — Entrega recebida, aguarda avaliação`,
+    corpo: `Prezado(a) responsável,\n\nUma nova entrega foi registrada e aguarda sua avaliação na ${PLATAFORMA}.\n\nPRODUTO   : Nº ${numProd} — ${desc}\nATIVIDADE : ${ativDesc}\nCONTRATO  : ${cont}\nFORNECEDOR: ${forn}\nENTREGA   : ${dtEnt}\n\nAcesse a plataforma para avaliar:\n${link}${ASS}`,
   }
 }
 
@@ -98,23 +98,23 @@ function tplFornecedor(evento: string, p: any, entrega: any): { assunto: string;
   const valor    = parseFloat(entrega?.valor_entregue || 0)
 
   if (evento === 'aprovado') return {
-    assunto: `[DIMA | ${forn}] Produto Nº ${numProd} — Aprovado ✓`,
+    assunto: `[${PREFIXO} | ${forn}] Produto Nº ${numProd} — Aprovado ✓`,
     corpo: `Prezado(a),\n\nInformamos que o Produto Nº ${numProd} foi APROVADO integralmente.\n\nPRODUTO  : ${desc}\nCONTRATO : ${cont}\nDESPACHO : ${numDesp} (${dtDesp})\nVALOR    : ${fmtBRL(valor)}\n\nPARECER TÉCNICO:\n${despacho}\n\nO produto será encaminhado para processamento do pagamento pela equipe financeira.${ASS}`,
   }
 
   if (evento === 'aprovado_parcial') return {
-    assunto: `[DIMA | ${forn}] Produto Nº ${numProd} — Aprovação parcial (${pct}%)`,
-    corpo: `Prezado(a),\n\nInformamos que o Produto Nº ${numProd} recebeu APROVAÇÃO PARCIAL.\n\nPRODUTO   : ${desc}\nCONTRATO  : ${cont}\nDESPACHO  : ${numDesp} (${dtDesp})\nAPROVADO  : ${pct}%\nVALOR     : ${fmtBRL(valor)}\n\nPARECER TÉCNICO:\n${despacho}\n\nUma nova entrega poderá ser realizada para o percentual restante. Acesse a Plataforma DIMA para mais informações.${ASS}`,
+    assunto: `[${PREFIXO} | ${forn}] Produto Nº ${numProd} — Aprovação parcial (${pct}%)`,
+    corpo: `Prezado(a),\n\nInformamos que o Produto Nº ${numProd} recebeu APROVAÇÃO PARCIAL.\n\nPRODUTO   : ${desc}\nCONTRATO  : ${cont}\nDESPACHO  : ${numDesp} (${dtDesp})\nAPROVADO  : ${pct}%\nVALOR     : ${fmtBRL(valor)}\n\nPARECER TÉCNICO:\n${despacho}\n\nUma nova entrega poderá ser realizada para o percentual restante. Acesse a ${PLATAFORMA} para mais informações.${ASS}`,
   }
 
   if (evento === 'devolvido') return {
-    assunto: `[DIMA | ${forn}] Produto Nº ${numProd} — Devolvido para correção`,
-    corpo: `Prezado(a),\n\nInformamos que o Produto Nº ${numProd} foi DEVOLVIDO para correção.\n\nPRODUTO  : ${desc}\nCONTRATO : ${cont}\nDESPACHO : ${numDesp} (${dtDesp})\n\nMOTIVO DA DEVOLUÇÃO:\n${despacho}\n\nPor favor, realize os ajustes indicados e registre uma nova entrega na Plataforma DIMA.${ASS}`,
+    assunto: `[${PREFIXO} | ${forn}] Produto Nº ${numProd} — Devolvido para correção`,
+    corpo: `Prezado(a),\n\nInformamos que o Produto Nº ${numProd} foi DEVOLVIDO para correção.\n\nPRODUTO  : ${desc}\nCONTRATO : ${cont}\nDESPACHO : ${numDesp} (${dtDesp})\n\nMOTIVO DA DEVOLUÇÃO:\n${despacho}\n\nPor favor, realize os ajustes indicados e registre uma nova entrega na ${PLATAFORMA}.${ASS}`,
   }
 
   if (evento === 'pago') return {
-    assunto: `[DIMA | ${forn}] Produto Nº ${numProd} — Pagamento confirmado ✓`,
-    corpo: `Prezado(a),\n\nInformamos que o pagamento referente ao Produto Nº ${numProd} foi confirmado.\n\nPRODUTO  : ${desc}\nCONTRATO : ${cont}\n\nO processo de pagamento foi registrado no módulo financeiro da Plataforma DIMA.${ASS}`,
+    assunto: `[${PREFIXO} | ${forn}] Produto Nº ${numProd} — Pagamento confirmado ✓`,
+    corpo: `Prezado(a),\n\nInformamos que o pagamento referente ao Produto Nº ${numProd} foi confirmado.\n\nPRODUTO  : ${desc}\nCONTRATO : ${cont}\n\nO processo de pagamento foi registrado no módulo financeiro da ${PLATAFORMA}.${ASS}`,
   }
 
   return null
@@ -135,8 +135,8 @@ function tplUnesco(evento: string, p: any, entrega: any): { assunto: string; cor
   const tipo     = evento === 'aprovado' ? 'APROVAÇÃO TOTAL (100%)' : `APROVAÇÃO PARCIAL (${pct}%)`
 
   return {
-    assunto: `[DIMA | ${forn}] Produto Nº ${numProd} aprovado — Encaminhamento de documentos`,
-    corpo: `Prezados,\n\nInformamos que o Produto Nº ${numProd} foi avaliado e aprovado na Plataforma DIMA.\n\nPRODUTO   : ${numProd} — ${desc}\nATIVIDADE : ${ativDesc}\nCONTRATO  : ${cont}\nFORNECEDOR: ${forn}\nTIPO      : ${tipo}\nVALOR     : ${fmtBRL(valor)}\nDESPACHO  : ${numDesp} (${dtDesp})\n\nPARECER TÉCNICO:\n${despacho}\n\nSeguem em anexo os documentos da entrega aprovada e a nota técnica de avaliação.${ASS}`,
+    assunto: `[${PREFIXO} | ${forn}] Produto Nº ${numProd} aprovado — Encaminhamento de documentos`,
+    corpo: `Prezados,\n\nInformamos que o Produto Nº ${numProd} foi avaliado e aprovado na ${PLATAFORMA}.\n\nPRODUTO   : ${numProd} — ${desc}\nATIVIDADE : ${ativDesc}\nCONTRATO  : ${cont}\nFORNECEDOR: ${forn}\nTIPO      : ${tipo}\nVALOR     : ${fmtBRL(valor)}\nDESPACHO  : ${numDesp} (${dtDesp})\n\nPARECER TÉCNICO:\n${despacho}\n\nSeguem em anexo os documentos da entrega aprovada e a nota técnica de avaliação.${ASS}`,
   }
 }
 

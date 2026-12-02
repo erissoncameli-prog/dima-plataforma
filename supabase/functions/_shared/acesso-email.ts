@@ -14,8 +14,8 @@
 import nodemailer from 'npm:nodemailer@6'
 import { logosEmail } from './logos-email.ts'
 import { moldeEmail } from './email-modelo.ts'
+import { PLATAFORMA, REMETENTE } from './projeto.ts'
 
-const REMETENTE = '"Projeto DIMA – UNESCO/SEMA-AC" <fundobrasilonuacre@gmail.com>'
 const SITE_URL = 'https://fundobrasilonu-plataforma.vercel.app'
 const MAX_TENTATIVAS = 5
 
@@ -91,14 +91,14 @@ function montar (evento: string, d: any, logos: any) {
     text-decoration:none;padding:13px 24px;border-radius:999px;font-size:16px;font-weight:600;display:inline-block">${esc(rot)}</a></p>`
   let assunto = '', titulo = '', corpo = ''
   if (evento === 'aviso_inatividade') {
-    assunto = `Seu acesso à Plataforma DIMA será suspenso em ${dataBR(d.bloqueio_em)}`
+    assunto = `Seu acesso à ${PLATAFORMA} será suspenso em ${dataBR(d.bloqueio_em)}`
     titulo = 'Entre na plataforma para manter o seu acesso'
-    corpo = `${ola}<p>Você não entra na Plataforma DIMA desde <strong>${dataBR(d.ultima)}</strong>. Por segurança, quem fica
+    corpo = `${ola}<p>Você não entra na ${PLATAFORMA} desde <strong>${dataBR(d.ultima)}</strong>. Por segurança, quem fica
       15 dias sem entrar tem a entrada suspensa.</p>
       <p>Para manter o acesso, entre na plataforma (ou abra o app de campo com internet) até <strong>${dataBR(d.bloqueio_em)}</strong>.</p>
       ${botao('Entrar na plataforma', SITE_URL)}`
   } else if (evento === 'bloqueado') {
-    assunto = 'Sua entrada na Plataforma DIMA foi suspensa'
+    assunto = `Sua entrada na ${PLATAFORMA} foi suspensa`
     titulo = 'Entrada suspensa por falta de uso'
     corpo = `${ola}<p>Sua conta ficou ${esc(d.dias || 15)} dias sem uso (último acesso em <strong>${dataBR(d.ultima)}</strong>) e a entrada
       foi suspensa. Seus dados e acessos continuam guardados.</p>
@@ -106,7 +106,7 @@ function montar (evento: string, d: any, logos: any) {
       pelo e-mail e o administrador libera a sua entrada.</p>${botao('Abrir a tela de entrada', SITE_URL)}`
   } else if (evento === 'liberado') {
     const reat = !!d.reativado
-    assunto = reat ? 'Sua conta na Plataforma DIMA foi reativada' : 'Sua entrada na Plataforma DIMA foi liberada'
+    assunto = reat ? `Sua conta na ${PLATAFORMA} foi reativada` : `Sua entrada na ${PLATAFORMA} foi liberada`
     titulo = reat ? 'Conta reativada' : 'Entrada liberada'
     corpo = `${ola}<p>${reat ? 'O administrador reativou a sua conta.' : 'O administrador liberou a sua entrada.'}
       Entre até <strong>${dataBR(d.ate)}</strong> (${esc(d.dias || 3)} dias); se não entrar até lá, a entrada é suspensa de novo.</p>
@@ -114,21 +114,21 @@ function montar (evento: string, d: any, logos: any) {
       ${botao('Entrar na plataforma', SITE_URL)}
       ${d.link_senha ? `<p>Não lembra a senha? Crie uma nova por este link, válido por 24 horas e só uma vez:</p>${botao('Criar uma senha nova', d.link_senha)}` : ''}`
   } else if (evento === 'senha_link') {
-    assunto = 'Crie a sua nova senha da Plataforma DIMA'
+    assunto = `Crie a sua nova senha da ${PLATAFORMA}`
     titulo = 'Pedido de nova senha'
     corpo = `${ola}<p>Recebemos um pedido de nova senha para a sua conta. Clique no botão para criar a senha.
       O link vale por <strong>24 horas</strong> e só pode ser usado uma vez.</p>${botao('Criar a nova senha', d.link)}
       <p style="color:#6B7280;font-size:12px">Se não foi você que pediu, ignore este e-mail: a sua senha atual continua valendo.
       Nunca repasse este link a outra pessoa.</p>`
   } else if (evento === 'senha_alterada') {
-    assunto = 'A senha da sua conta na Plataforma DIMA foi alterada'
+    assunto = `A senha da sua conta na ${PLATAFORMA} foi alterada`
     titulo = 'Senha alterada'
     corpo = `${ola}<p>A senha da sua conta foi alterada em <strong>${esc(d.quando || '')}</strong>.</p>
       <p>Se foi você, não precisa fazer nada. <strong>Se não foi você</strong>, avise a coordenação do projeto
       ou o administrador da plataforma imediatamente.</p>${botao('Entrar na plataforma', SITE_URL)}`
   } else if (evento === 'retorno_confirmar') {
     const desat = d.situacao === 'desativada'
-    assunto = desat ? 'Confirme o pedido de reativação da sua conta na Plataforma DIMA' : 'Confirme o pedido para voltar a entrar na Plataforma DIMA'
+    assunto = desat ? `Confirme o pedido de reativação da sua conta na ${PLATAFORMA}` : `Confirme o pedido para voltar a entrar na ${PLATAFORMA}`
     titulo = desat ? 'Pedido de reativação da conta' : 'Pedido para voltar a entrar'
     corpo = `${ola}<p>${desat ? 'A sua conta está <strong>desativada</strong>.' : 'A sua entrada está <strong>suspensa</strong> porque a conta ficou 15 dias sem uso.'}
       Para o administrador receber o pedido de ${desat ? 'reativação' : 'liberação'}, confirme que foi você que pediu:</p>
@@ -138,7 +138,7 @@ function montar (evento: string, d: any, logos: any) {
       <p style="color:#6B7280;font-size:12px">Se não foi você que pediu, ignore este e-mail.</p>`
   } else {
     const lista = (d.lista || []) as any[]
-    assunto = `${lista.length} ${lista.length === 1 ? 'pessoa suspensa' : 'pessoas suspensas'} por inatividade na Plataforma DIMA`
+    assunto = `${lista.length} ${lista.length === 1 ? 'pessoa suspensa' : 'pessoas suspensas'} por inatividade na ${PLATAFORMA}`
     titulo = 'Entradas suspensas hoje por inatividade'
     corpo = `<p>Estas pessoas ficaram ${esc(d.dias || 15)} dias sem entrar e tiveram a entrada suspensa:</p>
       <table style="width:100%;border-collapse:collapse;margin:12px 0;font-size:13px">
@@ -154,6 +154,6 @@ function montar (evento: string, d: any, logos: any) {
   }
   const html = moldeEmail({ logos, sobre: 'Acesso à plataforma', titulo,
     html: `<div style="font-size:15px;line-height:1.6;color:#424245">${corpo}</div>`,
-    motivo: 'Mensagem automática da Plataforma DIMA. Não responda a este e-mail.' })
+    motivo: `Mensagem automática da ${PLATAFORMA}. Não responda a este e-mail.` })
   return { assunto, html }
 }

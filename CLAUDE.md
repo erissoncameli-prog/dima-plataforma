@@ -42,6 +42,16 @@ Regras e decisões permanentes vão para este `CLAUDE.md`. O `PROGRESSO.md` é o
 
 ---
 
+## Nome do programa em texto que sai para fora (⚠️ nunca escrever "Projeto DIMA")
+- "DIMA" é só o nome interno do repositório e do código (`dima_*`, `@dima-plataforma`). E-mail, tela, relatório, planilha e
+  documento gerado falam em **Programa de Resiliência Socioambiental das APAs São Francisco e Lago do Amapá** (pedido do dono, 02/12/2026).
+- Edge Functions: **fonte única `supabase/functions/_shared/projeto.ts`** — `PROGRAMA` (nome completo, corpo e rodapé), `PROGRAMA_CURTO`
+  ("Programa Resiliência APAs", remetente), `PREFIXO` (assunto `[Resiliência APAs] …`), `PLATAFORMA` ("plataforma de gestão do Programa"),
+  `REMETENTE`, `ASSINATURA`. Nunca escrever o nome à mão numa função.
+- Sistema = "Plataforma Inteligente de Gestão de Projetos" (autoria) ou, em frase, "plataforma de gestão do Programa".
+- Não mudam (quebrariam algo): `UID …@dima-plataforma` do convite de agenda (mudar duplica as reuniões nas agendas), `api: 'DIMA'` da API
+  (contrato; mudar = `/v2`). O `receber-email-tarefa` e o `tituloDoAssunto` aceitam o assunto antigo ("Projeto DIMA —") e o novo.
+
 ## Stack
 
 | Camada | Tecnologia |

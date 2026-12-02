@@ -436,7 +436,7 @@
 
   async function excel (data, um) {
     await puxLib('../js/vendor/exceljs-4.4.0.bare.min.js', 'ExcelJS')
-    const wb = new ExcelJS.Workbook(); wb.creator = 'DIMA · Lista de presença'; wb.created = new Date()
+    const wb = new ExcelJS.Workbook(); wb.creator = 'Programa Resiliência APAs · Lista de presença'; wb.created = new Date()
     const cab = ws => { const r = ws.getRow(1); r.font = { bold: true, color: { argb: 'FFFFFFFF' } }; r.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E2C' } }; ws.views = [{ state: 'frozen', ySplit: 1 }] }
     const L = linhasPlanas(data)
     const ws = wb.addWorksheet('Presenças')

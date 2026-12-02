@@ -3674,7 +3674,7 @@ function abrirModalEmail(){
   const algumDiar=viajantes.some(v=>v.tem_diaria);
   const spd=algumPass&&algumDiar?'passagens e diárias':algumPass?'passagens':algumDiar?'diárias':'benefícios';
 
-  const assunto=`[DIMA] ✅ Protocolo ${p.numero||'—'} aprovado — Providenciar ${spd}`;
+  const assunto=`[Resiliência APAs] ✅ Protocolo ${p.numero||'—'} aprovado — Providenciar ${spd}`;
 
   const blocoProtocolo=`${SEP}
  DADOS DO PROTOCOLO
@@ -3737,7 +3737,7 @@ Em caso de dúvidas ou necessidade de informações complementares, entre em con
 Atenciosamente,
 ${aprovadoPor}
 Secretaria de Estado do Meio Ambiente — SEMA/AC
-Projeto DIMA — UNESCO / Fundo Brasil`;
+Programa de Resiliência Socioambiental das APAs São Francisco e Lago do Amapá — UNESCO / Fundo Brasil`;
 
   document.getElementById('email-para').value='m.lang@unesco.org';
   document.getElementById('email-cc').value='';

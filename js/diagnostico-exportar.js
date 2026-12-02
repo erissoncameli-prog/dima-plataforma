@@ -154,7 +154,7 @@ async function dgExpPlanilha(d, status) {
   const temEspecifique = p => (p.opcoes || []).some(o => o.especificar)
 
   const wb = new ExcelJS.Workbook()
-  wb.creator = 'DIMA · Diagnóstico Socioambiental'; wb.created = new Date()
+  wb.creator = 'Programa Resiliência APAs · Diagnóstico Socioambiental'; wb.created = new Date()
   const VERDE = 'FF2D6A4F'
   const cabecalho = (ws, colunas) => {
     ws.columns = colunas.map(c => ({ header: c.h, key: c.k, width: c.w || 18 }))

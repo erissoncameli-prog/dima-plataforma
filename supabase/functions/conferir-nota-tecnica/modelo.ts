@@ -80,7 +80,7 @@ export async function gerarDocx(bs: Bloco[]) {
     return new Paragraph({ children: b.p.map(p => run(p)), spacing: { after: 80 }, alignment: b.k === 'par' ? AlignmentType.JUSTIFIED : AlignmentType.LEFT })
   })
   const doc = new Document({
-    creator: 'Plataforma DIMA', title: 'Modelo de nota técnica',
+    creator: 'Plataforma Inteligente de Gestão de Projetos', title: 'Modelo de nota técnica',
     sections: [{ properties: { page: { margin: { top: 1134, bottom: 1134, left: 1418, right: 1134 } } }, children: filhos }],
   })
   return await Packer.toBase64String(doc)

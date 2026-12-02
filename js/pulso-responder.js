@@ -80,7 +80,7 @@ function prIc(n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true
     }
     cartao(
       '<h2>Antes de começar</h2>' +
-      '<p class="suave">Você tem cadastro na plataforma DIMA?</p>' +
+      '<p class="suave">Você tem cadastro na plataforma de gestão do Programa?</p>' +
       '<button class="escolha" id="pr-tenho"><span class="bolha">' + prIc('entrar') + '</span><span><b>Tenho cadastro</b><small>Entrar com e-mail e senha</small></span>' + prIc('seta').replace('class="ic"', 'class="ic seta"') + '</button>' +
       (i.aceita_convidados
         ? '<button class="escolha" id="pr-conv"><span class="bolha">' + prIc('convidado') + '</span><span><b>Não tenho cadastro</b><small>Responder como convidado</small></span>' + prIc('seta').replace('class="ic"', 'class="ic seta"') + '</button>'

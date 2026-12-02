@@ -12,7 +12,7 @@
 //   comentar — o Pub/Sub dispara várias execuções em paralelo a partir da mesma baseline
 //   (TR-051: cada "Ciente" virou até 4 comentários). Quem perde a reserva pula.
 // Fornecedor da TAREFA (tarefas.fornecedor_id) também é aceito como autor. E-mail antigo,
-//   sem o código no endereço, é casado pelo assunto "Projeto DIMA — pendência: <título>"
+//   sem o código no endereço, é casado pelo assunto "… — pendência: <título>" (antigo "Projeto DIMA —", atual "Programa Resiliência APAs —")
 //   (só para o fornecedor da tarefa). ?varrer_fornecedores=1 (&simular=1) procura essas
 //   respostas na caixa dos últimos 120 dias.
 // Endereço fundobrasilonuacre+api@gmail.com = PEDIDO DE ACESSO À API (20261101_api_pedidos_email):
@@ -49,7 +49,7 @@ function limparCorpo (txt: string): string {
     const l = linhas[i]
     if (/^\s*>/.test(l)) break
     if (/^\s*(Em|On)\s.+(escreveu|wrote):\s*$/.test(l)) break
-    // Gmail quebra a atribuição em duas linhas: "Em ter., 10 de nov. … Projeto DIMA – UNESCO/SE" + "MA-AC <…> escreveu:"
+    // Gmail quebra a atribuição em duas linhas: "Em ter., 10 de nov. … Programa Resiliência APAs – UNESCO/SE" + "MA-AC <…> escreveu:"
     if (/^\s*(Em|On)\s.+\d/.test(l) && /(escreveu|wrote):\s*$/.test(linhas[i + 1] || '')) break
     if (/^-{2,}\s*(Mensagem original|Original Message|Forwarded message)/i.test(l)) break
     if (/^________+/.test(l)) break
@@ -312,7 +312,7 @@ async function marcarLida (H: Record<string, string>, id: string) {
   })
 }
 
-// "Re: Projeto DIMA — pendência: <título>" vindo do e-mail do fornecedor da tarefa
+// "Re: Programa Resiliência APAs — pendência: <título>" (ou o antigo "Projeto DIMA —") vindo do e-mail do fornecedor da tarefa
 const normTit = (s: string) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
 async function tarefaPorAssunto (sb: any, fromEmail: string, assunto: string): Promise<string | null> {
   const m = (assunto || '').match(/pend[eê]ncia:\s*(.+)$/i)

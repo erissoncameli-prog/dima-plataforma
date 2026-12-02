@@ -8,8 +8,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import nodemailer from 'npm:nodemailer@6'
 import { logosEmail } from '../_shared/logos-email.ts'
 import { moldeEmail } from '../_shared/email-modelo.ts'
+import { REMETENTE } from '../_shared/projeto.ts'
 
-const REMETENTE = '"Projeto DIMA – UNESCO/SEMA-AC" <fundobrasilonuacre@gmail.com>'
 const SITE_URL  = 'https://fundobrasilonu-plataforma.vercel.app'
 const TZ        = 'America/Rio_Branco' // Acre, UTC-5
 

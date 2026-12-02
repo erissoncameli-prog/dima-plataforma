@@ -19,12 +19,12 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import nodemailer from 'npm:nodemailer@6'
 import { logosEmail } from '../_shared/logos-email.ts'
 import { emailDeTexto } from '../_shared/email-modelo.ts'
+import { PROGRAMA, PROGRAMA_CURTO, REMETENTE } from '../_shared/projeto.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
-const REMETENTE = '"Projeto DIMA – UNESCO/SEMA-AC" <fundobrasilonuacre@gmail.com>'
 const SITE_URL  = 'https://fundobrasilonu-plataforma.vercel.app'
 
 const PRIORIDADE_LABEL: Record<string, string> = {
@@ -36,7 +36,7 @@ const esc = (s: unknown) => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 function wrapHtml(corpo: string, linkBtn: { url: string; label: string } | undefined, logos: any, assunto = '', extra: any = {}): string {
-  return emailDeTexto(corpo, { logos, assunto, botao: linkBtn, sobre: 'Painel de Tarefas', motivo: 'Você recebe este e-mail porque participa de uma tarefa no Painel do Projeto DIMA.', ...extra })
+  return emailDeTexto(corpo, { logos, assunto, botao: linkBtn, sobre: 'Painel de Tarefas', motivo: `Você recebe este e-mail porque participa de uma tarefa no Painel de Tarefas do ${PROGRAMA}.`, ...extra })
 }
 
 // caminho no bucket a partir da URL "portadora" (/object/public/tarefas-anexos/<path>)
@@ -98,7 +98,7 @@ function montarIcs (metodo: 'REQUEST' | 'CANCEL', t: any, participantes: { email
   const desc = [d.pauta ? 'Pauta:\n' + d.pauta : '', link ? 'Link: ' + link : '',
     `Painel: ${SITE_URL}/pages/tarefas.html?tarefa=${t.id}`].filter(Boolean).join('\n\n')
   const linhas = [
-    'BEGIN:VCALENDAR', 'PRODID:-//Projeto DIMA//Painel de Tarefas//PT', 'VERSION:2.0', 'CALSCALE:GREGORIAN',
+    'BEGIN:VCALENDAR', `PRODID:-//${PROGRAMA}//Painel de Tarefas//PT`, 'VERSION:2.0', 'CALSCALE:GREGORIAN',
     `METHOD:${metodo}`, 'BEGIN:VEVENT',
     `UID:${t.id}@dima-plataforma`, `SEQUENCE:${t.ics_sequencia || 0}`,
     `DTSTAMP:${icsData(new Date())}`, `DTSTART:${icsData(ini)}`, `DTEND:${icsData(fim)}`,
@@ -106,7 +106,7 @@ function montarIcs (metodo: 'REQUEST' | 'CANCEL', t: any, participantes: { email
     (d.local || link) ? `LOCATION:${icsTxt(d.local || link)}` : '',
     `DESCRIPTION:${icsTxt(desc)}`,
     link ? `URL:${icsTxt(link)}` : '',
-    'ORGANIZER;CN="Projeto DIMA":mailto:fundobrasilonuacre@gmail.com',
+    `ORGANIZER;CN="${PROGRAMA_CURTO}":mailto:fundobrasilonuacre@gmail.com`,
     ...participantes.map(p => `ATTENDEE;CN="${String(p.nome || p.email).replace(/"/g, '')}";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${p.email}`),
     `STATUS:${metodo === 'CANCEL' ? 'CANCELLED' : 'CONFIRMED'}`,
     'END:VEVENT', 'END:VCALENDAR',
@@ -189,8 +189,8 @@ async function enviarEdital (req: Request, rodadaId: string): Promise<any> {
     const comTarefa = x.tarefa && !!tar
     const assunto = x.edital ? `Edital publicado — TDR ${t?.numero}` : `Nova tarefa ${tar?.codigo}: ${tar?.titulo}`
     const abertura = x.edital
-      ? 'Uma licitação do Projeto DIMA está com o edital em andamento. Acompanhe os dados abaixo.'
-      : 'Uma tarefa de licitação foi atribuída a você no painel do Projeto DIMA.'
+      ? `Uma licitação do ${PROGRAMA} está com o edital em andamento. Acompanhe os dados abaixo.`
+      : `Uma tarefa de licitação foi atribuída a você no Painel de Tarefas do ${PROGRAMA}.`
     const corpo = `Olá, ${esc((x.nome || '').split(' ')[0])}.\n\n${abertura}\n\n${fichaEdital}${comTarefa ? blocoTarefa : ''}`
     envios.push({
       to: email, assunto,
@@ -203,7 +203,7 @@ async function enviarEdital (req: Request, rodadaId: string): Promise<any> {
         ],
         motivo: x.edital
           ? 'Você recebe este e-mail por ser responsável/substituto da atividade, da coordenação ou super_admin.'
-          : 'Você recebe este e-mail porque é responsável por uma tarefa no Painel do Projeto DIMA.',
+          : `Você recebe este e-mail porque é responsável por uma tarefa no Painel de Tarefas do ${PROGRAMA}.`,
       }),
       replyTo: comTarefa ? `fundobrasilonuacre+${tar.id}@gmail.com` : undefined,
     })
@@ -355,32 +355,32 @@ async function processar (supabase: any, p: any): Promise<any> {
   }
   const abertura = (papel: string): string => {
     if (reuniao && evento === 'atribuicao')
-      return 'Você foi convidado(a) para uma reunião registrada no painel do Projeto DIMA. ' +
+      return `Você foi convidado(a) para uma reunião registrada no Painel de Tarefas do ${PROGRAMA}. ` +
              'O convite de agenda segue anexo — use <b>Sim / Não / Talvez</b> no seu e-mail ou agenda para responder.'
     if (evento === 'reuniao_atualizada')
       return 'Os dados de uma reunião da qual você participa foram alterados. O convite na sua agenda será atualizado.'
     if (evento === 'cancelada')
       return 'A reunião abaixo foi <b>cancelada</b>. O evento será removido da sua agenda.'
     if (evento === 'atribuicao' && papel === 'observador')
-      return 'Você foi incluído(a) como <b>observador(a)</b> de uma tarefa no painel do Projeto DIMA. ' +
+      return `Você foi incluído(a) como <b>observador(a)</b> de uma tarefa no Painel de Tarefas do ${PROGRAMA}. ` +
              'Você será avisado(a) só quando a tarefa for enviada para revisão e quando for concluída.'
     if (evento === 'revisao' && papel === 'observador')
       return 'Uma tarefa que você acompanha foi <b>entregue para revisão</b> e aguarda a aprovação de quem a criou.'
     if (evento === 'subtarefa')
-      return 'Uma subtarefa foi atribuída a você no painel do Projeto DIMA. ' +
+      return `Uma subtarefa foi atribuída a você no Painel de Tarefas do ${PROGRAMA}. ` +
              '<b>Para responder, basta responder a este e-mail</b> (com anexos, se quiser) — a resposta fica registrada na subtarefa. ' +
              'No painel, você também pode concluir a subtarefa e anexar arquivos.'
     if (evento === 'comentario' && papel === 'subtarefa')
       return 'Há um novo comentário na tarefa em que você tem uma subtarefa pendente.'
     return ({
-      atribuicao:     'Uma tarefa foi atribuída a você no painel do Projeto DIMA.',
+      atribuicao:     `Uma tarefa foi atribuída a você no Painel de Tarefas do ${PROGRAMA}.`,
       prazo_alterado: 'O prazo de uma tarefa que você acompanha mudou.',
       concluida:      'Uma tarefa que você acompanha foi concluída.',
       revisao:        'Uma tarefa que você criou foi <b>entregue para revisão</b>. Confira a entrega, os comentários e os anexos no painel e <b>aprove</b> ou <b>devolva</b>.',
       devolvida:      'A entrega de uma tarefa sob sua responsabilidade foi <b>devolvida</b> por quem a criou. Veja o motivo abaixo.',
       reaberta:       'Uma tarefa sob sua responsabilidade foi <b>reaberta</b> por quem a criou. Veja o motivo abaixo.',
       comentario:     'Há um novo comentário em uma tarefa que você acompanha.',
-    } as Record<string, string>)[evento] || 'Atualização em uma tarefa do painel do Projeto DIMA.'
+    } as Record<string, string>)[evento] || `Atualização em uma tarefa do Painel de Tarefas do ${PROGRAMA}.`
   }
 
   const AVISO_OBS = '<b>Você é observador(a): só acompanha. Não precisa fazer nada nem responder a este e-mail.</b>'
@@ -445,7 +445,7 @@ async function processar (supabase: any, p: any): Promise<any> {
       : `Prezados(as), ${esc(t.fornecedor.nome)}`
     const corpoExt =
       `${saud},\n\n` +
-      `Registramos no Projeto DIMA uma pendência sob sua responsabilidade:\n\n` +
+      `Registramos no ${PROGRAMA} uma pendência sob sua responsabilidade:\n\n` +
       `ITEM: ${esc(t.titulo)}\n` +
       (t.descricao ? `DETALHE: ${esc(t.descricao)}\n` : '') +
       `PRAZO: ${prazoTxt}\n\n` +
@@ -453,8 +453,8 @@ async function processar (supabase: any, p: any): Promise<any> {
       `serão registrados automaticamente junto a esta pendência.`
     envios.push({
       to: t.fornecedor.email,
-      assunto: `Projeto DIMA — pendência: ${t.titulo}`,
-      html: wrapHtml(corpoExt, undefined, logos, `Pendência: ${t.titulo}`, { sobre: 'Projeto DIMA', motivo: 'Para responder, basta responder a este e-mail.' }),
+      assunto: `${PROGRAMA_CURTO} — pendência: ${t.titulo}`,
+      html: wrapHtml(corpoExt, undefined, logos, `Pendência: ${t.titulo}`, { sobre: PROGRAMA_CURTO, motivo: 'Para responder, basta responder a este e-mail.' }),
       replyTo,  // token da tarefa: a resposta do fornecedor vira comentário (receber-email-tarefa)
     })
   }
@@ -480,7 +480,7 @@ async function processar (supabase: any, p: any): Promise<any> {
     const saud = f.responsavel_nome ? `Prezado(a) ${esc(f.responsavel_nome)}` : `Prezados(as), ${esc(f.nome)}`
     const corpoExt =
       `${saud},\n\n` +
-      `A equipe do Projeto DIMA registrou uma atividade sob sua responsabilidade:\n\n` +
+      `A equipe do ${PROGRAMA} registrou uma atividade sob sua responsabilidade:\n\n` +
       `ATIVIDADE: ${esc(sub.descricao)}\n` +
       `REFERENTE A: ${esc(t.titulo)}\n` +
       `PRAZO: ${fmtData(sub.dt_prazo)}\n` +
@@ -490,8 +490,8 @@ async function processar (supabase: any, p: any): Promise<any> {
       `serão registrados automaticamente junto a esta atividade.`
     envios.push({
       to: f.email,
-      assunto: `Projeto DIMA — ${sub.descricao.slice(0, 80)}`,
-      html: wrapHtml(corpoExt, undefined, logos, sub.descricao.slice(0, 80), { sobre: 'Projeto DIMA', motivo: 'Para responder, basta responder a este e-mail.' }),
+      assunto: `${PROGRAMA_CURTO} — ${sub.descricao.slice(0, 80)}`,
+      html: wrapHtml(corpoExt, undefined, logos, sub.descricao.slice(0, 80), { sobre: PROGRAMA_CURTO, motivo: 'Para responder, basta responder a este e-mail.' }),
       replyTo: `fundobrasilonuacre+${sub.id}@gmail.com`,
       attachments,
     })

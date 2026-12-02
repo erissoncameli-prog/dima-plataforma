@@ -5,6 +5,7 @@
 // As funções seguem montando o corpo em texto ("CHAVE: valor"); textoParaHtml desenha no padrão.
 
 import type { LogosEmail } from './logos-email.ts'
+import { PROGRAMA, PROGRAMA_CURTO } from './projeto.ts'
 
 // Mesmo texto de js/autoria.js (DimaAutoria.dados) — mudou lá, muda aqui.
 export const AUTORIA = {
@@ -17,11 +18,11 @@ export const AUTORIA = {
 const FF = "-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif"
 const VERDE = '#1F4E2C'
 
-// tira o prefixo "[DIMA | …]"/"Projeto DIMA —" e emojis do assunto para virar título
+// tira o prefixo "[Resiliência APAs | …]"/"Programa Resiliência APAs —" (e o antigo "Projeto DIMA —") e emojis do assunto para virar título
 export function tituloDoAssunto(assunto: string): string {
   return String(assunto || '')
     .replace(/^\s*\[[^\]]*\]\s*/, '')
-    .replace(/^Projeto DIMA\s*[—–-]\s*/i, '')
+    .replace(/^(Projeto DIMA|Programa Resiliência APAs)\s*[—–-]\s*/i, '')
     .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}✓]/gu, '')
     .replace(/\s{2,}/g, ' ').trim()
 }
@@ -108,7 +109,7 @@ export function moldeEmail(m: Molde): string {
 </td></tr>
 <tr><td style="padding:40px 0 0"><div style="border-top:1px solid #E8E8ED;padding:22px 16px 30px;text-align:center">
   ${L.parceiros ? `<div style="line-height:0">${L.parceiros}</div>` : ''}
-  <p style="margin:14px 0 0;font-size:11px;color:#86868B;line-height:1.6">Equipe de Gestão — Projeto DIMA · UNESCO / SEMA-AC · Fundo Brasil-ONU<br>
+  <p style="margin:14px 0 0;font-size:11px;color:#86868B;line-height:1.6">Equipe de Gestão<br>${escH(PROGRAMA)}<br>UNESCO / SEMA-AC · Fundo Brasil-ONU<br>
     <a href="mailto:fundobrasilonuacre@gmail.com" style="color:#1F6F45;text-decoration:none">fundobrasilonuacre@gmail.com</a>${m.motivo ? `<br>${escH(m.motivo)}` : ''}</p>
   <p style="margin:14px 0 0;padding-top:12px;border-top:1px solid #E8E8ED;font-size:11px;line-height:1.5;color:#86868B"><b style="color:#6E6E73">${AUTORIA.sistema}</b><br>${AUTORIA.papel}: ${AUTORIA.autor}<br>© ${AUTORIA.anos} · Todos os direitos reservados.</p>
 </div></td></tr>
@@ -117,5 +118,5 @@ export function moldeEmail(m: Molde): string {
 
 // Atalho para quem tem corpo em texto + assunto (a maioria das funções).
 export function emailDeTexto(corpo: string, o: Omit<Molde, 'html' | 'titulo'> & { assunto?: string; titulo?: string }): string {
-  return moldeEmail({ ...o, titulo: o.titulo || tituloDoAssunto(o.assunto || '') || 'Projeto DIMA', html: textoParaHtml(corpo) })
+  return moldeEmail({ ...o, titulo: o.titulo || tituloDoAssunto(o.assunto || '') || PROGRAMA_CURTO, html: textoParaHtml(corpo) })
 }

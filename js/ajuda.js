@@ -5,7 +5,7 @@ const AJUDA = {
   dashboard: {
     pt: {
       titulo: 'Visão Geral',
-      intro: 'O Dashboard é a tela principal do DIMA. Aqui você encontra um resumo financeiro e operacional do projeto, alertas automáticos e indicadores de acompanhamento em tempo real.',
+      intro: 'O Dashboard é a tela principal da plataforma. Aqui você encontra um resumo financeiro e operacional do projeto, alertas automáticos e indicadores de acompanhamento em tempo real.',
       secoes: [
         { titulo: 'Indicadores Financeiros', itens: [
           'Orçamento Total: valor total aprovado pela UNESCO para o projeto.',
@@ -43,7 +43,7 @@ const AJUDA = {
     },
     en: {
       titulo: 'Overview',
-      intro: 'The Dashboard is the main screen of DIMA. Here you find a financial and operational summary of the project, automatic alerts, and real-time monitoring indicators.',
+      intro: 'The Dashboard is the main screen of the platform. Here you find a financial and operational summary of the project, automatic alerts, and real-time monitoring indicators.',
       secoes: [
         { titulo: 'Financial Indicators', itens: [
           'Total Budget: total amount approved by UNESCO for the project.',
@@ -66,7 +66,7 @@ const AJUDA = {
     },
     es: {
       titulo: 'Resumen General',
-      intro: 'El Dashboard es la pantalla principal de DIMA. Aquí encontrará un resumen financiero y operativo del proyecto, alertas automáticas e indicadores de seguimiento en tiempo real.',
+      intro: 'El Dashboard es la pantalla principal de la plataforma. Aquí encontrará un resumen financiero y operativo del proyecto, alertas automáticas e indicadores de seguimiento en tiempo real.',
       secoes: [
         { titulo: 'Indicadores Financieros', itens: [
           'Presupuesto Total: monto total aprobado por la UNESCO para el proyecto.',
@@ -829,7 +829,7 @@ const AJUDA = {
   glossario: {
     pt: {
       titulo: 'Glossário',
-      intro: 'Definição dos principais termos, status e perfis utilizados na plataforma DIMA.',
+      intro: 'Definição dos principais termos, status e perfis utilizados na plataforma.',
       secoes: [
         { titulo: 'Termos do Projeto', itens: [
           'TDR — Termo de Referência: documento que define escopo, perfil e condições de contratação.',
@@ -861,7 +861,7 @@ const AJUDA = {
     },
     en: {
       titulo: 'Glossary',
-      intro: 'Definition of the main terms, statuses, and profiles used on the DIMA platform.',
+      intro: 'Definition of the main terms, statuses, and profiles used on the platform.',
       secoes: [
         { titulo: 'Project Terms', itens: [
           'TOR — Terms of Reference: document defining scope, profile, and contracting conditions.',
@@ -892,7 +892,7 @@ const AJUDA = {
     },
     es: {
       titulo: 'Glosario',
-      intro: 'Definición de los principales términos, estados y perfiles utilizados en la plataforma DIMA.',
+      intro: 'Definición de los principales términos, estados y perfiles utilizados en la plataforma.',
       secoes: [
         { titulo: 'Términos del Proyecto', itens: [
           'TDR — Términos de Referencia: documento que define alcance, perfil y condiciones de contratación.',
@@ -1144,7 +1144,7 @@ Object.assign(AJUDA, {
         'Os dados vêm dos relatórios aprovados. Nome e CPF do titular não entram nesta camada.',
       ]},
       { titulo: 'Monitoramento: alertas e focos', itens: [
-        'Em Alertas (no trilho) ou no Catálogo, em Monitoramento, ligue os alertas de desmatamento (DETER, do INPE) e os focos de calor (FIRMS, da NASA, e BDQueimadas, do INPE). Os dados vêm do SIGUC, que coleta todo dia para o Acre inteiro; o DIMA só lê.',
+        'Em Alertas (no trilho) ou no Catálogo, em Monitoramento, ligue os alertas de desmatamento (DETER, do INPE) e os focos de calor (FIRMS, da NASA, e BDQueimadas, do INPE). Os dados vêm do SIGUC, que coleta todo dia para o Acre inteiro; a plataforma só lê.',
         'Escolha o período (alertas: 7 a 90 dias; focos: 1, 3 ou 7 dias), a severidade, o tipo, a fonte e onde (todo o Acre, só dentro ou só fora de UC). O resumo conta exatamente o que está no mapa.',
         'Com a camada ligada, o mapa se atualiza sozinho a cada 5 minutos. Em "Última coleta de cada fonte" você vê quando o SIGUC recebeu dado novo de cada uma; se o DETER estiver parado há muitos dias, a tela avisa.',
         'Clique num alerta e em "Analisar o alerta" para ver o PRODES no entorno (polígono do alerta e 1 km), os focos de calor na área (recentes e por ano) e o enquadramento legal, que é só orientativo.',

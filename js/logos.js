@@ -18,7 +18,7 @@
       { url: '/assets/3-vertical-verde-conjunto-1024x805.png', url_escuro: '/assets/brasao-acre.png', alt: 'Governo do Acre', tamanho: 'medio', ordem: 0 },
       { url: '/assets/1695134345-1-horizontal-verde-solo.png', url_escuro: '/assets/sema-branco.png', alt: 'SEMA/AC', tamanho: 'medio', ordem: 1 },
     ],
-    projeto: { url: '', url_escuro: '/assets/logo-resiliencia.png', alt: 'Projeto DIMA', tamanho: 'medio', ordem: 0 },
+    projeto: { url: '', url_escuro: '/assets/logo-resiliencia.png', alt: 'Programa de Resiliência Socioambiental das APAs São Francisco e Lago do Amapá', tamanho: 'medio', ordem: 0 },
     parceiros: [
       { url: '/assets/UNESCO_logo_hor_blue_transparent.png.png', url_escuro: '', alt: 'UNESCO', tamanho: 'medio', ordem: 0 },
       { url: '/assets/UNCT_Logo_RGB_Brazil_Portuguese_horiz_color.png', url_escuro: '', alt: 'ONU Brasil', tamanho: 'medio', ordem: 1 },
