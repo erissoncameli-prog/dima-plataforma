@@ -962,6 +962,17 @@ Object.assign(AJUDA, {
         'Todos os envolvidos recebem lembrete por e-mail 1 dia e 1 hora antes da reunião.',
         'Subtarefa pode ter um fornecedor como responsável: ele recebe e-mail e a resposta volta como comentário.',
       ]},
+      { titulo: 'Comunicados', itens: [
+        'A aba "Comunicados" serve para avisar muita gente de uma vez, com mensagem e anexos. Não é tarefa: não tem prazo, responsável nem comentários.',
+        'Só o super_admin e a coordenação escrevem comunicados, pelo botão "Novo comunicado".',
+        'Os destinatários começam com todos os usuários da plataforma. Consultores externos e fornecedores só recebem se você marcar. O fornecedor recebe no e-mail do cadastro.',
+        'Os anexos vão junto no e-mail, até 15 MB no total. Use "Enviar teste para mim" para ver o e-mail antes de mandar.',
+        'Você pode enviar agora ou agendar para uma data e hora (até 90 dias). Até a hora marcada, ainda dá para editar ou voltar para rascunho.',
+        'Todo comunicado pede ciência. Quem recebe confirma pelo botão "Estou ciente" na plataforma ou pelo link do e-mail.',
+        'Em "Enviados e rascunhos", abra o comunicado para ver quem leu, quem deu ciência e quem falta. "Lembrar quem falta" manda o e-mail de novo só para quem não deu ciência.',
+        'Depois de enviado, o comunicado não muda. Para corrigir, use "Retificar": sai um comunicado novo que aponta para o anterior.',
+        'Na Visão Geral, em Minhas tarefas, aparecem os comunicados que aguardam a sua ciência.',
+      ]},
       { titulo: 'Lista de presença das reuniões', itens: [
         'Toda tarefa do tipo reunião ganha uma lista de presença. Ela abre 15 minutos antes do início e fecha 2 horas depois do término.',
         '10 minutos depois do início, cada convidado (quem criou, responsáveis e observadores) recebe por e-mail um link pessoal para assinar.',

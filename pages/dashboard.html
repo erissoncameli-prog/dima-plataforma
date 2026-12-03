@@ -96,6 +96,7 @@ var VG_IC = {
   fluxo:'<rect x="3" y="4" width="6" height="6" rx="1"/><rect x="15" y="14" width="6" height="6" rx="1"/><path d="M6 10v4a3 3 0 0 0 3 3h6"/>',
   alvo:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   grafico:'<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>',
+  megafone:'<path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
   sino:'<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
   balanca:'<path d="M12 3v18M5 21h14M6 7h12M6 7l-3 7a3 3 0 0 0 6 0L6 7M18 7l-3 7a3 3 0 0 0 6 0l-3-7"/>',
   grade:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -2184,11 +2185,12 @@ async function renderTarefas() {
   el.innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
 
   // Buscar tarefas, vencimentos, devolvidos e notificações em paralelo
-  var [rTarefas, rVenc, rDevolvidas, rConf, rNotifAval, rNotifDev, rNotifOutras] = await Promise.all([
+  var [rTarefas, rVenc, rDevolvidas, rConf, rCom, rNotifAval, rNotifDev, rNotifOutras] = await Promise.all([
     db.rpc('get_minhas_tarefas'),
     db.rpc('get_produtos_vencendo', { dias_limite: 30 }),
     db.rpc('get_minhas_entregas_devolvidas'),
     db.rpc('fn_conf_fila', { p_modo: 'atual' }),
+    db.rpc('fn_comunicado_lista'),
     db.from('notificacoes')
       .select('id,titulo,mensagem,tipo,link,entidade_id,criado_em')
       .eq('usuario_id', appState.usuario.id)
@@ -2226,6 +2228,9 @@ async function renderTarefas() {
   if (rVenc.error) console.error('get_produtos_vencendo', rVenc.error);
   if (rDevolvidas.error) console.error('get_minhas_entregas_devolvidas', rDevolvidas.error);
   if (rConf.error) console.error('fn_conf_fila', rConf.error);
+  if (rCom.error) console.error('fn_comunicado_lista', rCom.error);
+  // Comunicados recebidos que ainda pedem a ciência desta pessoa (regra no banco: fn_comunicado_lista)
+  var comunicados = ((rCom.data && rCom.data.recebidos) || []).filter(function(c){ return !c.ciente_em; });
   var notifAval   = rNotifAval.data   || [];
   var notifDev    = rNotifDev.data    || [];
   var notifOutras = rNotifOutras.data || [];
@@ -2310,7 +2315,7 @@ async function renderTarefas() {
 
   var totalAval = tarefas.length || notifAval.length;
   var totalDev  = devolvidas.length || notifDev.length;
-  vgContador('tarefas', totalAval + totalDev + conferencias.length);
+  vgContador('tarefas', totalAval + totalDev + conferencias.length + comunicados.length);
   function q(s){ return String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
   function notifClick(n){ return "clicarNotif('"+q(n.id)+"','"+q(n.link)+"','"+q(n.entidade_id)+"')"; }
   function dtHora(d){ return d ? new Date(d).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : ''; }
@@ -2331,9 +2336,10 @@ async function renderTarefas() {
 
   // ── Faixa de saudação ─────────────────────────────────────
   var resumoTxt;
-  if(totalAval === 0 && totalDev === 0 && conferencias.length === 0 && vencendo.length === 0 && notifOutras.length === 0) resumoTxt = 'Você não tem tarefas pendentes no momento.';
+  if(totalAval === 0 && totalDev === 0 && conferencias.length === 0 && comunicados.length === 0 && vencendo.length === 0 && notifOutras.length === 0) resumoTxt = 'Você não tem tarefas pendentes no momento.';
   else {
     var partes = [];
+    if(comunicados.length) partes.push(comunicados.length + ' comunicado(s) aguardando sua ciência');
     if(totalAval) partes.push(totalAval + ' produto(s) aguardando avaliação');
     if(totalDev)  partes.push(totalDev  + ' produto(s) devolvido(s) para correção');
     if(conferencias.length) partes.push(conferencias.length + ' produto(s) para conferir');
@@ -2352,6 +2358,24 @@ async function renderTarefas() {
 
   // ── COLUNA ESQUERDA: Avaliações + Devolvidos ─────────────
   h += '<div style="display:flex;flex-direction:column;gap:16px;min-width:0">';
+  if(comunicados.length) {
+    h += '<div class="vg-card"><div class="vg-card-h"><div><h3 class="vg-tit">Comunicados aguardando sua ciência</h3><div class="vg-sub">Leia e confirme que está ciente</div></div>'
+      + '<span class="vg-pill vg-p-in">'+comunicados.length+'</span></div><div class="vg-lista">';
+    comunicados.forEach(function(c) {
+      var dias = c.enviado_em ? Math.max(0, Math.floor((Date.now() - new Date(c.enviado_em)) / 86400000)) : null;
+      var meta = (c.lido_em ? '<span class="vg-pill vg-p-ne">Lido</span>' : '<span class="vg-pill vg-p-in">Não lido</span>')
+        + (c.enviado_em ? '<span>Enviado '+dtHora(c.enviado_em)+'</span>' : '')
+        + (dias !== null && dias >= 3 ? '<span class="vg-pill vg-p-er">'+vgIc('alerta','p')+dias+'d sem ciência</span>' : '')
+        + (c.n_anexos ? '<span>'+vgIc('clipe','p')+' '+c.n_anexos+' anexo(s)</span>' : '')
+        + (c.retifica ? '<span class="vg-pill vg-p-al">Retifica '+esc(c.retifica)+'</span>' : '');
+      h += item({cor:'--info',bg:'--info-bg',ic:'megafone',
+        t:esc(c.codigo||'')+' — '+esc(c.titulo||''), s:c.remetente ? 'De '+esc(c.remetente) : '',
+        m:meta, a:'<a href="tarefas.html?comunicado='+encodeURIComponent(c.id)+'" class="vg-btn pri peq">'+vgIc('check','p')+'Ler e dar ciência</a>'});
+    });
+    h += '</div></div>';
+  } else if(rCom.error) {
+    h += '<div class="vg-card"><div class="vg-card-h"><div><h3 class="vg-tit">Comunicados</h3></div></div>'+vgErroCarga('os comunicados', rCom.error)+'</div>';
+  }
   h += '<div class="vg-card"><div class="vg-card-h"><div><h3 class="vg-tit">Avaliações pendentes</h3><div class="vg-sub">Produtos entregues aguardando seu parecer</div></div>'
     + (totalAval?'<span class="vg-pill vg-p-in">'+totalAval+'</span>':'')+'</div>';
 

@@ -2242,6 +2242,24 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
   evento, destinatarios)`; o cron `tarefas-emails` (a cada minuto, só com pendência) chama `enviar-email-tarefa {acao:'drenar'}`, que
   envia e marca `enviado_em` (até 5 tentativas; `erro`/`resultado` na linha). Já usam: tarefas de devolução de viagem
   (`fn_viagem_dev_criar_tarefa`). Função nova do banco que cria tarefa para alguém = chamar `fn_tarefa_email_enfileirar`, senão sai só o sino.
+- **Comunicados** (migrações `20261213_tarefa_comunicados` + `_b_chave` + `_sql_editor`; testes `supabase/tests/tarefas/10_comunicados.sql`
+  (10 passos, produção em transação desfeita), `node tests/tarefas-comunicados/conferir.js` e `tests/visao-geral/minhas-tarefas.js`; pedido do dono 03/12/2026):
+  tarefa de tipo `comunicado` (não é tarefa: sem status, prazo, responsável, comentário nem subtarefa — `fn_comunicado_sem_filhos`, `comunicado:nao_aceita`).
+  **Só super_admin e coordenação enviam** (`fn_comunicado_pode_enviar`); edita só quem criou (ou super_admin) e só em rascunho/agendado.
+  Tabelas `tarefa_comunicados` (situação rascunho|agendado|enviado|cancelado, `enviar_em`, `retifica_id`, lembretes) e
+  `tarefa_comunicado_destinatarios` (usuario|consultor|fornecedor, `ativo`, fila do e-mail, `lido_em`, **`ciente_em` + `ciente_origem`
+  plataforma|link**), sem grant: tudo por RPC (`fn_comunicado_salvar/enviar/voltar_rascunho/cancelar/lembrar/marcar_lido/ciente/lista/detalhe`);
+  `tarefas` do tipo só muda com a chave `dima.comunicado='rpc'` (`trg_tarefa_comunicado_guarda`). **Destinatário padrão = usuários da plataforma**
+  (consultor externo e fornecedor só se marcados; fornecedor recebe no e-mail do cadastro). Anexos ≤ 15 MB no total, só enquanto editável.
+  Envio agora ou **agendado** (até 90 dias; `fn_comunicado_rotina` publica na hora, rodada pelo cron `tarefas-emails` via `fn_tarefa_email_pendentes`).
+  **Todo comunicado pede ciência**: na plataforma ("Estou ciente") ou pelo **link pessoal do e-mail** (`pages/comunicado.html?c=<token>`, pública;
+  token = id do destinatário + HMAC com `integracao_chaves.comunicado_link`; `fn_publico_comunicado`/`fn_publico_comunicado_ciente` para o anon).
+  Quem enviou vê lidos/cientes/faltam/e-mail com falha, exporta CSV, **lembra quem falta** (1 por hora) e **retifica** (comunicado novo ligado ao
+  original; enviado não muda). E-mails: um por destinatário com os anexos, pela fila (`fn_comunicado_email_reservar/_marcar`, só service_role) no
+  `{acao:'drenar'}` da `enviar-email-tarefa`; da tela só sai `comunicado_teste` (só para quem pediu). Tela: aba **Comunicados** do painel
+  (`js/tarefas-comunicados.js` `Comunicados`, CSS `cm-` em `css/tarefas.css`; `tarefas.html?comunicado=<id>`/`?aba=comunicados`); comunicados
+  ficam fora do quadro/lista de tarefas; Visão Geral › Minhas tarefas mostra "Comunicados aguardando sua ciência". O sino tipo `comunicado` e a trava
+  de remoção de anexo dependem do `_sql_editor` (sem ele o sino sai como `tarefa_atribuida`). ROPA TRAT-015.
 - Bucket `tarefas-anexos`: caminho **sempre** `<tarefa_id>/<arquivo>` — as policies de storage leem a 1ª pasta (`fn_tarefa_id_do_path`) e aplicam o acesso da tarefa (ver/anexar: `fn_pode_ver_tarefa`; apagar: `fn_tarefa_pode_editar`). Arquivo fora desse padrão fica inacessível ao cliente.
 
 ### Lista de presença das reuniões (⚠️ ler antes de mexer em `presenca_*`)
@@ -2366,7 +2384,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 | `aderencia-produto` | Leitura da entrega contra o contrato e o TDR: `ficha` (IA propõe o que cada produto deve conter, do TDR + contrato), `parecer` (compara os arquivos da entrega com a ficha confirmada, trecho conferido no arquivo; só recomenda), `impressoes` (SHA-256 + MinHash) e `calibrar` (fila do teste com o histórico); permissões de `fn_aderencia_permissoes` | ✅ |
 | `sugerir-conferencia` | Conferência da coordenação dos produtos: lê os arquivos da entrega (sem CPF/CNPJ/e-mail/telefone) e sugere indicadores da Matriz ou marcador de gênero + pessoas por sexo; só sugere, nada grava; só quem pode conferir a parte | ✅ |
 | `traduzir-contrato` | Tradução de contrato PT→EN | ❌ |
-| `enviar-email-tarefa` | E-mails do Painel de Tarefas (atribuição, prazo, comentário, subtarefa, revisão, reunião .ics, edital) chamados pela tela; `{acao:'drenar'}` (cron `tarefas-emails`) envia a fila `tarefa_email_fila` das tarefas criadas pelo sistema | ✅ |
+| `enviar-email-tarefa` | E-mails do Painel de Tarefas (atribuição, prazo, comentário, subtarefa, revisão, reunião .ics, edital) chamados pela tela; `{acao:'drenar'}` (cron `tarefas-emails`) envia a fila `tarefa_email_fila` das tarefas criadas pelo sistema e os **comunicados** (um e-mail por destinatário, anexos e link de ciência); `comunicado_teste` manda só a quem pediu | ✅ |
 | `enviar-email-viagem` | Notificação de viagem aprovada | ✅ |
 | `enviar-email-produto` | Notificação de produto (entregue, aprovado, devolvido, pago) e envio à UNESCO com anexos; um envio por vez com nova tentativa; grava `produto_notif_log` com `detalhes` por destinatário; `reenviar_unesco:true` reenvia só à UNESCO | ✅ |
 | `notificar-unesco-conclusao` | Notificação UNESCO de conclusão | ✅ |

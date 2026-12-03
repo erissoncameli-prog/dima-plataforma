@@ -24,10 +24,14 @@ const CONF = [
   { entrega_id: 'cf-2', numero_produto: 4, descricao: 'Não é minha', contrato_numero: '4500000004', atividade_codigo: '1.5.3', fornecedor: 'Empresa Z',
     iniciada_em: dia(-1) + 'T12:00:00Z', partes: { matriz: null, genero: null }, bloqueio: { matriz: 'Não designada', genero: 'Não designada' } },
 ]
+const COM = { pode_enviar: false, gerir: [], pendentes: 1, recebidos: [
+  { id: 'cm-1', codigo: 'TR-200', titulo: 'Recesso de fim de ano', enviado_em: dia(-4) + 'T12:00:00Z', remetente: 'Coordenação', lido_em: null, ciente_em: null, n_anexos: 1 },
+  { id: 'cm-2', codigo: 'TR-199', titulo: 'Já dei ciência', enviado_em: dia(-8) + 'T12:00:00Z', remetente: 'Coordenação', lido_em: dia(-7), ciente_em: dia(-7), n_anexos: 0 },
+] }
 const CENARIOS = {
-  dados: { get_minhas_tarefas: AVAL, get_produtos_vencendo: VENC, get_minhas_entregas_devolvidas: [], fn_conf_fila: CONF },
+  dados: { get_minhas_tarefas: AVAL, get_produtos_vencendo: VENC, get_minhas_entregas_devolvidas: [], fn_conf_fila: CONF, fn_comunicado_lista: COM },
   erro: { get_minhas_tarefas: { __erro: 'structure of query does not match' }, get_produtos_vencendo: { __erro: 'function extract(unknown, integer) does not exist' },
-          get_minhas_entregas_devolvidas: [], fn_conf_fila: [] },
+          get_minhas_entregas_devolvidas: [], fn_conf_fila: [], fn_comunicado_lista: { __erro: 'comunicado falhou' } },
 }
 
 ;(async () => {
@@ -55,8 +59,10 @@ const CENARIOS = {
       await pg.waitForSelector('#pane-tarefas .vg-saud', { timeout: 20000 }).catch(() => falhas.push(nome + ': painel não carregou'))
       const r = await pg.evaluate(() => {
         const card = t => [...document.querySelectorAll('#pane-tarefas .vg-card')].find(c => c.querySelector('.vg-tit')?.textContent.trim() === t)
-        const aval = card('Avaliações pendentes'), venc = card('Vencimentos próximos'), conf = card('Conferências pendentes')
+        const com = card('Comunicados aguardando sua ciência'), comErro = card('Comunicados'), aval = card('Avaliações pendentes'), venc = card('Vencimentos próximos'), conf = card('Conferências pendentes')
         return {
+          com: com ? com.querySelectorAll('.vg-item').length : 0, comLink: com?.querySelector('a.vg-btn')?.getAttribute('href') || '',
+          comErro: !!comErro?.querySelector('.vg-erro-carga'),
           aval: aval ? aval.querySelectorAll('#lista-aval .vg-item').length : -1, avalErro: !!aval?.querySelector('.vg-erro-carga'),
           avalTxt: aval?.textContent || '', venc: venc ? venc.querySelectorAll('.vg-venc').length : -1, vencErro: !!venc?.querySelector('.vg-erro-carga'),
           vencTxt: venc?.textContent || '', conf: conf ? conf.querySelectorAll('.vg-item').length : 0,
@@ -70,8 +76,12 @@ const CENARIOS = {
         ok(r.conf === 1, `dados: conferências = ${r.conf} (esperado 1: a bloqueada não entra)`)
         ok(r.confLink === 'produtos.html?conferencia=cf-1&parte=matriz', 'dados: link da conferência = ' + r.confLink)
         ok(/1 produto\(s\) para conferir/.test(r.saud), 'dados: saudação sem as conferências: ' + r.saud)
+        ok(r.com === 1, `dados: comunicados = ${r.com} (esperado 1: o com ciência não entra)`)
+        ok(r.comLink === 'tarefas.html?comunicado=cm-1', 'dados: link do comunicado = ' + r.comLink)
+        ok(/1 comunicado\(s\) aguardando sua ciência/.test(r.saud), 'dados: saudação sem os comunicados: ' + r.saud)
       } else {
         ok(r.avalErro && /Não foi possível carregar/.test(r.avalTxt) && !/Nenhuma avaliação/.test(r.avalTxt), 'erro: avaliações não mostraram o erro')
+        ok(r.comErro, 'erro: comunicados não mostraram o erro')
         ok(r.vencErro && /extract/.test(r.vencTxt) && !/Nenhum vencimento/.test(r.vencTxt), 'erro: vencimentos não mostraram o erro')
       }
       erros.forEach(e => falhas.push(nome + ': erro na página: ' + e))

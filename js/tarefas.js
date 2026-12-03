@@ -31,7 +31,7 @@
 
   // ── Ícones (sprite SVG em pages/tarefas.html) ─────────────────────────
   const ic = (nome, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${nome}"/></svg>`
-  const TIPO_IC = { reuniao: 'cal', diligencia: 'send', acao_administrativa: 'clip', analise: 'search', auditoria: 'search', outras: 'pin' }
+  const TIPO_IC = { comunicado: 'megafone', reuniao: 'cal', diligencia: 'send', acao_administrativa: 'clip', analise: 'search', auditoria: 'search', outras: 'pin' }
   const status = st => `<span class="status st-${ST_VAR[st] || 'todo'}">${ST_NM[st] || st}</span>`
   const prioTag = p => `<span class="tag prio prio-${p}">${ic('flag')}${PRIO_NM[p] || p}</span>`
 
@@ -114,8 +114,9 @@
       db.from('tarefa_checklist').select('tarefa_id').eq('responsavel_usuario_id', usuario.id).eq('concluida', false),
     ])
     S.minhasSubs = new Set((mj.data || []).map(r => r.tarefa_id))
-    S.tipos = ttj.data || []
-    S.tarefas = tj.data || []
+    // comunicado não é tarefa a cumprir: fica na aba Comunicados (js/tarefas-comunicados.js)
+    S.tipos = (ttj.data || []).filter(x => x.codigo !== 'comunicado')
+    S.tarefas = (tj.data || []).filter(t => t.tipo !== 'comunicado')
     S.usuarios = uj.data || []
     S.atividades = aj.data || []
     S.fornecedores = (fj.data || []).filter(f => f.ativo)
@@ -162,6 +163,7 @@
     seletorTema()
     if (S.aba === 'kanban') ligarDragDrop()
     if (S.aba === 'presencas') ligarPresencas()
+    if (S.aba === 'comunicados') ligarComunicados()
   }
 
   // Tema claro/escuro: mesmo 'diag_tema' das demais guias (js/diag-tema.js). Botões no topo; o render()
@@ -194,9 +196,10 @@
     const optPrio = ['<option value="">Prioridade</option>']
       .concat(PRIOS.map(([k, v]) => `<option value="${k}" ${S.fPrio === k ? 'selected' : ''}>${v}</option>`)).join('')
     const aba = (k, icone, nm) => `<button class="${S.aba === k ? 'on' : ''}" onclick="TK.aba('${k}')">${ic(icone, 's')}${nm}</button>`
+    const abaComunicados = () => `<button class="${S.aba === 'comunicados' ? 'on' : ''}" onclick="TK.aba('comunicados')">${ic('megafone', 's')}Comunicados<span class="cm-n" id="cm-aba-n"${S.cmPend ? '' : ' hidden'}>${S.cmPend || ''}</span></button>`
     const filtrar = S.aba === 'kanban' || S.aba === 'lista' || S.aba === 'calendario'
     return `<div class="toolbar">
-      <div class="seg" role="tablist">${aba('kanban', 'board', 'Quadro')}${aba('lista', 'list', 'Lista')}${aba('calendario', 'cal', 'Calendário')}${aba('minhas', 'user', 'Minhas')}${typeof Presenca !== 'undefined' ? aba('presencas', 'checks', 'Presenças') : ''}</div>
+      <div class="seg" role="tablist">${aba('kanban', 'board', 'Quadro')}${aba('lista', 'list', 'Lista')}${aba('calendario', 'cal', 'Calendário')}${aba('minhas', 'user', 'Minhas')}${typeof Presenca !== 'undefined' ? aba('presencas', 'checks', 'Presenças') : ''}${typeof Comunicados !== 'undefined' ? abaComunicados() : ''}</div>
       ${filtrar ? `
       <label class="search" for="tk-busca">${ic('search', 's')}<input id="tk-busca" placeholder="Buscar por número ou título" value="${esc(S.fBusca)}" oninput="TK.busca(this.value)"></label>
       <select class="filtro ${S.fResp ? 'on' : ''}" onchange="TK.filtroResp(this.value)" aria-label="Responsável">${optUsers}</select>
@@ -490,15 +493,20 @@
     if (S.aba === 'calendario') return viewCalendario()
     if (S.aba === 'minhas') return viewMinhas()
     if (S.aba === 'presencas') return '<div id="pp-painel"></div>' // preenchido por js/presenca.js
+    if (S.aba === 'comunicados') return '<div id="cm-painel"></div>' // preenchido por js/tarefas-comunicados.js
     return viewKanban()
   }
   const ligarPresencas = () => { const el = document.getElementById('pp-painel'); if (el && typeof Presenca !== 'undefined') Presenca.painel(el) }
+  // contador "aguardando minha ciência" na aba Comunicados
+  const cmContar = n => { S.cmPend = n; const b = document.getElementById('cm-aba-n'); if (b) { b.textContent = n || ''; b.hidden = !n } }
+  const ligarComunicados = () => { const el = document.getElementById('cm-painel'); if (el && typeof Comunicados !== 'undefined') Comunicados.painel(el, cmContar) }
 
   function refreshView () {
     document.getElementById('tk-view').innerHTML = viewAtual()
     const sub = document.getElementById('tk-sub'); if (sub) sub.textContent = resumoTopo()
     if (S.aba === 'kanban') ligarDragDrop()
     if (S.aba === 'presencas') ligarPresencas()
+    if (S.aba === 'comunicados') ligarComunicados()
   }
 
   // ══ MODAL ═════════════════════════════════════════════════════════════
@@ -1640,7 +1648,14 @@
   await carregarTudo()
   // Gerenciador de listas de presença direto pela URL (?aba=presencas)
   if (new URLSearchParams(location.search).get('aba') === 'presencas' && typeof Presenca !== 'undefined') S.aba = 'presencas'
+  // Comunicados (?aba=comunicados ou ?comunicado=<id>, vindo do sino)
+  const cmAlvo = new URLSearchParams(location.search).get('comunicado')
+  if (typeof Comunicados !== 'undefined' && (cmAlvo || new URLSearchParams(location.search).get('aba') === 'comunicados')) S.aba = 'comunicados'
   render()
+  if (typeof Comunicados !== 'undefined') {
+    if (cmAlvo) Comunicados.abrir(cmAlvo)
+    else if (S.aba !== 'comunicados') Comunicados.contador().then(cmContar)
+  }
 
   // Abrir tarefa direto pela URL (?tarefa=<id>) — vindo do sino/e-mail
   const alvo = new URLSearchParams(location.search).get('tarefa')

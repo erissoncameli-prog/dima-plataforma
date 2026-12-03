@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" href="/assets/marca/icone.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/marca/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/assets/marca/apple-touch-icon-180.png">
+<meta name="author" content="Erisson Cameli Santiago">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1F4E2C">
+<!-- o endereço traz o link pessoal de ciência: não vazar para outros sites -->
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Comunicado</title>
+<!--
+  Página PÚBLICA de ciência dos comunicados (exceção ao padrão #app + gerarLayout, como a da lista de presença).
+  ?c=<link pessoal do e-mail>. Abrir registra a leitura; só o botão registra a ciência.
+  Tudo é decidido no banco (fn_publico_comunicado / fn_publico_comunicado_ciente), nunca aqui.
+-->
+<link href="../css/presenca-assinar.css" rel="stylesheet">
+<link href="../css/comunicado-ciente.css" rel="stylesheet">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="pa-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="pa-alerta" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></symbol>
+  <symbol id="pa-doc" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></symbol>
+  <symbol id="pa-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+</svg>
+<header class="topo">
+  <span class="marca" id="pa-marca"></span>
+  <h1>Comunicado</h1>
+  <p>Leia e confirme a sua ciência</p>
+</header>
+<main id="pa"><div class="cartao carregando" aria-busy="true" aria-label="Carregando"><i></i><i></i><i></i></div></main>
+<footer data-dima-autoria></footer>
+<div class="sr" aria-live="polite" id="pa-anuncio"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/config.js"></script>
+<script src="../js/autoria.js"></script>
+<script src="../js/logos.js"></script>
+<script src="../js/comunicado-ciente.js"></script>
+</body>
+</html>

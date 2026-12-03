@@ -1,0 +1,10 @@
+/* Página pública de ciência dos comunicados (pages/comunicado.html). Base visual: css/presenca-assinar.css. */
+.comunicado .cod { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.78rem; color:var(--suave); letter-spacing:.02em }
+.comunicado h2 { font-size:1.2rem; line-height:1.35 }
+.comunicado .de { color:var(--suave); font-size:.9rem; margin-top:4px }
+.comunicado .msg { white-space:pre-wrap; overflow-wrap:anywhere; font-size:1rem; line-height:1.65; margin-top:16px; padding-top:14px; border-top:1px solid var(--borda) }
+.comunicado .msg a { color:var(--pri) }
+.comunicado .anexos { margin-top:16px; font-size:.9rem; color:var(--suave) }
+.comunicado .anexos li { display:flex; gap:8px; align-items:center; list-style:none; margin-top:6px; color:var(--texto) }
+.comunicado .anexos .ic { width:18px; height:18px; color:var(--pri) }
+.retificado { color:var(--aviso); font-weight:600; font-size:.92rem; margin-top:10px }
