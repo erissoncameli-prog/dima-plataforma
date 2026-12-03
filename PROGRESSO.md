@@ -10,8 +10,8 @@
   **agendam**; **todo comunicado pede ciência** (botão na plataforma ou link pessoal no e-mail, `pages/comunicado.html`) e quem enviou vê
   quem leu e quem deu ciência, lembra quem falta, exporta CSV e retifica. Visão Geral › Minhas tarefas mostra os que aguardam a sua ciência.
   Migrações `20261213_tarefa_comunicados` + `_b_chave` **aplicadas** (teste em produção, transação desfeita, 10 passos ok); `enviar-email-tarefa`
-  **v23 publicada** (o `drenar` respondeu ok). **Falta colar no SQL Editor** `supabase/migrations/20261213_tarefa_comunicados_sql_editor.sql`
-  (sino tipo `comunicado` + trava de remover anexo de comunicado enviado). **Falta ver na plataforma de verdade**: mandar um comunicado de teste.
+  **v23 publicada** (o `drenar` respondeu ok). `_sql_editor` **colado e conferido** (sino tipo `comunicado` + trava de remover
+  anexo de comunicado enviado). **Falta ver na plataforma de verdade**: mandar um comunicado de teste.
 
 - **Visão Geral › Minhas tarefas vazia (03/12).** "Avaliações pendentes", "Vencimentos próximos" e "Produtos devolvidos" não mostravam nada
   porque as três funções davam erro em toda chamada (varchar × text; `extract(day from data − data)` da migração de 30/11) e a tela trocava
