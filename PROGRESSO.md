@@ -5,6 +5,11 @@
 
 ## Estado atual — 03/12/2026
 
+- **TDR — editar seção de texto do modelo oficial (03/12).** No modelo oficial só os quadros tinham botão de editar; as seções de texto
+  (1.2, 1.3, 1.6, 3…) mostravam só "Comentar" (pego no teste do 1.3.2-002). Agora cada seção de texto tem "Editar"/"Propor alteração" na aba
+  Documento (`editarTexto`/`salvarTexto` → `fn_tdr_doc_salvar`, que já aceitava o código da seção). Só tela; banco testado em transação
+  desfeita (revisão nova, pendência some). **Falta conferir na plataforma** com login.
+
 - **Comunicados no Painel de Tarefas (03/12, pedido do dono).** Aba **Comunicados**: super_admin e coordenação escrevem mensagem + anexos
   (até 15 MB) para todos os usuários da plataforma de uma vez (consultores externos e fornecedores só se marcados), enviam agora ou
   **agendam**; **todo comunicado pede ciência** (botão na plataforma ou link pessoal no e-mail, `pages/comunicado.html`) e quem enviou vê

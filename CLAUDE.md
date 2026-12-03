@@ -1102,6 +1102,8 @@ produção em transação desfeita). Catálogo e regras em `docs/tdr/modelos.md`
   pendência de `fn_tdr_doc_conferir`. TDR no provisório não é afetado. `tdrErroTexto` tira qualquer código do começo da mensagem.
 - Tela: "Editar"/"Propor alteração" em cada quadro; editor por esquema (`D.ed`, caminho `data-p`, `edOp` mais/tirar/subir/descer), soma ao vivo de
   produtos e pontos, nome do lote sugerido no cronograma; proposta de dados mostra "Ver o quadro antes e depois".
+- **Seções de texto do modelo oficial** também têm "Editar"/"Propor alteração" na aba Documento (`editarTexto`/`salvarTexto` →
+  `fn_tdr_doc_salvar` com `{<codigo da seção>: texto}`); a aba de campos só tem as seções antigas (com `campo_cache`). Faltava (03/12/2026).
 
 **Fase 2c no ar (29/11/2026) — modelo PJ de serviços**, migração `20261129_tdr_04_pj_servicos`, testes `supabase/tests/tdr/50_pj_servicos.sql` (9 passos):
 - `pj_servicos` (prefixo `pj2.`, 31 seções) = Solicitação de Proposta (RFP) da UNESCO, TR no **Anexo III** (referência: Edital UNES 2604/2026, ATER).

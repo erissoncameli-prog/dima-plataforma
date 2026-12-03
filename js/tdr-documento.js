@@ -392,10 +392,11 @@
     const r = atual(), P = doc.propostas||[], pend = P.filter(p=>p.status==='pendente'), dec = P.filter(p=>p.status!=='pendente');
     const marcos = (doc.eventos||[]).filter(e=>e.tipo==='fase'&&e.detalhes?.marco);
     const pode = doc.pode||{};
-    const comoEdita = pode.direta ? 'Você edita o texto direto na aba de campos: cada salvamento vira uma revisão nova com seu nome, a data e a hora.'
-      : pode.propor ? 'Você propõe alterações pela aba de campos; quem decide aceita ou recusa aqui.'
-      : 'Nesta fase você não altera o texto.';
     const oficial = !!doc.modelo_info?.oficial;
+    const onde = oficial ? 'pelo botão de cada seção, aqui' : 'pela aba de campos';
+    const comoEdita = pode.direta ? `Você edita o texto direto ${onde}: cada salvamento vira uma revisão nova com seu nome, a data e a hora.`
+      : pode.propor ? `Você propõe alterações ${onde}; quem decide aceita ou recusa aqui.`
+      : 'Nesta fase você não altera o texto.';
     const cabSec = (cod, tit, nivel, extra) => {
       const nC = (doc.comentarios||[]).filter(c=>c.secao===cod&&!c.pai_id&&!c.resolvido_em).length;
       return `<div class="td-lin" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
@@ -429,8 +430,11 @@
         const acaoEd = pode.direta ? `<button class="btn btn-sm btn-secondary" onclick="TdrDoc.editar('${esc(m.codigo)}')">${tdIc('editar')}Editar</button>`
           : pode.propor ? `<button class="btn btn-sm btn-secondary" onclick="TdrDoc.editar('${esc(m.codigo)}')">${tdIc('editar')}Propor alteração</button>`
           : `<span class="td-peq">${tdIc('cadeado')} Nesta fase você não altera este quadro.</span>`;
+        const acaoTx = pode.direta ? `<button class="btn btn-sm btn-secondary" onclick="TdrDoc.editarTexto('${esc(m.codigo)}')">${tdIc('editar')}Editar</button>`
+          : pode.propor ? `<button class="btn btn-sm btn-secondary" onclick="TdrDoc.editarTexto('${esc(m.codigo)}')">${tdIc('editar')}Propor alteração</button>`
+          : `<span class="td-peq">${tdIc('cadeado')} Nesta fase você não altera esta seção.</span>`;
         const corpo = m.tipo==='texto'
-          ? `<div class="td-doc-txt">${s?.texto?esc(s.texto):'<span class="td-peq">(em branco)</span>'}</div>`
+          ? `<div id="dv-${esc(m.codigo)}"><div class="td-doc-txt">${s?.texto?esc(s.texto):'<span class="td-peq">(em branco)</span>'}</div><div class="td-doc-acoes" style="margin-top:6px">${acaoTx}</div></div><div id="de-${esc(m.codigo)}" hidden></div>`
           : `<div id="dv-${esc(m.codigo)}">${blocoDados(m, s)}<div class="td-doc-acoes" style="margin-top:6px">${acaoEd}</div></div><div id="de-${esc(m.codigo)}" hidden></div>`;
         return cab + `<section class="td-doc-sec" id="ds-${esc(m.codigo)}">
           ${cabSec(m.codigo, tit, m.nivel, sel)}
@@ -604,6 +608,36 @@
         if (op==='descer' && i<arr.length-1) [arr[i+1], arr[i]] = [arr[i], arr[i+1]];
       }
       desenharEd();
+    },
+    // seção de texto do modelo oficial: editor próprio, grava por fn_tdr_doc_salvar (revisão nova ou proposta)
+    editarTexto(cod){
+      const m = secModelo(cod); if(!m) return;
+      if (D.ed) this.cancelarEd();
+      const s = (atual()?.conteudo?.secoes||[]).find(x=>x.codigo===cod);
+      const box = document.getElementById('de-'+cod), dv = document.getElementById('dv-'+cod); if(!box||!dv) return;
+      const pode = D.doc?.pode||{};
+      D.ed = { codigo: cod, texto: true };
+      box.innerHTML = `<div class="td-doc-form td-ed">
+        <label class="form-label" for="de-txt">Texto da seção</label>
+        <textarea class="form-control" id="de-txt" rows="10">${esc(s?.texto||'')}</textarea>
+        <label class="form-label" for="de-just">${pode.direta?'O que mudou e por quê':'Justificativa da proposta'} (pelo menos 10 caracteres)</label>
+        <textarea class="form-control" id="de-just" rows="2"></textarea>
+        <div class="td-peq">${pode.direta?'Salvar grava uma revisão nova com seu nome, a data e a hora.':'A proposta vai para quem decide aceitar ou recusar.'}</div>
+        <div class="td-doc-acoes"><button class="btn btn-sm btn-secondary" onclick="TdrDoc.cancelarEd()">Cancelar</button>
+          <button class="btn btn-sm btn-primary" onclick="TdrDoc.salvarTexto(this)">${tdIc('salvar')}${pode.direta?'Salvar (revisão nova)':'Enviar proposta'}</button></div></div>`;
+      dv.hidden = true; box.hidden = false;
+      document.getElementById('de-txt')?.focus();
+    },
+    async salvarTexto(btn){
+      if(!D.ed?.texto) return;
+      const cod = D.ed.codigo, texto = document.getElementById('de-txt')?.value ?? '', just = (document.getElementById('de-just')?.value||'').trim();
+      if (just.length<10){ toast('Escreva o que mudou e por quê (pelo menos 10 caracteres).','error'); document.getElementById('de-just')?.focus(); return; }
+      if (btn) btn.disabled = true;
+      const { data, error } = await db.rpc('fn_tdr_doc_salvar', { p_tdr:D.tdrId, p_textos:{ [cod]: texto }, p_justificativa:just, p_base:atual()?.numero ?? null });
+      if (error){ if(btn) btn.disabled=false; toast(erroTxt(error),'error'); return; }
+      if (data?.nada){ toast('Nada mudou nesta seção.','info'); this.cancelarEd(); return; }
+      D.ed = null;
+      await recarregar(data?.direta ? `Seção salva. Revisão ${data.revisao} gravada.` : 'Proposta enviada para decisão.');
     },
     cancelarEd(){
       if(!D.ed) return;
