@@ -49,6 +49,8 @@ function stub(banco, logado) {
       window.__RPCS.push({ nome, args, semeada: tem });
       let d = RPC[nome];
       if (d && typeof d === 'object' && !Array.isArray(d) && d.__porArg) d = d[JSON.stringify(args || {})] ?? d.__padrao ?? null;
+      // { __erro: 'mensagem' } simula a função dando erro no banco
+      if (d && typeof d === 'object' && !Array.isArray(d) && d.__erro) return { data: null, error: { message: d.__erro } };
       return { data: d ?? null, error: null };
     },
     storage: { from: () => ({ createSignedUrl: async () => ({ data: { signedUrl: '' } }), createSignedUrls: async () => ({ data: [] }), getPublicUrl: () => ({ data: { publicUrl: '' } }) }) },

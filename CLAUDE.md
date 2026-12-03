@@ -2139,6 +2139,14 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
 - Popup de detalhe (`#chart-popup`, classe `.vg-ov` no seletor de escopo da mesa): clique no gráfico (`addPopupToChart`)
   ou num trecho de barra de composição (`vgCompBar(..., 'nome')` + `VG_SEG.nome = idx => {title,html,color}`).
 - Guias com contador (`vgContador`): Minhas tarefas, Alertas, Cobertura. Os números gerais ficam só em Financiadores.
+- **Minhas tarefas — fontes** (migração `20261212_visao_geral_minhas_pendencias`, testes `supabase/tests/produtos/60_visao_geral_pendencias.sql`
+  e `node tests/visao-geral/minhas-tarefas.js`): Avaliações = `get_minhas_tarefas()` (entregas `em_analise` que a pessoa pode avaliar,
+  `fn_pode_avaliar_contrato`; coordenação sem vínculo não vê); Conferências pendentes = `fn_conf_fila('atual')` filtrada na tela (parte não
+  feita e sem `bloqueio`; só aparece com algo); Vencimentos = `get_produtos_vencendo(30)` (prazo até +30 dias ou vencido há até 90; super_admin/
+  coordenação ou responsável/substituto; dias = `data − current_date`, **nunca** `extract(day from data − data)`, que dá erro); Devolvidos =
+  `get_minhas_entregas_devolvidas()`. Coluna varchar em `RETURNS TABLE(… text)` precisa de `::text` (`atividades.codigo` é varchar(20)).
+  Função que falha mostra "Não foi possível carregar" (`vgErroCarga`) — **nunca** trocar erro por lista vazia ("Nenhum…" escondeu as três
+  funções quebradas até 03/12/2026).
 - **Abre em Minhas tarefas** para todos (desenhada já no início, sem esperar `loadData`). Editais abertos: botão `#vg-saud-ed` na faixa
   de saudação (leva ao painel, filtro Abertos) e selo `.vg-cnt-ed` na guia (amarelo se algum encerra em ≤ 2 dias), por `vgEdIndicar()`.
 - **Dólar oficial** (28/11/2026, guia Execução financeira, `vgDolar()`; cartão compacto em meia largura, ao lado de "Contratos em R$"): lê as 6 últimas linhas de `cotacoes_ptax` (PTAX de fechamento do BCB,

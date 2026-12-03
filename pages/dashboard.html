@@ -304,6 +304,8 @@ function vgMeter(partes){ return '<div class="vg-meter">'+partes.map(function(p)
 function vgKpi(ic,lbl,val,sub,extra,cls){ return '<div class="vg-kpi'+(cls?' '+cls:'')+'"><div class="vg-kpi-l">'+vgIc(ic)+lbl+'</div><div class="vg-kpi-v">'+val+'</div>'+(extra||'')+(sub?'<div class="vg-kpi-s">'+sub+'</div>':'')+'</div>'; }
 function vgContador(aba,n){ var b=document.querySelector('.vg-tab[data-aba="'+aba+'"] .vg-cnt'); if(!b)return; b.textContent=n; b.hidden=!(n>0); }
 function vgVazio(msg,ic){ return '<div class="vg-vazio">'+vgIc(ic||'check')+esc(msg)+'</div>'; }
+// Fonte que falhou: diz o que não carregou e o motivo (nunca "Nenhum…", que esconde o erro)
+function vgErroCarga(oque,err){ return '<div class="vg-vazio vg-erro-carga" role="alert">'+vgIc('alerta')+'<span>Não foi possível carregar '+esc(oque)+'. '+esc((err&&err.message)||'')+'</span></div>'; }
 // objeto mínimo com o formato que os geradores de popup leem de um gráfico do Chart.js
 function vgFalsoGraf(dados,labels){ return {data:{labels:labels||[],datasets:[{data:dados}]}}; }
 
@@ -2182,10 +2184,11 @@ async function renderTarefas() {
   el.innerHTML = '<div class="empty-state"><div class="spinner"></div></div>';
 
   // Buscar tarefas, vencimentos, devolvidos e notificações em paralelo
-  var [rTarefas, rVenc, rDevolvidas, rNotifAval, rNotifDev, rNotifOutras] = await Promise.all([
+  var [rTarefas, rVenc, rDevolvidas, rConf, rNotifAval, rNotifDev, rNotifOutras] = await Promise.all([
     db.rpc('get_minhas_tarefas'),
     db.rpc('get_produtos_vencendo', { dias_limite: 30 }),
     db.rpc('get_minhas_entregas_devolvidas'),
+    db.rpc('fn_conf_fila', { p_modo: 'atual' }),
     db.from('notificacoes')
       .select('id,titulo,mensagem,tipo,link,entidade_id,criado_em')
       .eq('usuario_id', appState.usuario.id)
@@ -2212,6 +2215,17 @@ async function renderTarefas() {
   var tarefas     = rTarefas.data     || [];
   var vencendo    = rVenc.data        || [];
   var devolvidas  = rDevolvidas.data  || [];
+  // Conferências da coordenação que cabem a esta pessoa: parte ainda não feita e sem bloqueio (não designada,
+  // fez a avaliação técnica ou é o fornecedor). A regra é do banco (fn_conf_bloqueio); aqui só se filtra.
+  var conferencias = (Array.isArray(rConf.data) ? rConf.data : []).map(function(e){
+    var partes = ['matriz','genero'].filter(function(p){ return !(e.partes && e.partes[p]) && !(e.bloqueio && e.bloqueio[p]); });
+    return partes.length ? { e: e, partes: partes } : null;
+  }).filter(Boolean);
+  // Falha ao ler uma fonte aparece no quadro (antes virava lista vazia e escondia o erro)
+  if (rTarefas.error) console.error('get_minhas_tarefas', rTarefas.error);
+  if (rVenc.error) console.error('get_produtos_vencendo', rVenc.error);
+  if (rDevolvidas.error) console.error('get_minhas_entregas_devolvidas', rDevolvidas.error);
+  if (rConf.error) console.error('fn_conf_fila', rConf.error);
   var notifAval   = rNotifAval.data   || [];
   var notifDev    = rNotifDev.data    || [];
   var notifOutras = rNotifOutras.data || [];
@@ -2296,7 +2310,7 @@ async function renderTarefas() {
 
   var totalAval = tarefas.length || notifAval.length;
   var totalDev  = devolvidas.length || notifDev.length;
-  vgContador('tarefas', totalAval + totalDev);
+  vgContador('tarefas', totalAval + totalDev + conferencias.length);
   function q(s){ return String(s||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
   function notifClick(n){ return "clicarNotif('"+q(n.id)+"','"+q(n.link)+"','"+q(n.entidade_id)+"')"; }
   function dtHora(d){ return d ? new Date(d).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : ''; }
@@ -2317,11 +2331,12 @@ async function renderTarefas() {
 
   // ── Faixa de saudação ─────────────────────────────────────
   var resumoTxt;
-  if(totalAval === 0 && totalDev === 0 && vencendo.length === 0 && notifOutras.length === 0) resumoTxt = 'Você não tem tarefas pendentes no momento.';
+  if(totalAval === 0 && totalDev === 0 && conferencias.length === 0 && vencendo.length === 0 && notifOutras.length === 0) resumoTxt = 'Você não tem tarefas pendentes no momento.';
   else {
     var partes = [];
     if(totalAval) partes.push(totalAval + ' produto(s) aguardando avaliação');
     if(totalDev)  partes.push(totalDev  + ' produto(s) devolvido(s) para correção');
+    if(conferencias.length) partes.push(conferencias.length + ' produto(s) para conferir');
     if(vencendo.length) partes.push(vencendo.length + ' produto(s) com vencimento próximo');
     resumoTxt = partes.length ? partes.join(' · ') : 'Você tem notificações não lidas.';
   }
@@ -2372,10 +2387,35 @@ async function renderTarefas() {
         a:'<button type="button" class="vg-btn pri peq" onclick="event.stopPropagation();'+notifClick(n)+'">'+vgIc('busca','p')+'Avaliar</button>'});
     });
     h += '</div>';
+  } else if(rTarefas.error) {
+    h += vgErroCarga('as avaliações pendentes', rTarefas.error);
   } else {
     h += vgVazio('Nenhuma avaliação pendente');
   }
   h += '</div>';
+
+  if(conferencias.length) {
+    var nmParte = {matriz:'Matriz', genero:'Gênero e raça'};
+    h += '<div class="vg-card"><div class="vg-card-h"><div><h3 class="vg-tit">Conferências pendentes</h3><div class="vg-sub">Produtos aprovados na avaliação técnica aguardando a sua conferência</div></div>'
+      + '<span class="vg-pill vg-p-in">'+conferencias.length+'</span></div><div class="vg-lista">';
+    conferencias.forEach(function(c) {
+      var e = c.e, desde = e.iniciada_em || e.despachado_em;
+      var dias = desde ? Math.max(0, Math.floor((Date.now() - new Date(desde)) / 86400000)) : null;
+      var meta = c.partes.map(function(p){ return '<span class="vg-pill vg-p-in">'+nmParte[p]+'</span>'; }).join('')
+        + (dias !== null ? '<span class="vg-pill '+(dias>=7?'vg-p-er':'vg-p-ne')+'">'+(dias>=7?vgIc('alerta','p'):'')+dias+'d em conferência</span>' : '');
+      h += item({atv:e.atividade_codigo||'',cor:'--info',bg:'--info-bg',ic:'check',
+        t:'Produto '+esc(e.numero_produto)+' — '+esc((e.descricao||'').substring(0,60))+((e.descricao||'').length>60?'…':''),
+        s:'<span class="vg-cod">'+esc(e.atividade_codigo||'')+'</span> Contrato '+esc(e.contrato_numero||'')+(e.fornecedor?' · '+esc(e.fornecedor):''),
+        m:meta, a:'<a href="produtos.html?conferencia='+encodeURIComponent(e.entrega_id)+'&parte='+c.partes[0]+'" class="vg-btn pri peq">'+vgIc('check','p')+'Conferir</a>'});
+    });
+    h += '</div></div>';
+  } else if(rConf.error) {
+    h += '<div class="vg-card"><div class="vg-card-h"><div><h3 class="vg-tit">Conferências pendentes</h3></div></div>'+vgErroCarga('as conferências', rConf.error)+'</div>';
+  }
+
+  if(rDevolvidas.error && !notifDev.length) {
+    h += '<div class="vg-card"><div class="vg-card-h"><div><h3 class="vg-tit">Produtos devolvidos para você</h3></div></div>'+vgErroCarga('os produtos devolvidos', rDevolvidas.error)+'</div>';
+  }
 
   if(totalDev) {
     h += '<div class="vg-card"><div class="vg-card-h"><div><h3 class="vg-tit">Produtos devolvidos para você</h3><div class="vg-sub">Aguardando correção e reenvio</div></div><span class="vg-pill vg-p-er">'+totalDev+'</span></div><div class="vg-lista">';
@@ -2410,9 +2450,11 @@ async function renderTarefas() {
 
   // ── COLUNA DIREITA: Vencimentos + Notificações ───────────
   h += '<div style="display:flex;flex-direction:column;gap:16px;min-width:0">';
-  h += '<div class="vg-card"><div class="vg-card-h"><div><h3 class="vg-tit">Vencimentos próximos</h3><div class="vg-sub">Produtos com prazo nos próximos 30 dias</div></div>'
+  h += '<div class="vg-card"><div class="vg-card-h"><div><h3 class="vg-tit">Vencimentos próximos</h3><div class="vg-sub">Produtos com prazo nos próximos 30 dias ou vencidos há até 90 dias</div></div>'
     + (vencendo.length?'<span class="vg-pill vg-p-al">'+vencendo.length+'</span>':'')+'</div>';
-  if(!vencendo.length) {
+  if(rVenc.error) {
+    h += vgErroCarga('os vencimentos', rVenc.error);
+  } else if(!vencendo.length) {
     h += vgVazio('Nenhum vencimento próximo');
   } else {
     h += '<div>';

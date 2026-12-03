@@ -252,6 +252,7 @@ body.dgm .vg-it-a { display: flex; gap: 8px; align-items: center; flex-wrap: wra
 body.dgm .vg-citacao { font-size: 12px; color: var(--erro-txt);
   padding: 0; margin-top: 6px; line-height: 1.4; }
 body.dgm .vg-vazio { padding: 20px 0; text-align: center; color: var(--txt-3); font-size: 13px; display: flex; gap: 8px; justify-content: center; align-items: center; }
+body.dgm .vg-vazio.vg-erro-carga { color: var(--erro); }
 
 /* faixa de saudação (Minhas tarefas) */
 /* Mesma cor do menu lateral (--menu-*, css/sidebar.css), em vidro: cor translúcida sobre o fundo da página,

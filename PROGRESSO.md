@@ -3,7 +3,13 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
-## Estado atual — 02/12/2026
+## Estado atual — 03/12/2026
+
+- **Visão Geral › Minhas tarefas vazia (03/12).** "Avaliações pendentes", "Vencimentos próximos" e "Produtos devolvidos" não mostravam nada
+  porque as três funções davam erro em toda chamada (varchar × text; `extract(day from data − data)` da migração de 30/11) e a tela trocava
+  o erro por "Nenhum…". Migração `20261212_visao_geral_minhas_pendencias` **aplicada** (testes em produção, transação desfeita, 6 passos ok);
+  para o super_admin agora: 1 avaliação e 37 vencimentos (11 vencidos). Tela: erro aparece no quadro (`vgErroCarga`), quadro novo
+  **Conferências pendentes** (`fn_conf_fila`), vencidos só até 90 dias. Teste `node tests/visao-geral/minhas-tarefas.js` ok.
 
 - **Licitação: corrigir registro e anular rodada (02/12, pedido do dono: só super_admin, com senha, anular para engano).** Migração
   `20261211_lic_correcao_anulacao` **aplicada** (antes: 11 casos em produção numa transação desfeita, tudo certo); Edge Function `tdr-fase`
