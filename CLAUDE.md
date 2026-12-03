@@ -1145,6 +1145,29 @@ módulo **`js/tdr-docx.js`** (`TdrDocx.gerar/ler`, JSZip 3.10.1 carregado no 1º
 - Deploy das Edge Functions pelo MCP: o `_shared/autorizacao.ts` vai **embutido** no `index.ts` (como as versões publicadas); o repositório guarda a
   versão com `import`. Antes de publicar, conferir que a versão do repositório é a publicada (data do último commit × `updated_at`).
 
+**Fase 5 no ar (03/12/2026) — ler o documento anexado e completar as seções** (pedido do dono: "o que está em branco no formulário consta no
+documento carregado"), migração `20261214_tdr_07_leitura_documento` (+ `_sql_editor`: chave de `tdr_doc_leituras` para `tdrs` com cascata),
+testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação desfeita), Edge Function **`ler-tdr-documento`**:
+- Só no **modelo oficial** e só quem edita direto ou propõe (`fn_tdr_doc_pode_u` direta/propor); arquivo do TDR `.docx`/`.pdf` em `tdrs-arquivos`
+  (link do Drive não). `fn_tdr_doc_leitura_criar(tdr)` abre a leitura (uma em andamento por TDR, 12 por pessoa/dia) → a tela chama a Edge
+  Function com `leitura_id` (só quem pediu, até 10 min) → segundo plano (202) → a tela acompanha por `fn_tdr_doc_leitura(id)` (só quem pediu).
+- A função lê o arquivo (Word com as **tabelas em linhas "célula | célula"**, texto apagado nas marcas de revisão fora; PDF até 60 páginas;
+  PDF digitalizado recusado), tira CPF/CNPJ/e-mail/telefone, manda à IA (`claude-opus-5-5`, structured output) as seções do modelo com a
+  situação de cada uma (VAZIA / COM PENDÊNCIA / já preenchida, de `fn_tdr_doc_leitura_contexto`, só service_role) e o formato de cada quadro.
+  A IA devolve o texto **copiado** do documento + o **trecho** de onde tirou; o trecho é conferido no texto (exato, outra parte, aproximado
+  ≥ 80% das janelas de 6 palavras) e mede-se quanto do texto proposto está no documento (`cobertura`); `conferido` = trecho achado ou
+  cobertura ≥ 60%. Quadro/tabela passa por `fn_tdr_doc_norm_dados` (o que não passa vira `erro_dados`). Resultado em `tdr_doc_leituras`
+  (sem policy nem grant; SHA-256 do arquivo calculado no servidor, tokens e custo por `fn_ia_preco`). Nada muda no TDR.
+- **Prévia** (`desenharLeitura` em `js/tdr-documento.js`): vêm marcadas só as seções **vazias ou com pendência** cujo trecho foi conferido;
+  quadro de campos só **completa os campos vazios**; tabela/lotes que já têm linhas são trocados só se a pessoa marcar; texto editável antes de
+  gravar; soma dos produtos × valor do TDR e prazos fora de ordem aparecem como aviso. Aplicar = `fn_tdr_doc_aplicar_leitura(leitura, textos,
+  dados, justificativa≥10, base)`: só seções que vieram da leitura, base velha ⇒ `DOCUMENTO_ALTERADO`; arquivo registrado em `tdr_doc_arquivos`
+  (tipo `arquivo_tdr`); elaboradora na elaboração ⇒ revisão nova `importacao`; os demais ⇒ propostas origem `arquivo`. Descartar =
+  `fn_tdr_doc_leitura_descartar`.
+- "Passar para o modelo oficial" tem a caixa **"Em seguida, ler o documento anexado"** (marcada quando há anexo legível): migra e já abre a leitura.
+- ROPA TRAT-012 ganhou `tdr_doc_leituras` e a Anthropic como operadora (texto sem CPF/CNPJ/e-mail/telefone).
+- Mudou o formato de um quadro (esquema)? A descrição para a IA sai do esquema sozinha (`formatoSecao`); tipo de coluna novo ⇒ ensinar `formatoValor`.
+
 ### Licitação do TDR em rodadas (⚠️ ler antes de mexer em licitação)
 - Migração `20261013_licitacao_rodadas` (+ `_b_acoes`). Cada envio é uma rodada em `tdr_licitacao_rodadas` (modalidade, processo,
   abertura, `edital_url`, fundamento/justificativa, `prazo_em` + `prazo_original`, `situacao` aberta | com_propostas | deserta |
@@ -2383,6 +2406,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 | `analisar-tdr` | Análise IA de TDR submetido, lendo o texto da revisão vigente do documento (sem documento, o .docx); a fase sai de `fn_tdr_fase_agente` | ❌ |
 | `corrigir-tdr` | Pede correções à IA e grava como **propostas pendentes** no documento do TDR (`fn_tdr_doc_propor_agente`); nunca altera o TDR | ❌ |
 | `sugerir-correcoes-tdr` | Sugestões de melhoria de TDR | ❌ |
+| `ler-tdr-documento` | Lê o documento anexado ao TDR (Word/PDF, sem CPF/CNPJ/e-mail/telefone) e propõe, com o trecho conferido, o texto das seções do modelo oficial; grava só em `tdr_doc_leituras` (a pessoa aplica por `fn_tdr_doc_aplicar_leitura`); só quem pediu a leitura | ✅ |
 | `aderencia-produto` | Leitura da entrega contra o contrato e o TDR: `ficha` (IA propõe o que cada produto deve conter, do TDR + contrato), `parecer` (compara os arquivos da entrega com a ficha confirmada, trecho conferido no arquivo; só recomenda), `impressoes` (SHA-256 + MinHash) e `calibrar` (fila do teste com o histórico); permissões de `fn_aderencia_permissoes` | ✅ |
 | `sugerir-conferencia` | Conferência da coordenação dos produtos: lê os arquivos da entrega (sem CPF/CNPJ/e-mail/telefone) e sugere indicadores da Matriz ou marcador de gênero + pessoas por sexo; só sugere, nada grava; só quem pode conferir a parte | ✅ |
 | `traduzir-contrato` | Tradução de contrato PT→EN | ❌ |

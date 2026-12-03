@@ -236,6 +236,13 @@ const AJUDA = {
           'Quadros e tabelas têm o botão "Editar" (quem elabora: grava uma revisão nova) ou "Propor alteração" (os demais: vai para decisão). Dá para incluir, remover e mudar a ordem das linhas; a soma dos produtos e dos pontos aparece enquanto você digita.',
           'A lista "Pendências do modelo" mostra o que falta (seção em branco, soma dos produtos diferente do valor do TDR, critérios que não somam 100, lote sem prazo de entrega). Com pendência, o TDR não é submetido, não vai à UNESCO nem é aprovado.',
         ]},
+        { titulo: 'Completar as seções com o documento anexado', itens: [
+          'Se o TDR já foi escrito num Word ou PDF anexado ao TDR, clique em "Ler o documento anexado" na aba Documento. A IA procura no documento o texto de cada seção do modelo; leva de 1 a 3 minutos.',
+          'Ao terminar, aparece a lista das seções achadas, cada uma com o trecho do documento de onde saiu. Vêm marcadas só as seções vazias ou com pendência cujo trecho foi achado no documento. O que já está preenchido não muda sem você marcar.',
+          'Você pode corrigir o texto antes de gravar. Quadros de campos só ganham os campos que estavam vazios; uma tabela que já tem linhas só é trocada se você marcar. "Não conferido" quer dizer que o trecho citado não foi achado no documento: confira com atenção.',
+          'Quem elabora o TDR grava direto (revisão nova); os demais enviam propostas para decisão. O documento lido fica registrado no TDR com o código SHA-256. CPF, CNPJ, e-mail e telefone saem do texto antes de ir à IA.',
+          'Ao passar um TDR para o modelo oficial, a caixa "Em seguida, ler o documento anexado" já faz a leitura logo depois. PDF digitalizado (só imagem) não é lido: anexe o Word ou um PDF com texto.',
+        ]},
       ]
     },
     en: {

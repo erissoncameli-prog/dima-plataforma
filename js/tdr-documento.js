@@ -4,6 +4,8 @@
    (com pendência o TDR não é submetido: trg_tdr_doc_pendencias). TDR no modelo provisório oferece "Passar para o modelo
    oficial" (fn_tdr_doc_migrar), que grava uma revisão nova. Fase 2b: quadros e tabelas se editam aqui (editar/edOp/salvarEd →
    fn_tdr_doc_salvar_dados); a elaboradora grava direto, os demais propõem.
+   Fase 5: "Ler o documento anexado" (lerAnexo) — fn_tdr_doc_leitura_criar + Edge Function ler-tdr-documento (IA, trecho conferido)
+   + fn_tdr_doc_leitura; a prévia (desenharLeitura) marca só as seções vazias ou com pendência e aplica por fn_tdr_doc_aplicar_leitura.
    Mostra o texto vigente (revisão numerada com SHA-256), as propostas de alteração (decidir, recusar,
    retirar), os comentários por seção (responder, resolver), as revisões (comparar duas), os arquivos e a
    trilha de eventos. Tudo vem de fn_tdr_doc_historico; toda gravação é por função do banco
@@ -299,6 +301,109 @@
 
   function atual(){ return (D.doc?.revisoes||[])[0] || null; }
 
+  // ── Leitura do documento anexado ao TDR (Fase 5: migração 20261214_tdr_07_leitura_documento + Edge Function ler-tdr-documento) ──
+  // A IA propõe o texto de cada seção copiado do documento, com o trecho de onde tirou (conferido no servidor). Vêm marcadas só as
+  // seções vazias ou com pendência cujo trecho foi achado; quadro de campos só completa os campos vazios; tabela cheia não é trocada sem marcar.
+  const anexoLegivel = t => { const u = String(t?.arquivo_url||''); return !!u && !/drive\.google|docs\.google/.test(u) && /\.(docx|pdf)$/i.test(u.split('?')[0]); };
+  const nada = v => v==null || v==='' || (Array.isArray(v) && !v.length);
+  function secVazia(m, s){
+    if (m.tipo==='texto') return !String(s?.texto||'').trim();
+    const d = s?.dados || {};
+    if (m.tipo==='campos') return !Object.entries(d).some(([k,v]) => !nada(v) && (m.esquema?.campos||[]).some(f=>f.chave===k && f.tipo!=='auto'));
+    if (m.tipo==='tabela_lotes') return !(d.lotes||[]).length;
+    if (m.tipo==='marcacoes') return !Object.values(d).some(v => v && v.aplicavel);
+    return !(d.linhas||[]).length;
+  }
+  function avisosProdutos(m, d){
+    const L = d?.linhas||[], av = []; if (!L.length) return av;
+    if (temPct(m)){ const t = L.reduce((a,l)=>a+(+l.pct||0),0); if (Math.abs(t-100) > 0.01) av.push(`As parcelas somam ${t}%; precisam somar 100%.`); }
+    else { const t = L.reduce((a,l)=>a+(+l.valor_brl||0),0), v = +D.doc?.tdr?.valor_brl || 0;
+      if (v && Math.abs(t-v) > 0.009) av.push(`Os produtos somam ${brl(t)}; o valor do TDR é ${brl(v)}.`); }
+    const pz = L.map(l=>l.prazo_dias).filter(x=>x!=null&&x!=='').map(Number);
+    if (pz.some((x,i)=>i&&x<pz[i-1])) av.push('Os prazos de entrega não estão em ordem crescente.');
+    return av;
+  }
+  function montarLeitura(){
+    const l = D.leitura, vig = atual(), pendSec = new Set((D.doc?.conferencia||[]).map(c=>c.secao));
+    const itens = [];
+    (l?.resultado?.secoes||[]).forEach((x, n) => {
+      const m = secModelo(x.codigo); if (!m) return;
+      const s = (vig?.conteudo?.secoes||[]).find(y=>y.codigo===x.codigo);
+      const vazia = secVazia(m, s), pend = pendSec.has(x.codigo);
+      if (m.tipo !== 'texto' && !x.dados){ itens.push({ n, x, m, erro: x.erro_dados || 'formato inválido' }); return; }
+      let novo, modo, avisos = [];
+      if (m.tipo==='texto'){
+        novo = String(x.texto||''); if (!novo.trim() || normTxt(novo)===normTxt(s?.texto)) return;
+        modo = vazia ? 'preenche' : 'substitui';
+      } else if (m.tipo==='campos'){
+        const at = s?.dados || {}; novo = Object.assign({}, at); let add = 0;
+        Object.entries(x.dados).forEach(([k,v]) => { if (!nada(v) && nada(at[k])){ novo[k] = v; add++; } });
+        if (!add) return;
+        modo = vazia ? 'preenche' : 'completa';
+      } else {
+        novo = x.dados; if (igualDados(novo, s?.dados)) return;
+        modo = vazia ? 'preenche' : 'substitui';
+        if (m.tipo==='tabela_produtos') avisos = avisosProdutos(m, novo);
+      }
+      itens.push({ n, x, m, s, novo, modo, vazia, pend, avisos, marcado: (vazia || pend || modo==='completa') && !!x.conferido });
+    });
+    return itens;
+  }
+  function desenharLeitura(){
+    const l = D.leitura, box = document.getElementById('dl-prev'); if (!l || !box) return;
+    const R = l.resultado || {}, pode = D.doc?.pode || {};
+    const itens = D.leituraItens = montarLeitura();
+    const achadas = new Set(itens.map(i=>i.x.codigo));
+    const vig = atual(), pendSec = new Set((D.doc?.conferencia||[]).map(c=>c.secao));
+    const faltam = (D.doc?.modelo||[]).filter(m => !['titulo','fixo','auto'].includes(m.tipo) && !achadas.has(m.codigo)
+      && (pendSec.has(m.codigo) || secVazia(m, (vig?.conteudo?.secoes||[]).find(y=>y.codigo===m.codigo))));
+    const destino = pode.direta ? 'Você elabora este TDR: o que marcar vira uma revisão nova, direto.' : 'O que marcar vira proposta para quem decide aceitar ou recusar.';
+    const MODO = { preenche:'Seção vazia', completa:'Completa só os campos vazios', substitui:'Substitui o conteúdo atual' };
+    const linhaConf = x => x.conferido
+      ? `<span class="td-doc-ok td-lin" style="gap:4px">${tdIc('check')}Trecho achado no documento${x.parte?` (parte ${esc(String(x.parte))})`:''}${x.cobertura!=null?` · ${Math.round(x.cobertura*100)}% do texto está no documento`:''}</span>`
+      : `<span class="td-doc-al td-lin" style="gap:4px">${tdIc('alerta')}Não conferido: o trecho citado não foi achado no documento. Confira antes de marcar.</span>`;
+    const item = it => {
+      if (it.erro) return `<div class="td-doc-cart"><strong>${esc(tituloSec(it.x.codigo))}</strong>
+        <div class="td-doc-no">${tdIc('alerta')} A leitura achou esta seção, mas o conteúdo não passou na conferência do quadro: ${esc(it.erro)}. Preencha pelo botão da seção.</div></div>`;
+      const rows = Math.min(16, Math.max(3, Math.ceil(String(it.novo).length / 110) + String(it.novo).split('\n').length));
+      return `<div class="td-doc-cart">
+        <div class="td-lin" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <label class="td-lin" style="gap:8px"><input type="checkbox" id="dl-c-${it.n}" ${it.marcado?'checked':''}> <strong>${esc(tituloSec(it.x.codigo))}</strong></label>
+          <span class="td-lin" style="gap:6px;flex-wrap:wrap"><span class="td-doc-selo">${esc(MODO[it.modo])}</span>${it.pend?`<span class="td-doc-selo td-doc-al">${tdIc('alerta')}pendência</span>`:''}</span>
+        </div>
+        ${linhaConf(it.x)}
+        ${it.m.tipo==='texto'
+          ? `<label class="form-label" for="dl-t-${it.n}">Texto que vai para a seção (pode corrigir aqui)</label>
+             <textarea class="form-control" id="dl-t-${it.n}" rows="${rows}">${esc(it.novo)}</textarea>
+             ${!it.vazia?`<details class="td-doc-det"><summary>Ver a diferença para o texto atual</summary><div class="td-doc-diff">${diff(it.s?.texto||'', it.novo)}</div></details>`:''}`
+          : `${blocoDados(it.m, {dados: it.novo})}
+             ${it.modo==='substitui'?`<div class="td-peq">${tdIc('info')} Troca o quadro atual inteiro; o atual continua no histórico.</div>`:''}`}
+        ${(it.avisos||[]).map(a=>`<div class="td-doc-al td-peq">${tdIc('alerta')} ${esc(a)}</div>`).join('')}
+        <details class="td-doc-det"><summary>De onde veio</summary>
+          <div class="td-doc-cita">“${esc(it.x.trecho||'')}”</div>
+          ${it.x.observacao?`<div class="td-peq"><strong>Observação da leitura:</strong> ${esc(it.x.observacao)}</div>`:''}</details>
+      </div>`;
+    };
+    const nMarc = itens.filter(i=>i.marcado).length;
+    box.hidden = false;
+    box.innerHTML = `<div class="td-doc-cart">
+      <div class="td-lin" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><strong class="td-lin" style="gap:6px">${tdIc('robo')}Leitura de ${esc(l.arquivo_nome||'documento anexado')}</strong>
+        <span class="td-peq">SHA-256 ${curto(l.arquivo_sha256)} · ${esc(String(R.partes_lidas ?? '—'))} parte(s) lida(s)${R.partes_total>R.partes_lidas?` de ${esc(String(R.partes_total))}`:''}</span></div>
+      <div class="td-peq">${esc(destino)} Nada é gravado até você confirmar. A leitura é feita por IA: confira cada seção antes de marcar.</div>
+      ${R.cortado?`<div class="td-doc-al td-peq">${tdIc('alerta')} O documento é longo: só o começo foi lido. Seções do fim podem ter ficado de fora.</div>`:''}
+      ${R.observacoes?`<div class="td-peq"><strong>Observação geral da leitura:</strong> ${esc(R.observacoes)}</div>`:''}
+      <h4 class="td-doc-sec-tit">${itens.length ? `${itens.length} seção(ões) achada(s) no documento · ${nMarc} marcada(s)` : 'O documento não trouxe nada novo para as seções'}</h4>
+      ${itens.map(item).join('')}
+      ${faltam.length?`<div class="td-peq"><strong>Vazias ou com pendência e não achadas no documento:</strong> ${faltam.map(m=>esc(tituloSec(m.codigo))).join('; ')}.</div>`:''}
+      ${itens.some(i=>!i.erro)?`<label class="form-label" for="dl-just">O que foi completado e por quê (pelo menos 10 caracteres)</label>
+      <textarea class="form-control" id="dl-just" rows="2">Seções completadas a partir do documento anexado ao TDR (${esc(l.arquivo_nome||'arquivo')}).</textarea>`:''}
+      <div class="td-doc-acoes"><button class="btn btn-sm btn-secondary" onclick="TdrDoc.descartarLeitura()">${itens.some(i=>!i.erro)?'Descartar':'Fechar'}</button>
+        ${itens.some(i=>!i.erro)?`<button class="btn btn-sm btn-primary" onclick="TdrDoc.aplicarLeitura(this)">${tdIc('salvar')}${pode.direta?'Aplicar as marcadas':'Propor as marcadas'}</button>`:''}</div>
+      <div class="td-peq">${tdIc('cadeado')} O documento lido fica registrado no TDR com o SHA-256, seu nome, a data e a hora.</div>
+    </div>`;
+    box.scrollIntoView({behavior:'smooth', block:'start'});
+  }
+
   function cartProposta(p){
     const cls = { aceita:'td-doc-ok', recusada:'td-doc-no', superada:'td-doc-al', retirada:'td-doc-mudo', pendente:'td-doc-al' }[p.status];
     const autor = p.origem==='agente_ia' ? `Agente IA <span class="td-peq">(acionado por ${quem(p.autor)})</span>` : quem(p.autor);
@@ -386,7 +491,7 @@
   }
 
   function aba(doc, t){
-    D.doc = doc; D.tdrId = t.id;
+    D.doc = doc; D.tdrId = t.id; D.tdr = t;
     if(!doc) return `<div class="td-peq">Sem acesso ao documento deste TDR.</div>`;
     if(!doc.tem_documento) return `<div class="alert alert-info">${tdIc('info')}<div>Este TDR é anterior à ferramenta de construção do documento (ela vale para os TDRs em construção desde 29/11/2026). O histórico antigo continua na aba Versões.</div></div>`;
     const r = atual(), P = doc.propostas||[], pend = P.filter(p=>p.status==='pendente'), dec = P.filter(p=>p.status!=='pendente');
@@ -469,9 +574,11 @@
           <button class="btn btn-sm btn-secondary" onclick="TdrDoc.relatorioA4()">${tdIc('documento')}Histórico (A4)</button>
           ${pode.direta||pode.propor?`<button class="btn btn-sm btn-secondary" onclick="TdrDoc.escolherWord('upload')">${tdIc('subir')}Enviar Word editado</button>`:''}
           ${pode.unesco?`<button class="btn btn-sm btn-secondary" onclick="TdrDoc.escolherWord('unesco')">${tdIc('subir')}Registrar retorno da UNESCO (Word)</button>`:''}
+          ${oficial&&(pode.direta||pode.propor)&&anexoLegivel(t)?`<button class="btn btn-sm btn-secondary" id="dl-btn" onclick="TdrDoc.lerAnexo(this)" title="A IA lê o documento anexado ao TDR e propõe o texto das seções vazias ou com pendência">${tdIc('robo')}Ler o documento anexado</button>`:''}
           <input type="file" id="dw-arq" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onchange="TdrDoc.lerWord(this)">
         </div>
         <div id="dw-prev" hidden></div>
+        <div id="dl-prev" hidden></div>
         ${marcos.length?`<div class="td-lin" style="flex-wrap:wrap;gap:6px">${marcos.slice(0,4).map(m=>`<span class="td-doc-selo">${tdIc('check')}${esc(FASE[m.detalhes.para]||m.detalhes.para)} · rev. ${m.revisao}</span>`).join('')}</div>`:''}
         <div class="td-peq">${tdIc('info')} ${esc(comoEdita)} Nada aqui se apaga: proposta recusada, comentário resolvido e arquivo antigo continuam no histórico.</div>
       </div>
@@ -517,7 +624,7 @@
     await abrirTDR(id);
     document.getElementById('tab-btn-documento')?.click();
   }
-  const erroTxt = e => String(e?.message||e||'Erro').replace(/^(TDR_DOC|TDR_MODELO|DOCUMENTO_ALTERADO|PROPOSTAS_PENDENTES):\s*/,'');
+  const erroTxt = e => String(e?.message||e||'Erro').replace(/^(TDR_DOC|TDR_MODELO|TDR_LEITURA|DOCUMENTO_ALTERADO|PROPOSTAS_PENDENTES):\s*/,'');
 
   window.TdrDoc = {
     aba,
@@ -785,6 +892,8 @@
         <div class="td-peq">As demais seções começam com o texto padrão do modelo ou em branco. Nada se perde: a revisão atual continua no histórico.</div>
         <label class="form-label" for="dmig-just">Por que passar agora (pelo menos 10 caracteres)</label>
         <textarea class="form-control" id="dmig-just" rows="2">Adequação ao modelo oficial da UNESCO.</textarea>
+        ${anexoLegivel(D.tdr)?`<label class="td-lin" style="gap:8px"><input type="checkbox" id="dmig-ler" checked> Em seguida, ler o documento anexado (${esc(D.tdr?.arquivo_nome||'arquivo do TDR')}) e propor o texto das seções que ficarem vazias</label>
+          <div class="td-peq">A leitura é feita por IA e só propõe: você confere cada seção antes de gravar.</div>`:''}
         <div class="td-doc-acoes"><button class="btn btn-sm btn-secondary" onclick="document.getElementById('dmig-form').hidden=true">Cancelar</button>
         <button class="btn btn-sm btn-primary" onclick="TdrDoc.migrar(this)">Passar e gravar a revisão</button></div></div>`;
       this.previaMigrar();
@@ -804,7 +913,71 @@
       if(btn) btn.disabled = true;
       const { data, error } = await db.rpc('fn_tdr_doc_migrar', { p_tdr:D.tdrId, p_modelo:cod, p_justificativa:just, p_base:atual()?.numero ?? null });
       if(error){ if(btn) btn.disabled=false; toast(erroTxt(error),'error'); return; }
+      const ler = document.getElementById('dmig-ler')?.checked;
       await recarregar(`TDR no modelo oficial. Revisão ${data?.revisao} gravada.${data?.sobra?' O texto sem lugar no modelo ficou em uma seção, marcado para revisar.':''}`);
+      if (ler) this.lerAnexo(document.getElementById('dl-btn'));
+    },
+    // ── leitura do documento anexado (Fase 5) ──
+    async lerAnexo(btn){
+      const box = document.getElementById('dl-prev'); if (!box) return;
+      if (btn) btn.disabled = true;
+      box.hidden = false;
+      box.innerHTML = `<div class="td-doc-cart"><span class="td-lin" style="gap:6px">${tdIc('robo')}<strong>Lendo o documento anexado…</strong> <span class="td-peq" id="dl-tempo"></span></span>
+        <div class="td-peq">A IA procura no documento o conteúdo de cada seção do modelo. Costuma levar de 1 a 3 minutos; pode continuar usando a página.</div></div>`;
+      box.scrollIntoView({behavior:'smooth', block:'start'});
+      try {
+        const { data, error } = await db.rpc('fn_tdr_doc_leitura_criar', { p_tdr: D.tdrId });
+        if (error) throw error;
+        const id = data.id; D.leitura = { id };
+        const { data: { session } } = await db.auth.getSession();
+        const res = await fetch(SUPABASE_URL + '/functions/v1/ler-tdr-documento', { method:'POST',
+          headers: { 'Content-Type':'application/json', 'Authorization':'Bearer ' + (session?.access_token || ''), 'apikey': SUPABASE_ANON_KEY },
+          body: JSON.stringify({ leitura_id: id }) });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(j.erro || 'A leitura não começou.');
+        const ini = Date.now();
+        for (;;) {
+          await new Promise(r => setTimeout(r, 3000));
+          if (D.leitura?.id !== id || !document.getElementById('dl-prev')) return;   // trocou de TDR, descartou ou fechou
+          const { data: l, error: eL } = await db.rpc('fn_tdr_doc_leitura', { p_id: id });
+          if (eL) throw eL;
+          if (l.situacao === 'pronta'){ D.leitura = l; desenharLeitura(); return; }
+          if (l.situacao === 'erro') throw new Error(l.erro || 'A leitura falhou.');
+          if (l.situacao !== 'processando') return;
+          if (Date.now() - ini > 6 * 60 * 1000) throw new Error('A leitura demorou demais. Tente de novo em alguns minutos.');
+          const tp = document.getElementById('dl-tempo'); if (tp) tp.textContent = Math.round((Date.now() - ini) / 1000) + ' s';
+        }
+      } catch (e) {
+        const b = document.getElementById('dl-prev');
+        if (b) b.innerHTML = `<div class="td-doc-cart"><div class="td-doc-no">${tdIc('alerta')} Não foi possível ler o documento: ${esc(erroTxt(e))}</div>
+          <div class="td-doc-acoes"><button class="btn btn-sm btn-secondary" onclick="TdrDoc.fecharLeitura()">Fechar</button></div></div>`;
+      } finally { const b2 = document.getElementById('dl-btn'); if (b2) b2.disabled = false; }
+    },
+    fecharLeitura(){ D.leitura = null; D.leituraItens = null; const b = document.getElementById('dl-prev'); if (b){ b.hidden = true; b.innerHTML = ''; } },
+    async descartarLeitura(){
+      const id = D.leitura?.id;
+      this.fecharLeitura();
+      if (id) await db.rpc('fn_tdr_doc_leitura_descartar', { p_id: id });
+    },
+    async aplicarLeitura(btn){
+      const l = D.leitura, itens = D.leituraItens || []; if (!l) return;
+      const just = (document.getElementById('dl-just')?.value || '').trim();
+      if (just.length < 10){ toast('Escreva o que foi completado e por quê (pelo menos 10 caracteres).','error'); return; }
+      const textos = {}, dados = {};
+      itens.forEach(it => {
+        if (it.erro || !document.getElementById('dl-c-'+it.n)?.checked) return;
+        if (it.m.tipo === 'texto'){ const v = document.getElementById('dl-t-'+it.n)?.value ?? it.novo; if (v.trim()) textos[it.x.codigo] = v; }
+        else dados[it.x.codigo] = it.novo;
+      });
+      if (!Object.keys(textos).length && !Object.keys(dados).length){ toast('Marque pelo menos uma seção.','info'); return; }
+      if (btn) btn.disabled = true;
+      const { data, error } = await db.rpc('fn_tdr_doc_aplicar_leitura', { p_leitura: l.id, p_textos: textos, p_dados: dados,
+        p_justificativa: just, p_base: atual()?.numero ?? null });
+      if (error){ if (btn) btn.disabled = false; toast(erroTxt(error), 'error'); return; }
+      D.leitura = null; D.leituraItens = null;
+      const n = (data?.propostas||[]).length;
+      await recarregar(data?.nada ? 'Nada mudou: as seções marcadas já tinham esse conteúdo.'
+        : data?.direta ? `Revisão ${data.revisao} gravada com ${n} seção(ões) tirada(s) do documento.` : `${n} proposta(s) enviada(s) para decisão.`);
     },
     erroTxt,
   };

@@ -5,6 +5,15 @@
 
 ## Estado atual — 03/12/2026
 
+- **TDR — ler o documento anexado e completar as seções (03/12, pedido do dono).** Botão **"Ler o documento anexado"** na aba Documento
+  (modelo oficial, quem edita ou propõe): a IA acha no Word/PDF anexado o texto de cada seção, com o trecho de onde tirou, conferido no
+  arquivo; a prévia marca só as vazias ou com pendência, quadro de campos só completa campos vazios, texto editável antes de gravar. Também
+  na passagem para o modelo oficial (caixa "Em seguida, ler o documento anexado"). Migração `20261214_tdr_07_leitura_documento` **aplicada**
+  (teste em produção, transação desfeita, 10 de 10 no 1.3.2-002); Edge Function **`ler-tdr-documento` v1 publicada** (recusa sem login: 401);
+  tela conferida com dados de teste em Node. **Falta**: colar `20261214_tdr_07_leitura_documento_sql_editor.sql` no SQL Editor (chave com
+  cascata para `tdrs`; sem ela tudo funciona, só a leitura de TDR apagado fica órfã) e **testar a leitura de verdade com login** no 1.3.2-002
+  (a IA real ainda não rodou: precisa da sessão de uma pessoa).
+
 - **TDR — editar seção de texto do modelo oficial (03/12).** No modelo oficial só os quadros tinham botão de editar; as seções de texto
   (1.2, 1.3, 1.6, 3…) mostravam só "Comentar" (pego no teste do 1.3.2-002). Agora cada seção de texto tem "Editar"/"Propor alteração" na aba
   Documento (`editarTexto`/`salvarTexto` → `fn_tdr_doc_salvar`, que já aceitava o código da seção). Só tela; banco testado em transação
