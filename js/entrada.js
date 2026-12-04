@@ -17,6 +17,8 @@
       mostrar: 'Mostrar senha', ocultar: 'Ocultar senha', pausar: 'Pausar fotos', continuar: 'Continuar fotos', foto: (i, n) => `Foto ${i} de ${n}`,
       vazio: 'Informe o e-mail e a senha.', email_inv: 'Informe um e-mail válido.',
       erro_cred: 'E-mail ou senha incorretos.', erro_gen: 'Não foi possível conectar. Verifique a internet e tente novamente.',
+      erro_rede: 'Sem conexão com o servidor da plataforma. Verifique a internet; em rede de empresa ou universidade, o endereço supabase.co pode estar bloqueado — tente pelo celular (4G).',
+      erro_serv: c => `O servidor não conseguiu concluir a entrada (código ${c}). Tente de novo em alguns minutos; se continuar, avise a coordenação informando este código.`,
       erro_conf: 'E-mail não confirmado. Peça ao administrador para reenviar a confirmação.', erro_muitas: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
       erro_desat: 'Sua entrada está suspensa: a conta foi desativada ou ficou 15 dias sem uso.',
       lib_btn: 'Pedir para voltar a entrar', lib_titulo: 'Pedir para voltar a entrar',
@@ -32,6 +34,8 @@
       mostrar: 'Show password', ocultar: 'Hide password', pausar: 'Pause photos', continuar: 'Resume photos', foto: (i, n) => `Photo ${i} of ${n}`,
       vazio: 'Enter your email and password.', email_inv: 'Enter a valid email.',
       erro_cred: 'Incorrect email or password.', erro_gen: 'Could not connect. Check your internet and try again.',
+      erro_rede: 'No connection to the platform server. Check your internet; on a company or university network, the address supabase.co may be blocked — try on your phone (mobile data).',
+      erro_serv: c => `The server could not complete the sign-in (code ${c}). Try again in a few minutes; if it continues, tell the coordination this code.`,
       erro_conf: 'Email not confirmed. Ask the administrator to resend the confirmation.', erro_muitas: 'Too many attempts. Wait a few minutes and try again.',
       erro_desat: 'Your access is suspended: the account was disabled or went unused for 15 days.',
       lib_btn: 'Ask to sign in again', lib_titulo: 'Ask to sign in again',
@@ -47,6 +51,8 @@
       mostrar: 'Mostrar contraseña', ocultar: 'Ocultar contraseña', pausar: 'Pausar fotos', continuar: 'Reanudar fotos', foto: (i, n) => `Foto ${i} de ${n}`,
       vazio: 'Ingrese el correo y la contraseña.', email_inv: 'Ingrese un correo válido.',
       erro_cred: 'Correo o contraseña incorrectos.', erro_gen: 'No fue posible conectar. Verifique internet e inténtelo de nuevo.',
+      erro_rede: 'Sin conexión con el servidor de la plataforma. Verifique internet; en una red de empresa o universidad, la dirección supabase.co puede estar bloqueada — intente desde el celular (datos móviles).',
+      erro_serv: c => `El servidor no pudo completar el inicio de sesión (código ${c}). Inténtelo de nuevo en unos minutos; si continúa, informe este código a la coordinación.`,
       erro_conf: 'Correo no confirmado. Pida al administrador que reenvíe la confirmación.', erro_muitas: 'Demasiados intentos. Espere unos minutos e inténtelo de nuevo.',
       erro_desat: 'Su acceso está suspendido: la cuenta fue desactivada o pasó 15 días sin uso.',
       lib_btn: 'Pedir volver a entrar', lib_titulo: 'Pedir volver a entrar',
@@ -236,6 +242,16 @@
 
   // ── Entrar ───────────────────────────────────────────────────────────────
   const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
+  // Falha que não é senha/conta: separa "não chegou ao servidor" (rede) de "o servidor recusou" (com o código),
+  // para a pessoa e o suporte saberem o que houve. O detalhe técnico vai para o console.
+  function textoFalha(e) {
+    try { console.error('[entrada] falha ao entrar:', e && e.name, e && e.status, e && e.message) } catch (_) {}
+    const m = String((e && e.message) || ''), st = e && e.status
+    if (!st && /fetch|network|load failed|conex|timed? ?out|abort/i.test(m + ' ' + ((e && e.name) || ''))) return t('erro_rede')
+    if (!st && !m) return t('erro_gen')
+    const cod = (st ? String(st) : ((e && e.name) || 'erro')) + (m ? ' · ' + m.slice(0, 80) : '')
+    return t('erro_serv')(cod)
+  }
   function mostrarErro(box, msg) { box.querySelector('span').textContent = msg; box.hidden = !msg }
   function ocupado(btn, sim, chave) {
     btn.disabled = sim
@@ -267,7 +283,8 @@
         const msg = /Invalid login credentials|invalid_credentials|User not found/.test(m) ? 'erro_cred'
           : /Email not confirmed|email_not_confirmed/.test(m) ? 'erro_conf'
           : /Too many requests|rate limit/i.test(m) ? 'erro_muitas'
-          : /disabled|banned/i.test(m) ? 'erro_desat' : 'erro_gen'
+          : /disabled|banned/i.test(m) ? 'erro_desat' : null
+        if (!msg) { mostrarErro(erro, textoFalha(error)); $('en-liberar').hidden = true; return }
         mostrarErro(erro, t(msg)); $('en-liberar').hidden = msg !== 'erro_desat'; if (msg === 'erro_cred') senha.select(); return
       }
       const { data: usuario } = await db.from('usuarios').select('idioma_pref,deve_trocar_senha,ativo,bloqueado_inatividade_em').eq('id', data.user.id).single()
@@ -281,7 +298,7 @@
       })
       saindo = true; irDestino(usuario.deve_trocar_senha)
     } catch (err) {
-      mostrarErro(erro, t('erro_gen'))
+      mostrarErro(erro, textoFalha(err))
     } finally {
       if (!saindo) ocupado(btn, false)
     }
