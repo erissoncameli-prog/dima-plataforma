@@ -215,13 +215,18 @@ async function carregarUsuario() {
       .filter(p => !p.valido_ate || new Date(p.valido_ate) > agora)
       .map(p => p.modulo);
 
-    // Registrar acesso
+    // Registrar acesso — no máximo uma vez por hora (cada gravação em usuarios custa escrita em disco;
+    // a regra de inatividade de 15 dias, fn_acesso_rotina, não precisa de mais precisão que isso)
     const agoraISO = agora.toISOString();
-    const updates = { ultimo_acesso_em: agoraISO };
+    const updates = {};
+    const ultimo = usuario.ultimo_acesso_em ? new Date(usuario.ultimo_acesso_em).getTime() : 0;
+    if (!ultimo || agora.getTime() - ultimo > 60 * 60 * 1000) updates.ultimo_acesso_em = agoraISO;
     if (!usuario.primeiro_acesso_em) updates.primeiro_acesso_em = agoraISO;
-    try {
-      await db.from('usuarios').update(updates).eq('id', usuario.id);
-    } catch(e) { /* não crítico */ }
+    if (Object.keys(updates).length) {
+      try {
+        await db.from('usuarios').update(updates).eq('id', usuario.id);
+      } catch(e) { /* não crítico */ }
+    }
 
     iniciarIdleTimer();
   }

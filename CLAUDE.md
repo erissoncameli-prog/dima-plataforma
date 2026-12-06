@@ -2551,9 +2551,16 @@ Ativa desde `20260727_lgpd_c2_02` via trigger genérica `fn_trg_audit()`, ligada
 em `usuarios`, `beneficiarios`, `fornecedores`, `viagem_viajantes` e
 `beneficiario_dados_bancarios` — e, pelo razão orçamentário, em `atividades` (rem_00),
 `contratos` e `rem_cargo_titulares` (rem_10). Só grava o que mudou (ignora `UPDATE` sem
-alteração real), e ignora `atualizado_em` como campo de diferença. Leitura
+alteração real), e ignora `atualizado_em`, `ultimo_acesso_em` e `ultimo_acesso_app_em` como campos de
+diferença (migração `20261215_disk_io_acesso_auditoria`: UPDATE que só mexe no último acesso não grava linha). Leitura
 restrita a `super_admin`/`coordenacao` (policy `audit_select_admin`); não há
 `UPDATE`/`DELETE` — a trilha é imutável por ausência de policy, não por RULE.
+
+**Último acesso = no máximo uma gravação por hora** (Disk IO, 06/12/2026: 9.410 UPDATEs em `usuarios` para 40 pessoas):
+`carregarUsuario()` (`js/config.js`) só grava `ultimo_acesso_em` se estiver vazio ou com mais de 1 hora; `fn_registrar_acesso('app')`
+idem com `ultimo_acesso_app_em`. A inatividade de 15 dias (`fn_acesso_rotina`) não precisa de mais precisão. Nunca voltar a gravar
+o último acesso a cada página. Rotina do cron que chama Edge Function por `net.http_post` leva `timeout_milliseconds := 60000`
+(o padrão de 5 s registra erro falso de timeout enquanto o SMTP envia); rotina nova, idem.
 
 `beneficiario_dados_bancarios` audita em modo **redigido** — a trigger recebe o
 argumento `'redigir'` e grava `[redigido]` no lugar de cada valor (via

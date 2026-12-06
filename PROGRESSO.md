@@ -3,7 +3,16 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
-## Estado atual — 03/12/2026
+## Estado atual — 06/12/2026
+
+- **Disk IO do banco (06/12, aviso do Supabase).** O gasto era gravação: o último acesso em `usuarios` a cada página + uma linha em
+  `audit_log` por gravação. Agora o último acesso grava no máximo 1×/hora (tela e app de campo) e a trilha ignora esses campos;
+  as 9 rotinas do cron com `net.http_post` ganharam timeout de 60 s (fim do "Timeout of 5000 ms" falso). Migração
+  `20261215_disk_io_acesso_auditoria` **aplicada** e conferida (teste em transação desfeita: só último acesso = 0 linha na trilha;
+  telefone = 1). **Falta**: colar (opcional) `20261215_disk_io_sql_editor.sql` (limpeza diária do histórico do cron, 14 dias); amanhã
+  conferir `net._http_response` sem timeout e o gráfico Reports › Database › Disk IO antes de pensar em aumentar o compute.
+- **Login da Mikaela (04/12).** Erro 500 "Database error querying schema" = campos de texto do Auth em NULL na conta criada por SQL;
+  corrigido colando `20261215_auth_campos_nulos_sql_editor.sql`. A tela de entrada agora mostra o motivo real da falha (rede × código do servidor).
 
 - **TDR — ler o documento anexado e completar as seções (03/12, pedido do dono).** Botão **"Ler o documento anexado"** na aba Documento
   (modelo oficial, quem edita ou propõe): a IA acha no Word/PDF anexado o texto de cada seção, com o trecho de onde tirou, conferido no
