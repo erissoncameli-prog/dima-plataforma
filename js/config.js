@@ -172,6 +172,17 @@ function t(secao, chave) {
 }
 
 // ── Auth helpers ──────────────────────────────────────────────
+const VINC_CHAVE = 'dima_vinculos', VINC_VALIDADE_MS = 10 * 60 * 1000;
+function _vinculosGuardados(uid) {
+  try {
+    const g = JSON.parse(sessionStorage.getItem(VINC_CHAVE) || 'null');
+    return g && g.uid === uid && Date.now() - g.em < VINC_VALIDADE_MS ? g : null;
+  } catch (e) { return null; }
+}
+function _vinculosGuardar(uid, v) {
+  try { sessionStorage.setItem(VINC_CHAVE, JSON.stringify({ uid, em: Date.now(), v })); } catch (e) {}
+}
+
 async function carregarUsuario() {
   const { data: { session } } = await db.auth.getSession();
   if (!session) return null;
@@ -187,6 +198,16 @@ async function carregarUsuario() {
 
   appState.sessao = session;
 
+  // Vínculos (responsável, fornecedor, viagem, bens, Pulso) só decidem o menu — o banco decide os dados.
+  // Mudam raramente e a função é a consulta mais pesada do início da página: guardados na aba por
+  // 10 min; com o valor guardado a página não espera por ela.
+  // (renovado em segundo plano só se tiver mais de 2 min, para não pedir a cada página)
+  const vincGuardado = _vinculosGuardados(session.user.id);
+  const vincPedido = vincGuardado && Date.now() - vincGuardado.em < 2 * 60 * 1000 ? null
+    : db.rpc('fn_meus_vinculos').then(r => {
+        if (r && !r.error && r.data) _vinculosGuardar(session.user.id, r.data);
+        return r;
+      }, () => ({ data: null }));
   const [{ data: usuario }, { data: permsRaw }, vinc] = await Promise.all([
     db.from('usuarios').select('*').eq('id', session.user.id).single(),
     db.from('usuario_permissoes')
@@ -194,7 +215,7 @@ async function carregarUsuario() {
       .eq('usuario_id', session.user.id)
       .eq('ativo', true)
       .lte('valido_de', new Date().toISOString()),
-    db.rpc('fn_meus_vinculos').then(r => r, () => ({ data: null }))
+    vincGuardado ? { data: vincGuardado.v } : vincPedido
   ]);
   appState.vinculos = (vinc && vinc.data) || {};
 
@@ -234,7 +255,7 @@ async function carregarUsuario() {
 
 async function sair() {
   await db.auth.signOut();
-  try { sessionStorage.removeItem('dima_menu_previa'); } catch (e) {}
+  try { sessionStorage.removeItem('dima_menu_previa'); sessionStorage.removeItem(VINC_CHAVE); } catch (e) {}
   localStorage.removeItem('dima_idioma');
   localStorage.removeItem('dima_ultima_atividade');
   // Ao sair, volta para o site público (o login segue acessível pelo botão "Fazer Login" de lá)

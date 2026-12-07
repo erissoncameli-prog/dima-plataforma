@@ -5,6 +5,16 @@
 
 ## Estado atual — 07/12/2026
 
+- **Páginas mais rápidas — etapa 3, banco (07/12, "seguir com os próximos passos").** Medido em produção (`pg_stat_statements`):
+  tabelas pequenas (a maior de uso diário ~2 mil linhas), 152 MB todo em memória, nada falta de índice. A demora é a **1ª consulta em
+  cada conexão** (catálogo frio): `fn_meus_vinculos` 2 ms quente × 409 ms de média; resumo do site público 100 ms × 716 ms. Feito:
+  vínculos do menu guardados na aba por 10 min (`config.js`, renovados em segundo plano depois de 2 min; ida a "Sem acesso" limpa);
+  `fn_publico_resumo_home` guarda o resultado 10 min em `publico_cache` (cálculo intacto em `fn_publico_resumo_home_calc`, sem grant;
+  1ª chamada fria 613 → 1 ms; chamada só de leitura também responde); Patrimônio com uma chamada de permissões (`fn_pat_permissoes`,
+  conferida igual às 4). Migrações `20261216_publico_resumo_home_cache` e `20261216_pat_permissoes` **aplicadas**. Testes: acessos (41),
+  patrimonio-devolucao, medir. Não feito, de propósito: histórico sob demanda e índices (volume pequeno não pede); Relatórios e
+  Produtos já pedem tudo em paralelo; recarga parcial em Viagens/Patrimônio (ganho pequeno: cada recarga já é uma etapa só).
+
 - **Páginas mais rápidas — etapa 2 (07/12, "seguir com os próximos passos").** Só tela e deploy, nada no banco.
   Visão Geral desenha só a guia aberta (`VG_RENDER`/`vgGarantir`; Alertas e Cobertura logo, pelo número na guia; a exportação desenha as que
   faltam) e Minhas tarefas não relê ao voltar antes de 1 min; Tarefas troca só o painel (menu montado uma vez, antes dos dados); janela do
