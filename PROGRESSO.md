@@ -14,6 +14,9 @@
   conferida igual às 4). Migrações `20261216_publico_resumo_home_cache` e `20261216_pat_permissoes` **aplicadas**. Testes: acessos (41),
   patrimonio-devolucao, medir. Não feito, de propósito: histórico sob demanda e índices (volume pequeno não pede); Relatórios e
   Produtos já pedem tudo em paralelo; recarga parcial em Viagens/Patrimônio (ganho pequeno: cada recarga já é uma etapa só).
+  Enviada à `main` (930b163, junto com a troca de arquivos de Viagens de outra sessão). Com isso o plano de desempenho
+  está fechado. **Falta**: conferir no site depois do deploy — números da página inicial do site público (2ª visita quase
+  imediata) e Patrimônio abrindo para gestor e para quem só tem "Meus bens".
 
 - **Viagens: trocar relatório e cartões de embarque antes de validar (07/12, pedido do dono).** Botões "Trocar" (relatório) e
   "Trocar"/"Remover" (cada cartão) no quadro do viajante e na janela de prestação, só com o protocolo aprovado/em prestação; motivo
