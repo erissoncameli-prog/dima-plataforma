@@ -144,11 +144,7 @@ var ConfProd=(function(){
         ((extra[2]&&extra[2].data)||[]).forEach(function(x){jus[x.id]=x.justificativa_fora;});
         estado.mzTodos=!!(estado.mz&&!MatrizEnt.daAtividade(estado.mz).length);
       }
-      estado.itens=(det.contribuicoes||[]).filter(function(c){return c.status!=='cancelado';}).map(function(c){
-        return {contrib_id:c.id,matriz_item_id:c.matriz_item_id,valor:c.valor,status:c.status==='pendente'?'':c.status,
-                indicador:c.indicador,unidade:c.unidade,origem:'Indicado por '+(c.criado_por||'—')+(c.status!=='pendente'?' · '+c.status:''),
-                justificativa_fora:jus[c.id]||null};
-      });
+      estado.itens=itensDe(det,jus);
     } else {
       if(ultimo&&ultimo.mulheres!==null&&ultimo.mulheres!==undefined){
         estado.pes={m:ultimo.mulheres,h:ultimo.homens,o:ultimo.outro||0,n:ultimo.nao_informado||0};estado.alcanca=true;
@@ -159,6 +155,28 @@ var ConfProd=(function(){
     }
     desenhar();
     prAbrir('modal-conf');
+  }
+
+  // contribuição do indicador calculado (lista de imóveis do CAR, js/produtos-car.js): só leitura, sem decisão
+  function itensDe(d,jus){
+    return (d.contribuicoes||[]).filter(function(c){return c.status!=='cancelado'&&!(c.calculo&&c.status==='rejeitado');}).map(function(c){
+      if(c.calculo)return {contrib_id:c.id,matriz_item_id:c.matriz_item_id,valor:c.valor,status:c.status,calc:true,indicador:c.indicador,unidade:c.unidade};
+      return {contrib_id:c.id,matriz_item_id:c.matriz_item_id,valor:c.valor,status:c.status==='pendente'?'':c.status,
+              indicador:c.indicador,unidade:c.unidade,origem:'Indicado por '+(c.criado_por||'—')+(c.status!=='pendente'?' · '+c.status:''),
+              justificativa_fora:(jus||{})[c.id]||null};
+    });
+  }
+  function manuais(){return estado.itens.filter(function(it){return !it.calc;});}
+  function nCalc(){return estado.itens.filter(function(it){return it.calc&&Number(it.valor)>0;}).length;}
+  // a lista de imóveis mudou na conferência: relê só as contribuições calculadas (o resto do que a pessoa marcou fica)
+  async function atualizarCalc(){
+    if(!det||parteAtual!=='matriz')return;
+    var r=await db.rpc('fn_conf_detalhe',{p_entrega:det.entrega.id});
+    if(r.error||!r.data)return;
+    det.contribuicoes=r.data.contribuicoes;
+    var novos=itensDe(r.data,{}).filter(function(it){return it.calc;});
+    estado.itens=manuais().concat(novos);
+    desenharMantendo();
   }
 
   function codigo(id){
@@ -191,6 +209,7 @@ var ConfProd=(function(){
     h+=parteAtual==='matriz'?htmlMatriz(soLer):htmlGenero(soLer);
     h+=htmlHistorico();
     $('cf-body').innerHTML=h;
+    if(parteAtual==='matriz'&&window.CarEnt&&$('cf-car'))CarEnt.bloco($('cf-car'),e.id,{cache:true,aoMudar:atualizarCalc});
     atualizarRodape(soLer,retro);
     validar();
   }
@@ -198,6 +217,12 @@ var ConfProd=(function(){
   function htmlMatriz(soLer){
     var dis=soLer?' disabled':'';
     var linhas=estado.itens.map(function(it,i){
+      if(it.calc)return '<div class="pr-cf-ind calc">'
+        +'<div class="pr-cf-ind-t"><span class="pr-cf-cod">'+esc(codigo(it.matriz_item_id))+'</span> '+esc(it.indicador||'')
+        +'<small>Calculado pela lista de imóveis do CAR desta entrega (quadro abaixo). Não se confirma nem se digita: muda quando a lista muda.</small></div>'
+        +'<span class="pr-cf-val mono">'+esc(Number(it.valor||0).toLocaleString('pt-BR'))+'</span>'
+        +'<span class="pr-pill '+(it.status==='confirmado'?'pr-p-ok':'pr-p-in')+'">'+prIc(it.status==='confirmado'?'check':'relogio','p')+(it.status==='confirmado'?'Somado na Matriz':'Soma ao aprovar')+'</span>'
+        +'</div>';
       var stOk=it.status==='confirmado', stRej=it.status==='rejeitado';
       return '<div class="pr-cf-ind'+(stRej?' rej':'')+'">'
         +'<div class="pr-cf-ind-t"><span class="pr-cf-cod">'+esc(codigo(it.matriz_item_id))+'</span> '+esc(it.indicador||'')
@@ -211,14 +236,14 @@ var ConfProd=(function(){
         +'</div></div>';
     }).join('');
     var opts=estado.mz?MatrizEnt.opcoes(estado.mz,estado.mzTodos,'')
-      :'<option value="">Escolha o indicador…</option>'+(det.indicadores||[]).map(function(i){
+      :'<option value="">Escolha o indicador…</option>'+(det.indicadores||[]).filter(function(i){return !i.calculo;}).map(function(i){
       return '<option value="'+esc(i.id)+'">R'+esc(i.resultado)+' · '+esc(i.produto_codigo+'·'+i.posicao)+' — '+esc((i.indicador||'').substring(0,110))+(i.unidade?' ('+esc(i.unidade)+')':'')+'</option>';
     }).join('');
     var at=estado.mz&&estado.mz.atividade, nDa=estado.mz?MatrizEnt.daAtividade(estado.mz).length:0;
     var cabMz=!estado.mz?'':(at?(nDa?'<p class="pr-conf-motivo">Para incluir: indicadores da atividade <b>'+esc(at.codigo)+'</b> ('+nDa+'). Outro indicador só com justificativa.</p>'
         :'<p class="pr-conf-motivo">A atividade <b>'+esc(at.codigo)+'</b> não está ligada a nenhum indicador da Matriz: incluir um exige justificativa.</p>')
       :'<p class="pr-conf-motivo">O contrato não tem atividade: incluir indicador exige justificativa.</p>');
-    return '<div class="pr-cf-sec"><h3>Indicadores ligados a esta entrega</h3>'
+    return '<div class="pr-cf-sec" id="cf-car" hidden></div><div class="pr-cf-sec"><h3>Indicadores ligados a esta entrega</h3>'
       +(linhas||'<p class="pr-conf-motivo">Nenhum indicador foi ligado na entrega.</p>')
       +(soLer?'':cabMz+'<div class="pr-cf-add"><select id="cf-add-ind" aria-label="Indicador a incluir" onchange="ConfProd.mOutros(this)">'+opts+'</select>'
         +'<input type="number" id="cf-add-val" min="0" step="any" placeholder="Valor" aria-label="Valor do indicador">'
@@ -374,9 +399,10 @@ var ConfProd=(function(){
   function usarIA(){
     var s=estado.ia&&estado.ia.sugestao;if(!s)return;
     if(parteAtual==='matriz'){
-      var sugIds={};(s.indicadores||[]).forEach(function(x){sugIds[x.matriz_item_id]=x;});
-      // os já ligados: confirma com o valor sugerido ou rejeita o que a IA não sustentou
-      estado.itens.forEach(function(it){
+      var calcIds={};(det.indicadores||[]).forEach(function(i){if(i.calculo)calcIds[i.id]=1;});
+      var sugIds={};(s.indicadores||[]).forEach(function(x){if(!calcIds[x.matriz_item_id])sugIds[x.matriz_item_id]=x;});
+      // os já ligados: confirma com o valor sugerido ou rejeita o que a IA não sustentou (o calculado pelo CAR não muda)
+      manuais().forEach(function(it){
         var x=sugIds[it.matriz_item_id];
         if(x){it.status='confirmado';it.valor=x.valor;delete sugIds[it.matriz_item_id];}
         else if(!it.novo)it.status='rejeitado';
@@ -385,7 +411,7 @@ var ConfProd=(function(){
         var x=sugIds[id], ind=(det.indicadores||[]).find(function(i){return i.id===id;})||{};
         estado.itens.push({matriz_item_id:id,valor:x.valor,status:'confirmado',novo:true,indicador:ind.indicador,unidade:ind.unidade,origem:'Sugerido pela IA'});
       });
-      estado.sem=!!s.nao_contribui&&!(s.indicadores||[]).length;
+      estado.sem=!!s.nao_contribui&&!(s.indicadores||[]).length&&!nCalc();
       if(estado.sem)estado.just=s.justificativa_nao_contribui||'';
     } else {
       estado.marc=s.marcador;estado.just=s.justificativa||'';
@@ -476,12 +502,13 @@ var ConfProd=(function(){
   // Mesmas regras de fn_conf_concluir (o banco confere de novo)
   function falta(){
     if(parteAtual==='matriz'){
-      var vivos=estado.itens;
+      var vivos=manuais();
+      if(estado.sem&&nCalc())return 'A lista de imóveis do CAR soma no indicador: não marque "não contribui". Se a lista estiver errada, corrija-a no quadro do CAR ou devolva a entrega.';
       if(vivos.some(function(it){return !it.status;}))return 'Decida cada indicador (confirmar ou rejeitar).';
       if(vivos.some(function(it){return it.status==='confirmado'&&!(parseFloat(it.valor)>0);}))return 'Informe o valor de cada indicador confirmado.';
       if(vivos.some(function(it){return it.novo&&it.status==='confirmado'&&mzFora(it)&&String(it.justificativa_fora||'').trim().length<20;}))
         return 'Explique por que o produto contribui para o indicador fora da atividade (20 letras ou mais).';
-      var conf=vivos.filter(function(it){return it.status==='confirmado';}).length;
+      var conf=vivos.filter(function(it){return it.status==='confirmado';}).length+nCalc();
       if(estado.sem&&conf)return 'Há indicador confirmado: desmarque "não contribui".';
       if(!estado.sem&&!conf)return 'Confirme ao menos um indicador ou marque que o produto não contribui.';
       if(estado.sem&&String(estado.just||'').trim().length<10)return 'Explique por que não contribui (10 letras ou mais).';
@@ -531,7 +558,7 @@ var ConfProd=(function(){
     var f=falta();if(f){toast(f,'warning');return;}
     var dados;
     if(parteAtual==='matriz'){
-      dados={itens:estado.itens.filter(function(it){return it.contrib_id||it.status==='confirmado';}).map(function(it){
+      dados={itens:manuais().filter(function(it){return it.contrib_id||it.status==='confirmado';}).map(function(it){
           return {contrib_id:it.contrib_id||null,matriz_item_id:it.matriz_item_id,valor:it.valor===''?null:Number(it.valor),status:it.status,
                   justificativa_fora:it.contrib_id?null:(String(it.justificativa_fora||'').trim()||null)};}),
         sem_contribuicao:!!estado.sem,justificativa:estado.sem?estado.just:null,observacao:estado.obs||null};

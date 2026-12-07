@@ -1021,6 +1021,8 @@ async function abrirModal(prodId){
 
     // Leitura da entrega contra a ficha (parecer de aderência) — js/produtos-aderencia.js
     if(window.Aderencia)html+='<div id="pr-ad-parecer" data-entrega="'+esc(entregaAtual.id)+'" hidden></div>';
+    // Imóveis do CAR analisados (o indicador da Matriz é calculado por esta lista) — js/produtos-car.js
+    if(window.CarEnt)html+='<div id="pr-car" data-entrega="'+esc(entregaAtual.id)+'" hidden></div>';
 
     // O que foi contratado
     html+='<div style="background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);padding:12px 14px;margin-bottom:12px">'
@@ -1110,6 +1112,7 @@ async function abrirModal(prodId){
     if(entConf&&window.ConfProd)html+='<div id="pr-conf-bloco" data-entrega="'+esc(entConf.id)+'" data-sit="'+esc(entConf.situacao)+'"></div>';
     var entLeit=entConf||entregas.filter(function(e){return e.situacao==='em_analise'||e.situacao==='devolvida';}).sort(function(a,b){return b.numero_entrega-a.numero_entrega;})[0];
     if(entLeit&&window.Aderencia)html+='<div id="pr-ad-parecer" data-entrega="'+esc(entLeit.id)+'" hidden></div>';
+    if(entLeit&&window.CarEnt)html+='<div id="pr-car" data-entrega="'+esc(entLeit.id)+'" hidden></div>';
     html+=await renderLinhaTempo(p);
     document.getElementById('mp-footer').innerHTML='<button class="btn btn-secondary" onclick="fecharModal()">Fechar</button>';
   } else {
@@ -1129,6 +1132,8 @@ async function abrirModal(prodId){
     if(blocoPar)Aderencia.blocoParecer(blocoPar,blocoPar.dataset.entrega,p.id);
     Aderencia.historico(document.getElementById('mp-body'));
   }
+  var blocoCar=document.getElementById('pr-car');
+  if(blocoCar&&window.CarEnt)CarEnt.bloco(blocoCar,blocoCar.dataset.entrega);
   assinarImagens(document.getElementById('mp-body'));
   prAbrir('modal-prod');
 }

@@ -437,6 +437,7 @@ const DIMA_LIBS = {
   jspdf: ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', 'jspdf'],
   jszip: ['https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js', 'JSZip'],
   shp:   ['https://unpkg.com/shpjs@4.0.4/dist/shp.js', 'shp'],   // shapefile .zip (Mapa); carregar depois do jszip
+  turf:  ['https://unpkg.com/@turf/turf@6.5.0/turf.min.js', 'turf'],   // sobreposição de imóveis do CAR (Produtos)
 };
 const _dimaLibCarga = {};
 function dimaLib(nome, globalNome) {

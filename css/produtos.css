@@ -581,3 +581,55 @@ body.dgm .pr-ov .pr-cdev-sem { color: var(--erro-txt); font-weight: 600; }
 body.dgm .pr-ov .pr-cdev-mini { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; font-size: 11px; line-height: 1.45; color: var(--txt-3); }
 body.dgm .pr-ov .pr-cdev-mini b { color: var(--erro-txt); font-weight: 600; }
 body.dgm .pr-ov .pr-cdev-mini .pr-ic { color: var(--erro); margin-top: 1px; }
+
+/* ── Imóveis do CAR analisados na entrega (js/produtos-car.js) — calcula o indicador da Matriz ── */
+body.dgm .pr-ov .pr-car { container-type: inline-size; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; margin-bottom: 12px;
+  background: var(--sup-2); border: 1px solid var(--lin); border-radius: var(--r-card, 10px); }
+body.dgm .pr-ov .pr-car-cab { display: flex; align-items: baseline; gap: 8px 14px; flex-wrap: wrap; }
+body.dgm .pr-ov .pr-car-cab h3 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--txt-2);
+  text-transform: uppercase; letter-spacing: .05em; }
+body.dgm .pr-ov .pr-car-ind { font-size: 12px; color: var(--txt-3); }
+body.dgm .pr-ov .pr-car-leit { margin: 0; font-size: 13px; color: var(--txt); line-height: 1.45; }
+body.dgm .pr-ov .pr-car-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; }
+body.dgm .pr-ov .pr-car-num { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; border-top: 2px solid var(--lin-forte); }
+body.dgm .pr-ov .pr-car-num b { font-size: 20px; font-weight: 700; color: var(--txt); font-variant-numeric: tabular-nums; }
+body.dgm .pr-ov .pr-car-num span { font-size: 12px; color: var(--txt-2); line-height: 1.35; }
+body.dgm .pr-ov .pr-car-num small { display: block; color: var(--txt-3); font-size: 11px; }
+body.dgm .pr-ov .pr-car-contrib { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; color: var(--txt-2); }
+body.dgm .pr-ov .pr-car-contrib .pr-ic { margin-top: 2px; }
+body.dgm .pr-ov .pr-car-acoes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+body.dgm .pr-ov .pr-car-acoes label.btn { cursor: pointer; }
+body.dgm .pr-ov .pr-car-nota { margin: 0; font-size: 12px; color: var(--txt-3); line-height: 1.45; }
+body.dgm .pr-ov .pr-car-filtros { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+body.dgm .pr-ov .pr-car-busca { max-width: 240px; padding: 4px 8px; font-size: 12px; }
+body.dgm .pr-ov .pr-car-tab { display: flex; flex-direction: column; }
+body.dgm .pr-ov .pr-car-lin { display: grid; grid-template-columns: 31em 9em auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center;
+  padding: 6px 0; border-bottom: 1px solid var(--lin); font-size: 12px; }
+body.dgm .pr-ov .pr-car-lin > button { justify-self: end; }
+body.dgm .pr-ov .pr-car-cod { font-size: 11.5px; color: var(--txt); overflow-wrap: anywhere; }
+body.dgm .pr-ov .pr-car-tipo { color: var(--txt-2); }
+body.dgm .pr-ov .pr-car-onde { color: var(--txt-2); line-height: 1.35; }
+body.dgm .pr-ov .pr-car-onde small { display: block; color: var(--txt-3); }
+body.dgm .pr-ov .pr-car-eq, body.dgm .pr-ov .pr-car-sob { display: flex; flex-direction: column; gap: 6px; }
+body.dgm .pr-ov .pr-car-eq h4, body.dgm .pr-ov .pr-car-sob h4 { margin: 4px 0 0; font-size: 12px; font-weight: 700; color: var(--txt-2); }
+body.dgm .pr-ov .pr-car-eqi, body.dgm .pr-ov .pr-car-par { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 6px 0;
+  border-bottom: 1px solid var(--lin); font-size: 12px; }
+body.dgm .pr-ov .pr-car-eqi .mono, body.dgm .pr-ov .pr-car-par .mono { font-size: 11.5px; overflow-wrap: anywhere; }
+body.dgm .pr-ov .pr-car-eqi small, body.dgm .pr-ov .pr-car-par small { color: var(--txt-3); }
+body.dgm .pr-ov .pr-car-par-ac { margin-left: auto; }
+body.dgm .pr-ov .pr-car-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+body.dgm .pr-ov .pr-car-2 label { display: flex; flex-direction: column; gap: 4px; }
+body.dgm .pr-ov .pr-car-prev { margin-top: 8px; font-size: 12.5px; color: var(--txt-2); }
+body.dgm .pr-ov .pr-car-prev p { margin: 0 0 4px; }
+body.dgm .pr-ov #car-reg-txt { font-size: 12px; }
+body.dgm .pr-ov .pr-cf-ind.calc .pr-cf-val { text-align: right; font-weight: 700; color: var(--txt); }
+body.dgm .pr-ov .pr-cf-sec .pr-car { margin-bottom: 0; }
+/* quadro estreito (coluna da avaliação, celular): código numa linha, o resto embaixo */
+@container (max-width: 860px) {
+  body.dgm .pr-ov .pr-car-lin { grid-template-columns: auto auto minmax(0, 1fr); }
+  body.dgm .pr-ov .pr-car-lin .pr-car-cod { grid-column: 1 / -1; }
+  body.dgm .pr-ov .pr-car-lin .pr-car-onde { grid-column: 1 / -1; grid-row: 3; }
+  body.dgm .pr-ov .pr-car-lin > button { grid-column: 3; grid-row: 2; }
+  body.dgm .pr-ov .pr-car-lin .pr-car-onde:empty { display: none; }
+}
+@media (max-width: 760px) { body.dgm .pr-ov .pr-car-2 { grid-template-columns: 1fr; } }

@@ -5,6 +5,15 @@
 
 ## Estado atual — 07/12/2026
 
+- **CAR na Matriz sem contagem repetida (07/12, pedido do dono: "não sabemos se os CAR analisados estão sendo repetidos por produtos de
+  outros consultores").** Decisões do dono: lista registrada **dentro de Produtos**; indicador **calculado pela lista, nunca digitado** (opção C);
+  conferência de **sobreposição pelo SICAR** já nesta fase. Migração `20261218_car_matriz_calculada` + `_b_conf_detalhe` **aplicadas** (14/14
+  passos em produção em transação desfeita). Efeito imediato: os 5 CARs lançados à mão na conferência do **4500571659 P3** viraram `cancelado`
+  (não havia lista) — a Matriz voltou a **601**. Tela: quadro "Imóveis do CAR analisados" em Produtos (avaliação, histórico e conferência da
+  Matriz), registrar/retirar, ler os arquivos da entrega, sobreposição no SICAR e "mesmo imóvel". Testes `tests/produtos-car/conferir.js` e
+  `tests/produtos-conferencia/conferir.js` passaram. **Falta**: a coordenação registrar a lista do 4500571659 P3 (e das entregas 663/705 e
+  659 P2, cujos códigos estão só nas planilhas dos consultores) e rodar "Conferir sobreposição" uma vez para guardar os contornos.
+
 - **Produtos: devolução da conferência visível para quem avalia (07/12, relato do dono no Produto 6 da Annanda, contrato 4500558371).**
   A conferência de gênero (Larisse, 04/12) devolveu à avaliação técnica; o Cláudio abriu o produto sem ver o motivo (o quadro da
   conferência só aparecia em "Em conferência/Aprovado") e com o DESP-2026-001 "APROVADO" ainda na tela. A volta ao Cláudio é a regra

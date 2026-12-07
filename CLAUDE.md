@@ -1955,8 +1955,28 @@ testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação
   somam 601 (meta 500). Carga inicial: 853 registros lidos dos 61 relatórios da 1.5.5 (códigos de 4500571663/705 e 659 P2 estão só nas
   planilhas dos consultores — faltam). Tela: `js/mapa-car-projeto.js` (prefixo `cpj`, CSS `cpj-` em `css/mapa.css`): bloco no painel
   CAR do catálogo, camada `car:projeto` (desenho do SICAR por `carBuscarPorCodigos`, cor = situação mais recente) e aba **Projeto** no
-  painel de qualquer imóvel do CAR (produtos, "soma na Matriz"/"já contado", link `acervo.html?obra=<produto>`). Produto novo de CAR:
-  registrar os códigos pela função (a tela de registro em Produtos ainda não existe).
+  painel de qualquer imóvel do CAR (produtos, "soma na Matriz"/"já contado", link `acervo.html?obra=<produto>`).
+- **Indicador do CAR calculado pela lista** (migração `20261218_car_matriz_calculada` + `_b_conf_detalhe`, pedido do dono 07/12/2026, opção C;
+  testes `supabase/tests/mapa/30_car_matriz_calculada.sql` (14 passos, produção em transação desfeita) e `node tests/produtos-car/conferir.js`):
+  `matriz_itens.calculo = 'car_imoveis_unicos'` marca o indicador. **Ninguém digita nem confirma o valor**: `fn_car_matriz_sincronizar()` (sem
+  EXECUTE para cliente; chave `dima.car_matriz='sync'`) grava a contribuição de cada entrega a partir da lista — aprovada = imóveis contados ali
+  (`confirmado`), em avaliação/conferência = imóveis ainda não contados em lugar nenhum (`pendente`, previsão), sem lista/devolvida = `cancelado`.
+  Roda sozinha por gatilho a cada mudança em `car_analises`, `car_equivalencias` e na situação da entrega. `trg_pmc_calculado` recusa qualquer
+  outra escrita (`MATRIZ_CALCULADO`); `fn_conf_concluir` ignora o item calculado e recusa "não contribui" quando a lista soma. Entrega **sem lista
+  não soma** (caso que motivou: 5 CARs digitados na conferência do 4500571659 P3 em 07/12 — viraram `cancelado`; a Matriz voltou a 601 até a lista entrar).
+  **Mesmo terreno, códigos diferentes**: `car_equivalencias` (par `cod_a < cod_b`, `mesmo_imovel | distintos`, % de sobreposição, motivo; decisão
+  imutável, rever = nova linha) por `fn_car_equivalencia_decidir` (coordenação com Produtos ou conferente da Matriz); `vw_car_canonico` junta os
+  códigos ligados e `vw_car_analises_contagem` conta pelo código canônico (coluna `canonico`). `car_imoveis_contorno` guarda só o retângulo e a área
+  de cada código (vindos do SICAR pela tela, `fn_car_contornos_gravar`) para achar vizinhos sem buscar tudo de novo. Quem registra/retira
+  (`fn_car_pode`): em avaliação, quem avalia o contrato ou a coordenação; depois (em conferência/aprovada), só a coordenação, com motivo ≥ 10
+  (`fn_car_analises_registrar(entrega, itens, motivo)`; a de 2 argumentos segue como atalho); nunca o fornecedor. Leitura da tela =
+  `fn_car_entrega_imoveis(entrega)` (estado de cada imóvel: soma aqui | soma ao aprovar | já contado em <contrato/produto> | outro trabalho; o
+  fornecedor não vê de quem) e `fn_car_imoveis_vizinhos(entrega)`. Tela: **`js/produtos-car.js`** (`CarEnt`, CSS `pr-car-` em `css/produtos.css`):
+  quadro "Imóveis do CAR analisados" na avaliação e no histórico do produto e dentro da conferência da Matriz (linha do indicador só leitura);
+  registrar colando texto ou lendo PDF/Word/planilha/texto no navegador (`CarEnt.extrair`: código partido em duas linhas e formato antigo com
+  pontos); "Conferir sobreposição no SICAR" (WFS aberto, turf por `dimaLib('turf')`; par ≥ 30% do menor = decidir, ≥ 80% = "provável mesmo
+  imóvel"). `MatrizEnt` não oferece o indicador calculado no registro da entrega. Outro indicador calculado no futuro = valor novo no check de
+  `matriz_itens.calculo` + sincronizador próprio.
 - **Painel do imóvel do CAR** (`#car-det-panel`, 28/11/2026): estilo da mesa — classe `car-ov` (tokens do tema), CSS `cd-` em
   `css/mapa.css` (cabeçalho claro com `#car-det-titulo`, abas só texto, números `cd-num` com filete, listas `cd-ln`, selo `cd-selo`,
   notas `cd-nota`, sem emoji e sem caixa colorida). Abas: Dados, Diagnóstico, PRODES, Projeto, Estilo, Marcados (a faixa rola até a

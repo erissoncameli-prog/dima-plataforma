@@ -608,7 +608,7 @@ var Aderencia = (function () {
     iniciarRegistro: iniciarRegistro, analisar: analisar, htmlDoc: htmlDoc, renderResumo: renderResumo, validar: validar, registrar: registrar,
     justificar: function (v) { reg.just = v }, pedirParecer: pedirParecer,
     blocoParecer: blocoParecer, gerar: gerar, discordar: discordar, avaliar: avaliar, usarNoDespacho: usarNoDespacho,
-    historico: historico,
+    historico: historico, pdfjs: pdfjs, jszip: jszip,
     _reg: function () { return reg },
   }
 })()

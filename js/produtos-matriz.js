@@ -25,12 +25,16 @@ var MatrizEnt = (function () {
 
   function rotulo(i) { return 'R' + i.resultado + ' · ' + i.codigo + ' · ' + (i.indicador || '') + (i.unidade ? ' (' + i.unidade + ')' : '') }
   function curto(t, m) { t = String(t || ''); return t.length > m ? t.slice(0, m - 1) + '…' : t }
-  function daAtividade(d) { return d.indicadores.filter(function (i) { return i.da_atividade }) }
+  // indicador calculado (calculo = 'car_imoveis_unicos'): o valor sai da lista de imóveis do CAR da entrega
+  // (js/produtos-car.js), nunca é escolhido nem digitado aqui — o banco recusa (MATRIZ_CALCULADO)
+  function manuais(d) { return d.indicadores.filter(function (i) { return !i.calculo }) }
+  function calculados(d) { return d.indicadores.filter(function (i) { return i.calculo && i.da_atividade }) }
+  function daAtividade(d) { return manuais(d).filter(function (i) { return i.da_atividade }) }
   function porId(d, id) { return d.indicadores.find(function (i) { return i.id === id }) || null }
 
   // todos=false: só os da atividade + "Outro indicador…"; todos=true: os dois grupos
   function opcoes(d, todos, sel) {
-    var da = daAtividade(d), fora = d.indicadores.filter(function (i) { return !i.da_atividade })
+    var da = daAtividade(d), fora = manuais(d).filter(function (i) { return !i.da_atividade })
     var op = function (i) { return '<option value="' + esc(i.id) + '"' + (i.id === sel ? ' selected' : '') + ' title="' + esc(rotulo(i)) + '">' + esc(curto(rotulo(i), 110)) + '</option>' }
     var h = '<option value="">Selecione o indicador…</option>'
     if (!todos && da.length) return h + da.map(op).join('') + (fora.length ? '<option value="__outros">Outro indicador, fora da atividade…</option>' : '')
@@ -75,8 +79,10 @@ var MatrizEnt = (function () {
     var cab = a
       ? (da.length
         ? 'Indicadores da atividade <b>' + esc(a.codigo) + '</b>' + (a.nome ? ' — ' + esc(a.nome) : '') + ' (' + da.length + ').'
-        : 'A atividade <b>' + esc(a.codigo) + '</b> não está ligada a nenhum indicador da Matriz. Só vincule se o produto contribuir mesmo para um indicador, com justificativa.')
+        : 'A atividade <b>' + esc(a.codigo) + '</b> não está ligada a ' + (calculados(d).length ? 'outro indicador da Matriz' : 'nenhum indicador da Matriz') + '. Só vincule se o produto contribuir mesmo para um indicador, com justificativa.')
       : 'O contrato não tem atividade: qualquer indicador precisa de justificativa.'
+    var calc = calculados(d)
+    if (calc.length) cab += '<br>' + calc.map(function (i) { return '“' + esc(curto(i.indicador, 80)) + '” não se informa aqui: é calculado pela lista de imóveis do CAR, que quem avalia a entrega registra.' }).join('<br>')
     cont.innerHTML = '<p class="pr-mz-cab">' + cab + '</p><div class="pr-mz-lista" id="' + esc(opts.listaId || '') + '"></div>'
       + (opts.semAdicionar ? '' : '<button type="button" class="btn btn-sm btn-secondary" onclick="MatrizEnt.adicionar(this.closest(\'[data-mz]\'))">' + ic('mais') + 'Vincular indicador</button>')
     if (!cont.querySelector('.pr-mz-lista').id) cont.querySelector('.pr-mz-lista').removeAttribute('id')
@@ -174,7 +180,7 @@ var MatrizEnt = (function () {
     return '<p class="pr-mz-aviso ' + v[0] + '">' + ic(v[1]) + '<span>' + esc(txt) + (c.motivo ? '. ' + esc(c.motivo) : '') + ' ' + htmlTrechoMz(c) + '</span></p>'
   }
 
-  return { carregar: carregar, opcoes: opcoes, rotulo: rotulo, situacao: situacao, avisos: avisos, porId: porId, daAtividade: daAtividade,
+  return { carregar: carregar, opcoes: opcoes, calculados: calculados, rotulo: rotulo, situacao: situacao, avisos: avisos, porId: porId, daAtividade: daAtividade,
     htmlEvidencia: htmlEvidencia,
     montar: montar, adicionar: adicionar, escolheu: escolheu, mudou: mudou, tirar: tirar, atualizar: atualizar, coletar: coletar,
     JUST_MIN: JUST_MIN, limpar: function () { cache = {} } }

@@ -593,6 +593,14 @@ const AJUDA = {
           'Na janela da conferência, "Pedir sugestão à IA" lê o relatório, os documentos e a nota técnica e sugere os indicadores e valores (Matriz) ou o marcador e a contagem por sexo (gênero), mostrando o trecho do arquivo que sustenta cada sugestão. "Usar a sugestão" só preenche os campos: você revisa e conclui. A IA não deduz o sexo pelo nome; sem contagem escrita no documento, você informa. CPF, CNPJ, e-mail e telefone são tirados antes do envio ao Claude (Anthropic). Arquivo escaneado (imagem) não é lido: a janela avisa.',
           'Produtos aprovados antes da conferência existir não ficam presos. O botão "Completar histórico" lista os que ainda não têm Matriz e gênero conferidos, para preencher sem mudar a situação nem o pagamento.',
         ]},
+        { titulo: 'Imóveis do CAR analisados (indicador calculado)', itens: [
+          'O indicador da Matriz "Número de imóveis com CAR analisados" não se digita: o sistema conta a lista de imóveis do CAR registrada em cada entrega. Cada imóvel soma uma vez no projeto inteiro, na primeira entrega aprovada em que aparece.',
+          'O quadro "Imóveis do CAR analisados" aparece na avaliação e no histórico do produto: quantos imóveis a entrega analisou, quantos somam na Matriz, quantos já foram contados em outra entrega (com o contrato e o produto) e quantos são outro trabalho (priorização, levantamento…), que não contam.',
+          'Registrar a lista: durante a avaliação, quem avalia o contrato ou a coordenação; depois da avaliação, só a coordenação, escrevendo o motivo. Clique em "Registrar imóveis" e cole os códigos, leia um arquivo (PDF, Word, planilha, texto) ou "Ler os arquivos desta entrega". A leitura é feita no seu navegador.',
+          'Retirar um imóvel pede o motivo. Nada é apagado: a retirada fica registrada e a Matriz é recalculada na hora.',
+          '"Conferir sobreposição no SICAR" busca o desenho dos imóveis no SICAR e mostra os cadastros do projeto que se cobrem em 30% ou mais. Dois códigos do mesmo terreno (cadastro refeito ou duplicado) podem ser marcados como "mesmo imóvel": contam uma vez. Decide a coordenação ou quem confere a Matriz, com o motivo.',
+          'Na conferência da Matriz o indicador aparece só para leitura, com o mesmo quadro: se a lista estiver errada, corrija a lista (ou devolva a entrega). Entrega sem lista não soma nada nesse indicador.',
+        ]},
         { titulo: 'Quem registra e quem avalia', itens: [
           'Registrar a entrega: o fornecedor do contrato (quando tem acesso à plataforma), o responsável ou substituto da atividade, ou o super_admin.',
           'Avaliar (aprovar, aprovar em parte ou devolver): só o responsável ou substituto da atividade, ou o super_admin. Nunca o fornecedor do contrato, nem se ele também for responsável pela atividade ou super_admin.',
