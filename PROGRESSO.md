@@ -5,6 +5,16 @@
 
 ## Estado atual — 07/12/2026
 
+- **Páginas mais rápidas — etapa 3, banco (07/12, "seguir com os próximos passos").** Medido em produção (`pg_stat_statements`):
+  tabelas pequenas (a maior de uso diário ~2 mil linhas), 152 MB todo em memória, nada falta de índice. A demora é a **1ª consulta em
+  cada conexão** (catálogo frio): `fn_meus_vinculos` 2 ms quente × 409 ms de média; resumo do site público 100 ms × 716 ms. Feito:
+  vínculos do menu guardados na aba por 10 min (`config.js`, renovados em segundo plano depois de 2 min; ida a "Sem acesso" limpa);
+  `fn_publico_resumo_home` guarda o resultado 10 min em `publico_cache` (cálculo intacto em `fn_publico_resumo_home_calc`, sem grant;
+  1ª chamada fria 613 → 1 ms; chamada só de leitura também responde); Patrimônio com uma chamada de permissões (`fn_pat_permissoes`,
+  conferida igual às 4). Migrações `20261216_publico_resumo_home_cache` e `20261216_pat_permissoes` **aplicadas**. Testes: acessos (41),
+  patrimonio-devolucao, medir. Não feito, de propósito: histórico sob demanda e índices (volume pequeno não pede); Relatórios e
+  Produtos já pedem tudo em paralelo; recarga parcial em Viagens/Patrimônio (ganho pequeno: cada recarga já é uma etapa só).
+
 - **Viagens: trocar relatório e cartões de embarque antes de validar (07/12, pedido do dono).** Botões "Trocar" (relatório) e
   "Trocar"/"Remover" (cada cartão) no quadro do viajante e na janela de prestação, só com o protocolo aprovado/em prestação; motivo
   obrigatório; arquivo antigo fica no histórico ("Trocas e remoções"). Podem: o viajante, quem criou o protocolo, coordenação, super_admin e

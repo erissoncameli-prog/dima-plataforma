@@ -988,6 +988,12 @@ Migrações `20261006_pulso_equipe*.sql` (a `_c_perguntas` torna as perguntas pe
 - **Deploy**: `.vercelignore` tira do site a fonte do CNUC (`data/shp_cnuc*`, 113 MB), os scripts `data/*.py`, `tests/`, `scripts/`,
   `supabase/` e `docs/`. GeoJSON de `data/` com 5 casas decimais (≈ 1 m): `uc_acre`, `ti_acre` e `uc_zonas_acre` foram arredondados
   (recopiar do SIGUC = arredondar de novo).
+- **Banco (medido em 07/12/2026)**: as consultas levam 1–15 ms com a conexão já usada e 100–700 ms na 1ª vez de cada conexão (catálogo
+  frio; as conexões do PostgREST fecham quando ficam paradas). Menos pedidos por página vale mais que índice. Vínculos do menu
+  (`fn_meus_vinculos`) ficam na aba por 10 min (`sessionStorage dima_vinculos`; só decidem o menu, os dados seguem o RLS).
+  Resumo do site público: `fn_publico_resumo_home` guarda 10 min em `publico_cache` (sem policy nem grant; cálculo em
+  `fn_publico_resumo_home_calc`, sem EXECUTE para cliente) — número novo no resumo = mudar o `_calc`. Patrimônio: permissões por
+  `fn_pat_permissoes()` (as 4 `fn_pat_pode_*` juntas).
 - **Medir**: `LIBS=<pasta node_modules com chart.js, xlsx, jspdf, leaflet…> node tests/desempenho/medir.js` (banco falso com 100 ms por
   consulta: consultas, etapas em sequência, ms até a tela, KB); `RAIZ=<worktree de outro commit>` mede a versão antiga para comparar.
   `tests/visao-geral/conferir.js` aceita `CHARTJS=<chart.umd.js local>` (sem internet).

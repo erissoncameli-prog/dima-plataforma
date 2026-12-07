@@ -190,6 +190,8 @@ function gerarLayout(tituloPagina, paginaAtiva) {
   window.AJUDA_NAV_ID = paginaAtiva;
   // Página de módulo não liberado: vai para "Sem acesso" (os dados já são barrados no banco)
   if (appState.usuario && typeof acessoLiberado === 'function' && !acessoLiberado(paginaAtiva)) {
+    // vínculos guardados na aba (config.js) podem estar velhos: a próxima página consulta de novo
+    try { sessionStorage.removeItem('dima_vinculos'); } catch (e) {}
     window.location.replace('sem-acesso.html?m=' + encodeURIComponent(paginaAtiva || ''));
   }
 

@@ -244,7 +244,11 @@
     carregarLogosSidebar()
     seletorTema()
     try {
-      const [v, g, c, vv] = await Promise.all(['fn_pat_pode_ver', 'fn_pat_pode_gerir', 'fn_pat_pode_coordenar', 'fn_pat_pode_ver_valor'].map(f => rpc(f)))
+      // as 4 permissões numa chamada (migração 20261216_pat_permissoes); sem ela, as 4 de antes
+      let v, g, c, vv
+      const jp = await db.rpc('fn_pat_permissoes')
+      if (!jp.error && jp.data) ({ ver: v, gerir: g, coordenar: c, valor: vv } = jp.data)
+      else [v, g, c, vv] = await Promise.all(['fn_pat_pode_ver', 'fn_pat_pode_gerir', 'fn_pat_pode_coordenar', 'fn_pat_pode_ver_valor'].map(f => rpc(f)))
       S.pode = { gerir: !!g, coord: !!c, valor: !!vv }
       S.eu = appState.usuario?.id || null
       // sem acesso ao catálogo: só "Meus bens" (bens sob a própria guarda e termos para aceitar)
