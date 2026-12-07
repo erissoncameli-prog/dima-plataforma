@@ -71,7 +71,7 @@ const FILA = [{ entrega_id: 'ent-1', produto_id: 'p-1', numero_entrega: 1, situa
   atividade_codigo: ATV.codigo, despachado_em: ts(-2), despachado_por: 'Bruno', partes: { matriz: null, genero: { feita: true, por: 'Larisse', em: ts(-1), marcador: 2 } },
   bloqueio: { matriz: null, genero: 'Você não está designada(o) para conferir gênero.' }, pendentes_matriz: 1 }]
 const HIST = Array.from({ length: 6 }, (_, i) => ({ entrega_id: 'h-' + i, produto_id: 'ph-' + i, numero_entrega: 1, situacao: 'aprovada', numero_produto: i + 1,
-  descricao: 'Produto antigo ' + (i + 1) + ' com um título comprido para ver a quebra de linha no celular', contrato_numero: '4500' + (570000 + i), atividade_codigo: '2.' + i + '.1',
+  descricao: 'Produto antigo ' + (i + 1) + ' com um título comprido para ver a quebra de linha no celular', contrato_numero: '4500' + (570000 + i), atividade_codigo: '2.' + i + '.1', fornecedor: i % 3 === 0 ? 'Instituto Ação Verde' : 'Consultoria Exemplo Ltda',
   despachado_em: ts(-90 - i * 10), partes: { matriz: i % 2 ? { feita: true } : null, genero: null }, bloqueio: { matriz: null, genero: i === 3 ? 'Você fez a avaliação técnica deste produto.' : null } }))
 
 const banco = montar({
@@ -274,6 +274,24 @@ const larguraOk = async (pg, nome) => {
       await pg.evaluate(() => ConfProd.abrirHistorico()); await pg.waitForSelector('#modal-conf-hist .pr-cfh-item')
       const nh = await pg.$$eval('#modal-conf-hist .pr-cfh-item', l => l.length)
       if (nh !== 6) problemas.push(`${nome}: histórico com ${nh} itens`)
+      // filtros: busca sem acento, fornecedor, o que falta, posso conferir, persistência no redesenho, limpar
+      const conta = () => pg.$$eval('#cfh-lista .pr-cfh-item', l => l.length)
+      const espera = async (n, oque) => { const v = await conta(); if (v !== n) problemas.push(`${nome}: histórico ${oque}: ${v} itens (esperado ${n})`) }
+      await pg.fill('#cfh-q', 'acao verde'); await espera(2, 'busca "acao verde"')
+      await pg.fill('#cfh-q', 'contrato 4500570004'); await espera(1, 'busca pelo contrato')
+      await pg.fill('#cfh-q', '')
+      await pg.selectOption('#cfh-forn', 'Consultoria Exemplo Ltda'); await espera(4, 'fornecedor')
+      await pg.click('.pr-cfh-chip[data-falta="matriz"]'); await espera(2, 'fornecedor + falta Matriz')
+      const ctOps = await pg.$$eval('#cfh-ct option', l => l.length - 1)
+      if (ctOps !== 2) problemas.push(`${nome}: lista de contratos com ${ctOps} opções (esperado 2, só dos filtros escolhidos)`)
+      await larguraOk(pg, nome + ' historico filtrado')
+      await pg.screenshot({ path: path.join(SAIDA, `historico-filtro-${nome}.png`) })
+      await pg.evaluate(() => ConfProd.abrirHistorico(true)); await espera(2, 'depois do redesenho')
+      await pg.click('#cfh-limpar'); await espera(6, 'limpar')
+      await pg.click('.pr-cfh-chip[data-falta="posso"]'); await espera(5, 'só o que posso conferir')
+      await pg.click('.pr-cfh-chip[data-falta=""]')
+      await pg.fill('#cfh-q', 'nada disso existe'); await pg.waitForSelector('#cfh-lista .pr-vazio')
+      await pg.fill('#cfh-q', '')
       await larguraOk(pg, nome + ' historico')
       await pg.screenshot({ path: path.join(SAIDA, `historico-${nome}.png`) })
       await pg.keyboard.press('Escape')

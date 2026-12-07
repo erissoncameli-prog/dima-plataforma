@@ -389,6 +389,23 @@ body.dgm .pr-ov .pr-cf-hist ul { margin: 8px 0 0; padding-left: 18px; display: f
 body.dgm .pr-ov .pr-cf-dev { border-top: 1px solid var(--lin-forte); padding-top: 12px; }
 body.dgm .pr-ov .pr-cf-dev .acoes { display: flex; gap: 8px; justify-content: flex-end; }
 body.dgm .pr-ov .pr-cfh-lista { display: flex; flex-direction: column; }
+/* filtros do Completar histórico (busca, fornecedor, atividade, contrato, o que falta) */
+body.dgm .pr-ov .pr-cfh-fil { position: sticky; top: -1px; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  background: var(--sup); padding: 10px 0; margin-bottom: 4px; border-bottom: 1px solid var(--lin-forte); }
+body.dgm .pr-ov .pr-cfh-q { flex: 1 1 100%; min-width: 0; }
+body.dgm .pr-ov .pr-cfh-fil select { flex: 1 1 200px; min-width: 0; max-width: 100%; height: 34px; border: 1px solid var(--lin-forte);
+  border-radius: var(--r-ctl); padding: 0 10px; font: inherit; font-size: 13px; }
+body.dgm .pr-ov .pr-cfh-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+body.dgm .pr-ov .pr-cfh-chip { border: 1px solid var(--lin-forte); background: var(--sup); color: var(--txt-2); border-radius: 999px;
+  padding: 5px 12px; font: inherit; font-size: 12.5px; cursor: pointer; }
+body.dgm .pr-ov .pr-cfh-chip:hover { background: var(--sup-2); }
+body.dgm .pr-ov .pr-cfh-chip.on { background: var(--pri-700); border-color: var(--pri-700); color: #fff; }
+body.dgm .pr-ov .pr-cfh-chip:focus-visible { outline: 2px solid var(--pri-400); outline-offset: 2px; }
+body.dgm .pr-ov .pr-cfh-cont { margin-left: auto; font-size: 12px; color: var(--txt-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  body.dgm .pr-ov .pr-cfh-fil select { flex-basis: 100%; }
+  body.dgm .pr-ov .pr-cfh-cont { margin-left: 0; }
+}
 body.dgm .pr-ov .pr-cfh-item { display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: space-between; align-items: center;
   padding: 10px 0; border-bottom: 1px solid var(--lin); }
 body.dgm .pr-ov .pr-cfh-item b { display: block; font-size: 13px; color: var(--txt); }

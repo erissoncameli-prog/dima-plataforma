@@ -600,29 +600,103 @@ var ConfProd=(function(){
   }
 
   // ── completar histórico (entregas aprovadas antes da conferência) ─────────
+  // Filtros só na tela, sobre o que fn_conf_fila('historico') já devolveu (fornecedor, contrato, atividade).
+  // Valem até fechar a janela e sobrevivem ao redesenho depois de cada conferência (abrirHistorico(true)).
+  var histLista=[], hf={q:'',forn:'',ct:'',atv:'',falta:''};
+  var HF_FALTA=[['','Tudo'],['matriz','Falta Matriz'],['genero','Falta gênero'],['posso','Só o que eu posso conferir']];
+  function semAc(t){return String(t==null?'':t).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();}
+  function nomeAtiv(cod){
+    var l=(typeof atividades!=='undefined'&&Array.isArray(atividades))?atividades:[];
+    for(var i=0;i<l.length;i++)if(l[i].codigo===cod)return l[i].nome_pt||'';
+    return '';
+  }
+  function hfPassa(x,ignora){
+    if(hf.falta==='matriz'&&x.partes&&x.partes.matriz)return false;
+    if(hf.falta==='genero'&&x.partes&&x.partes.genero)return false;
+    if(hf.falta==='posso'&&!['matriz','genero'].some(function(pt){return !(x.partes&&x.partes[pt])&&x.bloqueio&&x.bloqueio[pt]===null;}))return false;
+    if(ignora!=='forn'&&hf.forn&&(x.fornecedor||'')!==hf.forn)return false;
+    if(ignora!=='atv'&&hf.atv&&(x.atividade_codigo||'')!==hf.atv)return false;
+    if(ignora!=='ct'&&hf.ct&&(x.contrato_numero||'')!==hf.ct)return false;
+    if(hf.q){
+      var alvo=semAc(['produto '+x.numero_produto,x.descricao,'contrato '+x.contrato_numero,x.fornecedor,x.atividade_codigo,nomeAtiv(x.atividade_codigo)].join(' | '));
+      var ok=semAc(hf.q).split(/\s+/).filter(Boolean).every(function(p){return alvo.indexOf(p)>=0;});
+      if(!ok)return false;
+    }
+    return true;
+  }
+  // opções de uma lista = valores das entregas que passam pelos OUTROS filtros (com a contagem)
+  function hfOpcoes(campo,chave,rotulo){
+    var cont={};
+    histLista.forEach(function(x){if(!hfPassa(x,chave))return;var v=x[campo]||'';if(v)cont[v]=(cont[v]||0)+1;});
+    if(hf[chave]&&!cont[hf[chave]])cont[hf[chave]]=0;   // a escolhida fica visível mesmo sem resultado
+    return Object.keys(cont).sort(function(a,b){return a.localeCompare(b,'pt-BR',{numeric:true});}).map(function(v){
+      return '<option value="'+esc(v)+'"'+(v===hf[chave]?' selected':'')+'>'+esc(rotulo(v))+' ('+cont[v]+')</option>';
+    }).join('');
+  }
+  function hfBarra(){
+    return '<div class="pr-cfh-fil" role="search">'
+      +'<label class="pr-busca pr-cfh-q">'+prIc('busca','p')+'<input id="cfh-q" type="search" placeholder="Buscar produto, contrato, fornecedor ou atividade" autocomplete="off"'
+      +' aria-label="Buscar no histórico" value="'+esc(hf.q)+'" oninput="ConfProd.hfMudar(\'q\',this.value)"></label>'
+      +'<select id="cfh-forn" aria-label="Fornecedor" onchange="ConfProd.hfMudar(\'forn\',this.value)"></select>'
+      +'<select id="cfh-atv" aria-label="Atividade" onchange="ConfProd.hfMudar(\'atv\',this.value)"></select>'
+      +'<select id="cfh-ct" aria-label="Contrato" onchange="ConfProd.hfMudar(\'ct\',this.value)"></select>'
+      +'<div class="pr-cfh-chips" role="group" aria-label="O que falta">'+HF_FALTA.map(function(f){
+        return '<button type="button" class="pr-cfh-chip" data-falta="'+f[0]+'" aria-pressed="false" onclick="ConfProd.hfMudar(\'falta\',\''+f[0]+'\')">'+f[1]+'</button>';
+      }).join('')+'</div>'
+      +'<span class="pr-cfh-cont" id="cfh-cont" aria-live="polite"></span>'
+      +'<button type="button" class="pr-btn peq" id="cfh-limpar" onclick="ConfProd.hfLimpar()">'+prIc('x','p')+'Limpar</button>'
+      +'</div><div class="pr-cfh-lista" id="cfh-lista"></div>';
+  }
+  function hfItem(x){
+    var bts=['matriz','genero'].map(function(pt){
+      if(x.partes&&x.partes[pt])return '<span class="pr-pill pr-p-ok">'+prIc('check','p')+(pt==='matriz'?'Matriz':'Gênero')+'</span>';
+      if(x.bloqueio&&x.bloqueio[pt]===null)return '<button type="button" class="pr-btn peq" onclick="ConfProd.abrir(\''+x.entrega_id+'\',\''+pt+'\')">'+prIc(pt==='matriz'?'alvo':'pessoas','p')+'Conferir '+(pt==='matriz'?'Matriz':'gênero')+'</button>';
+      return '<span class="pr-pill pr-p-al" title="'+esc(x.bloqueio&&x.bloqueio[pt]||'')+'">'+(pt==='matriz'?'Matriz':'Gênero')+' pendente</span>';
+    }).join('');
+    return '<div class="pr-cfh-item"><div class="min0"><b>Produto '+esc(x.numero_produto)+' — '+esc(x.descricao||'')+'</b>'
+      +'<small>Contrato '+esc(x.contrato_numero||'')+(x.fornecedor?' · '+esc(x.fornecedor):'')+' · '+esc(x.atividade_codigo||'')
+      +' · entrega '+esc(x.numero_entrega)+' · aprovada em '+dt(x.despachado_em)+'</small></div>'
+      +'<div class="pr-cfh-ac">'+bts+'</div></div>';
+  }
+  function hfDesenhar(){
+    var sel=function(id,campo,chave,todos,rot){var e=$(id);if(e)e.innerHTML='<option value="">'+todos+'</option>'+hfOpcoes(campo,chave,rot);};
+    sel('cfh-forn','fornecedor','forn','Todos os fornecedores',function(v){return v;});
+    sel('cfh-atv','atividade_codigo','atv','Todas as atividades',function(v){var n=nomeAtiv(v);return n?v+' — '+(n.length>50?n.slice(0,50)+'…':n):v;});
+    sel('cfh-ct','contrato_numero','ct','Todos os contratos',function(v){return v;});
+    document.querySelectorAll('#cfh-body .pr-cfh-chip').forEach(function(b){var on=b.getAttribute('data-falta')===hf.falta;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');});
+    var l=histLista.filter(function(x){return hfPassa(x);});
+    var filtrando=!!(hf.q||hf.forn||hf.ct||hf.atv||hf.falta);
+    $('cfh-cont').textContent=filtrando?(l.length+' de '+histLista.length):(histLista.length+' entrega'+(histLista.length===1?'':'s'));
+    $('cfh-limpar').hidden=!filtrando;
+    $('cfh-lista').innerHTML=l.length?l.map(hfItem).join('')
+      :'<div class="pr-vazio">'+prIc('busca')+'<span>Nenhuma entrega com esses filtros.</span></div>';
+  }
+  function hfMudar(campo,v){
+    hf[campo]=v||'';
+    if(campo==='falta')histSo=(v==='matriz'||v==='genero')?v:null;
+    hfDesenhar();
+  }
+  function hfLimpar(){
+    hf={q:'',forn:'',ct:'',atv:'',falta:''};histSo=null;
+    var q=$('cfh-q');if(q)q.value='';
+    hfDesenhar();
+    if(q)q.focus();
+  }
   async function abrirHistorico(soAtualizar,so){
-    if(so!==undefined)histSo=(so==='matriz'||so==='genero')?so:null;
+    if(!soAtualizar){
+      if(so!==undefined)histSo=(so==='matriz'||so==='genero')?so:null;
+      hf={q:'',forn:'',ct:'',atv:'',falta:histSo||''};
+    }
     var body=$('cfh-body');
-    body.innerHTML=prSpin();
-    if(!soAtualizar)prAbrir('modal-conf-hist');
+    if(!soAtualizar){body.innerHTML=prSpin();prAbrir('modal-conf-hist');}
     var r=await db.rpc('fn_conf_fila',{p_modo:'historico'});
-    var l=(r&&r.data)||[];
-    if(histSo)l=l.filter(function(x){return !(x.partes&&x.partes[histSo]);});
-    $('cfh-sub').textContent=histSo
-      ?(l.length+' entrega'+(l.length===1?'':'s')+' aprovada'+(l.length===1?'':'s')+' sem a conferência '+(histSo==='matriz'?'da Matriz de Resultados':'de gênero'))
-      :(resumo.aprovadas_completas||0)+' de '+(resumo.aprovadas||0)+' entregas aprovadas já têm as duas conferências · faltam '+l.length;
-    if(!l.length){body.innerHTML='<div class="pr-vazio">'+prIc('check')+'<span>'+(histSo?'Todas as entregas aprovadas têm '+(histSo==='matriz'?'a Matriz conferida.':'o gênero conferido.'):'Todas as entregas aprovadas têm Matriz e gênero conferidos.')+'</span></div>';return;}
-    body.innerHTML='<p class="pr-conf-txt">Produtos aprovados antes de a conferência existir. Registrar aqui completa a Matriz e o gênero, sem mudar a situação nem o pagamento.</p>'
-      +'<div class="pr-cfh-lista">'+l.map(function(x){
-        var bts=['matriz','genero'].map(function(pt){
-          if(x.partes&&x.partes[pt])return '<span class="pr-pill pr-p-ok">'+prIc('check','p')+(pt==='matriz'?'Matriz':'Gênero')+'</span>';
-          if(x.bloqueio&&x.bloqueio[pt]===null)return '<button type="button" class="pr-btn peq" onclick="ConfProd.abrir(\''+x.entrega_id+'\',\''+pt+'\')">'+prIc(pt==='matriz'?'alvo':'pessoas','p')+'Conferir '+(pt==='matriz'?'Matriz':'gênero')+'</button>';
-          return '<span class="pr-pill pr-p-al" title="'+esc(x.bloqueio&&x.bloqueio[pt]||'')+'">'+(pt==='matriz'?'Matriz':'Gênero')+' pendente</span>';
-        }).join('');
-        return '<div class="pr-cfh-item"><div class="min0"><b>Produto '+esc(x.numero_produto)+' — '+esc(x.descricao||'')+'</b>'
-          +'<small>Contrato '+esc(x.contrato_numero||'')+' · '+esc(x.atividade_codigo||'')+' · entrega '+esc(x.numero_entrega)+' · aprovada em '+dt(x.despachado_em)+'</small></div>'
-          +'<div class="pr-cfh-ac">'+bts+'</div></div>';
-      }).join('')+'</div>';
+    histLista=(r&&r.data)||[];
+    $('cfh-sub').textContent=(resumo.aprovadas_completas||0)+' de '+(resumo.aprovadas||0)+' entregas aprovadas já têm as duas conferências · faltam '+histLista.length;
+    if(!histLista.length){body.innerHTML='<div class="pr-vazio">'+prIc('check')+'<span>Todas as entregas aprovadas têm Matriz e gênero conferidos.</span></div>';return;}
+    if(!$('cfh-lista')){
+      body.innerHTML='<p class="pr-conf-txt">Produtos aprovados antes de a conferência existir. Registrar aqui completa a Matriz e o gênero, sem mudar a situação nem o pagamento.</p>'+hfBarra();
+    }
+    hfDesenhar();
   }
 
   // ── quem confere (super_admin) ────────────────────────────────────────────
@@ -667,5 +741,5 @@ var ConfProd=(function(){
 
   return {iniciar:iniciar,recarregar:recarregar,minhasNoTopo:minhasNoTopo,possoNoProduto:possoNoProduto,chipsProduto:chipsProduto,
     blocoProduto:blocoProduto,abrir:abrir,mItem:mItem,mTirar:mTirar,mIncluir:mIncluir,mOutros:mOutros,mSem:mSem,campo:campo,pes:pes,raca:raca,
-    concluir:concluir,devolverAbrir:devolverAbrir,pedirIA:pedirIA,usarIA:usarIA,descartarIA:descartarIA,devolver:devolver,abrirHistorico:abrirHistorico,abrirQuem:abrirQuem,designar:designar};
+    concluir:concluir,devolverAbrir:devolverAbrir,pedirIA:pedirIA,usarIA:usarIA,descartarIA:descartarIA,devolver:devolver,abrirHistorico:abrirHistorico,hfMudar:hfMudar,hfLimpar:hfLimpar,abrirQuem:abrirQuem,designar:designar};
 })();

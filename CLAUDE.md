@@ -1393,7 +1393,7 @@ testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação
   sistema. `fn_conf_devolver` (motivo ≥ 20) volta a entrega a `em_analise` e avisa quem avaliou. Matriz mudou o nº de pessoas ⇒ gênero
   reabre. Registro em `entrega_conferencias` (só inclusão; refazer = linha nova, a anterior `ativo=false`; sem leitura direta — `fn_conf_fila`,
   `fn_conf_detalhe`, `fn_conf_resumo`). Entregas aprovadas antes: **conferência retroativa** (mesma função; não muda situação nem pagamento),
-  fila "Completar histórico". Contrato com produto em conferência não encerra. Tela: `js/produtos-conferencia.js` (`ConfProd`, carregado
+  fila "Completar histórico" (busca sem acento + listas de fornecedor, atividade e contrato montadas da própria fila + chips Falta Matriz/Falta gênero/Só o que eu posso conferir; filtro só na tela, sobre o que `fn_conf_fila('historico')` devolve, e vale até fechar a janela — `hf`/`hfDesenhar`; `?parte=matriz` da Auditoria liga o chip). Contrato com produto em conferência não encerra. Tela: `js/produtos-conferencia.js` (`ConfProd`, carregado
   **antes** de `js/produtos.js`), janelas `#modal-conf`, `#modal-conf-hist`, `#modal-conf-quem`; token `--pr-conf`. Situação nova em outra tela ⇒ rótulo "Em conferência".
   **Sugestão por IA** (Edge Function `sugerir-conferencia`, `claude-opus-5-5`, structured output + `fallbacks: 'default'`; ROPA TRAT-013):
   só quem pode conferir a parte pede (`fn_conf_detalhe` com o cliente da pessoa); lê relatório, documentos e nota técnica (PDF por unpdf,
