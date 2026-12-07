@@ -689,6 +689,7 @@ const AJUDA = {
           'Fica bloqueado para novas viagens quem passar de 15 dias de atraso depois do prazo, ou quem já tiver 2 protocolos com prestação em aberto (mesmo dentro do prazo). Para entrar num terceiro, precisa prestar contas de um dos dois. O bloqueio sai sozinho quando a prestação é entregue.',
           'O protocolo só é confirmado como realizado quando todos que viajaram entregaram relatório e cartões de embarque.',
           'Enviou o arquivo errado? Até a coordenação clicar em "Confirmar realizado", o próprio viajante, quem criou o protocolo, a coordenação e o financeiro podem clicar em "Trocar" no relatório ou em "Trocar"/"Remover" em cada cartão de embarque, com o motivo. O arquivo anterior não é apagado: fica no histórico do viajante ("Trocas e remoções"). Depois de confirmado, nada muda mais.',
+          'Faltou um cartão de embarque (ou você removeu o errado)? No quadro "Prestação de contas" do viajante, clique em "Acrescentar cartão": o arquivo é gravado na hora. Na janela de prestação, o cartão escolhido só é gravado quando você clica em "Enviar prestação de contas" — a tela avisa enquanto não foi enviado.',
         ]},
         { titulo: 'Limite do TDR (passagens e diárias)', itens: [
           'Passagens e diárias são pagas diretamente pela UNESCO e consomem o TDR de execução direta da atividade (2.1.7-001). O quadro no topo mostra quanto já foi usado e quanto resta, em dólar.',

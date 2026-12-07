@@ -2430,11 +2430,13 @@ function renderPrestacaoViajante(p,v){
   const troca=prestPodeTrocar(p,v);
   let h=`<div style="background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);padding:10px;margin-top:8px">
     <div style="font-size:11px;font-weight:700;color:var(--cinza-700);margin-bottom:8px"><svg class="vi-ic p"><use href="#vi-prancheta"/></svg> Prestação de contas</div>`;
-  if(temCartoes){
-    h+=`<div style="font-size:11px;color:var(--cinza-600);margin-bottom:6px">Cartões de embarque (${cartoes.length})</div>
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px">
+  if(temCartoes||(troca&&v.tem_passagem)){
+    h+=`<div style="font-size:11px;color:var(--cinza-600);margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">Cartões de embarque (${cartoes.length})
+      ${!temCartoes&&exigeCartoes(v)?`<span style="color:var(--erro-txt);font-weight:600">falta enviar</span>`:''}
+      ${troca?prestBotaoAcrescentar(v):''}</div>
+    ${temCartoes?`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px">
       ${cartoes.map((url,i)=>`<div>${cartaoEmbarqueHtml(url,i)}${troca?prestBotoesCartao(v,i):''}</div>`).join('')}
-    </div>`;
+    </div>`:''}`;
   }
   if(temRelatorio){
     h+=`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -2474,6 +2476,12 @@ function prestBotoesCartao(v,i){
     <button type="button" class="btn btn-sm btn-secondary" onclick="prestTrocaAbrir('${v.id}','cartao','remover',${i+1})" aria-label="Remover o cartão ${i+1}">${viIc('x','p')} Remover</button>
   </div>`;
 }
+// Acrescentar um cartão grava na hora (como trocar e remover), sem passar pelo "Enviar prestação de contas"
+const PREST_MAX_CARTOES=6;
+function prestBotaoAcrescentar(v){
+  if((v.cartoes_embarque_urls||[]).length>=PREST_MAX_CARTOES)return'';
+  return `<button type="button" class="btn btn-sm btn-secondary" style="font-size:11px;margin-left:auto" onclick="prestTrocaAbrir('${v.id}','cartao','acrescentar',0)">${viIc('mais','p')} Acrescentar cartão</button>`;
+}
 function prestNomeArq(url){return decodeURIComponent(String(url||'').split('/').pop()||'arquivo');}
 function prestTrocasHtml(p,trocas){
   if(!trocas.length)return'';
@@ -2497,15 +2505,23 @@ function prestTrocaViajante(id){
 function prestTrocaAbrir(viajanteId,tipo,acao,indice){
   const p=protAtual,v=prestTrocaViajante(viajanteId);if(!p||!v)return;
   const cartoes=v.cartoes_embarque_urls||[];
-  const atual=tipo==='relatorio'?v.relatorio_url:cartoes[indice-1];
-  if(!atual){toast('Arquivo não encontrado. Abra o protocolo de novo.','error');return;}
+  const novoCartao=acao==='acrescentar';
+  const atual=novoCartao?null:tipo==='relatorio'?v.relatorio_url:cartoes[indice-1];
+  if(!novoCartao&&!atual){toast('Arquivo não encontrado. Abra o protocolo de novo.','error');return;}
+  if(novoCartao&&cartoes.length>=PREST_MAX_CARTOES){toast(`Máximo ${PREST_MAX_CARTOES} cartões por viajante.`,'error');return;}
   prestTroca={viajanteId,tipo,acao,indice,arquivo:null};
   const rot=tipo==='relatorio'?'o relatório de viagem':`o cartão de embarque ${indice}`;
-  document.getElementById('ptr-titulo').innerHTML=`${viIc(acao==='remover'?'x':'refazer','p')} ${acao==='remover'?'Remover':'Trocar'} ${rot}`;
+  document.getElementById('ptr-titulo').innerHTML=novoCartao?`${viIc('mais','p')} Acrescentar cartão de embarque`
+    :`${viIc(acao==='remover'?'x':'refazer','p')} ${acao==='remover'?'Remover':'Trocar'} ${rot}`;
   document.getElementById('ptr-sub').textContent=v.nome||'';
-  document.getElementById('ptr-atual').innerHTML=`Arquivo atual: <a href="#" data-arquivo="${esc(atual)}">${esc(tipo==='relatorio'?(v.relatorio_nome||prestNomeArq(atual)):prestNomeArq(atual))}</a> <span style="color:var(--cinza-500)">(fica guardado no histórico)</span>`;
+  document.getElementById('ptr-atual').innerHTML=novoCartao
+    ?`${cartoes.length?`Já enviados: ${cartoes.length} cartão(ões). O novo entra junto com eles.`:'Nenhum cartão de embarque enviado ainda.'} <span style="color:var(--cinza-500)">O arquivo é gravado assim que você clicar em <b>Acrescentar</b>.</span>`
+    :`Arquivo atual: <a href="#" data-arquivo="${esc(atual)}">${esc(tipo==='relatorio'?(v.relatorio_nome||prestNomeArq(atual)):prestNomeArq(atual))}</a> <span style="color:var(--cinza-500)">(fica guardado no histórico)</span>`;
+  document.getElementById('ptr-motivo-wrap').style.display=novoCartao?'none':'';
+  document.getElementById('ptr-arquivo-rot').textContent=novoCartao?'Arquivo do cartão de embarque':'Arquivo certo';
+  document.getElementById('ptr-nota').style.display=novoCartao?'none':'';
   const novo=document.getElementById('ptr-novo-wrap');
-  novo.style.display=acao==='trocar'?'':'none';
+  novo.style.display=acao==='remover'?'none':'';
   const inp=document.getElementById('ptr-arquivo');inp.value='';
   inp.accept=tipo==='relatorio'?'.pdf':'.jpg,.jpeg,.png,.pdf';
   document.getElementById('ptr-arquivo-dica').textContent=tipo==='relatorio'?'PDF assinado.':'JPEG, PNG ou PDF.';
@@ -2517,7 +2533,7 @@ function prestTrocaAbrir(viajanteId,tipo,acao,indice){
   document.getElementById('ptr-motivo').value='';
   devErro('ptr','');
   const btn=document.getElementById('ptr-btn');
-  btn.innerHTML=acao==='remover'?`${viIc('x','p')} Remover`:`${viIc('refazer','p')} Trocar arquivo`;
+  btn.innerHTML=novoCartao?`${viIc('mais','p')} Acrescentar`:acao==='remover'?`${viIc('x','p')} Remover`:`${viIc('refazer','p')} Trocar arquivo`;
   btn.disabled=false;
   document.getElementById('modal-prest-troca').classList.add('aberto');
 }
@@ -2536,10 +2552,19 @@ async function prestTrocaConfirmar(){
   const t=prestTroca,p=protAtual;if(!t||!p)return;
   const v=prestTrocaViajante(t.viajanteId);if(!v)return;
   const mot=document.getElementById('ptr-motivo').value.trim();
-  if(t.acao==='trocar'&&!t.arquivo){devErro('ptr','Escolha o arquivo certo.');return;}
-  if(mot.length<10){devErro('ptr','Escreva o motivo (mínimo 10 caracteres).');return;}
+  if(t.acao!=='remover'&&!t.arquivo){devErro('ptr',t.acao==='acrescentar'?'Escolha o arquivo do cartão de embarque.':'Escolha o arquivo certo.');return;}
+  if(t.acao!=='acrescentar'&&mot.length<10){devErro('ptr','Escreva o motivo (mínimo 10 caracteres).');return;}
   const btn=document.getElementById('ptr-btn');btn.disabled=true;devErro('ptr','');
   try{
+    if(t.acao==='acrescentar'){
+      await prestAcrescentarCartao(p,v,t.arquivo);
+      document.getElementById('modal-prest-troca').classList.remove('aberto');
+      prestTroca=null;
+      toast('Cartão de embarque acrescentado.','success');
+      if(prestFormAberta)await prestFormAtualizar(v.id);
+      else{await abrirDetalhe(p.id);carregar();}
+      return;
+    }
     let url=null,nome=null;
     if(t.acao==='trocar'){
       const f=t.arquivo,ext=(f.name.split('.').pop()||'').toLowerCase();
@@ -2558,6 +2583,23 @@ async function prestTrocaConfirmar(){
     else{await abrirDetalhe(p.id);carregar();}
   }catch(e){devErro('ptr',devMsg(e));}
   finally{btn.disabled=false;}
+}
+// Acrescentar não troca nem tira nada: o gatilho do banco deixa passar (só registra troca/remoção).
+// Relê os cartões na hora de gravar, para não perder um que outra pessoa tenha enviado no meio tempo.
+async function prestAcrescentarCartao(p,v,f){
+  const ext=(f.name.split('.').pop()||'').toLowerCase();
+  const path=`viagens/${p.id}/viajante-${v.id}/embarque-${Date.now()}-novo.${ext}`;
+  const{error:upErr}=await db.storage.from('viagens-arquivos').upload(path,f,{upsert:false});
+  if(upErr)throw new Error('Não foi possível enviar o arquivo: '+upErr.message);
+  const url=db.storage.from('viagens-arquivos').getPublicUrl(path).data.publicUrl;
+  const{data:at,error:lErr}=await db.from('viagem_viajantes').select('cartoes_embarque_urls').eq('id',v.id).single();
+  if(lErr)throw lErr;
+  const cartoes=[...(at?.cartoes_embarque_urls||[]),url];
+  if(cartoes.length>PREST_MAX_CARTOES)throw new Error(`Máximo ${PREST_MAX_CARTOES} cartões por viajante.`);
+  const{data:gr,error:gErr}=await db.from('viagem_viajantes').update({cartoes_embarque_urls:cartoes}).eq('id',v.id).select('id');
+  if(gErr)throw gErr;
+  if(!gr?.length)throw new Error('Você não tem permissão para alterar a prestação deste viajante.');
+  try{await db.rpc('fn_viagem_avisar',{p_protocolo_id:p.id,p_evento:'prestacao'});}catch(e){}
 }
 // Janela de prestação aberta: relê só o viajante trocado e redesenha os arquivos já enviados dele
 // (o que a pessoa já escolheu para enviar continua lá).
@@ -3150,7 +3192,10 @@ function adicionarEmbarque(visIdx,viajanteId,files){
       <button class="embarque-del" onclick="embarqueFiles[${visIdx}].splice(${i},1);adicionarEmbarque(${visIdx},'${viajanteId}',[])"><svg class="vi-ic p"><use href="#vi-x"/></svg></button>
     </div>`;
   }).join('');
-  if(count)count.textContent=embarqueFiles[visIdx].length?`${embarqueFiles[visIdx].length}/6 cartão(s)`:'';
+  if(count){
+    const n=embarqueFiles[visIdx].length;
+    count.innerHTML=n?`<span style="color:var(--alerta-txt);font-weight:600">${viIc('alerta','p')} ${n} cartão(ões) escolhido(s), ainda não gravado(s).</span> Clique em <b>Enviar prestação de contas</b> para gravar.`:'';
+  }
 }
 
 function selecionarRelatorio(visIdx,viajanteId,file){
@@ -3591,6 +3636,9 @@ function fecharLightbox(){
   const img=document.getElementById('lb-img');if(img)img.src='';
 }
 function fecharModal(){
+  const pend=prestFormAberta&&(Object.values(embarqueFiles).some(a=>a?.length)||Object.keys(relatorioFiles).length);
+  if(pend&&!confirm('Há arquivos escolhidos que ainda não foram enviados. Fechar assim mesmo e descartá-los?'))return;
+  prestFormAberta=false;
   document.getElementById('modal-prot').classList.remove('aberto');
   protAtual=null;editandoProtocoloId=null;viajantesForm=[];embarqueFiles={};relatorioFiles={};trechoIdx=0;diariaIdx=0;viajanteIdx=0;
 }

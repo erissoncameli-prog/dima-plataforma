@@ -1600,7 +1600,10 @@ testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação
   por UPDATE direto (`VIAGEM_PRESTACAO_TROCA`). Acrescentar segue pelo envio da prestação. O link público (service_role) ainda reenvia o relatório
   enquanto vale, registrado com origem `link_publico`. Tela: botões no quadro "Prestação de contas" do viajante e na janela de prestação
   (`prestJaRelatorioHtml`/`prestJaCartoesHtml`, o antigo "Substituir relatório" saiu), janela `#modal-prest-troca` (`prestTrocaAbrir`/`prestTrocaConfirmar`),
-  histórico "Trocas e remoções" (`prestTrocasHtml`). Remover o único cartão obrigatório volta o viajante a pendente (a tela avisa).
+  histórico "Trocas e remoções" (`prestTrocasHtml`). Remover o único cartão obrigatório volta o viajante a pendente (a tela avisa). **Acrescentar cartão** (07/12): botão no quadro do
+  viajante (`prestBotaoAcrescentar` → janela `#modal-prest-troca` no modo `acrescentar`, sem motivo) grava **na hora** por `prestAcrescentarCartao`
+  (envia o arquivo, relê os cartões e faz UPDATE só acrescentando — o gatilho deixa passar; até 6). Na janela de prestação, cartão escolhido e não
+  enviado mostra "ainda não gravado" e fechar pede confirmação (caso VGM-2026-030: removeu o errado, escolheu o novo e não clicou em Enviar).
 - **Antecedência** (migração `20261124_viagem_antecedencia`, `trg_viagem_antecedencia`): em rascunho/solicitado, `dt_saida` ≥ data do
   protocolo (`criado_em`, hora do Acre) + 5 dias (`VIAGEM_ANTECEDENCIA`), retorno ≥ saída e enviar exige a saída; conferido ao criar, ao
   mudar as datas e ao enviar (protocolos antigos não são revistos). Tela: `viSaidaMinima`/`viErroDatas` (mesma conta) e `min` no calendário.

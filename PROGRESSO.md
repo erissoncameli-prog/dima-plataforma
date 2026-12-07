@@ -5,6 +5,12 @@
 
 ## Estado atual — 07/12/2026
 
+- **Viagens: "Acrescentar cartão" grava na hora (07/12, relato do dono no VGM-2026-030).** O dono removeu o cartão errado (era o
+  relatório anexado como cartão) e o novo "não funcionava": pelos registros do banco, o arquivo foi escolhido na janela de prestação mas o
+  "Enviar prestação de contas" nunca foi clicado (trocar/remover gravam na hora, acrescentar não gravava). Agora há "Acrescentar cartão" no
+  quadro do viajante, que grava na hora; na janela de prestação, cartão escolhido mostra "ainda não gravado" e fechar pede confirmação.
+  Sem migração. Teste `tests/viagens-prestacao/conferir.js` passou. **Falta**: anexar o cartão certo da Renata no VGM-2026-030 pelo botão novo.
+
 - **Páginas mais rápidas — etapa 3, banco (07/12, "seguir com os próximos passos").** Medido em produção (`pg_stat_statements`):
   tabelas pequenas (a maior de uso diário ~2 mil linhas), 152 MB todo em memória, nada falta de índice. A demora é a **1ª consulta em
   cada conexão** (catálogo frio): `fn_meus_vinculos` 2 ms quente × 409 ms de média; resumo do site público 100 ms × 716 ms. Feito:
