@@ -1583,6 +1583,18 @@ testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação
   (`cron-prestacao`) lê a mesma view: aviso ao vencer o prazo, aviso de bloqueio depois de 15 dias; quem só deve a devolução recebe o aviso
   da devolução. `prestacao-publica` (link sem login) recusa sem cartões quando houve passagem comprada (`exige_cartoes`). Mudou o número
   (5/15/2)? Mudar em `fn_viagem_bloqueio_calc`, `PREST_ATRASO_MAX` (tela) e `ATRASO_MAX` (cron).
+- **Trocar/remover relatório e cartões de embarque antes de validar** (migração `20261216_viagem_prestacao_troca`, pedido do dono 07/12/2026;
+  testes `supabase/tests/viagens/rodar_troca.sh` (Postgres local, 27 passos) e `node tests/viagens-prestacao/conferir.js`): só com o protocolo
+  `aprovado`/`em_prestacao`; depois de "Confirmar realizado" (ou não realizado/cancelado/rejeitado) relatório e cartões não mudam por caminho nenhum
+  (`VIAGEM_PRESTACAO_VALIDADA`). Trocar relatório, trocar cartão ou **remover** cartão = `fn_viagem_prestacao_trocar(viajante, tipo, acao, indice, url,
+  nome, motivo≥10)` (arquivo novo na pasta `viagens/<protocolo>/viajante-<id>/`, conferido em `storage.objects`; relatório só PDF e nunca sai).
+  Quem: o próprio viajante, quem criou o protocolo, super_admin/coordenação/**financeiro** com o módulo Viagens (`fn_viagem_prest_pode_trocar`; a
+  tela pergunta `fn_viagem_prest_trocaveis`). Nada se apaga: o arquivo antigo fica no bucket e o gatilho `trg_viagem_prest_arquivos` grava cada
+  troca/remoção em `viagem_prestacao_trocas` (só inclusão; lida por quem vê o protocolo) e **recusa** usuário logado que tente substituir/tirar arquivo
+  por UPDATE direto (`VIAGEM_PRESTACAO_TROCA`). Acrescentar segue pelo envio da prestação. O link público (service_role) ainda reenvia o relatório
+  enquanto vale, registrado com origem `link_publico`. Tela: botões no quadro "Prestação de contas" do viajante e na janela de prestação
+  (`prestJaRelatorioHtml`/`prestJaCartoesHtml`, o antigo "Substituir relatório" saiu), janela `#modal-prest-troca` (`prestTrocaAbrir`/`prestTrocaConfirmar`),
+  histórico "Trocas e remoções" (`prestTrocasHtml`). Remover o único cartão obrigatório volta o viajante a pendente (a tela avisa).
 - **Antecedência** (migração `20261124_viagem_antecedencia`, `trg_viagem_antecedencia`): em rascunho/solicitado, `dt_saida` ≥ data do
   protocolo (`criado_em`, hora do Acre) + 5 dias (`VIAGEM_ANTECEDENCIA`), retorno ≥ saída e enviar exige a saída; conferido ao criar, ao
   mudar as datas e ao enviar (protocolos antigos não são revistos). Tela: `viSaidaMinima`/`viErroDatas` (mesma conta) e `min` no calendário.

@@ -53,7 +53,14 @@ const BLOQ_BB = { bloqueado: true, motivo: 'limite', n_pendentes: 2, maior_atras
 const banco = montar({
   viagem_protocolos: [P1, P2], vw_viagem_prestacao_viajante: prest, beneficiarios: [BA, BB], beneficiario_dados_bancarios: [],
   vw_tdr_execucao_direta: [], tdrs: [], audit_log: [], cotacoes_usd: [{ id: 'q', data_ref: dia(0), cotacao: 5.4 }],
+  // troca de arquivos da prestação antes de validar (20261216_viagem_prestacao_troca)
+  viagem_prestacao_trocas: [{ id: 't1', protocolo_id: 'p1', viajante_id: 'v1', tipo: 'cartao', acao: 'trocar',
+    arquivo_anterior: '/object/public/viagens-arquivos/c0.png', arquivo_novo: '/object/public/viagens-arquivos/c2.png',
+    motivo: 'cartão da ida no lugar da volta', origem: 'plataforma', feito_por: SA, criado_em: ts(-2) }],
+  viagem_viajantes: P1.viajantes.map(v => ({ id: v.id, relatorio_url: v.relatorio_url, relatorio_nome: v.relatorio_nome || null, cartoes_embarque_urls: v.cartoes_embarque_urls })),
   __rpc: {
+    fn_viagem_prest_trocaveis: { __porArg: true, [JSON.stringify({ p_protocolo: 'p1' })]: ['v1', 'v2'], __padrao: [] },
+    fn_viagem_prestacao_trocar: { relatorio_url: null, cartoes: 1 },
     fn_viagem_fontes_permitidas: [], fn_viagem_pode_decidir: { decisoes: [] }, fn_viagem_comp_pode: false,
     fn_viagem_bloqueio_beneficiarios: [{ beneficiario_id: 'b-b', bloqueado: true, motivo: 'limite', n_pendentes: 2, maior_atraso: 4, numeros: ['VGM-2026-027', 'VGM-2026-030'] }],
     fn_viagem_bloqueio_pessoa: { __porArg: true,
@@ -107,7 +114,54 @@ const banco = montar({
       await pg.evaluate(() => [...document.querySelectorAll('#mp-body .vi-chip')].pop()?.scrollIntoView({ block: 'center' }))
       await pg.screenshot({ path: path.join(SAIDA, `detalhe-viajantes-${nome}.png`) })
 
+      // Trocar/remover arquivos já enviados (só antes de validar)
+      const tr = await pg.evaluate(() => ({
+        botoes: [...document.querySelectorAll('#mp-body button')].filter(b => /^(Trocar|Remover)$/.test(b.textContent.trim())).length,
+        hist: document.querySelector('#mp-body .vi-prest-hist summary')?.textContent.replace(/\s+/g, ' ').trim() || '' }))
+      ok(tr.botoes === 5, `${nome}: relatório e 2 cartões com Trocar/Remover (${tr.botoes} botões)`)
+      ok(/Trocas e remoções \(1\)/.test(tr.hist), `${nome}: histórico das trocas aparece`)
+      await pg.evaluate(() => prestTrocaAbrir('v1', 'cartao', 'remover', 1))
+      await pg.waitForSelector('#modal-prest-troca.aberto')
+      await pg.screenshot({ path: path.join(SAIDA, `troca-${nome}.png`) })
+      const caixa = await pg.evaluate(() => { const m = document.querySelector('#modal-prest-troca .modal').getBoundingClientRect(); return m.right <= innerWidth + 1 && m.left >= -1 })
+      ok(caixa, `${nome}: janela de troca cabe na tela`)
+      await pg.keyboard.press('Escape')
+      await pg.waitForTimeout(150)
+      const esc1 = await pg.evaluate(() => ({ troca: document.getElementById('modal-prest-troca').classList.contains('aberto'), prot: document.getElementById('modal-prot').classList.contains('aberto') }))
+      ok(!esc1.troca && esc1.prot, `${nome}: Esc fecha só a janela de troca, o protocolo continua aberto`)
+
       if (nome === 'computador-claro') {
+        // troca: motivo curto é recusado na tela; com motivo, chama a função e avisa
+        await pg.evaluate(() => prestTrocaAbrir('v1', 'cartao', 'remover', 2))
+        await pg.fill('#ptr-motivo', 'curto')
+        await pg.evaluate(() => prestTrocaConfirmar())
+        const e1 = await pg.evaluate(() => document.getElementById('ptr-erro').textContent)
+        ok(/mínimo 10/.test(e1), `${nome}: troca sem motivo suficiente é recusada`)
+        await pg.fill('#ptr-motivo', 'cartão duplicado, mesma foto')
+        await pg.evaluate(() => { window.__toasts = []; return prestTrocaConfirmar() })
+        await pg.waitForTimeout(300)
+        let tt = await pg.evaluate(() => window.__toasts)
+        ok(tt.some(([tp, m]) => tp === 'success' && /Cartão removido/.test(m)), `${nome}: remover cartão chama a função e avisa`)
+        // trocar relatório exige o arquivo novo em PDF
+        await pg.evaluate(() => { abrirDetalhe('p1') })
+        await pg.waitForTimeout(300)
+        await pg.evaluate(() => prestTrocaAbrir('v1', 'relatorio', 'trocar', 0))
+        await pg.setInputFiles('#ptr-arquivo', { name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('x') })
+        const e2 = await pg.evaluate(() => document.getElementById('ptr-erro').textContent)
+        ok(/tem de ser PDF/.test(e2), `${nome}: relatório novo tem de ser PDF`)
+        await pg.setInputFiles('#ptr-arquivo', { name: 'certo.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+        await pg.fill('#ptr-motivo', 'anexei o relatório de outra missão')
+        await pg.evaluate(() => { window.__toasts = []; return prestTrocaConfirmar() })
+        await pg.waitForTimeout(300)
+        tt = await pg.evaluate(() => window.__toasts)
+        ok(tt.some(([tp, m]) => tp === 'success' && /Arquivo trocado/.test(m)), `${nome}: trocar relatório envia e avisa`)
+        // na janela de prestação, o relatório já enviado tem "Trocar relatório" (sem o antigo "Substituir")
+        await pg.evaluate(() => { fecharModal(); abrirPrestacao('p1') })
+        await pg.waitForSelector('#prest-ja-rel-0')
+        const pf = await pg.evaluate(() => document.getElementById('mp-body').textContent.replace(/\s+/g, ' '))
+        ok(pf.includes('Trocar relatório') && !pf.includes('Substituir relatório'), `${nome}: janela de prestação oferece "Trocar relatório"`)
+        await pg.evaluate(() => fecharModal())
+
         // VGM-021: quem devolveu fica em dia; quem não devolveu, pendente
         await pg.evaluate(() => { fecharModal(); abrirDetalhe('p2') })
         await pg.waitForTimeout(400)

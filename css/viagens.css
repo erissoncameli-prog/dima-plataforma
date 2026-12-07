@@ -249,3 +249,14 @@ body.dgm .vi-ov .vi-dev-op legend { margin-bottom: 4px; }
 body.dgm .vi-ov .vi-comp { border: 1px solid var(--lin); background: var(--bg-2); border-radius: 12px; padding: 10px 12px; margin-top: 8px;
   display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: var(--txt); }
 body.dgm .vi-ov .vi-comp .vi-dev-cab { color: var(--txt); }
+
+/* Trocar/remover relatório e cartões de embarque antes de validar (20261216_viagem_prestacao_troca) */
+body.dgm .vi-ov .vi-prest-acoes { display: flex; gap: 4px; margin-top: 4px; }
+body.dgm .vi-ov .vi-prest-acoes .btn { flex: 1; font-size: 10px; padding: 2px 4px; min-height: 0; justify-content: center; gap: 3px; }
+body.dgm .vi-ov .vi-prest-dica { font-size: 11px; color: var(--txt-3); display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+body.dgm .vi-ov .vi-prest-hist { margin-top: 8px; font-size: 11.5px; }
+body.dgm .vi-ov .vi-prest-hist summary { cursor: pointer; color: var(--txt-2); font-weight: 600; display: inline-flex; gap: 6px; align-items: center; }
+body.dgm .vi-ov .vi-prest-hist ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+body.dgm .vi-ov .vi-prest-hist li { padding: 8px 10px; background: var(--sup); border: 1px solid var(--lin); border-radius: 10px; overflow-wrap: break-word; }
+body.dgm .vi-ov .vi-prest-hist-meta { color: var(--txt-3); font-size: 11px; margin-top: 2px; }
+body.dgm .vi-ov .vi-prest-hist-mot { color: var(--txt-2); margin-top: 2px; }

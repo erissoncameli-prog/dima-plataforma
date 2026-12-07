@@ -1712,10 +1712,11 @@ function renderTimeline(p){
 // DETALHE DO PROTOCOLO
 // ══════════════════════════════════════════════════════════════
 async function abrirDetalhe(id){
+  prestFormAberta=false;
   const isAdmin=['super_admin','coordenacao'].includes(appState.perfil);
   const podeComp=['financeiro','super_admin','coordenacao'].includes(appState.perfil);
   // Tudo o que só depende do id sai de uma vez (antes eram 8 consultas uma depois da outra)
-  const[{data:p},{data:auditLog},{data:regra},,cp,cotRows]=await Promise.all([
+  const[{data:p},{data:auditLog},{data:regra},,cp,cotRows,trocas]=await Promise.all([
     db.from('viagem_protocolos')
       .select(`*,viajantes:viagem_viajantes(*,beneficiario:beneficiarios(email),trechos:viagem_trechos(*),diarias:viagem_diarias_v2(*)),notif_log:viagem_notif_log(*),devolucoes:viagem_devolucoes(*),comprovantes:viagem_comprovantes(*)`)
       .eq('id',id).single(),
@@ -1732,8 +1733,11 @@ async function abrirDetalhe(id){
     podeComp?db.rpc('fn_viagem_comp_pode',{p_protocolo:id,p_usuario:appState.usuario.id}):null,
     // cotação atual para admin/coordenação (disponível no TDR de execução direta)
     isAdmin?db.from('cotacoes_usd').select('cotacao').order('data_ref',{ascending:false}).limit(1):null,
+    // Trocas de relatório/cartões e quem pode trocar (migração 20261216_viagem_prestacao_troca)
+    prestTrocasCarregar(id),
   ]);
   if(!p)return;
+  p._trocas=trocas.trocas;p._trocaveis=trocas.trocaveis;
   p._auditLog=auditLog||[];
   p._regra=regra||{decisoes:[]};
   p._compPode=!!(cp&&cp.data);
@@ -1742,7 +1746,8 @@ async function abrirDetalhe(id){
   const idsAtores=[...new Set([
     p.criado_por,p.aprovado_por,p.rejeitado_por,p.realizado_por,p.cancelado_por,
     ...(p.notif_log||[]).map(n=>n.enviado_por),
-    ...p._auditLog.map(a=>a.usuario_id)
+    ...p._auditLog.map(a=>a.usuario_id),
+    ...p._trocas.map(t=>t.feito_por)
   ].filter(Boolean))];
   p._nomes={};
   await Promise.all([
@@ -1893,7 +1898,7 @@ async function abrirDetalhe(id){
           </table>`:''}
         ${renderComprovantesViajante(p,v)}
         ${renderDevolucoesViajante(p,v)}
-        ${v.desfecho==='nao_realizada'?'':renderPrestacaoViajante(v)}
+        ${v.desfecho==='nao_realizada'?'':renderPrestacaoViajante(p,v)}
       </div>
     </div>`;
   });
@@ -2416,26 +2421,173 @@ async function abrirCartao(el){
   abrirLightbox(url);
 }
 
-function renderPrestacaoViajante(v){
-  const temCartoes=v.cartoes_embarque_urls?.length>0;
+function renderPrestacaoViajante(p,v){
+  const cartoes=v.cartoes_embarque_urls||[];
+  const temCartoes=cartoes.length>0;
   const temRelatorio=!!v.relatorio_url;
-  if(!temCartoes&&!temRelatorio)return'';
+  const trocas=(p._trocas||[]).filter(t=>t.viajante_id===v.id);
+  if(!temCartoes&&!temRelatorio&&!trocas.length)return'';
+  const troca=prestPodeTrocar(p,v);
   let h=`<div style="background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);padding:10px;margin-top:8px">
     <div style="font-size:11px;font-weight:700;color:var(--cinza-700);margin-bottom:8px"><svg class="vi-ic p"><use href="#vi-prancheta"/></svg> Prestação de contas</div>`;
   if(temCartoes){
-    h+=`<div style="font-size:11px;color:var(--cinza-600);margin-bottom:6px">Cartões de embarque (${v.cartoes_embarque_urls.length})</div>
+    h+=`<div style="font-size:11px;color:var(--cinza-600);margin-bottom:6px">Cartões de embarque (${cartoes.length})</div>
     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px">
-      ${v.cartoes_embarque_urls.map((url,i)=>cartaoEmbarqueHtml(url,i)).join('')}
+      ${cartoes.map((url,i)=>`<div>${cartaoEmbarqueHtml(url,i)}${troca?prestBotoesCartao(v,i):''}</div>`).join('')}
     </div>`;
   }
   if(temRelatorio){
-    h+=`<div style="display:flex;align-items:center;gap:8px">
+    h+=`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <span style="font-size:16px"><svg class="vi-ic p"><use href="#vi-doc"/></svg></span>
-      <div style="flex:1;font-size:11px"><strong>${esc(v.relatorio_nome||'Relatório')}</strong> — PDF assinado</div>
+      <div style="flex:1;min-width:140px;font-size:11px"><strong>${esc(v.relatorio_nome||'Relatório')}</strong> — PDF assinado</div>
       <a class="btn btn-sm btn-secondary" style="font-size:11px" href="#" data-arquivo="${esc(v.relatorio_url)}">Abrir</a>
+      ${troca?`<button type="button" class="btn btn-sm btn-secondary" style="font-size:11px" onclick="prestTrocaAbrir('${v.id}','relatorio','trocar',0)">${viIc('refazer','p')} Trocar</button>`:''}
     </div>`;
   }
+  if(troca)h+=`<div class="vi-prest-dica">${viIc('refazer','p')}Enviou o arquivo errado? Troque ou remova até a coordenação confirmar o protocolo. O arquivo anterior fica guardado no histórico.</div>`;
+  h+=prestTrocasHtml(p,trocas);
   return h+'</div>';
+}
+
+// ══════════════════════════════════════════════════════════════
+// TROCAR / REMOVER RELATÓRIO E CARTÕES DE EMBARQUE (20261216_viagem_prestacao_troca)
+// Só antes de validar (protocolo aprovado ou em prestação). Regras no banco:
+// fn_viagem_prestacao_trocar (motivo, pasta do viajante, arquivo no bucket, quem pode) e o gatilho
+// trg_viagem_prest_arquivos (recusa trocar/tirar arquivo por outro caminho e grava o histórico).
+// A tela só pergunta quem pode (fn_viagem_prest_trocaveis) para mostrar os botões.
+// ══════════════════════════════════════════════════════════════
+let prestTroca=null,prestFormAberta=false;
+async function prestTrocasCarregar(id){
+  const[tr,pd]=await Promise.all([
+    db.from('viagem_prestacao_trocas').select('*').eq('protocolo_id',id).order('criado_em',{ascending:true}),
+    db.rpc('fn_viagem_prest_trocaveis',{p_protocolo:id}),
+  ]);
+  // Sem a migração no banco: sem histórico e sem botões (nada quebra)
+  return {trocas:tr.error?[]:(tr.data||[]),trocaveis:new Set(pd.error?[]:(pd.data||[]))};
+}
+function prestPodeTrocar(p,v){
+  return ['aprovado','em_prestacao'].includes(p.situacao)&&!!p._trocaveis?.has(v.id);
+}
+function prestBotoesCartao(v,i){
+  return `<div class="vi-prest-acoes">
+    <button type="button" class="btn btn-sm btn-secondary" onclick="prestTrocaAbrir('${v.id}','cartao','trocar',${i+1})" aria-label="Trocar o cartão ${i+1}">${viIc('refazer','p')} Trocar</button>
+    <button type="button" class="btn btn-sm btn-secondary" onclick="prestTrocaAbrir('${v.id}','cartao','remover',${i+1})" aria-label="Remover o cartão ${i+1}">${viIc('x','p')} Remover</button>
+  </div>`;
+}
+function prestNomeArq(url){return decodeURIComponent(String(url||'').split('/').pop()||'arquivo');}
+function prestTrocasHtml(p,trocas){
+  if(!trocas.length)return'';
+  const quem=t=>t.origem==='link_publico'?'o viajante, pelo link de prestação (sem login)':esc(p._nomes?.[t.feito_por]||'—');
+  const linha=t=>{
+    const ant=`<a href="#" data-arquivo="${esc(t.arquivo_anterior)}">${esc(t.nome_anterior||prestNomeArq(t.arquivo_anterior))}</a>`;
+    const nov=t.arquivo_novo?`<a href="#" data-arquivo="${esc(t.arquivo_novo)}">${esc(t.nome_novo||prestNomeArq(t.arquivo_novo))}</a>`:'';
+    const oque=t.tipo==='relatorio'?`Relatório trocado: ${ant} → ${nov}`
+      :t.acao==='trocar'?`Cartão de embarque trocado: ${ant} → ${nov}`:`Cartão de embarque removido: ${ant}`;
+    return `<li><div>${oque}</div>
+      <div class="vi-prest-hist-meta">${new Date(t.criado_em).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})} · ${quem(t)}</div>
+      <div class="vi-prest-hist-mot">Motivo: ${esc(t.motivo)}</div></li>`;
+  };
+  return `<details class="vi-prest-hist"><summary>${viIc('relogio','p')} Trocas e remoções (${trocas.length})</summary>
+    <ul>${trocas.map(linha).join('')}</ul></details>`;
+}
+function prestTrocaViajante(id){
+  const p=protAtual;if(!p)return null;
+  return (p.viajantes||[]).find(x=>x.id===id)||null;
+}
+function prestTrocaAbrir(viajanteId,tipo,acao,indice){
+  const p=protAtual,v=prestTrocaViajante(viajanteId);if(!p||!v)return;
+  const cartoes=v.cartoes_embarque_urls||[];
+  const atual=tipo==='relatorio'?v.relatorio_url:cartoes[indice-1];
+  if(!atual){toast('Arquivo não encontrado. Abra o protocolo de novo.','error');return;}
+  prestTroca={viajanteId,tipo,acao,indice,arquivo:null};
+  const rot=tipo==='relatorio'?'o relatório de viagem':`o cartão de embarque ${indice}`;
+  document.getElementById('ptr-titulo').innerHTML=`${viIc(acao==='remover'?'x':'refazer','p')} ${acao==='remover'?'Remover':'Trocar'} ${rot}`;
+  document.getElementById('ptr-sub').textContent=v.nome||'';
+  document.getElementById('ptr-atual').innerHTML=`Arquivo atual: <a href="#" data-arquivo="${esc(atual)}">${esc(tipo==='relatorio'?(v.relatorio_nome||prestNomeArq(atual)):prestNomeArq(atual))}</a> <span style="color:var(--cinza-500)">(fica guardado no histórico)</span>`;
+  const novo=document.getElementById('ptr-novo-wrap');
+  novo.style.display=acao==='trocar'?'':'none';
+  const inp=document.getElementById('ptr-arquivo');inp.value='';
+  inp.accept=tipo==='relatorio'?'.pdf':'.jpg,.jpeg,.png,.pdf';
+  document.getElementById('ptr-arquivo-dica').textContent=tipo==='relatorio'?'PDF assinado.':'JPEG, PNG ou PDF.';
+  document.getElementById('ptr-arquivo-nome').textContent='';
+  const ultimo=tipo==='cartao'&&acao==='remover'&&cartoes.length===1&&exigeCartoes(v);
+  const av=document.getElementById('ptr-aviso');
+  av.innerHTML=ultimo?`${viIc('alerta','p')} É o único cartão de embarque de ${esc(v.nome)}. Sem ele, a prestação dele volta a ficar pendente até enviar outro.`:'';
+  av.style.display=ultimo?'flex':'none';
+  document.getElementById('ptr-motivo').value='';
+  devErro('ptr','');
+  const btn=document.getElementById('ptr-btn');
+  btn.innerHTML=acao==='remover'?`${viIc('x','p')} Remover`:`${viIc('refazer','p')} Trocar arquivo`;
+  btn.disabled=false;
+  document.getElementById('modal-prest-troca').classList.add('aberto');
+}
+function prestTrocaArquivo(f){
+  if(!prestTroca)return;
+  const el=document.getElementById('ptr-arquivo-nome');
+  if(!f){prestTroca.arquivo=null;el.textContent='';return;}
+  const ext=(f.name.split('.').pop()||'').toLowerCase();
+  const ok=prestTroca.tipo==='relatorio'?ext==='pdf':['pdf','jpg','jpeg','png'].includes(ext);
+  if(!ok){prestTroca.arquivo=null;el.textContent='';document.getElementById('ptr-arquivo').value='';
+    devErro('ptr',prestTroca.tipo==='relatorio'?'O relatório tem de ser PDF.':'O cartão tem de ser JPEG, PNG ou PDF.');return;}
+  devErro('ptr','');
+  prestTroca.arquivo=f;el.textContent=f.name;
+}
+async function prestTrocaConfirmar(){
+  const t=prestTroca,p=protAtual;if(!t||!p)return;
+  const v=prestTrocaViajante(t.viajanteId);if(!v)return;
+  const mot=document.getElementById('ptr-motivo').value.trim();
+  if(t.acao==='trocar'&&!t.arquivo){devErro('ptr','Escolha o arquivo certo.');return;}
+  if(mot.length<10){devErro('ptr','Escreva o motivo (mínimo 10 caracteres).');return;}
+  const btn=document.getElementById('ptr-btn');btn.disabled=true;devErro('ptr','');
+  try{
+    let url=null,nome=null;
+    if(t.acao==='trocar'){
+      const f=t.arquivo,ext=(f.name.split('.').pop()||'').toLowerCase();
+      const path=`viagens/${p.id}/viajante-${v.id}/${t.tipo==='relatorio'?'relatorio':'embarque'}-${Date.now()}-troca.${ext}`;
+      const{error:upErr}=await db.storage.from('viagens-arquivos').upload(path,f,{upsert:false});
+      if(upErr)throw new Error('Não foi possível enviar o arquivo: '+upErr.message);
+      url=db.storage.from('viagens-arquivos').getPublicUrl(path).data.publicUrl;nome=f.name;
+    }
+    const{data,error}=await db.rpc('fn_viagem_prestacao_trocar',{p_viajante:v.id,p_tipo:t.tipo,p_acao:t.acao,
+      p_indice:t.tipo==='cartao'?t.indice:null,p_arquivo_url:url,p_arquivo_nome:nome,p_motivo:mot});
+    if(error)throw error;
+    document.getElementById('modal-prest-troca').classList.remove('aberto');
+    prestTroca=null;
+    toast(t.acao==='remover'?'Cartão removido. O anterior ficou no histórico.':'Arquivo trocado. O anterior ficou no histórico.','success');
+    if(prestFormAberta)await prestFormAtualizar(v.id);
+    else{await abrirDetalhe(p.id);carregar();}
+  }catch(e){devErro('ptr',devMsg(e));}
+  finally{btn.disabled=false;}
+}
+// Janela de prestação aberta: relê só o viajante trocado e redesenha os arquivos já enviados dele
+// (o que a pessoa já escolheu para enviar continua lá).
+async function prestFormAtualizar(viajanteId){
+  const{data:nv}=await db.from('viagem_viajantes').select('relatorio_url,relatorio_nome,cartoes_embarque_urls').eq('id',viajanteId).single();
+  const p=protAtual;if(!nv||!p)return;
+  [p.viajantes||[],p._prestLista||[]].forEach(arr=>arr.forEach(x=>{if(x.id===viajanteId)Object.assign(x,nv);}));
+  const i=(p._prestLista||[]).findIndex(x=>x.id===viajanteId);
+  if(i<0)return;
+  const v=p._prestLista[i];
+  const emb=document.getElementById(`prest-ja-emb-${i}`);if(emb)emb.innerHTML=prestJaCartoesHtml(p,v);
+  const rel=document.getElementById(`prest-ja-rel-${i}`);if(rel)rel.innerHTML=prestJaRelatorioHtml(p,v);
+  carregarCartoes(document.getElementById('mp-body'));
+  prestRecarregar(p.id);carregar();
+}
+// Arquivos já enviados, na janela de prestação
+function prestJaCartoesHtml(p,v){
+  const c=v.cartoes_embarque_urls||[];if(!c.length)return'';
+  return `<div style="font-size:11px;color:var(--ok-txt);margin-bottom:6px;display:flex;align-items:center;gap:6px">${viIc('check','p')}${c.length} cartão(ões) já enviado(s) — pode acrescentar mais${prestPodeTrocar(p,v)?' ou trocar/remover o que estiver errado':''}.</div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px">
+      ${c.map((url,i)=>`<div>${cartaoEmbarqueHtml(url,i)}${prestPodeTrocar(p,v)?prestBotoesCartao(v,i):''}</div>`).join('')}
+    </div>`;
+}
+function prestJaRelatorioHtml(p,v){
+  if(!v.relatorio_url)return'';
+  return `<div style="background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);padding:8px;margin-bottom:8px;font-size:11px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    <svg class="vi-ic p"><use href="#vi-doc"/></svg> <strong>${esc(v.relatorio_nome||'Relatório')}</strong> — já enviado
+    <button type="button" class="btn btn-sm btn-secondary" style="margin-left:auto;font-size:10px" data-arquivo="${esc(v.relatorio_url)}">Abrir</button>
+    ${prestPodeTrocar(p,v)?`<button type="button" class="btn btn-sm btn-secondary" style="font-size:10px" onclick="prestTrocaAbrir('${v.id}','relatorio','trocar',0)">${viIc('refazer','p')} Trocar relatório</button>`:''}
+  </div>`;
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -2872,7 +3024,9 @@ async function abrirPrestacao(id){
   if(!p)return;
   protAtual=p;
   embarqueFiles={};relatorioFiles={};
-  await prestRecarregar(p.id);
+  const[,tr]=await Promise.all([prestRecarregar(p.id),prestTrocasCarregar(p.id)]);
+  p._trocas=tr.trocas;p._trocaveis=tr.trocaveis;
+  prestFormAberta=true;
 
   const gere=['super_admin','coordenacao','financeiro'].includes(appState.perfil)||p.criado_por===appState.usuario?.id;
   const devem=(p.viajantes||[]).filter(v=>v.desfecho!=='nao_realizada'&&(v.tem_passagem||v.tem_diaria));
@@ -2933,7 +3087,7 @@ async function abrirPrestacao(id){
             <svg class="vi-ic p"><use href="#vi-bilhete"/></svg> Cartões de embarque
             ${exigeCartoes(v)?'<span style="font-size:10px;font-weight:700;background:var(--erro-bg);color:var(--erro);padding:1px 6px;border-radius:99px">obrigatório</span>':'<span style="font-size:10px;color:var(--cinza-500)">se houver</span>'}
           </div>
-          ${v.cartoes_embarque_urls?.length?`<div style="font-size:11px;color:var(--ok-txt);margin-bottom:6px;display:flex;align-items:center;gap:6px">${viIc('check','p')}${v.cartoes_embarque_urls.length} cartão(ões) já enviado(s) — pode acrescentar mais.</div>`:''}
+          <div id="prest-ja-emb-${i}">${prestJaCartoesHtml(p,v)}</div>
           <div class="upload-mini" onclick="document.getElementById('inp-emb-${i}').click()">
             <input type="file" id="inp-emb-${i}" style="display:none" accept=".jpg,.jpeg,.png,.pdf" multiple
               onchange="adicionarEmbarque(${i},'${v.id}',this.files)">
@@ -2956,15 +3110,12 @@ async function abrirPrestacao(id){
               <svg class="vi-ic p"><use href="#vi-baixar"/></svg> Baixar modelo de relatório (Word)
             </a>
           </div>
-          ${v.relatorio_url?`<div style="background:var(--verde-bg);border:1px solid var(--lin);border-radius:var(--raio);padding:8px;margin-bottom:8px;font-size:11px;display:flex;align-items:center;gap:8px">
-            <svg class="vi-ic p"><use href="#vi-doc"/></svg> <strong>${esc(v.relatorio_nome||'Relatório')}</strong> — já enviado
-            <button class="btn btn-sm btn-secondary" style="margin-left:auto;font-size:10px" onclick="abrirDoc('${esc(v.relatorio_url)}')">Abrir</button>
-          </div>`:''}
-          <div class="upload-mini" id="upload-rel-${i}" onclick="document.getElementById('inp-rel-${i}').click()">
+          <div id="prest-ja-rel-${i}">${prestJaRelatorioHtml(p,v)}</div>
+          ${v.relatorio_url?'':`<div class="upload-mini" id="upload-rel-${i}" onclick="document.getElementById('inp-rel-${i}').click()">
             <input type="file" id="inp-rel-${i}" style="display:none" accept=".pdf"
               onchange="selecionarRelatorio(${i},'${v.id}',this.files[0])">
-            <svg class="vi-ic p"><use href="#vi-clipe"/></svg> ${v.relatorio_url?'Substituir relatório (PDF)':'Clique para anexar relatório em PDF'}
-          </div>
+            <svg class="vi-ic p"><use href="#vi-clipe"/></svg> Clique para anexar relatório em PDF
+          </div>`}
         </div>
       </div>
     </div>`;
@@ -2975,6 +3126,7 @@ async function abrirPrestacao(id){
     <button class="btn btn-secondary" onclick="fecharModal()">Cancelar</button>
     ${lista.length||canEditValues?`<button class="btn btn-primary" style="margin-left:auto" onclick="enviarPrestacao()"><svg class="vi-ic p"><use href="#vi-upload"/></svg> Enviar prestação de contas</button>`:''}`;
   document.getElementById('modal-prot').classList.add('aberto');
+  carregarCartoes(document.getElementById('mp-body'));
 }
 
 function adicionarEmbarque(visIdx,viajanteId,files){
@@ -3442,7 +3594,7 @@ function fecharModal(){
   document.getElementById('modal-prot').classList.remove('aberto');
   protAtual=null;editandoProtocoloId=null;viajantesForm=[];embarqueFiles={};relatorioFiles={};trechoIdx=0;diariaIdx=0;viajanteIdx=0;
 }
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){fecharLightbox();fecharModal();}});
+// Esc: tratado pela pilha de janelas (viPilha) — fecha só a de cima.
 
 function exportarCSV(){
   const headers=['Protocolo','Situação','Destino','SEI','Saída','Retorno','Viajante','Função','CPF','Passagem R$','Diárias R$','Total R$'];
