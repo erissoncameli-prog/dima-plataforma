@@ -10,9 +10,8 @@
   obrigatório; arquivo antigo fica no histórico ("Trocas e remoções"). Podem: o viajante, quem criou o protocolo, coordenação, super_admin e
   financeiro (com Viagens). Depois de "Confirmar realizado" nada muda. Também: Esc numa janela por cima não fecha mais o protocolo junto.
   Migração `20261216_viagem_prestacao_troca` (testada em Postgres local: `supabase/tests/viagens/rodar_troca.sh`, 27/27) e teste de tela
-  `tests/viagens-prestacao/conferir.js` (4 telas × claro/escuro) passaram. **Falta: aplicar a migração no banco** (o Supabase MCP não
-  conectou nesta sessão; colar o arquivo no SQL Editor ou `apply_migration` — não tem DELETE/DROP). Enquanto não aplicar, a tela não mostra
-  os botões e o antigo "Substituir relatório" da janela de prestação não aparece mais.
+  `tests/viagens-prestacao/conferir.js` (4 telas × claro/escuro) passaram. Migração **aplicada pelo dono** no SQL Editor (07/12) e tela
+  enviada à `main`. **Falta**: conferir no site uma troca real (protocolo em prestação) e o histórico "Trocas e remoções".
 
 - **Páginas mais rápidas — etapa 2 (07/12, "seguir com os próximos passos").** Só tela e deploy, nada no banco.
   Visão Geral desenha só a guia aberta (`VG_RENDER`/`vgGarantir`; Alertas e Cobertura logo, pelo número na guia; a exportação desenha as que
