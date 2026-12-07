@@ -10,3 +10,4 @@ tests/viagens-prestacao/saida/
 tests/patrimonio-devolucao/saida/
 tests/tdr-licitacao/saida/
 tests/tarefas-comunicados/saida/
+tests/produtos-car/saida/
