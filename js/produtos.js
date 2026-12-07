@@ -644,7 +644,11 @@ async function abrirModal(prodId){
   if(soLeitura){isPend=false;isAnalise=false;isDevolvido=false;}
 
   // Totais financeiros do contrato + docs devolvida em paralelo quando possível
-  var totaisR=await db.from('contratos_produtos').select('valor_brl,valor_aprovado,situacao').eq('contrato_id',p.contrato_id);
+  // devoluções da conferência (motivo + despacho que ficou sem efeito) correm junto com os totais
+  var [totaisR]=await Promise.all([
+    db.from('contratos_produtos').select('valor_brl,valor_aprovado,situacao').eq('contrato_id',p.contrato_id),
+    carregarDevConf(entregas)
+  ]);
   var todosCont=totaisR.data||[];
   var ctTotal=todosCont.reduce(function(s,x){return s+parseFloat(x.valor_brl||0);},0);
   var ctAprovado=todosCont.reduce(function(s,x){return s+parseFloat(x.valor_aprovado||0);},0);
@@ -713,7 +717,11 @@ async function abrirModal(prodId){
         +(e.arquivo_nome?'<span style="font-size:10px;color:var(--azul-medio);display:inline-flex;align-items:center;gap:4px">· '+prIc('clipe','p')+' '+esc(e.arquivo_nome.length>28?e.arquivo_nome.substring(0,26)+'…':e.arquivo_nome)+(e.arquivo_url?'<button class="btn-xs" onclick="event.stopPropagation();abrirArquivo(\''+e.arquivo_url+'\')" style="height:18px;padding:0 5px;font-size:9px">Abrir</button>':'')+'</span>':'')
         +((e.fotos_total||0)>0?'<span style="font-size:10px;color:var(--cinza-400)">· '+prIc('camera','p')+' '+e.fotos_total+'</span>':'')
         +'</div>'
-        +(e.despacho_texto?'<div style="font-size:11px;color:var(--cinza-600);line-height:1.45;margin-top:3px;padding:4px 8px;background:var(--cinza-50);border-radius:6px">'+esc(e.despacho_texto.substring(0,160))+(e.despacho_texto.length>160?'…':'')+'</div>':'')
+        +(e.despacho_texto?'<div style="font-size:11px;color:var(--cinza-600);line-height:1.45;margin-top:3px;padding:4px 8px;background:var(--cinza-50);border-radius:6px">'+(despSemEfeito(e)?'<b class="pr-cdev-sem">Sem efeito — devolvido pela conferência. </b>':'')+esc(e.despacho_texto.substring(0,160))+(e.despacho_texto.length>160?'…':'')+'</div>':'')
+        +(devConf[e.id]||[]).map(function(d){
+          return '<div class="pr-cdev-mini">'+prIc('volta','p')+'<span><b>Conferência de '+esc(CONF_PARTE[d.parte]||d.parte)+' devolveu à avaliação técnica</b> · '
+            +esc(d.conferido_por||'')+' · '+fmtDT(d.conferido_em)+'</span></div>';
+        }).join('')
         +'</div></div>';
     });
     html+='</div></details>';
@@ -1007,6 +1015,10 @@ async function abrirModal(prodId){
     // ── COLUNA DIREITA: decisão ───────────────────────────────────
     html+='<div class="aval-col-direita">';
 
+    // A conferência da coordenação devolveu esta entrega: motivo inteiro + o que decidir
+    var devPend=devConfPendente(entregaAtual);
+    if(devPend)html+=htmlDevConf(devPend,true);
+
     // Leitura da entrega contra a ficha (parecer de aderência) — js/produtos-aderencia.js
     if(window.Aderencia)html+='<div id="pr-ad-parecer" data-entrega="'+esc(entregaAtual.id)+'" hidden></div>';
 
@@ -1090,6 +1102,8 @@ async function abrirModal(prodId){
       +'<button id="btn-aprovar" class="btn-aprovar" style="display:none" onclick="emitirDespacho(\'aprovacao_total\')">'+prIc('check','p')+' Aprovar e enviar à conferência</button>';
 
   } else if(!isPend&&!isAnalise){
+    var devPendL=entregas.map(devConfPendente).filter(Boolean)[0];
+    if(devPendL)html+=htmlDevConf(devPendL,false);
     // conferência da coordenação (Matriz e gênero): quadro preenchido por js/produtos-conferencia.js
     var entConf=entregas.filter(function(e){return e.situacao==='em_conferencia'||e.situacao==='aprovada';})
       .sort(function(a,b){return b.numero_entrega-a.numero_entrega;})[0];
@@ -1117,6 +1131,57 @@ async function abrirModal(prodId){
   }
   assinarImagens(document.getElementById('mp-body'));
   prAbrir('modal-prod');
+}
+
+// ── Devolução pela conferência da coordenação (Matriz/gênero) → volta à avaliação técnica ──
+// fn_conf_devolucoes: motivo, quem devolveu e a cópia do despacho que ficou sem efeito (o fornecedor não lê).
+var devConf={};   // entrega_id → [devoluções, da mais antiga à mais nova]
+var CONF_PARTE={matriz:'Matriz de Resultados',genero:'gênero'};
+async function carregarDevConf(entregas){
+  devConf={};
+  var ids=(entregas||[]).map(function(e){return e.id;});
+  if(!ids.length)return;
+  var r=await db.rpc('fn_conf_devolucoes',{p_entregas:ids});
+  ((r&&!r.error&&r.data)||[]).forEach(function(d){(devConf[d.entrega_id]=devConf[d.entrega_id]||[]).push(d);});
+}
+// o despacho gravado na entrega é o que a conferência devolveu (ninguém decidiu de novo)
+function despSemEfeito(e){
+  return (devConf[e.id]||[]).some(function(d){
+    var a=d.despacho_anterior;
+    if(!a||!e.despacho_numero||a.numero!==e.despacho_numero)return false;
+    return !a.em||!e.despachado_em||new Date(a.em).getTime()===new Date(e.despachado_em).getTime();
+  });
+}
+// devolução ainda sem nova decisão técnica (entrega em avaliação)
+function devConfPendente(e){
+  if(!e||e.situacao!=='em_analise')return null;
+  var l=devConf[e.id]||[], d=l[l.length-1];
+  if(!d)return null;
+  if(e.despachado_em&&!despSemEfeito(e)&&new Date(e.despachado_em)>new Date(d.conferido_em))return null;
+  return d;
+}
+function htmlDevConf(d,podeUsar){
+  var a=d.despacho_anterior;
+  return '<section class="pr-cdev" role="note" aria-label="Devolvido pela conferência">'
+    +'<div class="pr-cdev-cab">'+prIc('volta','p')+'<b>Devolvido pela conferência de '+esc(CONF_PARTE[d.parte]||d.parte)+'</b>'
+    +'<span>'+esc(d.conferido_por||'')+' · '+fmtDT(d.conferido_em)+'</span></div>'
+    +'<div class="pr-cdev-txt">'+esc(d.justificativa||'')+'</div>'
+    +'<p class="pr-cdev-nota">'+(a&&a.numero?'A aprovação técnica anterior ('+esc(a.numero)+(a.data?', '+fmtData(a.data):'')+(a.por_nome?', '+esc(a.por_nome):'')+') ficou sem efeito. ':'A aprovação técnica anterior ficou sem efeito. ')
+    +(podeUsar?'Decida de novo: devolva ao fornecedor com estes pontos ou, se discordar, aprove de novo — a conferência é refeita.'
+      :'Cabe ao responsável ou substituto da atividade decidir de novo: devolver ao fornecedor ou aprovar outra vez.')+'</p>'
+    +(podeUsar?'<div><button type="button" class="btn btn-sm btn-secondary" onclick="prUsarDevConf(\''+esc(d.id)+'\')">'+prIc('despacho','p')+'Usar no despacho de devolução</button></div>':'')
+    +'</section>';
+}
+function prUsarDevConf(id){
+  var d=null;
+  Object.keys(devConf).forEach(function(k){devConf[k].forEach(function(x){if(x.id===id)d=x;});});
+  var td=document.getElementById('f-despacho');
+  if(!d||!td)return;
+  selecionarDecisao('devolucao',true);
+  var txt='Devolvo o produto para ajustes, conforme a conferência de '+(CONF_PARTE[d.parte]||d.parte)+' da coordenação. Pontos a corrigir:\n\n'+(d.justificativa||'');
+  td.value=td.value.trim()?td.value.trim()+'\n\n'+txt:txt;
+  td.scrollIntoView({block:'center',behavior:'smooth'});td.focus();
+  toast('Texto colocado no despacho e “Devolução” marcada. Revise antes de enviar: o despacho vai ao fornecedor por e-mail.','info',8000);
 }
 
 async function renderLinhaTempo(p){
@@ -1177,8 +1242,24 @@ async function renderLinhaTempo(p){
       +(window.Aderencia?'<div class="pr-ad-hents" data-ad-hist="'+esc(e.id)+'" hidden></div>':'');
     html+=tlItem(''+prIc('entrada','p')+'','var(--info-bg)',entC,true);
 
-    // Avaliação
-    if(e.despacho_numero||e.situacao!=='em_analise'){
+    // Decisões técnicas que a conferência devolveu (cópia guardada na devolução) e a devolução em si
+    (devConf[e.id]||[]).forEach(function(d){
+      var a=d.despacho_anterior;
+      if(a){
+        var aC='<div style="font-size:12px;font-weight:700;color:var(--txt-2)">'+esc(DEC_LABEL[a.tipo_decisao]||'Avaliação técnica')+' <span class="pr-cdev-sem">· sem efeito</span></div>'
+          +'<div style="font-size:11px;color:var(--cinza-500);margin-top:2px">'+(a.data?fmtData(a.data):fmtDT(a.em||''))+(a.por_nome?' · '+esc(a.por_nome):'')+(a.numero?' · '+esc(a.numero):'')+'</div>'
+          +(a.texto?'<div class="pr-hist-desp">'+esc(a.texto)+'</div>':'')
+          +(a.nota_tecnica_url?'<div style="margin-top:6px;display:flex;align-items:center;gap:6px"><span style="font-size:11px">'+prIc('doc','p')+'</span><span style="font-size:11px;color:var(--cinza-700)">'+esc(a.nota_tecnica_nome||'Nota Técnica')+'</span><a href="#" data-arquivo="'+esc(a.nota_tecnica_url)+'" style="font-size:10px;padding:1px 6px;border:1px solid var(--borda);border-radius:3px;background:var(--branco);color:var(--azul-medio);text-decoration:none">'+prIc('olho','p')+' Abrir NT</a></div>':'');
+        html+=tlItem(prIc('check','p'),'var(--sup-2)',aC,true);
+      }
+      var dC='<div style="font-size:12px;font-weight:700;color:var(--erro-txt)">Conferência de '+esc(CONF_PARTE[d.parte]||d.parte)+' devolveu à avaliação técnica</div>'
+        +'<div style="font-size:11px;color:var(--cinza-500);margin-top:2px">'+fmtDT(d.conferido_em)+(d.conferido_por?' · '+esc(d.conferido_por):'')+'</div>'
+        +'<div class="pr-hist-desp">'+esc(d.justificativa||'')+'</div>';
+      html+=tlItem(prIc('volta','p'),'var(--sup-2)',dC,true);
+    });
+
+    // Avaliação (a decisão que a conferência devolveu já apareceu acima, como sem efeito)
+    if((e.despacho_numero||e.situacao!=='em_analise')&&!despSemEfeito(e)){
       var bgAvl=e.situacao==='devolvida'?'var(--erro-bg)':e.situacao==='aprovada'?'var(--ok-bg)':'var(--sup-2)';
       var avlC='<div style="font-size:12px;font-weight:700;color:'+corSit+'">'+(DEC_LABEL[e.tipo_decisao]||sitLbl(e.situacao))+'</div>'
         +'<div style="font-size:11px;color:var(--cinza-500);margin-top:2px">'+(e.despacho_data?fmtData(e.despacho_data):fmtDT(e.despachado_em||''))+(e.despachado_por_u&&e.despachado_por_u.nome_completo?' · '+esc(e.despachado_por_u.nome_completo):'')+(e.despacho_numero?' · '+esc(e.despacho_numero):'')+'</div>'

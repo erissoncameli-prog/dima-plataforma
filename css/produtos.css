@@ -565,3 +565,19 @@ body.dgm .pr-ov .pr-mz-evid { margin: 0; font-size: 12px; color: var(--txt-2); }
   body.dgm .pr-ov .pr-mz-campos { grid-template-columns: minmax(0, 1fr) 90px auto; }
   body.dgm .pr-ov .pr-mz-campos .pr-mz-obs { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Devolução pela conferência da coordenação, na avaliação técnica (htmlDevConf em js/produtos.js).
+   Cartão neutro; o estado vai no texto colorido com ícone (sem faixa lateral nem fundo tingido). */
+body.dgm .pr-ov .pr-cdev { background: var(--sup-2); border: 1px solid var(--lin); border-radius: var(--r-card); padding: 12px 14px;
+  margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
+body.dgm .pr-ov .pr-cdev-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; }
+body.dgm .pr-ov .pr-cdev-cab b { color: var(--erro-txt); }
+body.dgm .pr-ov .pr-cdev-cab > .pr-ic { color: var(--erro); }
+body.dgm .pr-ov .pr-cdev-cab span { font-size: 12px; color: var(--txt-3); }
+body.dgm .pr-ov .pr-cdev-txt { font-size: 12.5px; line-height: 1.55; color: var(--txt); white-space: pre-line; overflow-wrap: break-word;
+  max-height: 320px; overflow-y: auto; }
+body.dgm .pr-ov .pr-cdev-nota { margin: 0; font-size: 12px; line-height: 1.5; color: var(--txt-2); }
+body.dgm .pr-ov .pr-cdev-sem { color: var(--erro-txt); font-weight: 600; }
+body.dgm .pr-ov .pr-cdev-mini { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; font-size: 11px; line-height: 1.45; color: var(--txt-3); }
+body.dgm .pr-ov .pr-cdev-mini b { color: var(--erro-txt); font-weight: 600; }
+body.dgm .pr-ov .pr-cdev-mini .pr-ic { color: var(--erro); margin-top: 1px; }
