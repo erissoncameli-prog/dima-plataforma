@@ -975,8 +975,22 @@ Migrações `20261006_pulso_equipe*.sql` (a `_c_perguntas` torna as perguntas pe
   pede tudo de uma vez. `configuracoes_sistema` é lida uma vez por página (`DimaLogos.carregar` traz logos e `projeto_codigo`).
   `iniciarSino()` roda uma vez só por página (outras telas podem chamar; o 2º é ignorado). Função global com nome de outra (ex.:
   `carregarNotificacoes` em Viagens) substitui a do `layout.js` — usar nome próprio.
+- **Código da página fica em `js/<página>.js`** (07/12/2026, etapa 2): o script grande que estava dentro de mapa, relatórios, viagens,
+  Visão Geral (`js/dashboard.js`), TDRs, contratos, financeiro, fornecedores, atividades, matriz, configurações e repositório saiu para
+  `js/<nome da página>.js` (o 2º script do mapa = `js/mapa-uc.js`), no mesmo ponto da página (a ordem não mudou). Assim o navegador guarda o
+  código entre visitas. Onde este arquivo diz "função X em `pages/<p>.html`", ela está em `js/<p>.js`. Código novo de página vai no `.js`,
+  nunca num `<script>` grande dentro do HTML (só o pequeno do tema no `<head>`).
+- **Visão Geral desenha só a guia aberta**: `VG_RENDER` + `vgGarantir(guia)` (no `mudarAba`); Alertas e Cobertura saem logo (o número está
+  na guia). Dado mudou ⇒ `vgRedesenhar(guia)`, nunca chamar `render<Guia>()` de uma guia que pode não ter sido aberta. A exportação desenha
+  as que faltam (`VGExp.pronto` → `vgGarantirTodas`). Voltar a Minhas tarefas só relê se passou 1 minuto (`vgTarefasSeVelha`).
+- **Tarefas**: `render()` troca só o painel `.tk` (o menu e a barra de cima são montados uma vez, no início, antes dos dados).
+- **Janela do protocolo de Viagens** (`abrirDetalhe`): o que só depende do id sai num `Promise.all` (eram 8 consultas em fila).
+- **Deploy**: `.vercelignore` tira do site a fonte do CNUC (`data/shp_cnuc*`, 113 MB), os scripts `data/*.py`, `tests/`, `scripts/`,
+  `supabase/` e `docs/`. GeoJSON de `data/` com 5 casas decimais (≈ 1 m): `uc_acre`, `ti_acre` e `uc_zonas_acre` foram arredondados
+  (recopiar do SIGUC = arredondar de novo).
 - **Medir**: `LIBS=<pasta node_modules com chart.js, xlsx, jspdf, leaflet…> node tests/desempenho/medir.js` (banco falso com 100 ms por
   consulta: consultas, etapas em sequência, ms até a tela, KB); `RAIZ=<worktree de outro commit>` mede a versão antiga para comparar.
+  `tests/visao-geral/conferir.js` aceita `CHARTJS=<chart.umd.js local>` (sem internet).
 
 ### Mini gráficos nos números do topo (28/11/2026 — 15 telas)
 - Telas: TDRs, Contratos, Financeiro, Produtos, Viagens, Atividades, Fornecedores, Matriz, Remanejamento, Acervo, Patrimônio,

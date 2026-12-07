@@ -149,17 +149,24 @@
     return `${pl(abertas.length, 'aberta', 'abertas')} · ${pl(atras, 'atrasada', 'atrasadas')} · ${pl(semana, 'vence', 'vencem')} esta semana`
   }
 
+  // Só o primeiro desenho monta o menu e a barra de cima; os seguintes trocam só o painel (.tk),
+  // sem refazer o menu, recarregar as logos nem perder a rolagem da página.
+  let _tkDesenhado = false
   function render () {
     const html =
-      '<div class="tk fade-in">' +
+      `<div class="tk${_tkDesenhado ? '' : ' fade-in'}">` +
         `<div class="tk-head"><div><h1>Tarefas</h1><div class="tk-sub" id="tk-sub">${resumoTopo()}</div></div>
           <button class="btn btn-pri" onclick="TK.novo()">${ic('plus')}Nova tarefa</button></div>` +
         toolbar() +
         `<div id="tk-view">${viewAtual()}</div>` +
       '</div>'
-    document.getElementById('app').innerHTML =
-      gerarLayout('Tarefas', 'tarefas') + html + '</div></div></div>'
-    carregarLogosSidebar()
+    const atual = document.querySelector('#app .tk')
+    if (atual) atual.outerHTML = html
+    else {
+      document.getElementById('app').innerHTML = gerarLayout('Tarefas', 'tarefas') + html + '</div></div></div>'
+      carregarLogosSidebar()
+    }
+    _tkDesenhado = true
     seletorTema()
     if (S.aba === 'kanban') ligarDragDrop()
     if (S.aba === 'presencas') ligarPresencas()
@@ -1645,6 +1652,11 @@
   }
 
   // ── Boot ──────────────────────────────────────────────────────────────
+  // Menu e barra de cima aparecem já; o painel entra quando os dados chegam
+  document.getElementById('app').innerHTML = gerarLayout('Tarefas', 'tarefas') +
+    '<div class="tk"><div class="empty-state"><div class="spinner"></div></div></div></div></div></div>'
+  carregarLogosSidebar()
+  seletorTema()
   await carregarTudo()
   // Gerenciador de listas de presença direto pela URL (?aba=presencas)
   if (new URLSearchParams(location.search).get('aba') === 'presencas' && typeof Presenca !== 'undefined') S.aba = 'presencas'

@@ -8,6 +8,8 @@ const vm = require('vm')
 
 const raiz = path.resolve(__dirname, '..', '..')
 const ler = f => { try { return fs.readFileSync(path.join(raiz, f), 'utf8') } catch (e) { return '' } }
+// página + o js com o mesmo nome (o código das páginas saiu para js/<página>.js em 07/12/2026)
+const pag = p => ler(`pages/${p}.html`) + ler(`js/${p}.js`)
 
 // Carrega o módulo num "navegador" mínimo só para obter a lista de guias.
 const doc = { currentScript: null, querySelector: () => null, querySelectorAll: () => [], head: { appendChild () {} },
@@ -21,23 +23,23 @@ const GUIAS = ctx.DimaGuias.guias()
 
 // Código de cada tela (página + js próprio quando houver)
 const COMUM = ['js/layout.js', 'js/autoria.js', 'js/ajuda.js', 'js/diag-tema.js'].map(ler).join('\n') +
-  ['tdrs', 'atividades', 'contratos', 'financeiro', 'relatorios', 'dashboard'].map(p => ler(`pages/${p}.html`)).join('\n')
+  ['tdrs', 'atividades', 'contratos', 'financeiro', 'relatorios', 'dashboard'].map(pag).join('\n')
 const CODIGO = {
   '*': COMUM,
   tarefas: ler('pages/tarefas.html') + ler('js/tarefas.js'),
   produtos: ler('pages/produtos.html') + ler('js/produtos.js'),
-  tdrs: ler('pages/tdrs.html'),
-  financeiro: ler('pages/financeiro.html'),
-  relatorios: ler('pages/relatorios.html'),
-  dashboard: ler('pages/dashboard.html'),
-  atividades: ler('pages/atividades.html'),
-  contratos: ler('pages/contratos.html'),
+  tdrs: pag('tdrs'),
+  financeiro: pag('financeiro'),
+  relatorios: pag('relatorios'),
+  dashboard: pag('dashboard'),
+  atividades: pag('atividades'),
+  contratos: pag('contratos'),
   remanejamentos: ler('pages/remanejamentos.html') + ler('js/remanejamentos.js'),
-  viagens: ler('pages/viagens.html'),
-  fornecedores: ler('pages/fornecedores.html'),
-  matriz: ler('pages/matriz.html'),
+  viagens: pag('viagens'),
+  fornecedores: pag('fornecedores'),
+  matriz: pag('matriz'),
   acervo: ler('pages/acervo.html') + ler('js/acervo.js'),
-  mapa: ler('pages/mapa.html'),
+  mapa: pag('mapa') + ler('js/mapa-uc.js'),
   diagnostico: ler('pages/diagnostico.html') + ler('js/diagnostico.js') + ler('js/diagnostico-validacao.js'),
   pulso: ler('pages/pulso.html') + ler('js/pulso.js'),
   usuarios: ler('pages/usuarios.html') + ler('js/usuarios.js'),

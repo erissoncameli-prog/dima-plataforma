@@ -3,7 +3,7 @@
 //   • confere erro na página, página mais larga que a tela e se os gráficos novos apareceram;
 //   • salva uma imagem da guia em tests/visao-geral/saida/<guia>-<vista>-<tema>.png;
 //   • no computador claro, troca as 5 paletas (imagem de Financiadores por paleta) e testa o clique que abre o detalhe.
-// O Chart.js vem do cdnjs (precisa de internet); o resto é local.
+// O Chart.js vem do cdnjs (precisa de internet) ou de CHARTJS=<chart.umd.js local>; o resto é local.
 // uso: NODE_PATH=<siguc-ac>/node_modules PW_CANAL=msedge node tests/visao-geral/conferir.js
 'use strict'
 const { chromium } = require('playwright')
@@ -128,11 +128,17 @@ const VISTAS = [['computador', { width: 1440, height: 900 }], ['celular', { widt
       pg.on('pageerror', e => erros.push(e.message))
       pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) erros.push('console: ' + m.text()) })
       await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase|\/js\/vendor\/supabase-js/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
-      await pg.route(/cdnjs\.cloudflare\.com/, r => /Chart\.js/i.test(r.request().url()) ? r.continue() : r.fulfill({ body: '' }))
+      // CHARTJS=<caminho do chart.umd.js> usa uma cópia local (sem internet)
+      await pg.route(/cdnjs\.cloudflare\.com/, r => /Chart\.js/i.test(r.request().url())
+        ? (process.env.CHARTJS ? r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync(process.env.CHARTJS, 'utf8') }) : r.continue())
+        : r.fulfill({ body: '' }))
       await pg.route(/fonts\.(googleapis|gstatic)\.com|unpkg\.com/, r => r.fulfill({ body: '' }))
       await pg.addInitScript(t => { try { localStorage.setItem('dima_ultima_atividade', String(Date.now())); localStorage.setItem('diag_tema', t); localStorage.setItem('siguc_guia_plataforma', '{"visto":true}'); localStorage.removeItem('dima_graf_paleta') } catch (e) {} }, tema)
       await pg.goto(`${BASE}/pages/dashboard.html`)
-      await pg.waitForSelector('#ch-ritmo', { state: 'attached', timeout: 20000 }).catch(() => problemas.push(`${vista}-${tema}: Visão Geral não carregou`))
+      // as guias são desenhadas no 1º clique; Alertas é desenhada logo que os dados chegam
+      await pg.waitForFunction(() => { const p = document.getElementById('pane-alertas'); return p && p.firstChild && !p.querySelector('.spinner') }, null, { timeout: 20000 })
+        .catch(() => problemas.push(`${vista}-${tema}: Visão Geral não carregou`))
+      if (await pg.$('#ch-ritmo')) problemas.push(`${vista}-${tema}: Financiadores foi desenhada antes de ser aberta`)
       for (const [guia, sel] of GUIAS) {
         const nome = `${guia}-${vista}-${tema}`
         await pg.click(`.vg-tab[data-aba="${guia}"]`)

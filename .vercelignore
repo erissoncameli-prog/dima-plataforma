@@ -1,0 +1,10 @@
+# Fica no repositório, mas não vai para o site (não é usado por nenhuma página; só deixava o deploy mais pesado).
+# Fonte do CNUC (shapefile do MMA) e os scripts que geraram os GeoJSON de data/
+data/shp_cnuc.zip
+data/shp_cnuc_tmp/
+data/*.py
+# testes, scripts e documentação interna
+tests/
+scripts/
+supabase/
+docs/

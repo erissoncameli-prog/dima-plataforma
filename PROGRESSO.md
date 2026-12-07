@@ -5,6 +5,18 @@
 
 ## Estado atual — 07/12/2026
 
+- **Páginas mais rápidas — etapa 2 (07/12, "seguir com os próximos passos").** Só tela e deploy, nada no banco.
+  Visão Geral desenha só a guia aberta (`VG_RENDER`/`vgGarantir`; Alertas e Cobertura logo, pelo número na guia; a exportação desenha as que
+  faltam) e Minhas tarefas não relê ao voltar antes de 1 min; Tarefas troca só o painel (menu montado uma vez, antes dos dados); janela do
+  protocolo de Viagens em 2 etapas (eram 8 consultas em fila); código das 12 páginas grandes saiu para `js/<página>.js` (mapa 369 KB,
+  relatórios 356 KB…: o navegador guarda e não recompila a cada visita); `.vercelignore` (113 MB do CNUC e pastas internas fora do site);
+  `uc_acre`/`ti_acre`/`uc_zonas_acre` com 5 casas (gzip 0,76→0,28 / 0,64→0,40 / 0,21→0,17 MB). Medição (banco falso): Visão Geral 495→383 ms;
+  demais iguais na 1ª visita. Testes passaram: visao-geral (ajustado: guias sob demanda; aceita `CHARTJS=` local), minhas-tarefas,
+  kpi-graficos (15 telas), relatórios F/C/A, tdr-cartao, tdr-licitacao (2), viagens-prestacao, acessos, comunicados, guias.
+  **Falta (precisa do banco, o Supabase MCP não conectou nesta sessão)**: contar linhas para decidir histórico sob demanda (viagens
+  concluídas, lançamentos pagos antigos), índices e políticas com função por linha, contagem de Produtos por RPC, Patrimônio com uma RPC de
+  permissões; recarga parcial depois de ação em Viagens/Patrimônio.
+
 - **Páginas mais rápidas — Fase 1 + Fase 2 (itens 1 e 2) (07/12, pedido do dono).** Só tela e `vercel.json`, nada no banco.
   Cache com carimbo de versão (`scripts/carimbar-versao.js` + hook `.claude/hooks/carimbo.sh` que barra commit com carimbo
   desatualizado); Supabase em cópia fixa `js/vendor/supabase-js-2.120.0.js`; planilha/PDF/zip/shapefile só no clique (`dimaLib`);
