@@ -1973,8 +1973,11 @@ testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação
   `fn_car_entrega_imoveis(entrega)` (estado de cada imóvel: soma aqui | soma ao aprovar | já contado em <contrato/produto> | outro trabalho; o
   fornecedor não vê de quem) e `fn_car_imoveis_vizinhos(entrega)`. Tela: **`js/produtos-car.js`** (`CarEnt`, CSS `pr-car-` em `css/produtos.css`):
   quadro "Imóveis do CAR analisados" na avaliação e no histórico do produto e dentro da conferência da Matriz (linha do indicador só leitura);
-  registrar colando texto ou lendo PDF/Word/planilha/texto no navegador (`CarEnt.extrair`: código partido em duas linhas e formato antigo com
-  pontos); "Conferir sobreposição no SICAR" (WFS aberto, turf por `dimaLib('turf')`; par ≥ 30% do menor = decidir, ≥ 80% = "provável mesmo
+  registrar colando texto ou lendo PDF/Word/planilha/texto no navegador (`CarEnt.extrair`: normaliza hífen tipográfico do Word, minúsculas,
+  hífen de quebra/espaço invisível, código partido em linhas — até logo depois de "AC-1200179-" — e formato com pontos; o PDF é lido também
+  por coluna, `textoDosItens`, para juntar a célula de tabela gravada intercalada; testes `node tests/produtos-car/extrair.js`). **Lista vazia
+  ⇒ o painel lê sozinho os arquivos da entrega** (`varrer`, uma vez por visita) e mostra "N códigos encontrados" + "Conferir e registrar"
+  (janela já preenchida; nada grava sem confirmar) ou por que não achou (arquivo digitalizado, código incompleto, arquivo que não abriu); "Conferir sobreposição no SICAR" (WFS aberto, turf por `dimaLib('turf')`; par ≥ 30% do menor = decidir, ≥ 80% = "provável mesmo
   imóvel"). `MatrizEnt` não oferece o indicador calculado no registro da entrega. Outro indicador calculado no futuro = valor novo no check de
   `matriz_itens.calculo` + sincronizador próprio.
 - **Painel do imóvel do CAR** (`#car-det-panel`, 28/11/2026): estilo da mesa — classe `car-ov` (tokens do tema), CSS `cd-` em

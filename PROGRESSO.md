@@ -5,6 +5,14 @@
 
 ## Estado atual — 07/12/2026
 
+- **CAR: o quadro lê sozinho a lista nos arquivos da entrega (07/12, relato do dono: "o produto tem a lista de CAR analisado, mas a análise
+  não está identificando").** Antes o quadro só mostrava a lista já registrada; ler o arquivo exigia "Registrar imóveis → Ler os arquivos desta
+  entrega", e a leitura falhava em formatos comuns de relatório (hífen do Word, código quebrado na linha da tabela logo após "AC-1200179-",
+  célula de tabela intercalada no PDF). Agora, com a lista vazia, o painel procura os códigos sozinho e oferece "Conferir e registrar" (ou diz
+  por que não achou). Entregas aprovadas sem lista: 4500571659 P3 (PDF de 45 páginas com texto), e 4500554235 P4 / 4500554243 P4 (estudos de
+  sobreposição, "não contribui" em 28/11). **Falta**: a coordenação abrir a 4500571659 P3 e conferir/registrar (pede motivo, já aprovada).
+  Atenção: a sugestão da IA na conferência cita os imóveis pelo final do código (31F6, D3F2…) — se o PDF só traz o final, o quadro avisa
+  "código incompleto" e é preciso a planilha com os códigos completos.
 - **CAR na Matriz sem contagem repetida (07/12, pedido do dono: "não sabemos se os CAR analisados estão sendo repetidos por produtos de
   outros consultores").** Decisões do dono: lista registrada **dentro de Produtos**; indicador **calculado pela lista, nunca digitado** (opção C);
   conferência de **sobreposição pelo SICAR** já nesta fase. Migração `20261218_car_matriz_calculada` + `_b_conf_detalhe` **aplicadas** (14/14

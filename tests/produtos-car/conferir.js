@@ -189,6 +189,34 @@ const rpc = (pg, n) => pg.evaluate(n => window.__RPCS.filter(r => r.nome === n).
       await pg.click('#matriz-contribs > .btn')
       const opR = await pg.$$eval('#matriz-contribs .pr-mz-ind option', l => l.map(o => o.value))
       if (opR.includes('mi-car') || !/calculado pela lista de imóveis do CAR/.test(cab)) problemas.push(`${nome}: registro da entrega: ${opR} · ${cab}`)
+
+      // 7. lista vazia: o painel procura sozinho os códigos nos arquivos da entrega (hífen do Word, código quebrado
+      //    na linha da tabela) e oferece registrar; arquivo sem código explica o porquê
+      const VAZIA = Object.assign({}, IMOVEIS, { entrega: Object.assign({}, IMOVEIS.entrega, { situacao: 'aprovada' }), resumo: { registros: 0 }, imoveis: [],
+        contribuicao: { valor: 5, status: 'cancelado', observacao: 'Sem lista' }, pode: Object.assign({}, IMOVEIS.pode, { motivo: true }) })
+      const TXT = { 'ent-v': `Quadro 2 — Imóveis\n1 ${N1.replace(/-/g, '‐').slice(0, 11)}\n${N1.slice(11)} Capixaba\n2 ${N2.slice(0, 25).toLowerCase()}\n${N2.slice(25)}\nImóvel 31F6 (${A1})`,
+        'ent-w': `Imóveis 31F6, D3F2 e ${N3.slice(0, 20)}… (ver mapa)` }
+      await pg.evaluate(({ VAZIA, TXT }) => {
+        const rpc0 = db.rpc.bind(db), from0 = db.from
+        db.rpc = (n, a) => n === 'fn_car_entrega_imoveis' && TXT[a.p_entrega] ? Promise.resolve({ data: VAZIA, error: null }) : rpc0(n, a)
+        db.from = t => { if (t !== 'contratos_produtos_entregas') return from0(t); let id; const api = { select() { return api }, eq(c, v) { id = v; return api },
+          single() { return Promise.resolve({ data: { arquivo_url: null, documentos: [{ arquivo_url: 'x/' + id + '.txt', arquivo_nome: 'Relatorio_' + id + '.txt' }] }, error: null }) } }; return api }
+        window.urlAssinada = async u => 'data:text/plain;charset=utf-8,' + encodeURIComponent(TXT[u.slice(2, 7)])
+        const corpo = document.querySelector('.pr-ov.aberto .modal-body')
+        for (const e of ['ent-v', 'ent-w']) { const d = document.createElement('div'); d.id = 'teste-' + e; corpo.prepend(d); CarEnt.bloco(d, e) }
+      }, { VAZIA, TXT })
+      await pg.waitForSelector('#teste-ent-v .pr-car-achou', { timeout: 8000 }).catch(() => {})
+      await pg.waitForFunction(() => !document.querySelector('#teste-ent-w .pr-spin'), null, { timeout: 8000 }).catch(() => {})
+      const vz = await pg.evaluate(() => ({ v: document.getElementById('teste-ent-v').textContent, w: document.getElementById('teste-ent-w').textContent }))
+      if (!/3 códigos do CAR encontrados/.test(vz.v) || !/Relatorio_ent-v\.txt/.test(vz.v) || !/Conferir e registrar os 3 imóveis/.test(vz.v)) problemas.push(`${nome}: procura automática: ${vz.v.slice(0, 400)}`)
+      if (!/Nenhum código do CAR/.test(vz.w) || !/1 código incompleto/.test(vz.w)) problemas.push(`${nome}: arquivo sem código: ${vz.w.slice(0, 400)}`)
+      await pg.$eval('#teste-ent-v', e => e.scrollIntoView())
+      await larguraOk(pg, nome + ' procura')
+      await pg.screenshot({ path: path.join(SAIDA, `procura-${nome}.png`) })
+      await pg.click('#teste-ent-v .pr-car-acoes .btn-primary'); await pg.waitForSelector('#modal-car.aberto #car-reg-txt')
+      const pre = await pg.evaluate(() => ({ t: document.getElementById('car-reg-txt').value.split('\n'), mot: !!document.getElementById('car-reg-mot') }))
+      if (pre.t.join() !== [N1, N2, A1].join() || !pre.mot) problemas.push(`${nome}: janela preenchida: ${JSON.stringify(pre)}`)
+      await pg.evaluate(() => prFechar('modal-car'))
       await pg.evaluate(() => fecharModal())
       await ctx.close()
     }

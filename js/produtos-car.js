@@ -10,7 +10,7 @@ var CarEnt = (function () {
   var RX = /[A-Z]{2}-\d{7}-(?:[0-9A-F]{4}\.?){7}[0-9A-F]{4}/g
   var VALIDO = /^[A-Z]{2}-\d{7}-[0-9A-F]{32}$/
   var SICAR = 'https://geoserver.car.gov.br/geoserver/sicar/wfs'
-  var dados = {}, blocos = {}, vis = {}, reg = null, viz = {}
+  var dados = {}, blocos = {}, vis = {}, reg = null, viz = {}, varr = {}
   var TIPOS = { analise: 'Análise', priorizacao: 'Priorização', levantamento: 'Levantamento', acompanhamento: 'Acompanhamento', restauracao: 'Restauração' }
   var RES = { analisado: 'Analisado', rat: 'RAT', notificacao: 'Notificação', cancelamento: 'Cancelamento' }
   var EST = {
@@ -26,23 +26,54 @@ var CarEnt = (function () {
   function plural(q, s, p) { return n(q) + ' ' + (Number(q) === 1 ? s : p) }
   function rot(r) { return r ? 'Contrato ' + (r.contrato || '—') + ' · Produto ' + (r.produto || '—') + (r.numero_entrega ? ' (entrega ' + r.numero_entrega + ')' : '') : '' }
 
-  // ── códigos: tira do texto (também o código partido em duas linhas e o formato antigo, com pontos) ──
+  // ── códigos: tira do texto ────────────────────────────────────────────────────
+  // O código pode chegar partido: hífen "tipográfico" (‐ – —), espaço ou quebra junto do hífen, célula de tabela
+  // que quebra o código em duas linhas (às vezes logo depois de "AC-1200179-"), formato antigo com pontos,
+  // letras minúsculas, hífen de quebra (U+00AD) e espaços invisíveis. Tudo é normalizado antes da busca.
+  function normalizar(texto) {
+    return String(texto || '').toUpperCase()
+      .replace(/[­​-‍⁠﻿]/g, '')
+      .replace(/[‐-―−﹘﹣－]/g, '-')
+      .replace(/[  -   　]/g, ' ')
+      .replace(/\s*-\s*/g, '-').replace(/([0-9A-F])\s*\.\s*(?=[0-9A-F])/g, '$1.')
+  }
   function extrair(texto) {
-    var t = String(texto || '').toUpperCase(), out = [], visto = {}
+    var t = normalizar(texto), out = [], visto = {}
     function add(m) { var c = m.replace(/\./g, ''); if (VALIDO.test(c) && !visto[c]) { visto[c] = 1; out.push(c) } }
-    ;(t.match(RX) || []).forEach(add)
-    var junto = t.replace(/\s+/g, '')
-    ;(junto.match(RX) || []).forEach(function (m) { var c = m.replace(/\./g, ''); if (!visto[c] && t.indexOf(c.slice(0, 18)) >= 0) add(m) })
+    // sem espaços nem quebras: o código partido em linhas se junta (o hífen não é hexadecimal: não emenda dois códigos)
+    ;(t.replace(/\s+/g, '').match(RX) || []).forEach(add)
     return out
   }
+  // Começos de código que não chegaram a um código inteiro (o arquivo cortou o código ou cita só o começo).
+  function parciais(texto, achados) {
+    var t = normalizar(texto), ok = {}, n = 0
+    ;(achados || []).forEach(function (c) { ok[c.slice(0, 15)] = 1 })
+    ;(t.match(/[A-Z]{2}-\d{7}-[0-9A-F.]{0,40}/g) || []).forEach(function (m) { var c = m.replace(/\./g, ''); if (c.length < 43 && !ok[c.slice(0, 15)]) n++ })
+    return n
+  }
 
-  async function textoDe(bytes, nome) {
+  // Texto de uma página do PDF em duas leituras: na ordem do arquivo e por COLUNA (itens alinhados à esquerda,
+  // de cima para baixo) — numa tabela, as linhas quebradas da mesma célula ficam juntas, mesmo que o PDF as
+  // tenha gravado intercaladas com as outras colunas da linha.
+  function textoDosItens(items) {
+    var l = (items || []).filter(function (i) { return i && i.str && i.str.trim() })
+    var corrido = l.map(function (i) { return i.str }).join(' ')
+    var col = l.map(function (i, k) { var tr = i.transform || [1, 0, 0, 1, 0, 0]; return { x: Math.round(tr[4] / 3), y: tr[5], k: k, s: i.str } })
+    col.sort(function (a, b) { return a.x - b.x || b.y - a.y || a.k - b.k })
+    return corrido + '\n' + col.map(function (i) { return i.s }).join(' ')
+  }
+
+  async function textoDe(bytes, nome, info) {
     var ext = (String(nome || '').split('.').pop() || '').toLowerCase()
+    info = info || {}
     if (ext === 'pdf') {
       var lib = await Aderencia.pdfjs(), pdf = await lib.getDocument({ data: bytes.slice() }).promise, partes = []
+      info.paginas = pdf.numPages; info.semTexto = 0
       for (var p = 1; p <= Math.min(pdf.numPages, 400); p++) {
         var tc = await (await pdf.getPage(p)).getTextContent()
-        partes.push(tc.items.map(function (i) { return i.str }).join(' '))
+        var tx = textoDosItens(tc.items)
+        if (tx.replace(/\s/g, '').length < 20) info.semTexto++
+        partes.push(tx)
       }
       return partes.join('\n')
     }
@@ -53,6 +84,32 @@ var CarEnt = (function () {
       return txt.join('\n')
     }
     return new TextDecoder('utf-8').decode(bytes)
+  }
+
+  // Lê todos os arquivos da entrega (o principal e os documentos) e junta os códigos.
+  async function lerArquivosEntrega(e, aoAvancar) {
+    var r = await db.from('contratos_produtos_entregas').select('arquivo_url,arquivo_nome,documentos:entrega_documentos(arquivo_url,arquivo_nome)').eq('id', e).single()
+    if (r.error || !r.data) throw new Error('Não foi possível ver os arquivos da entrega.')
+    var arqs = [], vistos = {}
+    function poe(u, nm) { if (u && !vistos[u]) { vistos[u] = 1; arqs.push({ url: u, nome: nm || decodeURIComponent(String(u).split('/').pop()) }) } }
+    poe(r.data.arquivo_url, r.data.arquivo_nome)
+    ;(r.data.documentos || []).forEach(function (x) { poe(x.arquivo_url, x.arquivo_nome) })
+    var res = { codigos: [], arquivos: [], parciais: 0 }
+    for (var i = 0; i < arqs.length; i++) {
+      var a = { nome: arqs[i].nome, n: 0 }
+      if (aoAvancar) aoAvancar(a.nome, i + 1, arqs.length)
+      try {
+        var u = await urlAssinada(arqs[i].url), resp = await fetch(u)
+        if (!resp.ok) throw new Error('o arquivo não abriu (HTTP ' + resp.status + ')')
+        var info = {}, tx = await textoDe(new Uint8Array(await resp.arrayBuffer()), a.nome, info)
+        var cods = extrair(tx)
+        a.n = cods.length; a.paginas = info.paginas; a.semTexto = info.semTexto
+        a.parciais = parciais(tx, cods); res.parciais += a.parciais
+        cods.forEach(function (c) { if (res.codigos.indexOf(c) < 0) res.codigos.push(c) })
+      } catch (err) { a.erro = erroTxt(err) }
+      res.arquivos.push(a)
+    }
+    return res
   }
 
   // ── bloco na janela do produto e na conferência ──────────────────────────────
@@ -94,6 +151,7 @@ var CarEnt = (function () {
     h += '<div class="pr-car-cab"><h3>' + ic('pin') + 'Imóveis do CAR analisados</h3>'
       + (ind.indicador ? '<span class="pr-car-ind" title="' + esc(ind.indicador) + '">Calcula o indicador da Matriz' + (ind.meta ? ' · meta ' + n(ind.meta) + ', confirmado ' + n(ind.confirmado) : '') + '</span>' : '') + '</div>'
     h += '<p class="pr-car-leit">' + esc(leitura(d)) + '</p>'
+    if (!r.registros && !p.fornecedor && sit !== 'devolvida') h += '<div class="pr-car-varr" id="pr-car-varr-' + e + '">' + htmlVarredura(e) + '</div>'
     if (r.registros > 0) {
       h += '<div class="pr-car-nums">'
         + num(r.analisados, 'imóveis analisados', 'sem repetir códigos do mesmo terreno')
@@ -115,6 +173,31 @@ var CarEnt = (function () {
     h += equivalencias(e, d)
     h += '</div>'
     el.innerHTML = h
+    if (!r.registros && !p.fornecedor && sit !== 'devolvida' && !varr[e]) varrer(e)
+  }
+
+  // Lista vazia: o painel procura sozinho os códigos nos arquivos da entrega (uma vez por entrega nesta visita)
+  // e oferece registrar o que achou. Nada é gravado sem a pessoa confirmar na janela.
+  async function varrer(e) {
+    varr[e] = { lendo: true, msg: 'Procurando os códigos do CAR nos arquivos desta entrega…' }
+    function mostra() { var x = document.getElementById('pr-car-varr-' + e); if (x) x.innerHTML = htmlVarredura(e) }
+    mostra()
+    try {
+      varr[e] = await lerArquivosEntrega(e, function (nm, i, t) { varr[e].msg = 'Procurando os códigos do CAR em ' + nm + (t > 1 ? ' (' + i + ' de ' + t + ')' : '') + '…'; mostra() })
+    } catch (err) { varr[e] = { erro: erroTxt(err) } }
+    mostra()
+  }
+  function htmlVarredura(e) {
+    var v = varr[e], d = dados[e] || {}, p = d.pode || {}
+    if (!v) return ''
+    if (v.lendo) return '<p class="pr-car-nota"><span class="pr-spin pr-spin-in"></span>' + esc(v.msg) + '</p>'
+    if (v.erro) return '<p class="pr-car-nota">' + esc(v.erro) + '</p>'
+    if (!v.codigos.length) return '<p class="pr-car-nota">' + esc(semCodigosTxt(v)) + '</p>'
+    var de = v.arquivos.filter(function (a) { return a.n }).map(function (a) { return a.nome })
+    return '<p class="pr-car-achou">' + ic('doc') + '<span><b>' + plural(v.codigos.length, 'código do CAR encontrado', 'códigos do CAR encontrados') + '</b> em ' + esc(de.join(', '))
+      + '. Ainda não estão registrados: só contam na Matriz depois de registrados.'
+      + (p.registrar ? '' : ' Quem avalia o contrato (durante a avaliação) ou a coordenação registra a lista.') + '</span></p>'
+      + (p.registrar ? '<div class="pr-car-acoes"><button type="button" class="btn btn-sm btn-primary" onclick="CarEnt.registrarAbrir(\'' + e + '\',true)">' + ic('check') + 'Conferir e registrar os ' + n(v.codigos.length) + ' imóveis</button></div>' : '')
   }
 
   function num(v, rotulo, dica) {
@@ -223,7 +306,7 @@ var CarEnt = (function () {
     return viz[e]
   }
 
-  function registrarAbrir(e) {
+  function registrarAbrir(e, achados) {
     var d = dados[e]; if (!d) return
     var p = d.pode || {}
     reg = { e: e, fixos: {}, outros: null }
@@ -247,6 +330,7 @@ var CarEnt = (function () {
     janela('modal-car', ic('pin') + 'Registrar imóveis do CAR', corpo,
       '<button type="button" class="btn btn-secondary" onclick="prFechar(\'modal-car\')">Cancelar</button>'
       + '<button type="button" class="btn btn-primary" id="car-reg-ok" disabled onclick="CarEnt.registrar()">' + ic('check') + 'Registrar</button>', 680)
+    if (achados && varr[e] && varr[e].codigos && varr[e].codigos.length) juntarCodigos(varr[e].codigos, plural(varr[e].arquivos.length, 'arquivo da entrega', 'arquivos da entrega'))
     previa()
   }
 
@@ -296,24 +380,27 @@ var CarEnt = (function () {
   async function lerEntrega() {
     if (!reg) return
     status('Buscando os arquivos da entrega…')
-    var r = await db.from('contratos_produtos_entregas').select('arquivo_url,arquivo_nome,documentos:entrega_documentos(arquivo_url,arquivo_nome)').eq('id', reg.e).single()
-    if (r.error || !r.data) { status('Não foi possível ler os arquivos da entrega.'); return }
-    var arqs = []
-    if (r.data.arquivo_url) arqs.push({ url: r.data.arquivo_url, nome: r.data.arquivo_nome || r.data.arquivo_url })
-    ;(r.data.documentos || []).forEach(function (x) { if (x.arquivo_url) arqs.push({ url: x.arquivo_url, nome: x.arquivo_nome || x.arquivo_url }) })
-    if (!arqs.length) { status('A entrega não tem arquivos.'); return }
-    var achou = 0
-    for (var i = 0; i < arqs.length; i++) {
-      status('Lendo ' + arqs[i].nome + ' (' + (i + 1) + ' de ' + arqs.length + ')…')
-      try {
-        var u = await urlAssinada(arqs[i].url), resp = await fetch(u)
-        if (!resp.ok) throw new Error('HTTP ' + resp.status)
-        var cods = extrair(await textoDe(new Uint8Array(await resp.arrayBuffer()), arqs[i].nome))
-        achou += cods.length
-        if (cods.length) juntarCodigos(cods, arqs[i].nome)
-      } catch (err) { /* arquivo que não se lê não impede os outros */ }
-    }
-    status(achou ? 'Leitura terminada: confira a lista antes de registrar.' : 'Nenhum código do CAR nos arquivos da entrega. Peça a planilha ao consultor ou cole os códigos.')
+    try {
+      var res = await lerArquivosEntrega(reg.e, function (nm, i, t) { status('Lendo ' + nm + ' (' + i + ' de ' + t + ')…') })
+      varr[reg.e] = res
+      if (res.codigos.length) juntarCodigos(res.codigos, plural(res.arquivos.length, 'arquivo da entrega', 'arquivos da entrega'))
+      status(res.codigos.length ? 'Leitura terminada: confira a lista antes de registrar.' : semCodigosTxt(res))
+    } catch (err) { status(erroTxt(err)) }
+  }
+
+  // Por que nenhum código saiu: arquivo que não abriu, PDF digitalizado (imagem), código cortado ou ausente.
+  function semCodigosTxt(res) {
+    var a = res.arquivos || []
+    if (!a.length) return 'A entrega não tem arquivos.'
+    var partes = []
+    a.forEach(function (x) {
+      if (x.erro) partes.push(x.nome + ': ' + x.erro + '.')
+      else if (x.paginas && x.semTexto >= x.paginas) partes.push(x.nome + ': é imagem (digitalizado), sem texto para ler.')
+      else partes.push(x.nome + (x.paginas ? ' (' + plural(x.paginas, 'página', 'páginas') + (x.semTexto ? ', ' + n(x.semTexto) + ' só com imagem' : '') + ')' : '') + ': nenhum código do CAR inteiro.')
+    })
+    return 'Nenhum código do CAR (AC-0000000-…, 32 letras e números) nos arquivos. ' + partes.join(' ')
+      + (res.parciais ? ' Há ' + plural(res.parciais, 'código incompleto', 'códigos incompletos') + ' (o arquivo cita só o começo do código).' : '')
+      + ' Se a lista está numa imagem, num mapa ou só com o final do código, peça a planilha ao consultor ou cole os códigos completos.'
   }
 
   async function trazer(entregaAnt) {
@@ -472,7 +559,7 @@ var CarEnt = (function () {
   }
 
   return {
-    bloco: bloco, extrair: extrair, registrarAbrir: registrarAbrir, previa: previa, lerArquivos: lerArquivos, lerEntrega: lerEntrega,
+    bloco: bloco, extrair: extrair, textoDosItens: textoDosItens, parciais: parciais, registrarAbrir: registrarAbrir, previa: previa, lerArquivos: lerArquivos, lerEntrega: lerEntrega,
     trazer: trazer, registrar: registrar, retirarAbrir: retirarAbrir, retirar: retirar, sobreposicao: sobreposicao,
     decidirAbrir: decidirAbrir, decidir: decidir,
     filtrar: function (e, f) { (vis[e] = vis[e] || {}).filtro = f; vis[e].todos = false; desenhar(e) },
