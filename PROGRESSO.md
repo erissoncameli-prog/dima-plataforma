@@ -5,6 +5,17 @@
 
 ## Estado atual — 07/12/2026
 
+- **Produtos: devolução da conferência visível para quem avalia (07/12, relato do dono no Produto 6 da Annanda, contrato 4500558371).**
+  A conferência de gênero (Larisse, 04/12) devolveu à avaliação técnica; o Cláudio abriu o produto sem ver o motivo (o quadro da
+  conferência só aparecia em "Em conferência/Aprovado") e com o DESP-2026-001 "APROVADO" ainda na tela. A volta ao Cláudio é a regra
+  (só o responsável fala com o fornecedor) — mantida. Feito: quadro "Devolvido pela conferência" na avaliação com o motivo inteiro e
+  "Usar no despacho de devolução"; histórico com a aprovação "sem efeito" + a devolução; a devolução guarda a cópia do despacho anterior
+  (`entrega_conferencias.despacho_anterior`, imutável; o do Produto 6 foi gravado pela carga); `fn_conf_devolucoes` para quem vê o
+  contrato ou confere (nunca o fornecedor); aviso do sino diz o que decidir. Migração `20261217_conf_devolucao_visivel` **aplicada**
+  (testes `supabase/tests/produtos/70_conferencia_devolucao.sql`, 11/11 em produção em transação desfeita) e tela na `main` (dd44dba;
+  testes `tests/produtos-conferencia/devolucao.js` e `conferir.js` passaram). **Falta**: o Cláudio decidir o Produto 6 (devolver à
+  Annanda com o texto da Larisse, revisando a 1ª frase, que fala com ele, ou aprovar de novo); conferir o quadro no site depois do deploy.
+
 - **Viagens: "Acrescentar cartão" grava na hora (07/12, relato do dono no VGM-2026-030).** O dono removeu o cartão errado (era o
   relatório anexado como cartão) e o novo "não funcionava": pelos registros do banco, o arquivo foi escolhido na janela de prestação mas o
   "Enviar prestação de contas" nunca foi clicado (trocar/remover gravam na hora, acrescentar não gravava). Agora há "Acrescentar cartão" no
