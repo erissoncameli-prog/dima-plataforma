@@ -82,11 +82,11 @@ create or replace trigger trg_car_equivalencias_imutavel
 create table if not exists public.car_imoveis_contorno (
   cod_imovel     text primary key check (cod_imovel ~ '^[A-Z]{2}-[0-9]{7}-[0-9A-F]{32}$'),
   encontrado     boolean not null,
-  xmin           numeric, ymin numeric, xmax numeric, ymax numeric,
+  lon_min           numeric, lat_min numeric, lon_max numeric, lat_max numeric,
   area_ha        numeric check (area_ha >= 0),
   atualizado_em  timestamptz not null default now(),
   atualizado_por uuid references public.usuarios(id),
-  constraint car_imoveis_contorno_ck check (not encontrado or (xmin <= xmax and ymin <= ymax))
+  constraint car_imoveis_contorno_ck check (not encontrado or (lon_min <= lon_max and lat_min <= lat_max))
 );
 alter table public.car_imoveis_contorno enable row level security;
 revoke all on public.car_imoveis_contorno from anon, authenticated;
@@ -737,7 +737,7 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('cod', t.cod_imovel, 'deste', t.deste, 'encontrado', g.encontrado,
-             'bbox', case when g.encontrado then jsonb_build_array(g.xmin, g.ymin, g.xmax, g.ymax) end, 'area_ha', g.area_ha))
+             'bbox', case when g.encontrado then jsonb_build_array(g.lon_min, g.lat_min, g.lon_max, g.lat_max) end, 'area_ha', g.area_ha))
       from (select ca.cod_imovel, bool_or(ca.entrega_id = p_entrega) as deste
               from car_analises ca where ca.ativo and (ca.tipo = 'analise' or ca.entrega_id = p_entrega)
              group by ca.cod_imovel) t
@@ -746,7 +746,7 @@ end $$;
 revoke execute on function public.fn_car_imoveis_vizinhos(uuid) from public, anon;
 grant execute on function public.fn_car_imoveis_vizinhos(uuid) to authenticated;
 
--- Grava o contorno lido do SICAR. p_itens: [{cod, encontrado, bbox:[xmin,ymin,xmax,ymax], area_ha}]
+-- Grava o contorno lido do SICAR. p_itens: [{cod, encontrado, bbox:[lon_min,lat_min,lon_max,lat_max], area_ha}]
 create or replace function public.fn_car_contornos_gravar(p_itens jsonb)
 returns integer language plpgsql security definer set search_path = public as $$
 declare v_uid uuid := auth.uid(); it jsonb; v_cod text; v_enc boolean; b jsonb; v_n int := 0;
@@ -767,14 +767,14 @@ begin
     if v_enc and (jsonb_typeof(b) is distinct from 'array' or jsonb_array_length(b) <> 4
         or (b->>0)::numeric not between -80 and -30 or (b->>2)::numeric not between -80 and -30
         or (b->>1)::numeric not between -35 and 6 or (b->>3)::numeric not between -35 and 6) then continue; end if;
-    insert into car_imoveis_contorno (cod_imovel, encontrado, xmin, ymin, xmax, ymax, area_ha, atualizado_em, atualizado_por)
+    insert into car_imoveis_contorno (cod_imovel, encontrado, lon_min, lat_min, lon_max, lat_max, area_ha, atualizado_em, atualizado_por)
     values (v_cod, v_enc,
             case when v_enc then (b->>0)::numeric end, case when v_enc then (b->>1)::numeric end,
             case when v_enc then (b->>2)::numeric end, case when v_enc then (b->>3)::numeric end,
             case when v_enc then greatest(nullif(it->>'area_ha', '')::numeric, 0) end, now(), v_uid)
     on conflict (cod_imovel) do update
-      set encontrado = excluded.encontrado, xmin = excluded.xmin, ymin = excluded.ymin, xmax = excluded.xmax,
-          ymax = excluded.ymax, area_ha = excluded.area_ha, atualizado_em = now(), atualizado_por = v_uid;
+      set encontrado = excluded.encontrado, lon_min = excluded.lon_min, lat_min = excluded.lat_min, lon_max = excluded.lon_max,
+          lat_max = excluded.lat_max, area_ha = excluded.area_ha, atualizado_em = now(), atualizado_por = v_uid;
     v_n := v_n + 1;
   end loop;
   return v_n;

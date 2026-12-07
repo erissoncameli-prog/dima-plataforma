@@ -58,13 +58,14 @@ do $$ declare a uuid; begin select adm into a from zz_teste_car_ids; perform set
 -- 6. super_admin lê; o imóvel A diz em que produto conta
 insert into zz_teste_car select 6, (select contado_em_contrato from fn_car_analises_mapa('ac-1200401-0000000000000000000000000000000a')
                                      where contrato_numero = '4500554319') = '4500554190', 'contado_em aponta o produto que soma';
--- 7. registrar ignora o que já existe e normaliza o código
+-- 7. registrar ignora o que já existe e normaliza o código (entrega aprovada: exige motivo desde 20261218)
 insert into zz_teste_car select 7, (r->>'registrados') = '1' and (r->>'ja_existiam') = '1', r::text
   from (select fn_car_analises_registrar((select e_israel from zz_teste_car_ids),
-          '[{"cod_imovel":"ac-1200401-0000000000000000000000000000000e","resultado":"rat"},{"cod_imovel":"AC-1200401-0000000000000000000000000000000C","resultado":"rat"}]') r) x;
+          '[{"cod_imovel":"ac-1200401-0000000000000000000000000000000e","resultado":"rat"},{"cod_imovel":"AC-1200401-0000000000000000000000000000000C","resultado":"rat"}]',
+          'Teste: entrega já aprovada, a lista muda com motivo') r) x;
 -- 8. código inválido é recusado
 do $$ begin
-  begin perform fn_car_analises_registrar((select e_israel from zz_teste_car_ids), '[{"cod_imovel":"AC-123"}]');
+  begin perform fn_car_analises_registrar((select e_israel from zz_teste_car_ids), '[{"cod_imovel":"AC-123"}]', 'Teste de código inválido');
         insert into zz_teste_car values (8, false, 'aceitou código inválido');
   exception when others then insert into zz_teste_car values (8, sqlerrm like 'CAR_ANALISE: código%', sqlerrm); end;
 end $$;
