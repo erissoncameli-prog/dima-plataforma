@@ -111,17 +111,17 @@
 <main id="pr"><div class="cartao carregando" aria-busy="true" aria-label="Carregando"><i></i><i></i><i></i></div></main>
 <footer data-dima-autoria></footer>
 <div class="sr" aria-live="polite" id="pr-anuncio"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="../js/config.js"></script>
-<script src="../js/autoria.js"></script>
-<script src="../js/logos.js"></script>
+<script src="../js/vendor/supabase-js-2.120.0.js"></script>
+<script src="../js/config.js?v=517b098f44"></script>
+<script src="../js/autoria.js?v=bbf8be165d"></script>
+<script src="../js/logos.js?v=7fadcdd164"></script>
 <script>
   (function () {
     const pinta = L => { const m = document.getElementById('pr-marca'); if (m) { const it = DimaLogos.lista(L.topo, 'escuro', { altura: 22, tamanho: false }); m.innerHTML = it.join(''); m.style.display = it.length ? '' : 'none' } }
     pinta(DimaLogos.agora()); DimaLogos.carregar(db).then(pinta)
   })()
 </script>
-<script src="../js/pulso-perguntas.js"></script>
-<script src="../js/pulso-responder.js"></script>
+<script src="../js/pulso-perguntas.js?v=52b89afb84"></script>
+<script src="../js/pulso-responder.js?v=3169d2d4c4"></script>
 </body>
 </html>

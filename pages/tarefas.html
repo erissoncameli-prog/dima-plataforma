@@ -8,12 +8,14 @@
 <meta name="author" content="Erisson Cameli Santiago">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SEMA/AC — Tarefas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link href="../css/global.css" rel="stylesheet">
+<link href="../css/global.css?v=1a1fe8be5b" rel="stylesheet">
 <!-- tema claro/escuro (mesmo 'diag_tema' das demais guias), antes de pintar -->
 <script>try{document.documentElement.dataset.tema=localStorage.getItem('diag_tema')==='escuro'?'escuro':'claro'}catch(e){document.documentElement.dataset.tema='claro'}</script>
-<link href="../css/tarefas.css" rel="stylesheet">
-<link href="../css/presenca.css" rel="stylesheet">
+<link href="../css/tarefas.css?v=ec5923af6c" rel="stylesheet">
+<link href="../css/presenca.css?v=0169a2d824" rel="stylesheet">
 </head>
 <body class="tk-pg">
 <!-- Ícones do painel (traço 1,8 px, estilo Lucide). Uso: <svg class="i"><use href="#i-nome"/></svg> -->
@@ -69,19 +71,19 @@
   <div class="tk-modal" id="tk-modal"></div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="../js/config.js"></script>
-<script src="../js/autoria.js"></script>
-<script src="../js/logos.js"></script>
-<script src="../js/layout.js"></script>
-<script src="../js/guia-app.js"></script>
-<script src="../js/guias-plataforma.js"></script>
-<script src="../js/diag-tema.js"></script>
-<script src="../js/folha-a4.js"></script>
-<script src="../js/qrcode-generator.js"></script>
-<script src="../js/presenca.js"></script>
-<script src="../js/tarefas-convidados.js"></script>
-<script src="../js/tarefas-comunicados.js"></script>
-<script src="../js/tarefas.js"></script>
+<script src="../js/vendor/supabase-js-2.120.0.js"></script>
+<script src="../js/config.js?v=517b098f44"></script>
+<script src="../js/autoria.js?v=bbf8be165d"></script>
+<script src="../js/logos.js?v=7fadcdd164"></script>
+<script src="../js/layout.js?v=ab0fe56f7d"></script>
+<script defer src="../js/guia-app.js?v=e4272d7506"></script>
+<script defer src="../js/guias-plataforma.js?v=ec14cb7f30"></script>
+<script src="../js/diag-tema.js?v=d6cdde20bf"></script>
+<script src="../js/folha-a4.js?v=72322e24db"></script>
+<script src="../js/qrcode-generator.js?v=18ae399f81"></script>
+<script src="../js/presenca.js?v=c81e85a37a"></script>
+<script src="../js/tarefas-convidados.js?v=5771d9eb07"></script>
+<script src="../js/tarefas-comunicados.js?v=6a80e02cd9"></script>
+<script src="../js/tarefas.js?v=76dafffd2d"></script>
 </body>
 </html>

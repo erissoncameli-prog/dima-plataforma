@@ -423,7 +423,7 @@ document.documentElement.dataset.tema=t;})()</script>
 <!-- Scripts. Sem o CDN (1º acesso sem internet), window.supabase vira um
      stub e o app segue funcionando offline — mesmo padrão do SIGUC. -->
 <script>window.supabase = window.supabase || { _stub: true, createClient: function () { return null } }</script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
+<script src="../js/vendor/supabase-js-2.120.0.js"
         onerror="console.warn('[diag-app] Supabase CDN indisponível — modo offline')"></script>
 <script src="../js/config.js"></script>
 <script src="../js/autoria.js"></script>

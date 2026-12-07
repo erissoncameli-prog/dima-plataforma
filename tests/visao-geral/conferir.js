@@ -127,7 +127,7 @@ const VISTAS = [['computador', { width: 1440, height: 900 }], ['celular', { widt
       const erros = []
       pg.on('pageerror', e => erros.push(e.message))
       pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) erros.push('console: ' + m.text()) })
-      await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
+      await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase|\/js\/vendor\/supabase-js/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
       await pg.route(/cdnjs\.cloudflare\.com/, r => /Chart\.js/i.test(r.request().url()) ? r.continue() : r.fulfill({ body: '' }))
       await pg.route(/fonts\.(googleapis|gstatic)\.com|unpkg\.com/, r => r.fulfill({ body: '' }))
       await pg.addInitScript(t => { try { localStorage.setItem('dima_ultima_atividade', String(Date.now())); localStorage.setItem('diag_tema', t); localStorage.setItem('siguc_guia_plataforma', '{"visto":true}'); localStorage.removeItem('dima_graf_paleta') } catch (e) {} }, tema)

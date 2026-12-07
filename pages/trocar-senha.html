@@ -8,10 +8,12 @@
 <meta name="author" content="Erisson Cameli Santiago">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SEMA/AC — Defina sua senha</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- tema: o escolhido na plataforma ('diag_tema') ou, sem escolha, o do aparelho — antes de pintar -->
 <script>try{var t=localStorage.getItem('diag_tema');document.documentElement.dataset.tema=t==='escuro'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches)?'escuro':'claro'}catch(e){document.documentElement.dataset.tema='claro'}</script>
-<link href="../css/trocar-senha.css" rel="stylesheet">
+<link href="../css/trocar-senha.css?v=a1d1a3973b" rel="stylesheet">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -72,8 +74,8 @@
   </div>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="../js/config.js"></script>
+<script src="../js/vendor/supabase-js-2.120.0.js"></script>
+<script src="../js/config.js?v=517b098f44"></script>
 <script>
 // A senha temporária não fica no código: a página é pública e a revelaria. As regras abaixo bastam.
 const REGRAS = { 'r-min': s => s.length >= 8, 'r-num': s => /\d/.test(s), 'r-mai': s => /[A-Z]/.test(s), 'r-min2': s => /[a-z]/.test(s) };

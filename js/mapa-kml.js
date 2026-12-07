@@ -23,7 +23,7 @@
 // - imagem sobreposta (GroundOverlay), link para KML na internet
 //   (NetworkLink) e Placemark sem geometria NÃO entram, e são contados para a
 //   tela dizer o que ficou de fora.
-// KMZ = zip com o KML dentro (JSZip, já carregado pela página). Todos os .kml
+// KMZ = zip com o KML dentro (JSZip, carregado no 1º uso por dimaLib). Todos os .kml
 // do pacote entram — é assim que um doc.kml que aponta para outros KML
 // INTERNOS do pacote (NetworkLink local) sai completo.
 
@@ -136,7 +136,7 @@ function kmlConverterTexto(texto, res = _kmlNovoResultado()) {
 }
 
 async function kmlConverterKmz(buffer) {
-  if (typeof JSZip === 'undefined') throw new Error('leitor de .zip não carregado');
+  await dimaLib('jszip');   // leitor de .zip carregado no 1º uso (js/config.js)
   const zip = await JSZip.loadAsync(buffer);
   const kmls = Object.keys(zip.files).filter(f => !zip.files[f].dir && /\.kml$/i.test(f))
     // doc.kml (o principal) primeiro, depois o resto por profundidade

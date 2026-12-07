@@ -72,9 +72,11 @@
       try {
         if (!c) throw new Error('sem cliente')
         const { data, error } = await c.from('configuracoes_sistema')
-          .select('logos_topo,logo_projeto,logos_parceiros').eq('projeto_id', 'default').maybeSingle()
+          .select('logos_topo,logo_projeto,logos_parceiros,projeto_codigo').eq('projeto_id', 'default').maybeSingle()
         if (error || !data) throw error || new Error('sem configuração')
         const n = normalizar(data)
+        // código do projeto vem junto: o menu lateral mostra e não precisa ler a mesma linha de novo
+        n.projeto_codigo = data.projeto_codigo || null
         try { localStorage.setItem(CHAVE, JSON.stringify(n)) } catch (e) {}
         return n
       } catch (e) {

@@ -222,10 +222,9 @@ async function carregarUsuario() {
     const ultimo = usuario.ultimo_acesso_em ? new Date(usuario.ultimo_acesso_em).getTime() : 0;
     if (!ultimo || agora.getTime() - ultimo > 60 * 60 * 1000) updates.ultimo_acesso_em = agoraISO;
     if (!usuario.primeiro_acesso_em) updates.primeiro_acesso_em = agoraISO;
+    // sem esperar: a página não precisa da resposta para abrir (uma ida ao banco a menos no caminho)
     if (Object.keys(updates).length) {
-      try {
-        await db.from('usuarios').update(updates).eq('id', usuario.id);
-      } catch(e) { /* não crítico */ }
+      Promise.resolve(db.from('usuarios').update(updates).eq('id', usuario.id)).catch(() => { /* não crítico */ });
     }
 
     iniciarIdleTimer();
@@ -407,6 +406,29 @@ function toast(msg, tipo = 'info') {
   el.textContent = msg;
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 3500);
+}
+
+// ── Bibliotecas grandes sob demanda ───────────────────────────
+// Planilha, PDF etc. só servem ao clicar num botão: carregam no 1º uso (e ficam para os próximos),
+// em vez de atrasar a abertura de toda página. Uso: await dimaLib('xlsx') → window.XLSX
+const DIMA_LIBS = {
+  xlsx:  ['https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'XLSX'],
+  jspdf: ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', 'jspdf'],
+  jszip: ['https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js', 'JSZip'],
+  shp:   ['https://unpkg.com/shpjs@4.0.4/dist/shp.js', 'shp'],   // shapefile .zip (Mapa); carregar depois do jszip
+};
+const _dimaLibCarga = {};
+function dimaLib(nome, globalNome) {
+  const [src, glob] = DIMA_LIBS[nome] || [nome, globalNome];
+  if (glob && window[glob]) return Promise.resolve(window[glob]);
+  if (!_dimaLibCarga[src]) _dimaLibCarga[src] = new Promise((ok, falha) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => ok(glob ? window[glob] : true);
+    s.onerror = () => { delete _dimaLibCarga[src]; falha(new Error('Não foi possível carregar a biblioteca. Confira a conexão e tente de novo.')); };
+    document.head.appendChild(s);
+  });
+  return _dimaLibCarga[src];
 }
 
 // ── Cotação USD ───────────────────────────────────────────────

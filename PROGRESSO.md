@@ -3,7 +3,21 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
-## Estado atual — 06/12/2026
+## Estado atual — 07/12/2026
+
+- **Páginas mais rápidas — Fase 1 + Fase 2 (itens 1 e 2) (07/12, pedido do dono).** Só tela e `vercel.json`, nada no banco.
+  Cache com carimbo de versão (`scripts/carimbar-versao.js` + hook `.claude/hooks/carimbo.sh` que barra commit com carimbo
+  desatualizado); Supabase em cópia fixa `js/vendor/supabase-js-2.120.0.js`; planilha/PDF/zip/shapefile só no clique (`dimaLib`);
+  mammoth (643 KB, sem uso) saiu de TDRs; Manual e guias com `defer`; `preconnect` das fontes; uma leitura de `configuracoes_sistema`;
+  último acesso sem esperar; sino uma vez só (em Viagens estava quebrado: a página tinha função com o mesmo nome). Cotação do
+  Financeiro e transição de Viagens em segundo plano; consultas em paralelo em Produtos (8→4 etapas), Contratos, Atividades,
+  Remanejamento e na janela do TDR. Medição com banco falso (`tests/desempenho/medir.js`, 100 ms por consulta), antes → depois:
+  Financeiro 1258→263 ms, Produtos 950→469, Contratos 576→355, TDRs 407→268, Visão Geral 550→405; Visão Geral baixa 1,8 MB→0,96 MB,
+  Produtos 2,0→1,2 MB, TDRs 1,8→0,8 MB (sem compressão). Testes de tela passaram (produtos-conferencia, visao-geral/minhas-tarefas,
+  viagens-prestacao, tdr-licitacao, tdr-cartao, acessos, comunicados, guias). `tests/mapa/conferir.js` falha igual antes e depois
+  (depende de serviços da internet). **Falta**: conferir no site depois do deploy (Rede do navegador: arquivos `?v=` com
+  `max-age=31536000`); próximos passos do plano: Visão Geral carregar por guia, recarregar só o que mudou após ação (Viagens,
+  Patrimônio, Tarefas), listas grandes com menos colunas/histórico sob demanda, scripts das páginas em arquivo próprio, índices e RLS no banco.
 
 - **Disk IO do banco (06/12, aviso do Supabase).** O gasto era gravação: o último acesso em `usuarios` a cada página + uma linha em
   `audit_log` por gravação. Agora o último acesso grava no máximo 1×/hora (tela e app de campo) e a trilha ignora esses campos;

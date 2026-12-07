@@ -241,6 +241,8 @@ function seletorTema(){
 }
 
 async function carregar(){
+  // a conferência da coordenação não depende das atividades: corre junto (uma espera a menos)
+  var confP=window.ConfProd?ConfProd.iniciar():null;
   var rA=await db.rpc('get_minhas_atividades');
   atividades=rA.data||[];
   var ativIds=atividades.map(function(a){return a.id;});
@@ -257,20 +259,20 @@ async function carregar(){
   });
   document.getElementById('sel-cont').disabled=!contratos.length;
   atualizarDropdownContrato(true);
-  if(window.ConfProd)await ConfProd.iniciar();
-  await renderStats();
-  await carregarFila();
+  // números do topo e fila juntos; a fila só desenha depois da conferência (os selos dependem dela)
+  await Promise.all([renderStats(),carregarFila(confP)]);
 }
 
 // Fila inicial: o que precisa de ação (em avaliação e devolvidos), só dos contratos visíveis
-async function carregarFila(){
+async function carregarFila(espera){
   var ids=idsVisiveis();
   var cont=document.getElementById('conteudo');
-  if(!ids.length){renderVazio('Nenhum contrato das suas atividades. Os produtos aparecem para quem é responsável ou substituto da atividade e para o fornecedor do contrato.');return;}
+  if(!ids.length){if(espera)await espera;renderVazio('Nenhum contrato das suas atividades. Os produtos aparecem para quem é responsável ou substituto da atividade e para o fornecedor do contrato.');return;}
   cont.innerHTML=prSpin();
   var r=await db.from('contratos_produtos').select(SEL_PROD)
     .in('contrato_id',ids).in('situacao',['em_analise','em_conferencia','devolvido'])
     .order('numero_produto',{ascending:true});
+  if(espera)await espera;
   // filtros mudaram enquanto carregava
   if(filtAtiv||filtForn||filtCont||filtroStatus)return;
   todosProdutos=r.data||[];
@@ -2156,10 +2158,10 @@ function renderModalGeoCsvEtapa1(){
     +'<button class="btn btn-secondary" onclick="fecharModalGeoCsv()">Cancelar</button>';
 }
 
-function onGeoDropXlsx(file){
+async function onGeoDropXlsx(file){
   if(!file)return;
   if(!file.name.toLowerCase().endsWith('.xlsx')){alert('Por favor selecione um arquivo .xlsx (Excel).');return;}
-  if(typeof XLSX==='undefined'){alert('Biblioteca Excel ainda carregando, tente em instantes.');return;}
+  try{await dimaLib('xlsx');}catch(e){alert(e.message);return;}
   var reader=new FileReader();
   reader.onload=function(e){
     var wb=XLSX.read(e.target.result,{type:'binary'});
@@ -2305,8 +2307,8 @@ function confirmarGeoCsv(){
   toast(partes+' de geolocalização adicionados à entrega.','success');
 }
 
-function baixarTemplateGeoExcel(){
-  if(typeof XLSX==='undefined'){alert('Biblioteca Excel ainda carregando, tente novamente em instantes.');return;}
+async function baixarTemplateGeoExcel(){
+  try{await dimaLib('xlsx');}catch(e){alert(e.message);return;}
 
   // Formata colunas lat/lng como Texto (@) para evitar que o Excel brasileiro
   // interprete o ponto decimal como separador de milhar (ex: -67.83 → -6783)

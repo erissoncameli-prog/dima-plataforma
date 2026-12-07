@@ -183,6 +183,11 @@ function remParaDestino(atividadeId) {
 }
 
 async function remCarregar() {
+  // pedidos de cancelamento de TDR: na mesma leva (não dependem do resto)
+  const canc = Promise.all([
+    db.from('tdr_cancelamentos').select('*').order('criado_em', { ascending: false }),
+    db.from('tdr_cancelamento_etapas').select('id, cancelamento_id, versao, ordem, papel, cargo, atividade_id, assinatura_id'),
+  ])
   const r = await Promise.all([
     db.from('vw_orcamento_atividade').select('*').order('codigo'),
     db.from('resultados').select('id,codigo,nome_pt').order('codigo'),
@@ -209,10 +214,7 @@ async function remCarregar() {
   REM.travados = r[9].data || []
   REM.pendencias = r[10].data || []
   // pedidos de cancelamento de TDR (se a migração ainda não estiver no banco, a fila segue só com remanejamentos)
-  const [rc, re] = await Promise.all([
-    db.from('tdr_cancelamentos').select('*').order('criado_em', { ascending: false }),
-    db.from('tdr_cancelamento_etapas').select('id, cancelamento_id, versao, ordem, papel, cargo, atividade_id, assinatura_id'),
-  ])
+  const [rc, re] = await canc
   REM.cancs = rc.error ? [] : (rc.data || [])
   REM.cEtapas = re.error ? [] : (re.data || [])
   if (REM.inicio) { REM.inicio = false; if (REM.pedidos.some(remMinhaVez) || REM.cancs.some(canMinhaVez)) { REM.aba = 'pedidos'; REM.filtro = 'minha' } }

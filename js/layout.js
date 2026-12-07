@@ -563,16 +563,20 @@ async function carregarLogosSidebar() {
   _dimaBarCompleta();
   _dimaAtivarNavLinks();
   try {
-    const wrap = document.getElementById('sidebar-logos-topo');
-    if (wrap && window.DimaLogos) {
+    // uma leitura só de configuracoes_sistema: logos e código do projeto (DimaLogos.carregar traz os dois)
+    let codigo = null;
+    if (window.DimaLogos) {
       const L = await DimaLogos.carregar(db);
-      wrap.innerHTML = _dimaLogosSidebar(L.topo);
+      const wrap = document.getElementById('sidebar-logos-topo');
+      if (wrap) wrap.innerHTML = _dimaLogosSidebar(L.topo);
+      codigo = L.projeto_codigo;
+    } else {
+      const { data } = await db.from('configuracoes_sistema')
+        .select('projeto_codigo').eq('projeto_id', 'default').maybeSingle();
+      codigo = data && data.projeto_codigo;
     }
-
-    const { data } = await db.from('configuracoes_sistema')
-      .select('projeto_codigo').eq('projeto_id', 'default').maybeSingle();
     const sub = document.getElementById('sidebar-brand-sub');
-    if (sub && data && data.projeto_codigo) sub.textContent = data.projeto_codigo;
+    if (sub && codigo) sub.textContent = codigo;
   } catch(e) { console.error('[sidebar-logos]', e); }
 }
 
@@ -641,7 +645,13 @@ function dimaGraficosNumeros(on) {
 let sinoAberto = false;
 let notifCache = [];
 
+// Uma vez por página: algumas telas também chamam iniciarSino() (o sino carregava duas vezes e o clique fora era ouvido em dobro)
+let _sinoIniciado = false, _sinoTentativas = 0;
 async function iniciarSino() {
+  if (_sinoIniciado) return;
+  // ainda sem usuário: tenta de novo por até 10 s (página sem login nunca terá)
+  if (!appState?.usuario?.id) { if (++_sinoTentativas < 20) setTimeout(iniciarSino, 500); return; }
+  _sinoIniciado = true;
   await carregarNotificacoes();
   // Fechar ao clicar fora
   document.addEventListener('click', e => {

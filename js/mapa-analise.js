@@ -46,7 +46,7 @@ async function wanLerArquivo(file) {
     let gj
     const ext = (file.name.split('.').pop() || '').toLowerCase()
     if (ext === 'kml' || ext === 'kmz') gj = (await kmlLerArquivo(file)).geojson
-    else if (ext === 'zip') { gj = await shp(await file.arrayBuffer()); if (Array.isArray(gj)) gj = { type: 'FeatureCollection', features: gj.flatMap(x => x.features || []) } }
+    else if (ext === 'zip') { await dimaLib('jszip'); await dimaLib('shp'); gj = await shp(await file.arrayBuffer()); if (Array.isArray(gj)) gj = { type: 'FeatureCollection', features: gj.flatMap(x => x.features || []) } }
     else gj = JSON.parse((await file.text()).replace(/^﻿/, ''))
     const area = wanJuntarPoligonos(gj)
     if (!area) { toast('O arquivo não tem nenhuma área (polígono).', 'warning'); return }

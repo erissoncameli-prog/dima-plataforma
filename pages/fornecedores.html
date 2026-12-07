@@ -8,15 +8,17 @@
 <meta name="author" content="Erisson Cameli Santiago">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SEMA/AC — Fornecedores</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link href="../css/global.css" rel="stylesheet">
-<link href="../css/sidebar.css" rel="stylesheet">
+<link href="../css/global.css?v=1a1fe8be5b" rel="stylesheet">
+<link href="../css/sidebar.css?v=9248650700" rel="stylesheet">
 <!-- tema claro/escuro (mesmo 'diag_tema' da mesa do Diagnóstico), antes de pintar -->
 <script>try{document.documentElement.dataset.tema=localStorage.getItem('diag_tema')==='escuro'?'escuro':'claro'}catch(e){document.documentElement.dataset.tema='claro'}</script>
 <!-- design system da mesa (tokens + tema, escopo body.dgm) + componentes de Fornecedores -->
-<link href="../css/diagnostico-mesa.css" rel="stylesheet">
-<link href="../css/fornecedores.css" rel="stylesheet">
-<link href="../css/kpi-graficos.css" rel="stylesheet">
+<link href="../css/diagnostico-mesa.css?v=8f2242e3b9" rel="stylesheet">
+<link href="../css/fornecedores.css?v=cbb8b14403" rel="stylesheet">
+<link href="../css/kpi-graficos.css?v=82609bfdfb" rel="stylesheet">
 </head>
 <body class="dgm">
 <div id="app"><div class="empty-state" role="status"><div class="spinner"></div><div class="empty-state-msg">Carregando fornecedores…</div></div></div>
@@ -36,16 +38,16 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="../js/config.js"></script>
-<script src="../js/autoria.js"></script>
-<script src="../js/logos.js"></script>
-<script src="../js/layout.js"></script>
-<script src="../js/guia-app.js"></script>
-<script src="../js/guias-plataforma.js"></script>
-<script src="../js/ajuda.js"></script>
-<script src="../js/diag-tema.js"></script>
-<script src="../js/kpi-graficos.js"></script>
+<script src="../js/vendor/supabase-js-2.120.0.js"></script>
+<script src="../js/config.js?v=517b098f44"></script>
+<script src="../js/autoria.js?v=bbf8be165d"></script>
+<script src="../js/logos.js?v=7fadcdd164"></script>
+<script src="../js/layout.js?v=ab0fe56f7d"></script>
+<script defer src="../js/guia-app.js?v=e4272d7506"></script>
+<script defer src="../js/guias-plataforma.js?v=ec14cb7f30"></script>
+<script defer src="../js/ajuda.js?v=6b97827cbd"></script>
+<script src="../js/diag-tema.js?v=d6cdde20bf"></script>
+<script src="../js/kpi-graficos.js?v=54009eba42"></script>
 <script>
 let todosFornecedores = [];
 let fornEditando = null;

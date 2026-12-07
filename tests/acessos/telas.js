@@ -98,7 +98,7 @@ function bancoBase() {
 async function pagina(navegador, banco, logado) {
   const ctx = await navegador.newContext()
   const pg = await ctx.newPage()
-  await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, logado) }))
+  await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase|\/js\/vendor\/supabase-js/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, logado) }))
   await pg.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ body: '' }))
   await pg.addInitScript(() => { try { localStorage.setItem('dima_ultima_atividade', String(Date.now())) } catch (e) {} })
   pg.on('pageerror', e => console.log('    [erro na página] ' + e.message))

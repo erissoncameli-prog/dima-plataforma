@@ -8,10 +8,12 @@
 <meta name="author" content="Erisson Cameli Santiago">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SEMA/AC — Diagnóstico Socioambiental</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <!-- tema claro/escuro (mesmo 'diag_tema' do app de campo), antes de pintar -->
 <script>try{document.documentElement.dataset.tema=localStorage.getItem('diag_tema')==='escuro'?'escuro':'claro'}catch(e){document.documentElement.dataset.tema='claro'}</script>
-<link href="../css/global.css" rel="stylesheet">
+<link href="../css/global.css?v=1a1fe8be5b" rel="stylesheet">
 <style>
 /* Mesa do Diagnóstico (mínima — Fase 3 traz validação, exportação e indicadores) */
 .dg-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:12px 0}
@@ -150,30 +152,30 @@
 @media (max-width:640px){.dgi-grade{grid-template-columns:1fr}}
 </style>
 <!-- design system e tema da mesa: só nesta página (escopo body.dgm) -->
-<link href="../css/diagnostico-mesa.css" rel="stylesheet">
-<link href="../css/diagnostico-campo.css" rel="stylesheet">
-<link href="../css/diag-mapa.css" rel="stylesheet">
+<link href="../css/diagnostico-mesa.css?v=8f2242e3b9" rel="stylesheet">
+<link href="../css/diagnostico-campo.css?v=347a8b81b0" rel="stylesheet">
+<link href="../css/diag-mapa.css?v=f8b663e4d2" rel="stylesheet">
 </head>
 <body class="dgm">
 <div id="app"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="../js/config.js"></script>
-<script src="../js/autoria.js"></script>
-<script src="../js/logos.js"></script>
-<script src="../js/folha-a4.js"></script>
-<script src="../js/layout.js"></script>
-<script src="../js/guia-app.js"></script>
-<script src="../js/guias-plataforma.js"></script>
-<script src="../js/diag-regras.js"></script>
-<script src="../js/diag-tema.js"></script>
-<script src="../js/diagnostico.js"></script>
-<script src="../js/diagnostico-transcricao-ia.js"></script>
-<script src="../js/diagnostico-validacao.js"></script>
-<script src="../js/diagnostico-exportar.js"></script>
-<script src="../js/diagnostico-indicadores.js"></script>
-<script src="../js/diagnostico-questionario-pdf.js"></script>
-<script src="../js/diag-area.js"></script>
-<script src="../js/diag-mapa.js"></script>
-<script src="../js/diagnostico-campo.js"></script>
+<script src="../js/vendor/supabase-js-2.120.0.js"></script>
+<script src="../js/config.js?v=517b098f44"></script>
+<script src="../js/autoria.js?v=bbf8be165d"></script>
+<script src="../js/logos.js?v=7fadcdd164"></script>
+<script src="../js/folha-a4.js?v=72322e24db"></script>
+<script src="../js/layout.js?v=ab0fe56f7d"></script>
+<script defer src="../js/guia-app.js?v=e4272d7506"></script>
+<script defer src="../js/guias-plataforma.js?v=ec14cb7f30"></script>
+<script src="../js/diag-regras.js?v=12c42488fa"></script>
+<script src="../js/diag-tema.js?v=d6cdde20bf"></script>
+<script src="../js/diagnostico.js?v=07e207ef92"></script>
+<script src="../js/diagnostico-transcricao-ia.js?v=a62ed395bc"></script>
+<script src="../js/diagnostico-validacao.js?v=4576691f2c"></script>
+<script src="../js/diagnostico-exportar.js?v=4c8ff365fb"></script>
+<script src="../js/diagnostico-indicadores.js?v=a49e090db2"></script>
+<script src="../js/diagnostico-questionario-pdf.js?v=394d39da84"></script>
+<script src="../js/diag-area.js?v=212b07f994"></script>
+<script src="../js/diag-mapa.js?v=bec701eb8b"></script>
+<script src="../js/diagnostico-campo.js?v=6b2eed8404"></script>
 </body>
 </html>

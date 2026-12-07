@@ -23,11 +23,13 @@ var ConfProd=(function(){
   function podeVer(){return !!(resumo&&Object.keys(resumo).length);}
 
   // ── carga ────────────────────────────────────────────────────────────────
+  // resumo e fila pedidos juntos (uma espera a menos); a fila só vale para quem vê o resumo
   async function iniciar(){
-    var r=await db.rpc('fn_conf_resumo');
+    var rs=await Promise.all([db.rpc('fn_conf_resumo'),db.rpc('fn_conf_fila',{p_modo:'atual'})]);
+    var r=rs[0];
     resumo=(r&&!r.error&&r.data)||{};
-    if(!podeVer()){renderBarra();return;}
-    await carregarFila();
+    mapa={};
+    if(podeVer())((rs[1]&&!rs[1].error&&rs[1].data)||[]).forEach(function(x){mapa[x.entrega_id]=x;});
     renderBarra();
   }
   async function carregarFila(){
@@ -593,7 +595,8 @@ var ConfProd=(function(){
     if(typeof renderStats==='function')await renderStats();
     if(filtroStatus){var s=filtroStatus;filtroStatus=null;await setFiltroStatus(s);}
     else if(filtCont)await selecionarCont(filtCont);
-    else if(!filtAtiv&&!filtForn)await carregarFila();
+    // a fila de produtos da página (js/produtos.js), não a fila da conferência deste módulo
+    else if(!filtAtiv&&!filtForn)await window.carregarFila();
   }
 
   // ── completar histórico (entregas aprovadas antes da conferência) ─────────

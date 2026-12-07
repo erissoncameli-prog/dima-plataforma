@@ -22,11 +22,12 @@ proj4js 2.11.0 ....................... MIT          js/vendor/proj4-2.11.0.min.j
   Olivier Terral, Calvin Metcalf e colaboradores (coordenada UTM no Mapa Interativo)
 @tmcw/togeojson 7.1.2 ................ BSD-2-Clause js/vendor/togeojson-7.1.2.umd.js
   Copyright (c) 2019 Tom MacWright, Mapbox (leitura de KML/KMZ no Mapa Interativo)
+@supabase/supabase-js 2.120.0 ........ MIT          js/vendor/supabase-js-2.120.0.js
+  Copyright (c) 2020 Supabase, Inc. (cliente do banco em todas as páginas; antes vinha do CDN)
 
 -------------------------------------------------------------------------------
 2. Bibliotecas carregadas de CDN (não copiadas para o repositório)
 -------------------------------------------------------------------------------
-@supabase/supabase-js 2 .............. MIT          Supabase, Inc.
 Chart.js 4 ........................... MIT          Chart.js Contributors
 Leaflet 1.9.4 ........................ BSD-2-Clause Vladimir Agafonkin, CloudMade
 Leaflet.markercluster 1.5.3 .......... MIT          Dave Leaver
@@ -39,7 +40,6 @@ SheetJS (xlsx) 0.18.5 ................ Apache-2.0   SheetJS LLC
 jsPDF ................................ MIT          James Hall, yWorks GmbH
 html2canvas 1.4.1 .................... MIT          Niklas von Hertzen
 JSZip 3.10.1 ......................... MIT          Stuart Knightley e colaboradores
-Mammoth 1.6.0 ........................ BSD-2-Clause Michael Williamson
 Quill 2.0.2 .......................... BSD-3-Clause Slab, Jason Chen
 PDF.js (pdfjs-dist) .................. Apache-2.0   Mozilla Foundation
 Transformers.js 4.3.0 ................ Apache-2.0   Hugging Face, Inc.

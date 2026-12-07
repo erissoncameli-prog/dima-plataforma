@@ -52,7 +52,7 @@ const CENARIOS = {
       const erros = []
       // o Chart.js (gráficos das outras guias) é bloqueado de propósito: o erro dele não conta
       pg.on('pageerror', e => { if (!/Chart is not defined/.test(e.message)) erros.push(e.message) })
-      await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
+      await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase|\/js\/vendor\/supabase-js/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
       await pg.route(/cdnjs\.cloudflare\.com|fonts\.(googleapis|gstatic)\.com|unpkg\.com/, r => r.fulfill({ body: '' }))
       await pg.addInitScript(() => { try { localStorage.setItem('dima_ultima_atividade', String(Date.now())); localStorage.setItem('siguc_guia_plataforma', '{"visto":true}') } catch (e) {} })
       await pg.goto(`${BASE}/pages/dashboard.html`)

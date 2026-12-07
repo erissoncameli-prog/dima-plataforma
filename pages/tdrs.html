@@ -8,15 +8,17 @@
 <meta name="author" content="Erisson Cameli Santiago">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SEMA/AC — TDRs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link href="../css/global.css" rel="stylesheet">
+<link href="../css/global.css?v=1a1fe8be5b" rel="stylesheet">
 <!-- tema claro/escuro (mesmo 'diag_tema' da mesa do Diagnóstico), antes de pintar -->
 <script>try{document.documentElement.dataset.tema=localStorage.getItem('diag_tema')==='escuro'?'escuro':'claro'}catch(e){document.documentElement.dataset.tema='claro'}</script>
 <!-- design system da mesa (tokens + tema, escopo body.dgm) + componentes da lista de TDRs -->
-<link href="../css/diagnostico-mesa.css" rel="stylesheet">
-<link href="../css/tdrs.css" rel="stylesheet">
-<link href="../css/kpi-graficos.css" rel="stylesheet">
-<link href="../css/tarefas-vinculadas.css" rel="stylesheet">
+<link href="../css/diagnostico-mesa.css?v=8f2242e3b9" rel="stylesheet">
+<link href="../css/tdrs.css?v=9d8c582be7" rel="stylesheet">
+<link href="../css/kpi-graficos.css?v=82609bfdfb" rel="stylesheet">
+<link href="../css/tarefas-vinculadas.css?v=0caa12e03d" rel="stylesheet">
 </head>
 <body class="dgm">
 <div id="app"><div class="td-inicio" role="status">Carregando TDRs…</div></div>
@@ -387,23 +389,21 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="../js/config.js"></script>
-<script src="../js/autoria.js"></script>
-<script src="../js/logos.js"></script>
-<script src="../js/layout.js"></script>
-<script src="../js/guia-app.js"></script>
-<script src="../js/guias-plataforma.js"></script>
-<script src="../js/ajuda.js"></script>
-<script src="../js/diag-tema.js"></script>
-<script src="../js/kpi-graficos.js"></script>
-<script src="../js/tarefas-vinculadas.js"></script>
-<script src="../js/tdr-licitacao.js"></script>
-<script src="../js/tdr-documento.js"></script>
-<script src="../js/tdr-docx.js"></script>
-<script src="../js/folha-a4.js"></script>
+<script src="../js/vendor/supabase-js-2.120.0.js"></script>
+<script src="../js/config.js?v=517b098f44"></script>
+<script src="../js/autoria.js?v=bbf8be165d"></script>
+<script src="../js/logos.js?v=7fadcdd164"></script>
+<script src="../js/layout.js?v=ab0fe56f7d"></script>
+<script defer src="../js/guia-app.js?v=e4272d7506"></script>
+<script defer src="../js/guias-plataforma.js?v=ec14cb7f30"></script>
+<script defer src="../js/ajuda.js?v=6b97827cbd"></script>
+<script src="../js/diag-tema.js?v=d6cdde20bf"></script>
+<script src="../js/kpi-graficos.js?v=54009eba42"></script>
+<script src="../js/tarefas-vinculadas.js?v=c9aff045a1"></script>
+<script src="../js/tdr-licitacao.js?v=8cd2c81870"></script>
+<script src="../js/tdr-documento.js?v=d5bb7ab5c3"></script>
+<script src="../js/tdr-docx.js?v=04cc7dc234"></script>
+<script src="../js/folha-a4.js?v=72322e24db"></script>
 <script>
 let todosTDRs=[], atividades=[], tdrAtual=null;
 // Cancelamento de TDR (20261012_tdr_cancelamento): pedido vivo por TDR (lista) e, no TDR aberto, pedidos e tentativas
@@ -943,10 +943,29 @@ async function abrirTDR(id){
   const t=tdrAtual;
   const stFase=TD_STATUS_NORM[t.status]||t.status;
   const fi=FASES.indexOf(stFase);
+  // Tudo o que a janela lê é pedido de uma vez (uma espera só); cada parte é esperada onde é usada.
+  const pPode=db.rpc('fn_tdr_pode_editar',{p_tdr:id}).then(r=>r,()=>({data:false}));
+  const pDoc=db.rpc('fn_tdr_doc_historico',{p_tdr:id}).then(r=>r,()=>({data:null}));
+  const pCot=obterCotacao().catch(()=>null);
+  const pBloco=Promise.all([
+    db.from('tdr_versoes').select('*').eq('tdr_id',id).order('numero_versao',{ascending:false}),
+    db.from('tdr_comentarios').select('*,usuarios(nome_completo)').eq('tdr_id',id).order('criado_em',{ascending:false}),
+    db.from('tdr_acoes').select('*,usuarios(nome_completo)').eq('tdr_id',id).order('criado_em',{ascending:true}),
+    t.atividades?.id
+      ? db.from('atividade_matriz').select('matriz_itens(id,produto_codigo,produto_titulo,indicador,meta_numerica,unidade,meta_descricao)').eq('atividade_id',t.atividades.id)
+      : Promise.resolve({data:[]}),
+    db.from('tdr_anexos').select('*,usuarios:enviado_por(nome_completo)').eq('tdr_id',id).eq('ativo',true).order('criado_em',{ascending:true}),
+    db.from('contrato_encerramentos').select('*,autorizou:usuarios!contrato_encerramentos_autorizado_por_fkey(nome_completo),reverteu:usuarios!contrato_encerramentos_revertido_por_fkey(nome_completo)').eq('tdr_id',id).eq('tipo','economia_contratacao').order('criado_em',{ascending:true})
+  ]);
+  const pCanc=Promise.all([
+    db.from('tdr_cancelamentos').select('id,numero,status,etapa_atual,versao,motivo_tipo,justificativa,destino_valor,nota_caminho,nota_nome,nota_sha256,nota_tamanho,criado_por,criado_em,efetivado_em,motivo_encerramento').eq('tdr_id',id).order('criado_em',{ascending:false}),
+    db.from('tdr_licitacoes').select('*').eq('tdr_id',id).order('rodada')
+  ]);
+  const pLic=licCarregarTDR(id);
   // Quem edita = regra do banco (fn_tdr_pode_editar: criador, elaborador, responsável/substituto da atividade, coordenação)
-  try{ const {data:pe}=await db.rpc('fn_tdr_pode_editar',{p_tdr:id}); tdrPodeEditar=!!pe; }catch(_){ tdrPodeEditar=false; }
+  try{ const {data:pe}=await pPode; tdrPodeEditar=!!pe; }catch(_){ tdrPodeEditar=false; }
   const podeEd=podeEditarFase(stFase)&&tdrPodeEditar;
-  try{ const {data:dh}=await db.rpc('fn_tdr_doc_historico',{p_tdr:id}); tdrDoc=dh||null; }catch(_){ tdrDoc=null; }
+  try{ const {data:dh}=await pDoc; tdrDoc=dh||null; }catch(_){ tdrDoc=null; }
   // texto do TDR: quem edita direto (revisão nova) ou propõe (decidido na aba Documento)
   const docAtivo=!!tdrDoc?.tem_documento;
   const podeDocCampo=docAtivo?!!(tdrDoc.pode?.direta||tdrDoc.pode?.propor):podeEd;
@@ -957,28 +976,16 @@ async function abrirTDR(id){
   const rotuloDoc=(campo,padrao)=>{ if(!docOficial) return padrao;
     const m=(tdrDoc.modelo||[]).find(x=>x.campo===campo&&x.tipo==='texto'); return m?((m.numero?m.numero+' · ':'')+m.titulo):null; };
   const bloqueado=['submetido','em_revisao_unesco','aprovado','em_licitacao','contratado','cancelado'].includes(stFase);
-  const cotacao=await obterCotacao();
+  const cotacao=await pCot;
   const taxaAtual=cotacao?.cotacao||5.87;
   const eCoordenador=['super_admin','coordenacao'].includes(appState.perfil);
   const temArquivoStorage=t.arquivo_url&&!t.arquivo_url.includes('drive.google.com')&&!t.arquivo_url.includes('docs.google.com');
   const temDrive=t.arquivo_url&&(t.arquivo_url.includes('drive.google.com')||t.arquivo_url.includes('docs.google.com'));
 
-  const [{data:versoes},{data:comentarios},{data:acoes},{data:matrizLinks},{data:anexos},{data:liberacoes}]=await Promise.all([
-    db.from('tdr_versoes').select('*').eq('tdr_id',id).order('numero_versao',{ascending:false}),
-    db.from('tdr_comentarios').select('*,usuarios(nome_completo)').eq('tdr_id',id).order('criado_em',{ascending:false}),
-    db.from('tdr_acoes').select('*,usuarios(nome_completo)').eq('tdr_id',id).order('criado_em',{ascending:true}),
-    t.atividades?.id
-      ? db.from('atividade_matriz').select('matriz_itens(id,produto_codigo,produto_titulo,indicador,meta_numerica,unidade,meta_descricao)').eq('atividade_id',t.atividades.id)
-      : Promise.resolve({data:[]}),
-    db.from('tdr_anexos').select('*,usuarios:enviado_por(nome_completo)').eq('tdr_id',id).eq('ativo',true).order('criado_em',{ascending:true}),
-    db.from('contrato_encerramentos').select('*,autorizou:usuarios!contrato_encerramentos_autorizado_por_fkey(nome_completo),reverteu:usuarios!contrato_encerramentos_revertido_por_fkey(nome_completo)').eq('tdr_id',id).eq('tipo','economia_contratacao').order('criado_em',{ascending:true})
-  ]);
-  const [{data:cPed},{data:cTent}]=await Promise.all([
-    db.from('tdr_cancelamentos').select('id,numero,status,etapa_atual,versao,motivo_tipo,justificativa,destino_valor,nota_caminho,nota_nome,nota_sha256,nota_tamanho,criado_por,criado_em,efetivado_em,motivo_encerramento').eq('tdr_id',id).order('criado_em',{ascending:false}),
-    db.from('tdr_licitacoes').select('*').eq('tdr_id',id).order('rodada')
-  ]);
+  const [{data:versoes},{data:comentarios},{data:acoes},{data:matrizLinks},{data:anexos},{data:liberacoes}]=await pBloco;
+  const [{data:cPed},{data:cTent}]=await pCanc;
   cancTDR={pedidos:cPed||[],tentativas:cTent||[]};
-  await licCarregarTDR(id);
+  await pLic;
   // Mapear último ação por status_novo para a timeline
   const acaosPorFase={};
   (acoes||[]).forEach(a=>{
@@ -2498,8 +2505,9 @@ async function criarTDR(){
 }
 
 // ── PDF ───────────────────────────────────────────────────────
-function gerarPDF(){
+async function gerarPDF(){
   if(!tdrAtual)return;
+  try{ await dimaLib('jspdf'); }catch(e){ toast(e.message,'error'); return; }
   const{jsPDF}=window.jspdf;
   const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
   const t=tdrAtual;

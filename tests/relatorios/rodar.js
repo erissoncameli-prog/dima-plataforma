@@ -105,7 +105,7 @@ function pdfInfo(buf) {
       const ctx = await nav.newContext({ viewport: { width: 1500, height: 1000 } })
       const pg = await ctx.newPage()
       const errosPagina = []
-      await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
+      await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase|\/js\/vendor\/supabase-js/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
       await pg.route(/cdnjs\.cloudflare\.com|fonts\.(googleapis|gstatic)\.com|unpkg\.com/, r => r.fulfill({ body: '' }))
       await pg.addInitScript(() => { try { localStorage.setItem('dima_ultima_atividade', String(Date.now())); localStorage.setItem('diag_tema', 'claro') } catch (e) {} ; window.print = () => {} })
       pg.on('pageerror', e => errosPagina.push('pageerror: ' + e.message))

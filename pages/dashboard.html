@@ -8,35 +8,36 @@
 <meta name="author" content="Erisson Cameli Santiago">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SEMA/AC — Visão Geral</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link href="../css/global.css" rel="stylesheet">
-<link href="../css/sidebar.css" rel="stylesheet">
+<link href="../css/global.css?v=1a1fe8be5b" rel="stylesheet">
+<link href="../css/sidebar.css?v=9248650700" rel="stylesheet">
 <!-- tema claro/escuro (mesmo 'diag_tema' da mesa do Diagnóstico), antes de pintar -->
 <script>try{document.documentElement.dataset.tema=localStorage.getItem('diag_tema')==='escuro'?'escuro':'claro'}catch(e){document.documentElement.dataset.tema='claro'}</script>
 <!-- design system da mesa (tokens + tema, escopo body.dgm) + componentes e cores dos gráficos da Visão Geral -->
-<link href="../css/diagnostico-mesa.css" rel="stylesheet">
-<link href="../css/visao-geral.css" rel="stylesheet">
-<link href="../css/ods-km-destaque.css" rel="stylesheet">
+<link href="../css/diagnostico-mesa.css?v=8f2242e3b9" rel="stylesheet">
+<link href="../css/visao-geral.css?v=5e9d7a0e20" rel="stylesheet">
+<link href="../css/ods-km-destaque.css?v=9cedc61b81" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body class="dgm">
 <div id="app"></div>
 <!-- Popup de detalhe dos gráficos: fora do #app; .vg-ov = escopo do tema (css/visao-geral.css) -->
 <div id="chart-popup" class="vg-ov" role="dialog" aria-modal="false" aria-label="Detalhe"><div class="cpop-accent"></div><div class="cpop-head"><span class="cpop-tit"></span><button type="button" class="cpop-x" onclick="POP.close()" aria-label="Fechar"><svg class="vg-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div><div class="cpop-body"></div></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="../js/config.js"></script>
-<script src="../js/autoria.js"></script>
-<script src="../js/logos.js"></script>
-<script src="../js/layout.js"></script>
-<script src="../js/guia-app.js"></script>
-<script src="../js/guias-plataforma.js"></script>
-<script src="../js/ajuda.js"></script>
-<script src="../js/diag-tema.js"></script>
-<script src="../js/folha-a4.js"></script>
-<script src="../js/relatorio-saldo-atividade.js"></script>
-<script src="../js/visao-geral-exportar.js"></script>
-<script src="../js/ods-km-destaque.js"></script>
+<script src="../js/vendor/supabase-js-2.120.0.js"></script>
+<script src="../js/config.js?v=517b098f44"></script>
+<script src="../js/autoria.js?v=bbf8be165d"></script>
+<script src="../js/logos.js?v=7fadcdd164"></script>
+<script src="../js/layout.js?v=ab0fe56f7d"></script>
+<script defer src="../js/guia-app.js?v=e4272d7506"></script>
+<script defer src="../js/guias-plataforma.js?v=ec14cb7f30"></script>
+<script defer src="../js/ajuda.js?v=6b97827cbd"></script>
+<script src="../js/diag-tema.js?v=d6cdde20bf"></script>
+<script src="../js/folha-a4.js?v=72322e24db"></script>
+<script src="../js/relatorio-saldo-atividade.js?v=810a6464bc"></script>
+<script src="../js/visao-geral-exportar.js?v=9bbce80f35"></script>
+<script src="../js/ods-km-destaque.js?v=eb550bf18b"></script>
 <script>
 (function(){
 
@@ -1201,8 +1202,8 @@ function _saldoTot(){
 function _saldoAviso(msg,tipo){ if(typeof toast==='function')toast(msg,tipo||'info'); else alert(msg); }
 
 // Exporta os dados do painel para Excel (.xlsx) — valores numéricos p/ somar no Excel
-function exportSaldoExcel(){
-  if(typeof XLSX==='undefined'){ _saldoAviso('Biblioteca de exportação ainda carregando, tente novamente em instantes.','warning'); return; }
+async function exportSaldoExcel(){
+  try{ await dimaLib('xlsx'); }catch(e){ _saldoAviso(e.message,'error'); return; }
   if(!_saldoRows.length){ _saldoAviso('Nenhum dado para exportar.','warning'); return; }
   var r2=function(v){return Math.round(parseFloat(v||0));};
   var aoa=[['Código','Atividade','Orçamento (USD)','Comprometido (USD)','Firmado (USD)','A firmar (USD)','Saldo livre (USD)','% Comprometido','Status','TDRs','TDRs firmados']];

@@ -956,6 +956,28 @@ Migrações `20261006_pulso_equipe*.sql` (a `_c_perguntas` torna as perguntas pe
   A página do QR segue `prefers-color-scheme`. ⚠️ Em comentário CSS não escrever `--x-*/` — o `*/` fecha o comentário
   e engole a regra seguinte (os tokens do tema claro sumiram por isso).
 
+### Desempenho das páginas (07/12/2026 — ⚠️ ler antes de pôr script, biblioteca ou consulta nova numa página)
+- **Carimbo de versão**: toda página referencia `.js`/`.css` locais com `?v=<hash do conteúdo>` (`node scripts/carimbar-versao.js`).
+  O `vercel.json` manda o navegador guardar por 1 ano todo `/js` e `/css` com `?v=` (e `js/vendor/`, cujo nome já tem a versão);
+  sem `?v=` segue o padrão da Vercel (pergunta ao servidor a cada página). **Mudou um .js/.css ⇒ rodar o script antes do commit**
+  (o hook `.claude/hooks/carimbo.sh` barra o `git commit` com carimbo desatualizado). Arquivo novo na página: escrever só
+  `<script src="../js/x.js">` e rodar o script; nunca editar o `?v=` à mão. Ficam de fora: `js/vendor/` (**arquivo de vendor nunca
+  muda no lugar — versão nova = nome novo**), `pages/diagnostico-app.html` (versão pelo service worker) e `site-publico/`.
+  `data/` (GeoJSON) = 1 h + revalida em segundo plano por 1 dia; `assets/` = 1 dia + 7 dias.
+- **Supabase** = cópia fixa `js/vendor/supabase-js-2.120.0.js` (antes jsDelivr `@2`, versão flutuante). Atualizar = arquivo novo com a
+  versão no nome + trocar nas páginas + `SHELL` do `diagnostico-sw.js` (VERSAO + 1) + `NOTICE`. Os testes interceptam `/js/vendor/supabase-js`.
+- **Biblioteca grande usada só num botão** (planilha, PDF, .zip, shapefile): `await dimaLib('xlsx'|'jspdf'|'jszip'|'shp')` no clique
+  (`DIMA_LIBS` em `js/config.js`), nunca `<script>` no `<head>`. Manual (`ajuda.js`) e guias (`guia-app.js`, `guias-plataforma.js`)
+  entram com `defer` (menos em `ajuda.html` e no app de campo, que os usam ao abrir). O leitor de Word (mammoth) saiu de TDRs: não era usado.
+- **Consultas**: o que não depende de outra resposta vai no mesmo `Promise.all` (cada `await` em sequência = uma ida e volta a mais).
+  Não esperar o que a tela não precisa: registro de último acesso, serviço de fora (cotação do Financeiro em `buscarCotacaoHoje`) e
+  e-mail/gravação automáticos (transição de Viagens em `verificarAutoTransicao`) rodam em segundo plano. Janela do TDR (`abrirTDR`)
+  pede tudo de uma vez. `configuracoes_sistema` é lida uma vez por página (`DimaLogos.carregar` traz logos e `projeto_codigo`).
+  `iniciarSino()` roda uma vez só por página (outras telas podem chamar; o 2º é ignorado). Função global com nome de outra (ex.:
+  `carregarNotificacoes` em Viagens) substitui a do `layout.js` — usar nome próprio.
+- **Medir**: `LIBS=<pasta node_modules com chart.js, xlsx, jspdf, leaflet…> node tests/desempenho/medir.js` (banco falso com 100 ms por
+  consulta: consultas, etapas em sequência, ms até a tela, KB); `RAIZ=<worktree de outro commit>` mede a versão antiga para comparar.
+
 ### Mini gráficos nos números do topo (28/11/2026 — 15 telas)
 - Telas: TDRs, Contratos, Financeiro, Produtos, Viagens, Atividades, Fornecedores, Matriz, Remanejamento, Acervo, Patrimônio,
   Auditoria, Pulso (painel), Integrações (só "Chamadas em 30 dias") e Repositório. **Sem gráfico de propósito**: Usuários (já tem a

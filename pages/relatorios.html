@@ -8,14 +8,16 @@
 <meta name="author" content="Erisson Cameli Santiago">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SEMA/AC — Relatórios</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link href="../css/global.css" rel="stylesheet">
+<link href="../css/global.css?v=1a1fe8be5b" rel="stylesheet">
 <!-- tema claro/escuro (mesmo 'diag_tema' da mesa do Diagnóstico), antes de pintar -->
 <script>try{document.documentElement.dataset.tema=localStorage.getItem('diag_tema')==='escuro'?'escuro':'claro'}catch(e){document.documentElement.dataset.tema='claro'}</script>
 <!-- design system da mesa (tokens + tema, escopo body.dgm) + componentes e folha A4 dos Relatórios -->
-<link href="../css/diagnostico-mesa.css" rel="stylesheet">
-<link href="../css/folha-a4.css" rel="stylesheet">
-<link href="../css/relatorios.css" rel="stylesheet">
+<link href="../css/diagnostico-mesa.css?v=8f2242e3b9" rel="stylesheet">
+<link href="../css/folha-a4.css?v=bcc74f6ff4" rel="stylesheet">
+<link href="../css/relatorios.css?v=e727e9ad6a" rel="stylesheet">
 </head>
 <body class="dgm">
 <div id="app"><div class="re-carrega" role="status"><div class="re-spin"></div>Carregando relatórios…</div></div>
@@ -50,19 +52,18 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="../js/config.js"></script>
-<script src="../js/autoria.js"></script>
-<script src="../js/logos.js"></script>
-<script src="../js/layout.js"></script>
-<script src="../js/guia-app.js"></script>
-<script src="../js/guias-plataforma.js"></script>
-<script src="../js/diag-tema.js"></script>
-<script src="../js/ajuda.js"></script>
-<script src="../js/folha-a4.js"></script>
-<script src="../js/relatorio-saldo-atividade.js"></script>
-<script src="../js/patrimonio-relatorios.js"></script>
+<script src="../js/vendor/supabase-js-2.120.0.js"></script>
+<script src="../js/config.js?v=517b098f44"></script>
+<script src="../js/autoria.js?v=bbf8be165d"></script>
+<script src="../js/logos.js?v=7fadcdd164"></script>
+<script src="../js/layout.js?v=ab0fe56f7d"></script>
+<script defer src="../js/guia-app.js?v=e4272d7506"></script>
+<script defer src="../js/guias-plataforma.js?v=ec14cb7f30"></script>
+<script src="../js/diag-tema.js?v=d6cdde20bf"></script>
+<script defer src="../js/ajuda.js?v=6b97827cbd"></script>
+<script src="../js/folha-a4.js?v=72322e24db"></script>
+<script src="../js/relatorio-saldo-atividade.js?v=810a6464bc"></script>
+<script src="../js/patrimonio-relatorios.js?v=3e7b132375"></script>
 <script>
 // ══════════════════════════════════════════════════════════════
 // ESTADO
@@ -1083,8 +1084,9 @@ function exportCSV() {
   _download('\uFEFF' + linhas.join('\r\n'), `${relAtivo}_${nome}_${new Date().toISOString().slice(0,10)}.csv`, 'text/csv;charset=utf-8;');
 }
 
-function exportExcel() {
+async function exportExcel() {
   if (relAtivo === 'A5' && _a5) return a5Exportar('xlsx');
+  try { await dimaLib('xlsx'); } catch (e) { toast(e.message, 'error'); return; }
   const tables = [...document.querySelectorAll('#exp-preview-content table')];
   if (!tables.length) { alert('Nenhuma tabela encontrada neste relatório.'); return; }
   const rel = RELATORIOS.find(r => r.id === relAtivo);
@@ -3567,7 +3569,7 @@ async function relA5(){
 }
 
 // Planilha (uma aba por bloco) ou CSV (aba Atividades) do A5
-function a5Exportar(fmt){
+async function a5Exportar(fmt){
   const nome = `A5_Ficha_completa_da_atividade_${new Date().toISOString().slice(0,10)}`;
   if(fmt==='csv'){
     const [, cab, lin] = _a5.abas[0];
@@ -3576,6 +3578,7 @@ function a5Exportar(fmt){
     _download('﻿' + [cab, ...lin].map(l=>l.map(v=>cel(num(v))).join(';')).join('\r\n'), nome + '.csv', 'text/csv;charset=utf-8;');
     return;
   }
+  try { await dimaLib('xlsx'); } catch (e) { toast(e.message, 'error'); return; }
   const wb = XLSX.utils.book_new();
   _a5.abas.forEach(([aba, cab, lin])=>{
     const ws = XLSX.utils.aoa_to_sheet([cab, ...lin]);

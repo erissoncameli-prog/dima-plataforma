@@ -8,15 +8,17 @@
 <meta name="author" content="Erisson Cameli Santiago">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SEMA/AC — Financeiro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link href="../css/global.css" rel="stylesheet">
-<link href="../css/sidebar.css" rel="stylesheet">
+<link href="../css/global.css?v=1a1fe8be5b" rel="stylesheet">
+<link href="../css/sidebar.css?v=9248650700" rel="stylesheet">
 <!-- tema claro/escuro (mesmo 'diag_tema' da mesa do Diagnóstico), antes de pintar -->
 <script>try{document.documentElement.dataset.tema=localStorage.getItem('diag_tema')==='escuro'?'escuro':'claro'}catch(e){document.documentElement.dataset.tema='claro'}</script>
 <!-- design system da mesa (tokens + tema, escopo body.dgm) + componentes de Financeiro -->
-<link href="../css/diagnostico-mesa.css" rel="stylesheet">
-<link href="../css/financeiro.css" rel="stylesheet">
-<link href="../css/kpi-graficos.css" rel="stylesheet">
+<link href="../css/diagnostico-mesa.css?v=8f2242e3b9" rel="stylesheet">
+<link href="../css/financeiro.css?v=5357fffb1f" rel="stylesheet">
+<link href="../css/kpi-graficos.css?v=82609bfdfb" rel="stylesheet">
 </head>
 <body class="dgm">
 <div id="app"><div class="empty-state" role="status"><div class="spinner"></div><div class="empty-state-msg">Carregando financeiro…</div></div></div>
@@ -71,16 +73,16 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="../js/config.js"></script>
-<script src="../js/autoria.js"></script>
-<script src="../js/logos.js"></script>
-<script src="../js/layout.js"></script>
-<script src="../js/guia-app.js"></script>
-<script src="../js/guias-plataforma.js"></script>
-<script src="../js/ajuda.js"></script>
-<script src="../js/diag-tema.js"></script>
-<script src="../js/kpi-graficos.js"></script>
+<script src="../js/vendor/supabase-js-2.120.0.js"></script>
+<script src="../js/config.js?v=517b098f44"></script>
+<script src="../js/autoria.js?v=bbf8be165d"></script>
+<script src="../js/logos.js?v=7fadcdd164"></script>
+<script src="../js/layout.js?v=ab0fe56f7d"></script>
+<script defer src="../js/guia-app.js?v=e4272d7506"></script>
+<script defer src="../js/guias-plataforma.js?v=ec14cb7f30"></script>
+<script defer src="../js/ajuda.js?v=6b97827cbd"></script>
+<script src="../js/diag-tema.js?v=d6cdde20bf"></script>
+<script src="../js/kpi-graficos.js?v=54009eba42"></script>
 <script>
 let todosLanc = [];
 let atividades = [], contratos = [], fornecedores = [], resultados = [];
@@ -264,7 +266,22 @@ async function sincronizarCotacao() {
     };
   }
 
-  // Buscar cotação atual na AwesomeAPI (gratuita, sem chave)
+  // Sem cotação de hoje: a tela abre já com a última salva e a de hoje chega depois,
+  // sem a página esperar o serviço de fora (AwesomeAPI)
+  buscarCotacaoHoje(ultima, hoje);
+  if (ultima) {
+    return {
+      cotacao:          parseFloat(ultima.cotacao),
+      cotacao_anterior: anterior ? parseFloat(anterior.cotacao) : null,
+      variacao_pct:     ultima.variacao_pct ? parseFloat(ultima.variacao_pct) : null,
+      data_ref:         ultima.data_ref
+    };
+  }
+  return { cotacao: 5.87, cotacao_anterior: null, variacao_pct: null, data_ref: null };
+}
+
+// Cotação de hoje (AwesomeAPI, gratuita, sem chave) em segundo plano: grava e atualiza os números da tela
+async function buscarCotacaoHoje(ultima, hoje) {
   try {
     const res  = await fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL');
     const json = await res.json();
@@ -281,21 +298,23 @@ async function sincronizarCotacao() {
       fonte:            'AwesomeAPI'
     });
 
-    return { cotacao: nova, cotacao_anterior: cotAnt, variacao_pct: varPct, data_ref: hoje };
-
+    if (!(nova > 0)) return;
+    // a tela já pode estar desenhada: troca a cotação e redesenha os números
+    _cotacaoHoje = { cotacao: nova, cotacao_anterior: cotAnt, variacao_pct: varPct, data_ref: hoje };
+    if (_financeiroCarregado) aplicarCotacao(_cotacaoHoje, true);
   } catch (e) {
-    // Fallback: usa o último registro disponível
+    // segue com o último registro disponível
     console.warn('AwesomeAPI indisponível, usando última cotação salva.', e);
-    if (ultima) {
-      return {
-        cotacao:          parseFloat(ultima.cotacao),
-        cotacao_anterior: anterior ? parseFloat(anterior.cotacao) : null,
-        variacao_pct:     ultima.variacao_pct ? parseFloat(ultima.variacao_pct) : null,
-        data_ref:         ultima.data_ref
-      };
-    }
-    return { cotacao: 5.87, cotacao_anterior: null, variacao_pct: null, data_ref: null };
   }
+}
+let _cotacaoHoje = null, _financeiroCarregado = false;
+function aplicarCotacao(cotacao, redesenhar) {
+  taxaAtual        = cotacao?.cotacao       || 5.87;
+  taxaAnterior     = cotacao?.cotacao_anterior || null;
+  taxaVariacaoPct  = cotacao?.variacao_pct  || null;
+  taxaDataRef      = cotacao?.data_ref      || null;
+  taxaEHoje        = cotacao?.data_ref === new Date().toISOString().split('T')[0];
+  if (redesenhar) { renderCotacaoCard(); renderStats(); renderConteudo(); }
 }
 
 async function carregar() {
@@ -327,11 +346,8 @@ async function carregar() {
     const ultimoComUNESCO = (lancs||[]).find(l => l.cotacao_unesco && l.situacao === 'pago');
     if (ultimoComUNESCO) taxaUnescoUltima = parseFloat(ultimoComUNESCO.cotacao_unesco);
 
-    taxaAtual        = cotacao?.cotacao       || 5.87;
-    taxaAnterior     = cotacao?.cotacao_anterior || null;
-    taxaVariacaoPct  = cotacao?.variacao_pct  || null;
-    taxaDataRef      = cotacao?.data_ref      || null;
-    taxaEHoje        = cotacao?.data_ref === new Date().toISOString().split('T')[0];
+    // a de hoje pode ter chegado antes da lista (buscarCotacaoHoje)
+    aplicarCotacao(_cotacaoHoje || cotacao, false);
 
     // Filtro de atividades — as que têm contrato ou lançamento (o "Ver" da aba Por atividade usa este filtro)
     const filAtiv = document.getElementById('fil-ativ');
@@ -385,6 +401,7 @@ async function carregar() {
     renderCotacaoCard();
     renderStats();
     renderConteudo();
+    _financeiroCarregado = true;
   } catch(e) {
     console.error(e);
     toast('Erro ao carregar dados financeiros.','error');

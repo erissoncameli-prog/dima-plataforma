@@ -137,7 +137,7 @@ const larguraOk = async (pg, nome) => {
       const ctx = await nav.newContext({ viewport: vp, deviceScaleFactor: 1 })
       const pg = await ctx.newPage()
       pg.on('pageerror', e => problemas.push(`${nome}: erro na página: ${e.message}`))
-      await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
+      await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase|\/js\/vendor\/supabase-js/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
       await pg.route(/cdn\.jsdelivr\.net\/npm\/xlsx|cdnjs\.cloudflare\.com|fonts\.(googleapis|gstatic)\.com|unpkg\.com/, r => r.fulfill({ body: '' }))
       const chamadas = []
       await pg.route(/functions\/v1\/aderencia-produto/, r => {

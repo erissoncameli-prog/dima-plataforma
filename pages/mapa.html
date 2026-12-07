@@ -8,69 +8,69 @@
 <meta name="author" content="Erisson Cameli Santiago">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SEMA/AC — Mapa Interativo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link href="../css/global.css" rel="stylesheet">
+<link href="../css/global.css?v=1a1fe8be5b" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
 <!-- tema claro/escuro (mesmo 'diag_tema' das demais guias), antes de pintar -->
 <script>try{document.documentElement.dataset.tema=localStorage.getItem('diag_tema')==='escuro'?'escuro':'claro'}catch(e){document.documentElement.dataset.tema='claro'}</script>
 <!-- design system da mesa (tokens + tema, escopo body.dgm) + estilos do mapa (moldura no tema; mapa e relatório sempre claros) -->
-<link href="../css/diagnostico-mesa.css" rel="stylesheet">
-<link href="../css/mapa.css" rel="stylesheet">
-<link href="../css/mapa-moldura.css" rel="stylesheet">
+<link href="../css/diagnostico-mesa.css?v=8f2242e3b9" rel="stylesheet">
+<link href="../css/mapa.css?v=676a7ebba9" rel="stylesheet">
+<link href="../css/mapa-moldura.css?v=6ab3db018f" rel="stylesheet">
 </head>
 <body class="dgm">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="../js/config.js"></script>
-<script src="../js/autoria.js"></script>
-<script src="../js/logos.js"></script>
-<script src="../js/layout.js"></script>
+<script src="../js/vendor/supabase-js-2.120.0.js"></script>
+<script src="../js/config.js?v=517b098f44"></script>
+<script src="../js/autoria.js?v=bbf8be165d"></script>
+<script src="../js/logos.js?v=7fadcdd164"></script>
+<script src="../js/layout.js?v=ab0fe56f7d"></script>
 <!-- No mapa o menu da plataforma entra recolhido (trilho); a pessoa pode abrir quando quiser -->
 <script>document.documentElement.classList.add('sb-trilho')</script>
-<script src="../js/guia-app.js"></script>
-<script src="../js/guias-plataforma.js"></script>
-<script src="../js/diag-tema.js"></script>
-<script src="../js/ajuda.js"></script>
-<script src="../js/folha-a4.js"></script>
+<script defer src="../js/guia-app.js?v=e4272d7506"></script>
+<script defer src="../js/guias-plataforma.js?v=ec14cb7f30"></script>
+<script src="../js/diag-tema.js?v=d6cdde20bf"></script>
+<script defer src="../js/ajuda.js?v=6b97827cbd"></script>
+<script src="../js/folha-a4.js?v=72322e24db"></script>
 <div id="app"><div class="mp-carrega" role="status"><span class="mp-spin"></span>Carregando mapa…</div></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script src="https://unpkg.com/shpjs@4.0.4/dist/shp.js"></script>
 <script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
 <script src="../js/vendor/proj4-2.11.0.min.js"></script>
 <script src="../js/vendor/togeojson-7.1.2.umd.js"></script>
-<script src="../js/mapa-medicao.js"></script>
-<script src="../js/mapa-gps.js"></script>
-<script src="../js/mapa-kml.js"></script>
-<script src="../js/mapa-camadas-config.js"></script>
-<script src="../js/mapa-cartografia.js"></script>
-<script src="../js/mapa-camadas.js"></script>
-<script src="../js/mapa-comparar.js"></script>
-<script src="../js/mapa-assentamentos.js"></script>
-<script src="../js/mapa-zonas.js"></script>
-<script src="../js/mapa-meio-fisico.js"></script>
-<script src="../js/mapa-zee.js"></script>
-<script src="../js/mapa-zee-imovel.js"></script>
-<script src="../js/mapa-preferencias.js"></script>
-<script src="../js/mapa-car-carga.js"></script>
-<script src="../js/mapa-car-projeto.js"></script>
-<script src="../js/mapa-imprimir.js"></script>
-<script src="../js/mapa-imersivo.js"></script>
-<script src="../js/mapa-monitoramento.js"></script>
-<script src="../js/mapa-linha-tempo.js"></script>
-<script src="../js/mapa-carta.js"></script>
-<script src="../js/mapa-catalogo.js"></script>
-<script src="../js/mapa-catalogo-camadas.js"></script>
-<script src="../js/mapa-moldura.js"></script>
-<script src="../js/mapa-dados.js"></script>
-<script src="../js/mapa-vista.js"></script>
-<script src="../js/mapa-desenho.js"></script>
-<script src="../js/mapa-analise.js"></script>
-<script src="../js/mapa-3d.js"></script>
-<script src="../js/mapa-car-relatorio.js"></script>
+<script src="../js/mapa-medicao.js?v=322460e993"></script>
+<script src="../js/mapa-gps.js?v=93943a376b"></script>
+<script src="../js/mapa-kml.js?v=3fbf99f753"></script>
+<script src="../js/mapa-camadas-config.js?v=b97f9bfca9"></script>
+<script src="../js/mapa-cartografia.js?v=ee67db9e03"></script>
+<script src="../js/mapa-camadas.js?v=2ab53858f0"></script>
+<script src="../js/mapa-comparar.js?v=adede6480a"></script>
+<script src="../js/mapa-assentamentos.js?v=994afc6ce4"></script>
+<script src="../js/mapa-zonas.js?v=b27d9c04d1"></script>
+<script src="../js/mapa-meio-fisico.js?v=a3a61ea0f2"></script>
+<script src="../js/mapa-zee.js?v=1fbeb1f514"></script>
+<script src="../js/mapa-zee-imovel.js?v=e583d6b704"></script>
+<script src="../js/mapa-preferencias.js?v=979e22aeb1"></script>
+<script src="../js/mapa-car-carga.js?v=be05809ec1"></script>
+<script src="../js/mapa-car-projeto.js?v=663cdbedbe"></script>
+<script src="../js/mapa-imprimir.js?v=7c2c21bccf"></script>
+<script src="../js/mapa-imersivo.js?v=c54f0cdcbe"></script>
+<script src="../js/mapa-monitoramento.js?v=2c128a6645"></script>
+<script src="../js/mapa-linha-tempo.js?v=e6fabff19a"></script>
+<script src="../js/mapa-carta.js?v=987ce7f492"></script>
+<script src="../js/mapa-catalogo.js?v=fc41436969"></script>
+<script src="../js/mapa-catalogo-camadas.js?v=a47f728d40"></script>
+<script src="../js/mapa-moldura.js?v=30641314e5"></script>
+<script src="../js/mapa-dados.js?v=ffa32c9634"></script>
+<script src="../js/mapa-vista.js?v=5d656b51b3"></script>
+<script src="../js/mapa-desenho.js?v=a915242ea1"></script>
+<script src="../js/mapa-analise.js?v=abaf966f7c"></script>
+<script src="../js/mapa-3d.js?v=c94bbb0b34"></script>
+<script src="../js/mapa-car-relatorio.js?v=770842a950"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 // ── Basemap Gallery ────────────────────────────────────────────────────────
@@ -2269,6 +2269,8 @@ function onNovaCamadaArquivo(file){
     const reader = new FileReader();
     reader.onload = async e => {
       try{
+        // leitores de .zip e de shapefile só agora, no 1º uso
+        await dimaLib('jszip'); await dimaLib('shp');
         const zip = await JSZip.loadAsync(e.target.result);
         const allFiles = Object.keys(zip.files).filter(f => !zip.files[f].dir);
         const shpFiles = allFiles.filter(f => f.toLowerCase().endsWith('.shp'));

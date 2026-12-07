@@ -6,7 +6,7 @@
 //
 // Ao mudar QUALQUER arquivo do shell abaixo, incremente VERSAO — é o que faz
 // o aparelho baixar a versão nova.
-const VERSAO = 38
+const VERSAO = 39
 const CACHE = 'dima-diag-v' + VERSAO
 const CACHE_LOGOS = 'dima-diag-logos'  // fora da troca de versão
 const SHELL = [
@@ -47,7 +47,7 @@ const SHELL = [
   '/js/diag-app.js',
   '/pwa/diagnostico.webmanifest',
   '/pwa/diagnostico-icone.svg',
-  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+  '/js/vendor/supabase-js-2.120.0.js',
 ]
 
 self.addEventListener('install', ev => {

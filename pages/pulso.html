@@ -10,12 +10,14 @@
 <title>SEMA/AC — Pulso da Equipe</title>
 <!-- tema claro/escuro (mesmo 'diag_tema' da mesa do Diagnóstico), antes de pintar -->
 <script>try{document.documentElement.dataset.tema=localStorage.getItem('diag_tema')==='escuro'?'escuro':'claro'}catch(e){document.documentElement.dataset.tema='claro'}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link href="../css/global.css" rel="stylesheet">
+<link href="../css/global.css?v=1a1fe8be5b" rel="stylesheet">
 <!-- design system da mesa (tokens + tema, escopo body.dgm) + componentes do Pulso -->
-<link href="../css/diagnostico-mesa.css" rel="stylesheet">
-<link href="../css/pulso.css" rel="stylesheet">
-<link href="../css/kpi-graficos.css" rel="stylesheet">
+<link href="../css/diagnostico-mesa.css?v=8f2242e3b9" rel="stylesheet">
+<link href="../css/pulso.css?v=29105addfb" rel="stylesheet">
+<link href="../css/kpi-graficos.css?v=82609bfdfb" rel="stylesheet">
 </head>
 <body class="dgm">
 <div id="app"></div>
@@ -31,18 +33,18 @@
   <div class="url" id="pu-qr-url"></div>
 </div>
 <div class="modal-overlay pu-ov" id="pu-modal" role="dialog" aria-modal="true"><div class="modal"><div id="pu-modal-c"></div></div></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="../js/config.js"></script>
-<script src="../js/autoria.js"></script>
-<script src="../js/logos.js"></script>
-<script src="../js/layout.js"></script>
-<script src="../js/guia-app.js"></script>
-<script src="../js/guias-plataforma.js"></script>
-<script src="../js/diag-tema.js"></script>
-<script src="../js/kpi-graficos.js"></script>
-<script src="../js/qrcode-generator.js"></script>
-<script src="../js/pulso-perguntas.js"></script>
-<script src="../js/pulso-exportar.js"></script>
-<script src="../js/pulso.js"></script>
+<script src="../js/vendor/supabase-js-2.120.0.js"></script>
+<script src="../js/config.js?v=517b098f44"></script>
+<script src="../js/autoria.js?v=bbf8be165d"></script>
+<script src="../js/logos.js?v=7fadcdd164"></script>
+<script src="../js/layout.js?v=ab0fe56f7d"></script>
+<script defer src="../js/guia-app.js?v=e4272d7506"></script>
+<script defer src="../js/guias-plataforma.js?v=ec14cb7f30"></script>
+<script src="../js/diag-tema.js?v=d6cdde20bf"></script>
+<script src="../js/kpi-graficos.js?v=54009eba42"></script>
+<script src="../js/qrcode-generator.js?v=18ae399f81"></script>
+<script src="../js/pulso-perguntas.js?v=52b89afb84"></script>
+<script src="../js/pulso-exportar.js?v=ad267616c7"></script>
+<script src="../js/pulso.js?v=538fa925e7"></script>
 </body>
 </html>
