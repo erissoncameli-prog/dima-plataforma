@@ -222,6 +222,27 @@ var Aderencia = (function () {
     if (r.error) { toast(erroTxt(r.error), 'error', 7000); return }
     toast(confirmar ? 'Ficha confirmada. As próximas entregas deste produto serão lidas contra ela.' : 'Rascunho da ficha salvo.', 'success')
     await recarregarFicha()
+    if (confirmar) lerPendentes(fx.produtoId).catch(function () {})
+  }
+  // Ficha confirmada com entrega já em avaliação e sem leitura (enviada antes da ficha): pede a leitura agora,
+  // só onde quem confirmou pode pedir (permissoes.gerar_parecer). A Edge Function não repete leitura que já existe.
+  async function lerPendentes(produtoId) {
+    var q = await db.from('contratos_produtos_entregas').select('id').eq('produto_id', produtoId).eq('situacao', 'em_analise')
+    var ids = (q.data || []).map(function (e) { return e.id }), n = 0, lerAberto = false
+    var aberto = par && par.el && par.el.isConnected && ids.indexOf(par.entrega) >= 0 ? par.entrega : null
+    await Promise.all(ids.map(async function (id) {
+      var r = await db.rpc('fn_parecer_entrega', { p_entrega: id })
+      var d = r && !r.error && r.data
+      if (!d || !(d.permissoes || {}).gerar_parecer) return
+      if (d.parecer && !d.parecer.calibracao) return
+      n++
+      if (id === aberto) lerAberto = true; else pedirParecer(id)
+    }))
+    if (aberto && par.el.isConnected) {
+      if (lerAberto && !par.gerando) gerar(false)
+      else blocoParecer(par.el, par.entrega, par.produto)
+    }
+    if (n) toast(n === 1 ? 'A entrega em avaliação deste produto já está sendo lida contra a ficha.' : n + ' entregas em avaliação deste produto já estão sendo lidas contra a ficha.', 'info', 7000)
   }
   async function montarIA() {
     var d = fx.d
@@ -358,6 +379,26 @@ var Aderencia = (function () {
     var n = NIVEL[a.nivel] || NIVEL.info
     return '<div class="pr-ad-av n-' + n[1] + '">' + ic(n[2]) + '<span>' + esc(a.msg) + '</span></div>'
   }
+  // Avisos do envio = foto gravada em entrega_triagens na hora do envio (nunca mudam). A tela diz a data e marca
+  // como resolvido o "sem ficha" quando a ficha foi confirmada depois (se existe hoje, foi confirmada após o envio).
+  function semFichaAviso(a) { return a && (a.codigo === 'sem_ficha' || /^Este produto ainda não tem ficha confirmada/.test(a.msg || '')) }
+  function avisosEnvio(tri, d) {
+    var r = { html: '', ativos: 0, resolvidos: 0, fortes: 0, titulo: 'Avisos no envio' }
+    if (!tri) return r
+    if (tri.em) r.titulo += ' de ' + new Date(tri.em).toLocaleDateString('pt-BR', { timeZone: 'America/Rio_Branco' })
+    var fv = d && d.ficha_vigente
+    r.html = (tri.avisos || []).map(function (a) {
+      var msg = (a.arquivo ? a.arquivo + ': ' : '') + a.msg
+      if (fv && semFichaAviso(a)) {
+        r.resolvidos++
+        return '<div class="pr-ad-av n-ne">' + ic('check') + '<span>' + esc(msg) + ' <b>Resolvido:</b> a ficha foi confirmada depois do envio (versão ' + esc(fv.versao) + ').</span></div>'
+      }
+      r.ativos++
+      if (a.nivel === 'forte' || a.nivel === 'bloqueio') r.fortes++
+      return htmlAviso({ nivel: a.nivel, msg: msg })
+    }).join('')
+    return r
+  }
   function htmlDoc(doc) {
     var t = doc && doc.tri; if (!t) return ''
     if (t.estado === 'lendo') return '<div class="pr-ad-av n-ne"><span class="pr-spin pr-spin-p"></span><span>Lendo o arquivo…</span></div>'
@@ -450,7 +491,8 @@ var Aderencia = (function () {
       if ((pr.nao_lidos || []).length) h += '<p class="pr-conf-motivo">Não lido: ' + pr.nao_lidos.map(function (x) { return esc(x.nome) + ' (' + esc(x.motivo) + ')' }).join('; ') + '</p>'
     }
     var tri = d.triagem
-    if (tri && ((tri.avisos || []).length || tri.justificativa)) h += '<details class="pr-ad-hist"><summary>Avisos na hora do envio (' + (tri.avisos || []).length + ')</summary>' + (tri.avisos || []).map(function (a) { return htmlAviso({ nivel: a.nivel, msg: (a.arquivo ? a.arquivo + ': ' : '') + a.msg }) }).join('')
+    var ae = avisosEnvio(tri, d)
+    if (tri && ((tri.avisos || []).length || tri.justificativa)) h += '<details class="pr-ad-hist"><summary>' + ae.titulo + ' (' + ([ae.ativos ? ae.ativos : '', ae.resolvidos ? ae.resolvidos + ' resolvido' + (ae.resolvidos === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') || '0') + ')</summary>' + ae.html
       + (tri.justificativa ? '<p class="pr-conf-txt"><b>Justificativa de ' + esc(tri.por || 'quem enviou') + ':</b> ' + esc(tri.justificativa) + '</p>' : '') + '</details>'
     var ac = ''
     if (!par.gerando) {
@@ -584,11 +626,12 @@ var Aderencia = (function () {
     } else if (pr && pr.situacao === 'erro') h += '<p class="pr-ad-hent-l">' + ic('alerta') + 'A leitura desta entrega não terminou.</p>'
     var avisos = tri && tri.avisos || []
     if (avisos.length || (tri && tri.justificativa)) {
-      var nf = avisos.filter(function (a) { return a.nivel === 'forte' || a.nivel === 'bloqueio' }).length
-      h += '<details class="pr-ad-hent"><summary><span class="pr-ad-hent-tit">' + ic('alerta') + 'Avisos na hora do envio</span>'
-        + '<span class="pr-pill ' + (nf ? 'pr-p-er' : 'pr-p-al') + '">' + avisos.length + ' aviso' + (avisos.length === 1 ? '' : 's') + '</span>'
+      var ae = avisosEnvio(tri, d)
+      h += '<details class="pr-ad-hent"><summary><span class="pr-ad-hent-tit">' + ic('alerta') + ae.titulo + '</span>'
+        + (ae.ativos ? '<span class="pr-pill ' + (ae.fortes ? 'pr-p-er' : 'pr-p-al') + '">' + ae.ativos + ' aviso' + (ae.ativos === 1 ? '' : 's') + '</span>' : '')
+        + (ae.resolvidos ? '<span class="pr-pill pr-p-ne">' + ae.resolvidos + ' resolvido' + (ae.resolvidos === 1 ? '' : 's') + '</span>' : '')
         + (tri.justificativa ? '<span class="pr-pill pr-p-in">com justificativa</span>' : '') + verEsc + '</summary><div class="pr-ad-hent-corpo">'
-        + avisos.map(function (a) { return htmlAviso({ nivel: a.nivel, msg: (a.arquivo ? a.arquivo + ': ' : '') + a.msg }) }).join('')
+        + ae.html
         + (tri.justificativa ? '<p class="pr-conf-txt"><b>Justificativa de ' + esc(tri.por || 'quem enviou') + ':</b> ' + esc(tri.justificativa) + '</p>' : '')
         + '</div></details>'
     }

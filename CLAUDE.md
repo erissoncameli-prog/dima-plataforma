@@ -1452,6 +1452,9 @@ testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação
     (atende | parcial | nao_atende | nao_encontrado | humano) + objeto (dentro | fora | duvida) com trecho, arquivo e página. **O trecho é conferido** no texto
     (exato, outra página, aproximado ≥ 80% das janelas de 6 palavras); atende/parcial sem trecho achado vira `humano`. Grava `entrega_pareceres`
     (`fn_parecer_registrar`, só inclusão, 1 ativo; custo por `fn_ia_preco`). Sem ficha confirmada ⇒ `SEM_FICHA` (não chama a IA).
+    **Avisos do envio = foto do dia do envio** (`entrega_triagens`, não mudam): a tela mostra "Avisos no envio de <data>" e marca o
+    "sem ficha" como resolvido quando já há ficha confirmada (`avisosEnvio`). **Confirmar a ficha pede a leitura** das entregas do produto
+    `em_analise` ainda sem parecer (`lerPendentes`, só onde `gerar_parecer`; caso 4500571726 P2, 08/12/2026).
     Tela: quadro "Leitura da entrega" na avaliação e no histórico (`fn_parecer_entrega`; **fornecedor não vê**), concordância por item
     (`fn_parecer_avaliar`, discordar exige nota ≥ 10; `entrega_parecer_avaliacoes`) e "Usar no despacho de devolução".
     **Histórico do produto**: cada entrega traz a leitura (recolhida, só leitura, com a concordância de quem avaliou) e os avisos do envio

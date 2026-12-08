@@ -47,7 +47,8 @@ function stub(banco, logado) {
     rpc: async (nome, args) => {
       const tem = Object.prototype.hasOwnProperty.call(RPC, nome);
       window.__RPCS.push({ nome, args, semeada: tem });
-      let d = RPC[nome];
+      // window.__RPC_EXTRA troca a resposta de uma função no meio do teste
+      let d = window.__RPC_EXTRA && Object.prototype.hasOwnProperty.call(window.__RPC_EXTRA, nome) ? window.__RPC_EXTRA[nome] : RPC[nome];
       if (d && typeof d === 'object' && !Array.isArray(d) && d.__porArg) d = d[JSON.stringify(args || {})] ?? d.__padrao ?? null;
       // { __erro: 'mensagem' } simula a função dando erro no banco
       if (d && typeof d === 'object' && !Array.isArray(d) && d.__erro) return { data: null, error: { message: d.__erro } };

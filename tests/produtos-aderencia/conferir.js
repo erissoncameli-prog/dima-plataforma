@@ -100,6 +100,11 @@ const PARECER = {
   avaliacoes: [{ item_id: 'i1', concorda: true, nota: null, por: 'Bruno Responsável', em: ts(-1) }],
   triagem: { avisos: [{ nivel: 'aviso', msg: 'Não encontrei assinatura.', arquivo: 'Plano.pdf' }], justificativa: 'A assinatura vai no SEI, conforme combinado com a coordenação.', por: 'Consultoria Exemplo', n_fortes: 0, n_avisos: 1 },
 }
+// entrega enviada antes da ficha (caso do 4500571726 P2): aviso "sem ficha" gravado no envio, ficha confirmada depois, sem leitura
+const PARECER_ANTES_FICHA = {
+  permissoes: PERM, entrega: { id: 'ent-2', situacao: 'em_analise' }, ficha_vigente: { id: 'fi-9', versao: 2 }, tem_matriz: false, parecer: null, avaliacoes: [],
+  triagem: { avisos: [{ nivel: 'info', codigo: 'sem_ficha', msg: 'Este produto ainda não tem ficha confirmada: a leitura confere só o básico.' }], justificativa: null, por: 'Consultoria Exemplo', em: '2026-12-07T15:00:00Z', n_fortes: 0, n_avisos: 0 },
+}
 const banco = montar({
   contratos: [CT], contratos_produtos: produtos, contratos_produtos_entregas: [Object.assign({}, ENT2, { contratos_produtos: { id: 'p-2', contrato_id: CT.id } })].concat(ENT3.map(e => Object.assign({}, e, { contratos_produtos: { id: 'p-3', contrato_id: CT.id } }))),
   produto_notif_log: [], entrega_documentos: [], produto_pontos_mapa: [], produto_matriz_contribuicao: [], matriz_itens: [],
@@ -138,6 +143,9 @@ const larguraOk = async (pg, nome) => {
       const pg = await ctx.newPage()
       pg.on('pageerror', e => problemas.push(`${nome}: erro na página: ${e.message}`))
       await pg.route(/cdn\.jsdelivr\.net\/npm\/@supabase|\/js\/vendor\/supabase-js/, r => r.fulfill({ contentType: 'application/javascript', body: stub(banco, SA) }))
+      // pdf.js do CDN: a cópia local do site público (mesma versão) quando a página não alcança a internet
+      await pg.route(/cdn\.jsdelivr\.net\/npm\/pdfjs-dist@4\.7\.76\/build\/pdf(\.worker)?\.min\.mjs/, r => r.fulfill({ contentType: 'application/javascript',
+        body: fs.readFileSync(path.join(RAIZ, 'site-publico/vendor/pdfjs-dist-4.7.76', /worker/.test(r.request().url()) ? 'pdf.worker.min.js' : 'pdf.min.js')) }))
       await pg.route(/cdn\.jsdelivr\.net\/npm\/xlsx|cdnjs\.cloudflare\.com|fonts\.(googleapis|gstatic)\.com|unpkg\.com/, r => r.fulfill({ body: '' }))
       const chamadas = []
       await pg.route(/functions\/v1\/aderencia-produto/, r => {
@@ -234,7 +242,7 @@ const larguraOk = async (pg, nome) => {
       await pg.evaluate(() => abrirModal('p-3'))
       await pg.waitForSelector('[data-ad-hist]:not([hidden]) .pr-ad-hent', { timeout: 8000 }).catch(() => problemas.push(`${nome}: leitura no histórico não apareceu`))
       const hs = await pg.$$eval('[data-ad-hist]', els => els.map(e => ({ esc: e.hidden, t: e.textContent.replace(/\s+/g, ' ') })))
-      if (hs.length !== 2 || hs.some(h => h.esc || !/Leitura da entrega/.test(h.t) || !/Avisos na hora do envio/.test(h.t) || !/1 não encontrado/.test(h.t)))
+      if (hs.length !== 2 || hs.some(h => h.esc || !/Leitura da entrega/.test(h.t) || !/Avisos no envio/.test(h.t) || !/1 não encontrado/.test(h.t)))
         problemas.push(`${nome}: histórico: ${JSON.stringify(hs.map(h => h.t.slice(0, 120)))}`)
       if (await pg.$$eval('[data-ad-hist] .btn', b => b.length)) problemas.push(`${nome}: histórico não deveria ter botões`)
       const dsp = await pg.$$eval('.pr-hist-desp', els => els.map(e => e.textContent))
@@ -244,6 +252,28 @@ const larguraOk = async (pg, nome) => {
       await larguraOk(pg, nome + ' historico')
       await pg.$eval('[data-ad-hist="ent-3a"]', e => e.scrollIntoView({ block: 'start' }))
       await pg.screenshot({ path: path.join(SAIDA, `historico-${nome}.png`) })
+
+      // ── 5. Entrega enviada antes da ficha: aviso resolvido e leitura pedida ao confirmar a ficha ──
+      await pg.evaluate(() => fecharModal()); await pg.waitForTimeout(200)
+      await pg.evaluate(p => { window.__RPC_EXTRA = { fn_parecer_entrega: p } }, PARECER_ANTES_FICHA)
+      await pg.evaluate(() => abrirModal('p-2'))
+      await pg.waitForSelector('#pr-ad-parecer .pr-ad-hist', { timeout: 8000 }).catch(() => problemas.push(`${nome}: avisos do envio não apareceram`))
+      const ae = await pg.$eval('#pr-ad-parecer', e => e.textContent.replace(/\s+/g, ' '))
+      if (!/Avisos no envio de 07\/12\/2026 \(1 resolvido\)/.test(ae) || !/Resolvido: a ficha foi confirmada depois do envio \(versão 2\)/.test(ae))
+        problemas.push(`${nome}: aviso resolvido: ${ae.slice(0, 400)}`)
+      await pg.$eval('#pr-ad-parecer .pr-ad-hist', d => { d.open = true; d.scrollIntoView({ block: 'center' }) })
+      await pg.screenshot({ path: path.join(SAIDA, `avisos-resolvidos-${nome}.png`) })
+      const antes = chamadas.length
+      await pg.evaluate(() => Aderencia.abrirFicha('p-2'))
+      await pg.waitForSelector('#modal-ficha.aberto .pr-ad-ed-item', { timeout: 8000 })
+      await pg.click('#fx-conf')
+      await pg.waitForFunction(n => window.__RPCS.some(r => r.nome === 'fn_ficha_salvar' && r.args.p_produto === 'p-2'), null, { timeout: 8000 }).catch(() => {})
+      await pg.waitForTimeout(800)
+      const pedidas = chamadas.slice(antes).filter(c => c.acao === 'parecer')
+      if (pedidas.length !== 1 || pedidas[0].entrega_id !== 'ent-2' || pedidas[0].refazer) problemas.push(`${nome}: leitura ao confirmar a ficha: ${JSON.stringify(pedidas)}`)
+      await pg.evaluate(() => { window.__RPC_EXTRA = null })
+      await pg.keyboard.press('Escape'); await pg.waitForTimeout(150)
+      await pg.evaluate(() => fecharModal()); await pg.waitForTimeout(150)
       await ctx.close()
     }
   } catch (e) { problemas.push('parou: ' + String(e.message).split('\n')[0]) } finally { await nav.close(); srv.close() }
