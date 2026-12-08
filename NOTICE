@@ -82,3 +82,7 @@ Fontes servidas pelo Google Fonts (ex.: DM Sans, Fraunces) ... SIL Open Font Lic
   Copernicus Sentinel-2 e Planet — de seus titulares, conforme os termos de cada um.
 - Dados territoriais em data/: INCRA (assentamentos), IBGE, ANA e Embrapa (meio físico),
   SEMA/AC (ZEE do Acre e zonas de manejo), SEMA/AC e ICMBio (detalhes das UCs), FUNAI (TIs).
+- .claude/skills/security-audit/ (ferramenta de desenvolvimento, não faz parte do
+  programa nem vai para o site): skill "security-audit" de auditoria de segurança
+  para o Claude Code, MIT, Copyright (c) 2025-2026 Cloudflare, Inc.
+  (github.com/cloudflare/security-audit-skill, commit c1c8a8c; licença na pasta).

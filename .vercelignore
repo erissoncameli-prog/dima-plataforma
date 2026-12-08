@@ -8,3 +8,6 @@ tests/
 scripts/
 supabase/
 docs/
+# configuração e skills do Claude Code (ferramenta de desenvolvimento)
+.claude/
+skills-lock.json
