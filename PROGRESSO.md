@@ -3,7 +3,18 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
-## Estado atual — 07/12/2026
+## Estado atual — 08/12/2026
+
+- **Auditoria de segurança completa (08/12, pedido do dono; só leitura do código, nada rodado em produção).** Relatório em
+  `docs/seguranca/auditoria-2026-12-08/` (`REPORT.md` = resumo e correção de cada um; `FINDINGS-DETAIL.md`; `NEEDS-VALIDATION.md`;
+  `findings.json`), código do commit 93f9916. 29 confirmados (5 altos, 12 médios, 12 baixos), 18 a validar, 1 descartado. Passagem
+  parcial: ficaram sem revisar a entrega depois de aprovada, a escrita direta em Financeiro/Contratos e o Patrimônio fora dos fluxos com
+  senha. **Nada foi corrigido ainda.** **Falta**, em ordem: C05 (buckets `financeiro-docs`/`viagens-arquivos`/`produtos-evidencias`
+  abertos a qualquer logado — `*_sql_editor.sql` com DROP POLICY), C01 (crédito no razão por insert direto em `contrato_encerramentos`),
+  C02/C03/C04/C10 (XSS: `abrirDoc` sem checar `javascript:`, `esc()` em `onclick`, Produtos sem `esc`), depois os médios; conferir no painel
+  os itens de `NEEDS-VALIDATION.md` (V06 policies do `tdrs-arquivos`, V07 `gerar-pdf-relatorio`, V13–V15 conta/senha).
+
+## 07/12/2026
 
 - **CAR: o quadro lê sozinho a lista nos arquivos da entrega (07/12, relato do dono: "o produto tem a lista de CAR analisado, mas a análise
   não está identificando").** Antes o quadro só mostrava a lista já registrada; ler o arquivo exigia "Registrar imóveis → Ler os arquivos desta
