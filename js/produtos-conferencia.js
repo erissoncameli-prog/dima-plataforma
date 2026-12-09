@@ -240,7 +240,10 @@ var ConfProd=(function(){
       return '<option value="'+esc(i.id)+'">R'+esc(i.resultado)+' · '+esc(i.produto_codigo+'·'+i.posicao)+' — '+esc((i.indicador||'').substring(0,110))+(i.unidade?' ('+esc(i.unidade)+')':'')+'</option>';
     }).join('');
     var at=estado.mz&&estado.mz.atividade, nDa=estado.mz?MatrizEnt.daAtividade(estado.mz).length:0;
+    // o indicador calculado pela lista do CAR é da atividade, mas não entra na lista de inclusão manual
+    var nCalcAt=estado.mz?MatrizEnt.calculados(estado.mz).length:0;
     var cabMz=!estado.mz?'':(at?(nDa?'<p class="pr-conf-motivo">Para incluir: indicadores da atividade <b>'+esc(at.codigo)+'</b> ('+nDa+'). Outro indicador só com justificativa.</p>'
+        :nCalcAt?'<p class="pr-conf-motivo">A atividade <b>'+esc(at.codigo)+'</b> está ligada só '+(nCalcAt>1?'aos indicadores calculados':'ao indicador calculado')+' pela lista de imóveis do CAR (quadro acima). Outro indicador exige justificativa.</p>'
         :'<p class="pr-conf-motivo">A atividade <b>'+esc(at.codigo)+'</b> não está ligada a nenhum indicador da Matriz: incluir um exige justificativa.</p>')
       :'<p class="pr-conf-motivo">O contrato não tem atividade: incluir indicador exige justificativa.</p>');
     return '<div class="pr-cf-sec" id="cf-car" hidden></div><div class="pr-cf-sec"><h3>Indicadores ligados a esta entrega</h3>'

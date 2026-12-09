@@ -309,7 +309,7 @@ var CarEnt = (function () {
   function registrarAbrir(e, achados) {
     var d = dados[e]; if (!d) return
     var p = d.pode || {}
-    reg = { e: e, fixos: {}, outros: null }
+    reg = { e: e, fixos: {}, outros: null, motEditado: false, sit: (d.entrega || {}).situacao || p.situacao || '' }
     vizinhos(e).then(function (l) { reg.outros = {}; l.forEach(function (x) { if (!x.deste) reg.outros[x.cod] = 1 }); previa() }).catch(function () {})
     var ant = (d.anteriores || []).filter(function (a) { return a.n > 0 })
     var corpo = '<p class="pr-car-nota">Cole os códigos, leia um arquivo ou os arquivos da entrega. Só os códigos do CAR (AC-0000000-…) são aproveitados; repetidos entram uma vez.</p>'
@@ -326,11 +326,16 @@ var CarEnt = (function () {
       + Object.keys(RES).map(function (k) { return '<option value="' + k + '">' + RES[k] + '</option>' }).join('') + '</select></label></div>'
       + '<p class="pr-car-nota">Só "Análise" soma no indicador. Os outros trabalhos ficam registrados no imóvel, sem contar.</p>'
       + '<div id="car-reg-prev" class="pr-car-prev"></div>'
-      + (p.motivo ? '<label class="form-label" for="car-reg-mot">Por que a lista muda depois da avaliação? <span class="obrig">*</span></label><textarea class="form-control" id="car-reg-mot" rows="2" maxlength="300" oninput="CarEnt.previa()"></textarea>' : '')
+      + (p.motivo ? '<label class="form-label" for="car-reg-mot">Por que a lista muda depois da avaliação? <span class="obrig">*</span> <small>(10 letras ou mais)</small></label>'
+        + '<textarea class="form-control" id="car-reg-mot" rows="2" maxlength="300" aria-describedby="car-reg-mot-n" oninput="CarEnt.motivoEditado();CarEnt.previa()"></textarea>'
+        + '<p class="pr-car-nota" id="car-reg-mot-n" aria-live="polite"></p>' : '')
     janela('modal-car', ic('pin') + 'Registrar imóveis do CAR', corpo,
       '<button type="button" class="btn btn-secondary" onclick="prFechar(\'modal-car\')">Cancelar</button>'
       + '<button type="button" class="btn btn-primary" id="car-reg-ok" disabled onclick="CarEnt.registrar()">' + ic('check') + 'Registrar</button>', 680)
-    if (achados && varr[e] && varr[e].codigos && varr[e].codigos.length) juntarCodigos(varr[e].codigos, plural(varr[e].arquivos.length, 'arquivo da entrega', 'arquivos da entrega'))
+    if (achados && varr[e] && varr[e].codigos && varr[e].codigos.length) {
+      juntarCodigos(varr[e].codigos, plural(varr[e].arquivos.length, 'arquivo da entrega', 'arquivos da entrega'))
+      motivoDaEntrega()
+    }
     previa()
   }
 
@@ -345,6 +350,14 @@ var CarEnt = (function () {
     status(n(novos.length) + ' código(s) em ' + origem + '; ' + n(atuais.length - antes) + ' novo(s) na lista.')
     previa()
   }
+  // Códigos lidos dos arquivos da própria entrega: o motivo já vem escrito (editável), se a pessoa ainda não escreveu outro.
+  function motivoDaEntrega() {
+    var m = document.getElementById('car-reg-mot')
+    if (!m || !reg || reg.motEditado || m.value.trim()) return
+    m.value = reg.sit === 'em_conferencia' ? 'Lista lida dos arquivos da entrega na conferência da Matriz.'
+      : 'Lista lida dos arquivos da entrega depois da avaliação técnica.'
+  }
+  function motivoEditado() { if (reg) reg.motEditado = true }
   function status(msg) { var s = document.getElementById('car-reg-st'); if (s) s.textContent = msg }
 
   function previa() {
@@ -364,8 +377,15 @@ var CarEnt = (function () {
       if (reg.outros === null) h += '<p class="pr-car-nota">Conferindo se algum código já está em outra entrega…</p>'
     } else h += '<p class="pr-car-nota">Nenhum código do CAR ainda.</p>'
     out.innerHTML = h
-    var mot = document.getElementById('car-reg-mot'), faltaMot = mot && mot.value.trim().length < 10
-    if (ok) { ok.disabled = !novos || faltaMot || novos > 2000; ok.innerHTML = ic('check') + 'Registrar ' + (novos ? plural(novos, 'imóvel', 'imóveis') : '') }
+    var mot = document.getElementById('car-reg-mot'), nMot = mot ? mot.value.trim().length : 0, faltaMot = mot && nMot < 10
+    var mn = document.getElementById('car-reg-mot-n')
+    if (mn) mn.textContent = !faltaMot ? '' : nMot ? 'Faltam ' + plural(10 - nMot, 'letra', 'letras') + ' no motivo.' : 'Escreva o motivo para poder registrar.'
+    if (novos && faltaMot) out.insertAdjacentHTML('beforeend', '<p class="pr-mz-aviso">' + ic('alerta') + '<span>Para registrar, falta o motivo (10 letras ou mais), logo abaixo.</span></p>')
+    if (ok) {
+      ok.disabled = !novos || faltaMot || novos > 2000
+      ok.innerHTML = ic('check') + 'Registrar ' + (novos ? plural(novos, 'imóvel', 'imóveis') : '')
+      ok.title = !novos ? 'Nenhum código novo para registrar.' : faltaMot ? 'Falta o motivo (10 letras ou mais).' : novos > 2000 ? 'No máximo 2.000 imóveis por vez.' : ''
+    }
   }
 
   async function lerArquivos(inp) {
@@ -383,7 +403,7 @@ var CarEnt = (function () {
     try {
       var res = await lerArquivosEntrega(reg.e, function (nm, i, t) { status('Lendo ' + nm + ' (' + i + ' de ' + t + ')…') })
       varr[reg.e] = res
-      if (res.codigos.length) juntarCodigos(res.codigos, plural(res.arquivos.length, 'arquivo da entrega', 'arquivos da entrega'))
+      if (res.codigos.length) { juntarCodigos(res.codigos, plural(res.arquivos.length, 'arquivo da entrega', 'arquivos da entrega')); motivoDaEntrega(); previa() }
       status(res.codigos.length ? 'Leitura terminada: confira a lista antes de registrar.' : semCodigosTxt(res))
     } catch (err) { status(erroTxt(err)) }
   }
@@ -559,7 +579,7 @@ var CarEnt = (function () {
   }
 
   return {
-    bloco: bloco, extrair: extrair, textoDosItens: textoDosItens, parciais: parciais, registrarAbrir: registrarAbrir, previa: previa, lerArquivos: lerArquivos, lerEntrega: lerEntrega,
+    bloco: bloco, extrair: extrair, textoDosItens: textoDosItens, parciais: parciais, registrarAbrir: registrarAbrir, previa: previa, motivoEditado: motivoEditado, lerArquivos: lerArquivos, lerEntrega: lerEntrega,
     trazer: trazer, registrar: registrar, retirarAbrir: retirarAbrir, retirar: retirar, sobreposicao: sobreposicao,
     decidirAbrir: decidirAbrir, decidir: decidir,
     filtrar: function (e, f) { (vis[e] = vis[e] || {}).filtro = f; vis[e].todos = false; desenhar(e) },

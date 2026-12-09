@@ -1980,7 +1980,7 @@ testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação
   hífen de quebra/espaço invisível, código partido em linhas — até logo depois de "AC-1200179-" — e formato com pontos; o PDF é lido também
   por coluna, `textoDosItens`, para juntar a célula de tabela gravada intercalada; testes `node tests/produtos-car/extrair.js`). **Lista vazia
   ⇒ o painel lê sozinho os arquivos da entrega** (`varrer`, uma vez por visita) e mostra "N códigos encontrados" + "Conferir e registrar"
-  (janela já preenchida; nada grava sem confirmar) ou por que não achou (arquivo digitalizado, código incompleto, arquivo que não abriu); "Conferir sobreposição no SICAR" (WFS aberto, turf por `dimaLib('turf')`; par ≥ 30% do menor = decidir, ≥ 80% = "provável mesmo
+  (janela já preenchida; nada grava sem confirmar; depois da avaliação o motivo já vem escrito quando os códigos são dos arquivos da entrega, editável, com contador das 10 letras) ou por que não achou (arquivo digitalizado, código incompleto, arquivo que não abriu); "Conferir sobreposição no SICAR" (WFS aberto, turf por `dimaLib('turf')`; par ≥ 30% do menor = decidir, ≥ 80% = "provável mesmo
   imóvel"). `MatrizEnt` não oferece o indicador calculado no registro da entrega. Outro indicador calculado no futuro = valor novo no check de
   `matriz_itens.calculo` + sincronizador próprio.
 - **Painel do imóvel do CAR** (`#car-det-panel`, 28/11/2026): estilo da mesa — classe `car-ov` (tokens do tema), CSS `cd-` em

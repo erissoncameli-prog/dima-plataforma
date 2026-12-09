@@ -3,7 +3,16 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
-## Estado atual — 08/12/2026
+## Estado atual — 09/12/2026
+
+- **CAR na conferência da Matriz (09/12, relato do dono no 4500571706 P3, Israel Costa de Sousa).** Os 15 códigos achados não foram
+  gravados porque o motivo "conferido" tem 9 letras (o banco pede 10) e o botão desativado tinha a mesma cara do ativo, sem dizer o que
+  faltava. Corrigido só na tela (sem migração): botão desativado aparece apagado, contador e aviso do motivo, e o motivo **já vem escrito**
+  quando os códigos são dos arquivos da entrega. A conferência dizia "a atividade 1.5.5 não está ligada a nenhum indicador" — está ligada ao
+  2.1 (CAR, calculado); agora diz isso. Testes `tests/produtos-car/conferir.js` e `tests/produtos-conferencia/conferir.js` com os casos novos.
+  **Falta**: registrar os 15 imóveis do P3 (os 7 conferidos não estão em outra entrega) e concluir as duas conferências (Matriz 601 → 616 na aprovação).
+
+## 08/12/2026
 
 - **Auditoria de segurança completa (08/12, pedido do dono; só leitura do código, nada rodado em produção).** Relatório em
   `docs/seguranca/auditoria-2026-12-08/` (`REPORT.md` = resumo e correção de cada um; `FINDINGS-DETAIL.md`; `NEEDS-VALIDATION.md`;

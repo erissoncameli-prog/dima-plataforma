@@ -366,6 +366,8 @@ body.dgm .pr-ov .pr-cf-dec { display: flex; gap: 4px; justify-content: flex-end;
 body.dgm .pr-ov .pr-btn.sel-ok { border-color: var(--ok); color: var(--ok-txt); background: var(--ok-bg); }
 body.dgm .pr-ov .pr-btn.sel-er { border-color: var(--erro); color: var(--erro-txt); background: var(--erro-bg); }
 body.dgm .pr-ov .pr-btn:disabled { opacity: .5; cursor: not-allowed; }
+/* botões do global.css nas janelas de Produtos: desativado precisa parecer desativado (ex.: Registrar imóveis do CAR sem motivo) */
+body.dgm .pr-ov .btn:disabled, body.dgm .pr-ov .btn[disabled] { opacity: .5; cursor: not-allowed; box-shadow: none; }
 body.dgm .pr-ov .pr-cf-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 body.dgm .pr-ov .pr-cf-add select { flex: 1 1 320px; min-width: 0; }
 body.dgm .pr-ov .pr-cf-add input { width: 110px; }

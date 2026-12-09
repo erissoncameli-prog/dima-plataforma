@@ -297,6 +297,26 @@ const larguraOk = async (pg, nome) => {
       await pg.keyboard.press('Escape')
       await pg.evaluate(() => ConfProd.abrirQuem()); await pg.waitForSelector('#modal-conf-quem .pr-cfq-item')
       await pg.screenshot({ path: path.join(SAIDA, `quem-${nome}.png`) })
+      await pg.keyboard.press('Escape')
+
+      // atividade ligada só ao indicador calculado pelo CAR (caso da 1.5.5): não dizer "nenhum indicador"
+      const cabCalc = await pg.evaluate(async () => {
+        const rpc0 = db.rpc.bind(db)
+        db.rpc = (n, a) => {
+          if (n === 'fn_matriz_indicadores_contrato' && a.p_contrato === 'ct-calc') return Promise.resolve({ data: { atividade: { id: 'a-calc', codigo: '1.5.5' }, indicadores: [
+            { id: 'mi-car', resultado: 2, produto_codigo: '2.1', posicao: 1, indicador: 'Número de imóveis com CAR analisados', unidade: 'imóveis', meta: 500, confirmado: 601, da_atividade: true, calculo: 'car_imoveis_unicos' },
+            { id: 'mi-3', resultado: 3, produto_codigo: '3.1', posicao: 2, indicador: 'Planos de manejo revisados', unidade: 'plano', meta: 3, da_atividade: false }] }, error: null })
+          if (n === 'fn_conf_detalhe') return rpc0(n, a).then(r => { if (r.data && r.data.contrato) r.data.contrato = Object.assign({}, r.data.contrato, { id: 'ct-calc' }); return r })
+          return rpc0(n, a)
+        }
+        try {
+          await ConfProd.abrir('ent-1', 'matriz')
+          for (let i = 0; i < 40 && !/1\.5\.5/.test((document.getElementById('modal-conf') || {}).textContent || ''); i++) await new Promise(r => setTimeout(r, 50))
+          return [...document.querySelectorAll('#modal-conf .pr-conf-motivo')].map(e => e.textContent).join(' | ')
+        } finally { db.rpc = rpc0; if (document.getElementById('modal-conf').classList.contains('aberto')) prFechar('modal-conf') }
+      })
+      if (!/1\.5\.5 está ligada só ao indicador calculado pela lista de imóveis do CAR/.test(cabCalc) || /não está ligada a nenhum/.test(cabCalc))
+        problemas.push(`${nome}: atividade só com o indicador calculado: ${cabCalc}`)
       await ctx.close()
     }
   } catch (e) { problemas.push('parou: ' + String(e.message).split('\n')[0]) } finally { await nav.close(); srv.close() }

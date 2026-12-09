@@ -216,6 +216,19 @@ const rpc = (pg, n) => pg.evaluate(n => window.__RPCS.filter(r => r.nome === n).
       await pg.click('#teste-ent-v .pr-car-acoes .btn-primary'); await pg.waitForSelector('#modal-car.aberto #car-reg-txt')
       const pre = await pg.evaluate(() => ({ t: document.getElementById('car-reg-txt').value.split('\n'), mot: !!document.getElementById('car-reg-mot') }))
       if (pre.t.join() !== [N1, N2, A1].join() || !pre.mot) problemas.push(`${nome}: janela preenchida: ${JSON.stringify(pre)}`)
+      // motivo: vem escrito quando os códigos são dos arquivos da entrega; curto ⇒ botão apagado + o que falta
+      const estMot = () => pg.evaluate(() => { const b = document.getElementById('car-reg-ok'); return { mot: document.getElementById('car-reg-mot').value,
+        n: document.getElementById('car-reg-mot-n').textContent, prev: document.getElementById('car-reg-prev').textContent, dis: b.disabled,
+        op: +getComputedStyle(b).opacity, tit: b.title } })
+      const m1 = await estMot()
+      if (!/Lista lida dos arquivos da entrega/.test(m1.mot) || m1.dis || m1.n) problemas.push(`${nome}: motivo preenchido: ${JSON.stringify(m1)}`)
+      await pg.fill('#car-reg-mot', 'conferido'); await pg.waitForTimeout(50)
+      const m2 = await estMot()
+      if (!m2.dis || m2.op > .6 || !/Faltam 1 letra/.test(m2.n) || !/falta o motivo/.test(m2.prev) || !/10 letras/.test(m2.tit)) problemas.push(`${nome}: motivo curto: ${JSON.stringify(m2)}`)
+      await pg.screenshot({ path: path.join(SAIDA, `motivo-curto-${nome}.png`) })
+      await pg.fill('#car-reg-mot', ''); await pg.evaluate(() => CarEnt.lerEntrega()); await pg.waitForTimeout(400)
+      const m3 = await estMot()
+      if (m3.mot !== '' || !/Escreva o motivo/.test(m3.n)) problemas.push(`${nome}: motivo apagado pela pessoa não volta sozinho: ${JSON.stringify(m3)}`)
       await pg.evaluate(() => prFechar('modal-car'))
       await pg.evaluate(() => fecharModal())
       await ctx.close()
