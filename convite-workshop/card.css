@@ -1,0 +1,124 @@
+/* Card do convite do workshop · três temas: a = Mesa de controle, b = Território, c = Editorial claro */
+* { box-sizing: border-box; margin: 0; padding: 0 }
+html, body { background: #000 }
+#card { position: relative; overflow: hidden; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; color: var(--tx) }
+.fundo { position: absolute; inset: 0 }
+.ic { display: inline-grid; place-items: center; flex: none } .ic svg { width: 100%; height: 100% }
+
+/* ── tokens por tema ── */
+.t-a { --bg: #06110B; --tx: #EAF5EE; --tx2: #9FB8A8; --ac: #C6F36B; --ac2: #5CE0A0; --vidro: rgba(16, 38, 26, .66); --borda: rgba(198, 243, 107, .24); --tit: 'Space Grotesk' }
+.t-b { --bg: #0B1A12; --tx: #FFFFFF; --tx2: rgba(255,255,255,.78); --ac: #F2C94C; --ac2: #FFE28A; --vidro: rgba(8, 20, 14, .58); --borda: rgba(255, 255, 255, .22); --tit: 'Space Grotesk' }
+.t-c { --bg: #F4EFE4; --tx: #14241A; --tx2: #4E5F54; --ac: #1F6E43; --ac2: #C4552D; --vidro: #FFFDF8; --borda: #E0D7C4; --tit: 'Fraunces' }
+#card { background: var(--bg) }
+
+/* ── fundos ── */
+.t-a .brilho { position: absolute; border-radius: 50%; filter: blur(110px) }
+.t-a .b1 { width: 900px; height: 900px; left: -360px; top: -320px; background: radial-gradient(circle, rgba(29, 107, 64, .9), transparent 65%) }
+.t-a .b2 { width: 900px; height: 900px; right: -420px; bottom: -200px; background: radial-gradient(circle, rgba(15, 77, 92, .85), transparent 65%) }
+.t-a .grade { position: absolute; inset: 0; opacity: .07; background-image: linear-gradient(rgba(198,243,107,.6) 1px, transparent 1px), linear-gradient(90deg, rgba(198,243,107,.6) 1px, transparent 1px); background-size: 60px 60px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 40%, #000 70%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0%, #000 40%, #000 70%, transparent 100%) }
+.rede { position: absolute }
+.t-a .rede { right: -380px; top: 300px; opacity: .55 }
+.t-a .rede .uf { fill: rgba(198, 243, 107, .05); stroke: rgba(198, 243, 107, .35); stroke-width: 2 }
+.t-a .rede line { stroke: rgba(92, 224, 160, .35); stroke-width: 1.5 } .t-a .rede circle { fill: #5CE0A0 } .t-a .rede circle.destaque { fill: #C6F36B; filter: drop-shadow(0 0 10px #C6F36B) }
+.t-b .foto { position: absolute; inset: 0; background-size: cover; background-position: center }
+.t-b .veu { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,16,11,.82) 0%, rgba(6,16,11,.55) 26%, rgba(6,16,11,.72) 52%, rgba(6,16,11,.96) 78%, #06100B 100%) }
+.t-c .papel { position: absolute; inset: 0; background: radial-gradient(ellipse at 85% 10%, rgba(196, 85, 45, .10), transparent 45%), radial-gradient(ellipse at 0% 100%, rgba(31, 110, 67, .10), transparent 50%) }
+.t-c .rede { right: -200px; top: 150px; opacity: .9 }
+.t-c .rede .uf { fill: rgba(31, 110, 67, .06); stroke: rgba(31, 110, 67, .35); stroke-width: 2; stroke-dasharray: 2 6; stroke-linecap: round }
+.t-c .rede line { stroke: rgba(31, 110, 67, .28); stroke-width: 1.5 } .t-c .rede circle { fill: #1F6E43; opacity: .55 } .t-c .rede circle.destaque { fill: #C4552D; opacity: 1 }
+
+/* ── topo e rodapé ── */
+.topo { position: absolute; left: 72px; right: 72px; top: 60px; display: flex; align-items: center; gap: 34px; z-index: 2 }
+.topo img { height: 58px; width: auto } .topo img.res { height: 84px; margin-left: auto }
+.t-c .topo img { height: 64px } .t-c .topo img.res { height: 80px }
+.rodape { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 72px 54px; z-index: 2 }
+.rodape p { font: 500 19px/1.3 Inter; color: var(--tx2); margin-bottom: 18px } .rodape p b { color: var(--tx); font-weight: 600 }
+.parc { display: flex; align-items: center; justify-content: space-between; gap: 30px; padding: 18px 34px; border-radius: 18px; background: #fff }
+.parc img { height: 40px; width: auto } .parc img.g { height: 56px }
+.t-c .parc { border: 1px solid var(--borda) }
+
+/* ── corpo ── */
+.corpo { position: absolute; left: 72px; right: 72px; top: 196px; z-index: 2 }
+.f-story .topo { top: 150px } .f-story .corpo { top: 300px } .f-story .rodape { padding-bottom: 210px }
+.kicker { display: inline-flex; align-items: center; gap: 12px; font: 600 21px/1 'Space Grotesk'; letter-spacing: .22em; text-transform: uppercase; color: var(--ac) }
+.kicker .ic { width: 24px; height: 24px }
+.t-c .kicker { font-family: Inter; letter-spacing: .18em; color: var(--ac2) }
+h1, h2 { font-family: var(--tit); font-weight: 700; letter-spacing: -.025em; line-height: .98; margin-top: 26px }
+h1 { font-size: 104px } h2 { font-size: 84px }
+.t-c h1, .t-c h2 { font-weight: 600; letter-spacing: -.02em }
+h1 em, h2 em { font-style: normal; background: linear-gradient(90deg, var(--ac), var(--ac2)); -webkit-background-clip: text; background-clip: text; color: transparent }
+.t-b h1 em, .t-b h2 em { background: none; color: var(--ac) }
+.t-c h1 em, .t-c h2 em { background: none; color: var(--ac); font-style: italic }
+.sub { margin-top: 22px; font: 600 32px/1.2 Inter; color: var(--tx) }
+.chamada { margin-top: 22px; font: 400 27px/1.45 Inter; color: var(--tx2); max-width: 880px } .chamada b { color: var(--tx); font-weight: 600 }
+
+.pilares { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 40px }
+.pilares > div { padding: 22px 20px; border-radius: 20px; background: var(--vidro); border: 1px solid var(--borda); backdrop-filter: blur(10px) }
+.pilares .ic { width: 38px; height: 38px; color: var(--ac); margin-bottom: 14px }
+.pilares b { display: block; font: 700 23px/1.15 'Space Grotesk' } .pilares small { display: block; margin-top: 6px; font: 500 17px/1.3 Inter; color: var(--tx2) }
+.t-c .pilares b { font-family: Inter; font-weight: 700 }
+
+.quando { display: flex; flex-direction: column; gap: 14px; margin-top: 34px }
+.quando > div { display: flex; align-items: center; gap: 18px }
+.quando .ic { width: 50px; height: 50px; padding: 12px; border-radius: 14px; background: var(--vidro); border: 1px solid var(--borda); color: var(--ac) }
+.quando small { display: block; font: 600 15px/1 Inter; letter-spacing: .14em; text-transform: uppercase; color: var(--tx2) }
+.quando b { font: 700 29px/1.25 'Space Grotesk' } .quando em { margin-left: 12px; font: 500 20px/1 Inter; font-style: normal; color: var(--ac); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--borda) }
+.t-c .quando b { font-family: Inter }
+
+.qr-bloco { position: absolute; right: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; width: 240px; text-align: center }
+.k-convite .qr-bloco { top: 690px } .f-story.k-convite .qr-bloco { top: 930px }
+.qr { padding: 16px; border-radius: 22px; background: var(--vidro); border: 1px solid var(--borda); line-height: 0 }
+.t-c .qr { background: #fff }
+.qr-bloco p { font: 500 16px/1.35 Inter; color: var(--tx2) }
+.k-sintonia .qr-bloco { position: static; flex-direction: row; width: auto; gap: 26px; margin-top: 40px; text-align: left }
+.k-sintonia .qr-bloco p { font: 600 26px/1.3 'Space Grotesk'; color: var(--tx); max-width: 300px }
+
+/* programação */
+.agenda { list-style: none; margin-top: 30px; display: flex; flex-direction: column; gap: 4px }
+.agenda li { display: grid; grid-template-columns: 96px 46px 1fr; align-items: center; gap: 16px; padding: 14px 18px; border-radius: 16px; background: var(--vidro); border: 1px solid var(--borda) }
+.agenda time { font: 500 24px/1 'JetBrains Mono'; color: var(--ac) }
+.agenda .ic { width: 34px; height: 34px; color: var(--ac2) }
+.agenda b { font: 700 25px/1.15 'Space Grotesk' } .agenda small { display: block; margin-top: 3px; font: 500 18px/1.3 Inter; color: var(--tx2) }
+.agenda li.pausa { background: transparent; border-style: dashed; padding-block: 8px }
+.t-c .agenda b { font-family: Inter } .t-c .agenda time { color: var(--ac2) } .t-c .agenda .ic { color: var(--ac) }
+.f-story .agenda { gap: 10px } .f-story .agenda li { padding-block: 20px }
+.linha-quando { display: flex; align-items: center; gap: 12px; margin-top: 22px; font: 600 22px/1.3 Inter; color: var(--tx2) } .linha-quando .ic { width: 26px; height: 26px; color: var(--ac) }
+
+/* sintonia */
+.metricas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 34px }
+.metricas > div { padding: 20px; border-radius: 18px; background: var(--vidro); border: 1px solid var(--borda) }
+.metricas b { display: block; font: 700 23px/1.1 'Space Grotesk'; color: var(--ac) } .metricas small { display: block; margin-top: 8px; font: 500 17px/1.3 Inter; color: var(--tx2) }
+.nota { margin-top: 26px; font: 500 18px/1.4 Inter; color: var(--tx2) }
+
+/* pendências */
+.pend { list-style: none; margin-top: 34px; display: flex; flex-direction: column; gap: 12px }
+.pend li { display: flex; align-items: center; gap: 20px; padding: 20px 24px; border-radius: 18px; background: var(--vidro); border: 1px solid var(--borda) }
+.pend .ic { width: 38px; height: 38px; color: var(--ac) } .pend b { flex: 1; font: 600 27px/1.2 Inter }
+.pend .caixa { width: 34px; height: 34px; border-radius: 9px; border: 2.5px solid var(--ac2); opacity: .9 }
+.k-pendencias .chamada { margin-top: 30px }
+
+/* lembrete */
+h1.enorme { font-size: 170px; margin-top: 30px }
+.quando.grande b { font-size: 36px } .quando.grande .ic { width: 62px; height: 62px; padding: 15px }
+.dicas { list-style: none; margin-top: 40px; display: flex; flex-direction: column; gap: 14px }
+.dicas li { display: flex; align-items: center; gap: 20px; padding: 20px 24px; border-radius: 18px; background: var(--vidro); border: 1px solid var(--borda) }
+.dicas .ic { width: 40px; height: 40px; color: var(--ac) } .dicas b { display: block; font: 700 25px/1.2 'Space Grotesk' } .dicas small { display: block; margin-top: 4px; font: 500 19px/1.3 Inter; color: var(--tx2) }
+.t-c .dicas b { font-family: Inter }
+
+/* story: mais respiro */
+.f-story h1 { font-size: 118px } .f-story h1.enorme { font-size: 168px } .f-story .chamada { font-size: 30px }
+.f-story .pilares { grid-template-columns: 1fr; margin-top: 46px } .f-story .pilares > div { display: grid; grid-template-columns: 52px 1fr; column-gap: 18px; align-items: center }
+.f-story .pilares .ic { grid-row: span 2; margin: 0 } .f-story .quando { margin-top: 46px }
+.f-story .pend li, .f-story .dicas li { padding-block: 26px }
+
+/* ajustes de encaixe no feed */
+.f-feed.k-programacao h2 { font-size: 74px; margin-top: 20px }
+.f-feed .agenda { margin-top: 22px; gap: 3px } .f-feed .agenda li { padding: 10px 18px } .f-feed .agenda b { font-size: 23px } .f-feed .agenda small { font-size: 17px }
+.f-feed .agenda li.pausa { padding-block: 6px }
+.f-feed .linha-quando { margin-top: 14px; font-size: 20px }
+.f-feed.k-pendencias h1 { font-size: 80px } .f-feed .pend { margin-top: 26px; gap: 10px } .f-feed .pend li { padding: 16px 22px } .f-feed .pend b { font-size: 25px }
+.f-feed.k-pendencias .chamada { font-size: 24px; margin-top: 22px }
+.t-b.k-sintonia .veu { background: linear-gradient(180deg, rgba(6,16,11,.9) 0%, rgba(6,16,11,.86) 48%, rgba(6,16,11,.55) 66%, rgba(6,16,11,.9) 86%, #06100B 100%) }
+.t-b.k-sintonia .foto { background-position: center 70% }
+.t-c .rede { opacity: .6 }

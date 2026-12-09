@@ -1,0 +1,40 @@
+{
+  "titulo": "Mesmo Mapa,|Mesmo Rumo",
+  "subtitulo": "Workshop do Projeto Resiliência",
+  "chamada": "Um encontro para alinhar a equipe, usar a plataforma a nosso favor e colocar as pendências em dia.",
+  "data": "Data a confirmar",
+  "dia_semana": "",
+  "horario": "8h30 às 12h30",
+  "local": "Local a confirmar",
+  "formato": "Presencial",
+  "realizacao": "Coordenação do Projeto · SEMA/AC",
+  "qr_url": "https://fundobrasilonu-plataforma.vercel.app/",
+  "qr_rotulo": "Aponte a câmera e responda o Pulso da Equipe antes do encontro",
+  "pilares": [
+    ["layout-dashboard", "A plataforma no dia a dia", "do dado à decisão, com rastro"],
+    ["users", "Sintonia da equipe", "acordos de quem faz o quê"],
+    ["list-checks", "Pendências em dia", "cada uma sai com prazo e dono"]
+  ],
+  "programacao": [
+    ["08:30", "Chegada com QR", "presença pelo celular e a pergunta-relâmpago", "qr-code"],
+    ["08:45", "Onde estamos", "Visão Geral ao vivo: ritmo, saldo e metas", "chart-no-axes-combined"],
+    ["09:10", "Por que a plataforma", "um produto, da ficha ao pagamento", "route"],
+    ["09:40", "Estações por perfil", "técnicos, coordenação, financeiro e campo", "layers"],
+    ["10:40", "Café", "", "coffee"],
+    ["11:00", "Sintonia", "resultado do Pulso e acordos de trabalho", "heart-handshake"],
+    ["11:40", "Mutirão de pendências", "cada pendência vira tarefa com prazo", "list-checks"],
+    ["12:20", "Compromissos", "próximos passos e Pulso de saída", "flag"]
+  ],
+  "pendencias": [
+    ["clock-alert", "Tarefas atrasadas"],
+    ["package-check", "Produtos aguardando avaliação"],
+    ["file-clock", "TDRs parados há mais de 30 dias"],
+    ["paperclip", "Termos e comprovantes sem anexo"],
+    ["plane", "Prestações de contas de viagem"]
+  ],
+  "lembretes": [
+    ["smartphone", "Celular carregado", "a presença é registrada por QR"],
+    ["key-round", "Acesso à plataforma em dia", "confira seu login e sua senha"],
+    ["clipboard-list", "Sua lista de pendências", "ela chega por e-mail antes do encontro"]
+  ]
+}

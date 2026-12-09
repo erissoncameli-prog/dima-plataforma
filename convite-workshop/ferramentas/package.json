@@ -1,0 +1,16 @@
+{
+  "name": "ferramentas",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "lucide-static": "^0.468.0",
+    "qr-code-styling": "^1.9.2"
+  }
+}
