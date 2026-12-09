@@ -76,9 +76,9 @@
     ${qr(FMT === 'story' ? 190 : 150, D.qr_rotulo)}`
   if (TIPO === 'programacao') corpo = `
     <div class="kicker">${ic('calendar')}Programação</div>
-    <h2>${esc(D.horario.replace(' às ', ' – '))}<br><em>8 momentos</em></h2>
+    <h2>${esc(D.horario.replace(' às ', ' – '))}<br><em>${D.programacao.filter(p => p[1] !== 'Café').length} momentos</em></h2>
     <ol class="agenda">${D.programacao.map(p => `<li class="${p[1] === 'Café' ? 'pausa' : ''}"><time>${esc(p[0])}</time>${ic(p[3])}<span><b>${esc(p[1])}</b>${p[2] ? `<small>${esc(p[2])}</small>` : ''}</span></li>`).join('')}</ol>
-    <div class="linha-quando">${ic('map-pin')}${esc(D.local)} · ${esc(D.data)}</div>`
+    <div class="linha-quando">${ic('map-pin')}${esc(D.local)} · ${esc(D.dia_semana)}, ${esc(D.data)}</div>`
   if (TIPO === 'sintonia') corpo = `
     <div class="kicker">${ic('activity')}Antes do encontro</div>
     <h1>Como está a<br><em>sintonia do time?</em></h1>

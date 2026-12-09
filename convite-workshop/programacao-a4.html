@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="author" content="Erisson Cameli Santiago">
+<title>Programação do workshop</title>
+<!-- Programação completa em A4 (para imprimir e anexar ao e-mail). Dados em workshop.json; PDF por render.js (a4). -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500&display=block" rel="stylesheet">
+<style>
+@page { size: A4; margin: 14mm 16mm 18mm }
+* { box-sizing: border-box; margin: 0; padding: 0 }
+:root { --tx: #14241A; --tx2: #4E5F54; --ac: #1F6E43; --ac2: #C4552D; --lin: #E0D7C4; --papel: #FBF8F1 }
+body { font: 10pt/1.45 Inter, sans-serif; color: var(--tx); -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #fff }
+.ic { display: inline-grid; place-items: center; flex: none } .ic svg { width: 100%; height: 100% }
+.topo { display: flex; align-items: center; gap: 7mm; padding-bottom: 5mm; border-bottom: 1px solid var(--lin) }
+.topo img { height: 11mm } .topo img.res { height: 14mm; margin-left: auto }
+.cab { display: grid; grid-template-columns: 1fr 62mm; gap: 8mm; margin-top: 7mm; align-items: end }
+.kicker { font: 600 8.5pt/1 Inter; letter-spacing: .16em; text-transform: uppercase; color: var(--ac2) }
+h1 { font: 700 30pt/1 Fraunces, serif; letter-spacing: -.02em; margin-top: 3mm } h1 em { color: var(--ac); font-style: italic; font-weight: 600 }
+.sub { font: 600 12pt/1.3 Inter; margin-top: 2.5mm }
+.meta { display: flex; flex-direction: column; gap: 2.2mm; padding: 4mm 5mm; border-radius: 3mm; background: var(--papel); border: 1px solid var(--lin) }
+.meta div { display: flex; gap: 2.5mm; align-items: center; font: 600 10.5pt/1.25 Inter } .meta .ic { width: 4.6mm; height: 4.6mm; color: var(--ac) }
+.meta small { display: block; font: 500 7.5pt/1 Inter; letter-spacing: .1em; text-transform: uppercase; color: var(--tx2); margin-bottom: .6mm }
+.preparo { display: grid; grid-template-columns: 1.5fr 1fr; gap: 5mm; margin-top: 6mm }
+.box { padding: 4mm 5mm; border-radius: 3mm; border: 1px solid var(--lin) }
+.box h3 { font: 700 10pt/1.2 Inter; margin-bottom: 2.5mm; display: flex; align-items: center; gap: 2mm } .box h3 .ic { width: 4.4mm; height: 4.4mm; color: var(--ac2) }
+.box li { list-style: none; display: grid; grid-template-columns: 4.4mm 1fr; gap: 2.5mm; margin-top: 1.8mm; font-size: 9pt; color: var(--tx2) }
+.box li b { color: var(--tx) } .box li .ic { width: 4.2mm; height: 4.2mm; color: var(--ac) }
+h2 { font: 700 15pt/1.1 Fraunces, serif; margin: 8mm 0 3mm; display: flex; align-items: baseline; gap: 3mm } h2 small { font: 500 9pt Inter; color: var(--tx2) }
+.roteiro { list-style: none }
+.bloco { display: grid; grid-template-columns: 17mm 1fr; gap: 4mm; padding: 3.6mm 0; border-top: 1px solid var(--lin); break-inside: avoid }
+.bloco time { font: 500 13pt/1.1 'JetBrains Mono', monospace; color: var(--ac) } .bloco time small { display: block; font: 500 7.5pt Inter; color: var(--tx2); margin-top: 1mm }
+.bloco h4 { display: flex; align-items: center; gap: 2.5mm; font: 700 12pt/1.2 Inter } .bloco h4 .ic { width: 5mm; height: 5mm; color: var(--ac2) }
+.bloco p { margin-top: 1.4mm; font-size: 9.4pt; color: var(--tx2) } .bloco p b { color: var(--tx); font-weight: 600 }
+.bloco.pausa { padding: 2.2mm 0 } .bloco.pausa h4 { font-weight: 600; color: var(--tx2) }
+.bloco.destaque { background: #EEF5EF; border-radius: 3mm; border: 1px solid #CFE3D5; padding: 4mm; margin: 1.5mm -4mm }
+.camadas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.5mm; margin-top: 2.5mm }
+.camadas div { padding: 2.5mm 3mm; border-radius: 2mm; background: #fff; border: 1px solid #CFE3D5; font-size: 8.6pt; color: var(--tx2) } .camadas b { display: block; color: var(--ac); font-size: 9.4pt }
+.rodape { margin-top: 8mm; padding-top: 4mm; border-top: 1px solid var(--lin); break-inside: avoid; display: flex; align-items: center; justify-content: space-between; gap: 6mm; font: 500 7.5pt/1.3 Inter; color: var(--tx2) }
+.rodape .parc { display: flex; align-items: center; gap: 6mm } .rodape .parc img { height: 6.5mm } .rodape .parc img.g { height: 9mm }
+</style>
+</head>
+<body>
+<div id="doc"></div>
+<script>
+;(async () => {
+  const D = await (await fetch('workshop.json')).json()
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+  const nomes = new Set(['calendar', 'clock', 'map-pin', 'backpack', 'sparkles'])
+  D.roteiro.forEach(b => nomes.add(b.ic)); D.antes.forEach(a => nomes.add(a[0]))
+  const SVG = {}
+  await Promise.all([...nomes].map(async n => { const r = await fetch(`ferramentas/node_modules/lucide-static/icons/${n}.svg`); if (r.ok) SVG[n] = (await r.text()).replace(/<!--.*?-->/s, '').replace(/width="24"\s+height="24"/, '') }))
+  const ic = n => `<span class="ic">${SVG[n] || ''}</span>`
+  const titulo = D.titulo.split('|').map((l, i) => i ? `<em>${esc(l)}</em>` : esc(l)).join(' ')
+  const n = D.roteiro.filter(b => !b.pausa).length
+  document.getElementById('doc').innerHTML = `
+    <header class="topo"><img src="../assets/3-vertical-verde-conjunto-1024x805.png" alt="Governo do Acre"><img src="../assets/1695134345-1-horizontal-verde-solo.png" alt="SEMA/AC"><img class="res" src="img/resiliencia-claro.png" alt="Projeto Resiliência"></header>
+    <section class="cab"><div><div class="kicker">Programação · Workshop</div><h1>${titulo}</h1><p class="sub">${esc(D.subtitulo)}</p></div>
+      <div class="meta"><div>${ic('calendar')}<span><small>Quando</small>${esc(D.dia_semana)}, ${esc(D.data)}</span></div>
+        <div>${ic('clock')}<span><small>Horário</small>${esc(D.horario)}</span></div>
+        <div>${ic('map-pin')}<span><small>Onde</small>${esc(D.local)} · ${esc(D.formato.toLowerCase())}</span></div></div></section>
+    <section class="preparo">
+      <div class="box"><h3>${ic('sparkles')}Antes do encontro</h3><ul>${D.antes.map(a => `<li>${ic(a[0])}<span><b>${esc(a[1])}.</b> ${esc(a[2])}</span></li>`).join('')}</ul></div>
+      <div class="box"><h3>${ic('backpack')}Leve</h3><ul>${D.leve.map(l => `<li>${ic('sparkles').replace('class="ic"', 'class="ic" style="opacity:0"')}<span>${esc(l)}</span></li>`).join('')}</ul></div>
+    </section>
+    <h2>Roteiro <small>${n} momentos · ${esc(D.horario)}</small></h2>
+    <ol class="roteiro">${D.roteiro.map(b => b.pausa
+      ? `<li class="bloco pausa"><time>${esc(b.h)}</time><h4>${ic(b.ic)}${esc(b.t)} <small style="font-weight:500">· ${esc(b.dur)}</small></h4></li>`
+      : `<li class="bloco${b.destaque ? ' destaque' : ''}"><time>${esc(b.h)}<small>${esc(b.dur)}</small></time><div>
+          <h4>${ic(b.ic)}${esc(b.t)}</h4>
+          <p><b>Objetivo:</b> ${esc(b.obj)}</p><p><b>Como:</b> ${esc(b.como)}</p>
+          ${b.destaque ? `<div class="camadas"><div><b>Matriz de Resultados</b>indicadores, metas e contribuição confirmada</div><div><b>ODS · Agenda 2030</b>os objetivos que cada atividade apoia</div><div><b>Metas Kunming-Montreal</b>Marco Global da Biodiversidade</div></div>` : ''}
+          <p><b>Saímos com:</b> ${esc(b.sai)}</p></div></li>`).join('')}</ol>
+    <footer class="rodape"><span>Realização: <b>${esc(D.realizacao)}</b></span><span class="parc"><img src="../assets/UNESCO_logo_hor_blue_transparent.png.png" alt="UNESCO"><img src="../assets/UNCT_Logo_RGB_Brazil_Portuguese_horiz_color.png" alt="ONU Brasil"><img class="g" src="../assets/logo-fundo-brasil-onu.png" alt="Fundo Brasil-ONU"><img class="g" src="../assets/logo-consorcio-amazonia.png" alt="Consórcio Amazônia Legal"></span></footer>`
+  await document.fonts.ready
+  await Promise.all([...document.images].map(i => i.complete ? 0 : new Promise(ok => { i.onload = i.onerror = ok })))
+  window.__pronto = true
+})()
+</script>
+</body>
+</html>

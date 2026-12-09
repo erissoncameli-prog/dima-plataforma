@@ -122,3 +122,4 @@ h1.enorme { font-size: 170px; margin-top: 30px }
 .t-b.k-sintonia .veu { background: linear-gradient(180deg, rgba(6,16,11,.9) 0%, rgba(6,16,11,.86) 48%, rgba(6,16,11,.55) 66%, rgba(6,16,11,.9) 86%, #06100B 100%) }
 .t-b.k-sintonia .foto { background-position: center 70% }
 .t-c .rede { opacity: .6 }
+.f-story.k-pendencias h1 { font-size: 100px } .f-story.k-pendencias .pend li { padding-block: 18px } .f-story.k-pendencias .pend b { font-size: 26px }

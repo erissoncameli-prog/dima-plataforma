@@ -4,7 +4,8 @@ Série de 5 peças (convite, programação, sintonia/Pulso, mutirão de pendênc
 (A · Mesa de controle, B · Território, C · Editorial claro) e 2 formatos (feed 1080×1350, stories 1080×1920).
 Fora da plataforma: não vai para a `main` (a Vercel publica a raiz).
 
-- Dados (título, data, local, horário, programação, QR): `workshop.json`. Mudou ⇒ rodar de novo.
+- Dados (título, data, local, horário, programação, roteiro detalhado, QR): `workshop.json`. Mudou ⇒ rodar de novo.
+- Programação em A4 para imprimir/e-mail: `programacao-a4.html` → `saida/programacao-workshop-a4.pdf` (`node convite-workshop/render.js a4`).
 - Página do card: `card.html` + `card.js` + `card.css` (`?tipo=&tema=a|b|c&fmt=feed|story`).
 - QR estilizado: qr-code-styling 1.9.2 (MIT); ícones: lucide-static 0.468.0 (ISC); contorno do Acre: `data/acre_estado.geojson`.
 - Fotos de fundo do tema B: `assets/foto7.jpeg` (rio), `foto9` (sintonia), `foto8` (pendências).
