@@ -7,8 +7,10 @@ const { chromium } = require('playwright')
 const { spawn } = require('node:child_process')
 const path = require('node:path'), fs = require('node:fs')
 const RAIZ = path.resolve(__dirname, '..'), SAIDA = path.join(__dirname, 'saida'), PORTA = 5733
-const TIPOS = ['convite', 'programacao', 'sintonia', 'pendencias', 'lembrete'], TEMAS = ['a', 'b', 'c'], FMTS = ['feed', 'story']
-const filtro = process.argv.slice(2)
+// Direção escolhida: A (Mesa de controle). Para comparar as outras: node convite-workshop/render.js todas
+const TIPOS = ['convite', 'programacao', 'sintonia', 'pendencias', 'lembrete'], FMTS = ['feed', 'story']
+const TEMAS = process.argv.includes('todas') ? ['a', 'b', 'c'] : ['a']
+const filtro = process.argv.slice(2).filter(a => a !== 'todas')
 fs.mkdirSync(SAIDA, { recursive: true })
 ;(async () => {
   const srv = spawn('python3', ['-m', 'http.server', String(PORTA), '--bind', '127.0.0.1'], { cwd: RAIZ, stdio: 'ignore' })

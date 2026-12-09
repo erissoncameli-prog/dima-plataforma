@@ -1,5 +1,7 @@
 # Cards do convite do workshop "Mesmo Mapa, Mesmo Rumo"
 
+Direção escolhida: **A · Mesa de controle** (o render faz só ela; `todas` gera B e C para comparar).
+
 Série de 5 peças (convite, programação, sintonia/Pulso, mutirão de pendências, lembrete) em 3 direções visuais
 (A · Mesa de controle, B · Território, C · Editorial claro) e 2 formatos (feed 1080×1350, stories 1080×1920).
 Fora da plataforma: não vai para a `main` (a Vercel publica a raiz).
