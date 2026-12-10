@@ -27,3 +27,5 @@ PSQL=(psql -h "$TMP" -p "$PORTA" -U postgres -d postgres -v ON_ERROR_STOP=1 -q -
 "${PSQL[@]}" -f "$RAIZ/supabase/migrations/20261006_pulso_equipe_d_exportacao.sql"
 "${PSQL[@]}" -f "$RAIZ/supabase/migrations/20261006_pulso_equipe_d_ropa_sql_editor.sql"
 "${PSQL[@]}" -f "$DIR/30_testes_exportacao.sql"
+"${PSQL[@]}" -f "$RAIZ/supabase/migrations/20261222_pulso_editar_ciclo.sql"
+"${PSQL[@]}" -f "$DIR/40_testes_editar_ciclo.sql"

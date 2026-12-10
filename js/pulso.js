@@ -177,6 +177,7 @@ function pIc(n) { return '<svg class="pu-ic" viewBox="0 0 24 24" aria-hidden="tr
         (c.aberto ? '<button class="btn btn-primary btn-sm" onclick="PU.qr()">' + pIc('qr') + 'Projetar QR Code</button>' : '') +
         '<button class="btn btn-secondary btn-sm" onclick="PU.copiar()">' + pIc('link') + 'Copiar link</button>' +
         '<button class="btn btn-secondary btn-sm" onclick="PU.exportarMenu(\'' + c.id + '\')"' + (r.suprimido ? ' disabled title="Disponível a partir de ' + r.minimo + ' respostas"' : '') + '>' + pIc('baixar') + 'Exportar</button>' +
+        (r.pode_editar_perguntas ? '<button class="btn btn-secondary btn-sm" onclick="PU.editarCiclo()">' + pIc('editar') + 'Editar ciclo</button>' : '') +
         (r.pode_editar_perguntas
           ? '<button class="btn btn-secondary btn-sm" onclick="PU.editarPerguntas()">' + pIc('editar') + 'Editar perguntas</button>'
           : '<button class="btn btn-secondary btn-sm" onclick="PU.verPerguntas()">' + pIc('lista') + 'Ver perguntas</button>') +
@@ -189,7 +190,7 @@ function pIc(n) { return '<svg class="pu-ic" viewBox="0 0 24 24" aria-hidden="tr
 
     if (r.suprimido) {
       return cab +
-        (r.pode_editar_perguntas ? '<div class="pu-dica" style="margin-bottom:16px">' + pIc('editar') + '<div><b>Perguntas editáveis até a 1ª resposta.</b> Depois disso elas travam, para o resultado corresponder exatamente ao que as pessoas leram.</div></div>' : '') +
+        (r.pode_editar_perguntas ? '<div class="pu-dica" style="margin-bottom:16px">' + pIc('editar') + '<div><b>Ciclo e perguntas editáveis até a 1ª resposta.</b> Título, convidados, limite, prazo e perguntas: depois disso travam, para o resultado corresponder exatamente ao que as pessoas leram (encerrar e reabrir continuam valendo).</div></div>' : '') +
         '<div class="pu-sup" role="status">' + pIc('escudo') + '<div><b>' + r.n + ' de ' + r.minimo + ' respostas mínimas</b>' +
         '<div class="pu-sup-barra"><i style="width:' + Math.min(100, r.n / r.minimo * 100) + '%"></i></div>' +
         'O resultado aparece a partir de ' + r.minimo + ' respostas, para proteger o anonimato. ' +
@@ -392,6 +393,43 @@ function pIc(n) { return '<svg class="pu-ic" viewBox="0 0 24 24" aria-hidden="tr
     await carregarLista(true)
     await abrir(data)
     if (editar) editarPerguntas()
+  }
+
+  // Editar o ciclo (título, convidados, limite, prazo): só o criador, até a 1ª resposta.
+  function paraLocal(iso) {
+    if (!iso) return ''
+    const d = new Date(iso), z = n => String(n).padStart(2, '0')
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes())
+  }
+  function editarCiclo() {
+    const c = cicloSel()
+    if (!c || !S.res?.pode_editar_perguntas) { toast('O ciclo já recebeu respostas: só é possível encerrar ou reabrir.', 'warning'); return }
+    modal(cabModal('Editar ciclo') + '<div class="modal-body">' +
+      '<div class="pu-dica" style="margin-bottom:14px">' + pIc('info') + '<div>Pode ser alterado até a <b>1ª resposta</b>. Depois o ciclo trava; para mudar, use “Novo ciclo com estas perguntas”.</div></div>' +
+      '<div class="form-group"><label class="form-label" for="pu-e-tit">Título</label><input class="form-control" id="pu-e-tit" maxlength="120" value="' + esc(c.titulo) + '"></div>' +
+      '<div class="form-group"><label class="pu-chk"><input type="checkbox" id="pu-e-conv"' + (c.aceita_convidados ? ' checked' : '') + ' onchange="document.getElementById(\'pu-e-lim\').disabled=!this.checked"><span>Aceitar convidados<small>Quem não tem cadastro responde como “convidado”.</small></span></label></div>' +
+      '<div class="form-group"><label class="form-label" for="pu-e-lim">Limite de convidados <span style="font-weight:400;color:var(--txt-3)">(vazio = sem limite)</span></label><input class="form-control" id="pu-e-lim" type="number" min="1" inputmode="numeric" placeholder="Sem limite" value="' + (c.limite_convidados || '') + '"' + (c.aceita_convidados ? '' : ' disabled') + '></div>' +
+      '<div class="form-group" style="margin-bottom:0"><label class="form-label" for="pu-e-fecha">Fechar automaticamente em <span style="font-weight:400;color:var(--txt-3)">(vazio = sem prazo)</span></label><input class="form-control" id="pu-e-fecha" type="datetime-local" value="' + paraLocal(c.fecha_em) + '"></div>' +
+      '</div><div class="modal-footer"><button class="btn btn-secondary" onclick="PU.fecharModal()">Cancelar</button><button class="btn btn-primary" id="pu-e-ok" onclick="PU.salvarCiclo()">' + pIc('ok') + 'Salvar</button></div>')
+  }
+
+  async function salvarCiclo() {
+    const tit = document.getElementById('pu-e-tit').value.trim()
+    if (tit.length < 3) { toast('Informe um título.', 'warning'); document.getElementById('pu-e-tit').focus(); return }
+    const conv = document.getElementById('pu-e-conv').checked
+    const limTx = document.getElementById('pu-e-lim').value.trim()
+    const lim = conv && limTx ? parseInt(limTx, 10) : null
+    if (conv && limTx && !(lim >= 1)) { toast('O limite de convidados precisa ser 1 ou mais (ou vazio, sem limite).', 'warning'); document.getElementById('pu-e-lim').focus(); return }
+    const fecha = document.getElementById('pu-e-fecha').value
+    if (fecha && new Date(fecha) <= new Date() && !confirm('A data de fechamento já passou: o ciclo ficará fechado para respostas. Salvar assim mesmo?')) return
+    const b = document.getElementById('pu-e-ok'); b.disabled = true; b.textContent = 'Salvando…'
+    const { error } = await db.rpc('fn_pulso_alterar', { p_ciclo: S.sel, p_dados: {
+      titulo: tit, aceita_convidados: conv, limite_convidados: lim,
+      fecha_em: fecha ? new Date(fecha).toISOString() : null,
+    } })
+    if (error) { b.disabled = false; b.innerHTML = 'Salvar'; toast(pulsoErro(error), 'error'); return }
+    fecharModal(); toast('Ciclo atualizado', 'success')
+    await carregarLista(true)
   }
 
   async function status(st) {
@@ -770,7 +808,7 @@ function pIc(n) { return '<svg class="pu-ic" viewBox="0 0 24 24" aria-hidden="tr
   }
 
   window.PU = { aba, filtro, ordenar, buscar, qrDe, statusDe, exportarMenu, exportar, exportarLista,
-    abrir, novo, criar, status, espelho, salvarEspelho, qr, fecharQR, copiar, tarefa, fecharModal,
+    abrir, novo, criar, editarCiclo, salvarCiclo, status, espelho, salvarEspelho, qr, fecharQR, copiar, tarefa, fecharModal,
     verPerguntas, editarPerguntas, edAdd, edMover, edRemover, edTipo, edRisco, edPadrao, edSalvar }
   await carregarLista()
 })()

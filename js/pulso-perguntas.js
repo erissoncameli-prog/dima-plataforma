@@ -32,6 +32,10 @@ const PULSO_ERROS = {
   'pulso:resposta_invalida': 'Responda todas as perguntas obrigatórias.',
   'pulso:texto_longo': 'O comentário passou de 1000 caracteres.',
   'pulso:sem_permissao': 'Você não tem permissão para esta ação neste ciclo.',
+  'pulso:ciclo_travado': 'O ciclo já recebeu respostas: título, convidados, limite e prazo não podem mais mudar (só encerrar ou reabrir).',
+  'pulso:titulo_invalido': 'Informe um título com pelo menos 3 letras.',
+  'pulso:limite_invalido': 'O limite de convidados precisa ser 1 ou mais (ou vazio, sem limite).',
+  'pulso:status_invalido': 'Situação inválida para o ciclo.',
   'pulso:perguntas_travadas': 'As perguntas não podem mais ser editadas: o ciclo já recebeu respostas. Crie um novo ciclo com estas perguntas.',
 }
 

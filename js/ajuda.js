@@ -1235,7 +1235,7 @@ Object.assign(AJUDA, {
     intro: 'Questionário rápido e anônimo de engajamento, respondido por QR Code.',
     secoes: [
       { titulo: 'Criar um ciclo', itens: [
-        'Qualquer pessoa cria um ciclo e ajusta as perguntas até a primeira resposta.',
+        'Qualquer pessoa cria um ciclo. Até a primeira resposta, quem criou pode mudar as perguntas ("Editar perguntas") e o título, os convidados, o limite de convidados e o prazo ("Editar ciclo"). Depois da primeira resposta tudo isso trava.',
         'Mostre o QR em tela cheia para a equipe responder pelo celular.',
         'Encerrar e reabrir é de quem criou o ciclo.',
       ]},
