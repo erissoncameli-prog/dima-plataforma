@@ -491,6 +491,10 @@ perfis — signatários podem ter qualquer perfil). Plano completo implementado.
 - **Painel × razão** (`rem_08`): `vw_saldo_atividade` desconta o excedente de contrato como o razão. O painel da
   Visão Geral conta o excedente como **firmado**; `js/relatorio-saldo-atividade.js` recebe `excedente_contrato_usd`
   por atividade (dashboard e `relatorios.html` leem da view) e mostra a linha "Contrato acima do valor do TDR".
+  **Guia Saldo da Visão Geral (10/12/2026)**: `renderSaldo`/`resMap` em `js/dashboard.js` usam o comprometido **líquido**
+  (`comprometido_usd − liberado_usd`) e tiram o liberado do "Firmado" — antes o gráfico mostrava livre = orçamento − comprometido e
+  ignorava rescisão/encerramento/economia (1.2.1 aparecia com US$ 3.964,78 livres em vez de US$ 17.898,45). Conta nova de saldo na
+  tela: sempre igual ao `saldo_livre_usd` da view.
 - **Cancelamento de TDR** (migração `20261012_tdr_cancelamento` + `_sql_editor`): TDR **só** vira `cancelado` pela
   efetivação de um pedido `tdr_cancelamentos` (chave `dima.tdr_cancelamento='efetivar'`, trigger `trg_tdr_guarda_cancelamento`);
   vale para **todas as fases**, inclusive por `fn_registrar_acao_tdr('cancelado')`. Cancelado **não volta**. Pedido = motivo

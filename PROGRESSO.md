@@ -27,6 +27,10 @@
   (sino com tipo `tdr_ajuste_cambial`; 7 gatilhos `trg_ajcambio_*` ativos). A regularização dos 9 TDRs já fechados
   **foi lançada em 10/12** com o ok do dono (pelo SQL Editor; −US$ 4.361,37: 1.1.1 −569,72, 1.5.5 −2.803,30, 2.1.4 −50,73, 2.1.5 +196,73,
   2.1.9 −1.134,35). Conferido: razão = painel, extrato fecha, `fn_conferir_orcamento` sem falha, auditor sem item de variação, 13 avisos no sino.
+- **Visão Geral › Saldo descontava errado (10/12, pergunta do dono sobre a rescisão da Jaksilande).** O gráfico "Saldo de orçamento por
+  atividade" (e topo, composição, régua, detalhe, Excel, impressão e "Execução por resultado") fazia livre = orçamento − comprometido, sem o
+  liberado; a 1.2.1 aparecia com US$ 3.964,78 e 97,8% em vez de US$ 17.898,45 e 90,2%. Corrigido só na tela (`js/dashboard.js`); o banco já
+  estava certo. `tests/visao-geral/conferir.js` passou (Chart.js local por `CHARTJS=`, o cdnjs é bloqueado na nuvem).
 - **Fim da sessão de 10/12 — nada pela metade.** Partes A, B1 e B2 do plano de cancelamento e câmbio concluídas, aplicadas no banco e
   enviadas (`main` e `claude/gifted-rubin-rf3jeg`). Não há `_sql_editor` pendente. A observar: o TDR 2.1.9-005 tem 2 lançamentos a pagar
   (Produto 1, R$ 16.000, e a indenização do distrato, R$ 4.350,45); quando forem pagos com o câmbio da UNESCO, a variação dele entra

@@ -460,7 +460,9 @@ function resMap(){
     var k=rv.codigo;
     if(!m[k])m[k]={orc:0,comp:0,pago:0,apagar:0,nome:rv.nome_pt,ind:[]};
     m[k].orc+=parseFloat(s.orcamento_usd||0);
-    m[k].comp+=parseFloat(s.comprometido_usd||0);
+    // comprometido LÍQUIDO = o que a view chama de comprometido menos o já liberado (encerramento/rescisão e economia de TDR):
+    // assim o livre daqui é o saldo_livre_usd oficial (orçamento − comprometido + liberado)
+    m[k].comp+=parseFloat(s.comprometido_usd||0)-parseFloat(s.liberado_usd||0);
     m[k].pago+=parseFloat(s.pago_usd||0);
     m[k].apagar+=parseFloat(s.a_pagar_usd||0);
   });
@@ -1001,14 +1003,18 @@ function renderSaldo(){
   _saldoRows = D.sal.map(function(s){
     var tdrsAtv = D.tdrs.filter(function(t){ return t.atividade_id===s.id && t.status!=='cancelado'; });
     // o excedente de contrato é valor firmado (não "a firmar")
+    var lib = parseFloat(s.liberado_usd||0);   // devolvido à atividade (encerramento/rescisão de contrato, economia de TDR)
     var firmado = tdrsAtv.reduce(function(acc,t){ return acc + (_firmSet[t.id] ? parseFloat(t.valor_usd||0) : 0); }, 0)
                 + parseFloat(s.excedente_contrato_usd||0)
-                - parseFloat(s.variacao_cambial_usd||0);  // variação cambial dos TDRs fechados (custo real em dólar)
+                - parseFloat(s.variacao_cambial_usd||0)   // variação cambial dos TDRs fechados (custo real em dólar)
+                - lib;                                    // o liberado sai do contratado: não vai mais ser gasto
     var orc  = parseFloat(s.orcamento_usd||0);
-    var comp = parseFloat(s.comprometido_usd||0);
+    // comprometido LÍQUIDO: o livre fica igual ao saldo_livre_usd oficial (orçamento − comprometido + liberado)
+    var comp = parseFloat(s.comprometido_usd||0) - lib;
+    firmado = Math.max(0, Math.min(firmado, comp));
     return {
       id:s.id, codigo:s.codigo||'—', nome:s.nome_pt||'',
-      orc:orc, comp:comp, firmado:firmado, aFirmar:Math.max(0,comp-firmado),
+      orc:orc, comp:comp, firmado:firmado, aFirmar:Math.max(0,comp-firmado), lib:lib,
       livre:Math.max(0,orc-comp), status:s.status_saldo||'ok',
       pctComp: orc>0 ? comp/orc*100 : 0,
       nTdrs: tdrsAtv.length, nFirmados: tdrsAtv.filter(function(t){return _firmSet[t.id];}).length
@@ -1038,7 +1044,7 @@ function renderSaldo(){
 
   h+='<div class="vg-kpis">'
     +vgKpi('moeda','Orçamento total',D_USDc(tOrc),rows.length+' atividades')
-    +vgKpi('fluxo','Comprometido (TDRs)',D_USDc(tComp),D_PCT(tOrc>0?tComp/tOrc*100:0)+' do orçamento',vgMeter([[tOrc>0?tComp/tOrc*100:0,'--vg-comp']]))
+    +vgKpi('fluxo','Comprometido (TDRs − liberado)',D_USDc(tComp),D_PCT(tOrc>0?tComp/tOrc*100:0)+' do orçamento',vgMeter([[tOrc>0?tComp/tOrc*100:0,'--vg-comp']]))
     +vgKpi('check','Firmado em contrato',D_USDc(tFirm),D_PCT(tComp>0?tFirm/tComp*100:0)+' do comprometido · '+nFirmTdrs+' TDRs',vgMeter([[tComp>0?tFirm/tComp*100:0,'--vg-pago']]))
     +vgKpi('balanca','Saldo livre','<span class="'+(tLivre<=0?'vg-v-erro':'')+'">'+D_USDc(tLivre)+'</span>',
       D_PCT(tOrc>0?tLivre/tOrc*100:0)+' do orçamento'+(nExtra>0?' · <span class="vg-v-erro">'+nExtra+' acima do orçamento</span>':''))
@@ -1151,6 +1157,7 @@ function _popSaldoRow(row){
     ['Comprometido',D_USD(row.comp)+' ('+D_PCT(row.pctComp)+')'],
     ['Firmado (contrato)',D_USD(row.firmado)+' · '+row.nFirmados+' TDR(s)'],
     ['A firmar',D_USD(row.aFirmar)],
+    ['Liberado à atividade',row.lib?D_USD(row.lib)+' · já descontado do comprometido':'—'],
     ['Saldo livre',D_USD(row.orc-row.comp)],
     ['Situação',vgPillSaldo(row.status)]
   ]);
@@ -1309,7 +1316,7 @@ function imprimirPainelSaldo(){
   var corpo=''
     +'<div class="kpis">'
     +'<div class="kpi"><div class="l">Orçamento total</div><div class="v" style="color:#2563EB">'+D_USD(t.tOrc)+'</div></div>'
-    +'<div class="kpi"><div class="l">Comprometido (TDRs)</div><div class="v" style="color:#B45309">'+D_USD(t.tComp)+'</div></div>'
+    +'<div class="kpi"><div class="l">Comprometido (TDRs − liberado)</div><div class="v" style="color:#B45309">'+D_USD(t.tComp)+'</div></div>'
     +'<div class="kpi"><div class="l">Firmado em contrato</div><div class="v" style="color:#047857">'+D_USD(t.tFirm)+'</div></div>'
     +'<div class="kpi"><div class="l">Saldo livre</div><div class="v" style="color:'+(t.tLivre>0?'#059669':'#DC2626')+'">'+D_USD(t.tLivre)+'</div></div>'
     +'</div>'
