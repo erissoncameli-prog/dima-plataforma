@@ -9,9 +9,8 @@
   `docs/contratos/plano-cancelamento-e-cambio.md`. O caso da Jaksilande está certo (distrato liberou R$ 76.995,41 = US$ 13.733,24; o TDR segue
   comprometendo US$ 19.025,20, sobra presa ≈ US$ 1.700 por câmbio). **Parte A feita**: migração `20261219_contrato_cancelado_tdr` **aplicada**
   (5/5 casos em produção em transação desfeita) — TDR sem contrato válido volta a Aprovado e a economia dele é estornada; economia não conta
-  contrato cancelado; janela de aviso em Contratos (`tests/contratos-cancelar/conferir.js` passou). **Falta**: colar
-  `20261219_contrato_cancelado_tdr_sql_editor.sql` no SQL Editor (gatilho para contrato removido); Parte B (variação cambial) depende das
-  decisões 2–4 do plano — achado: nos 9 TDRs já fechados o projeto pagou US$ 5.080,98 a mais do que o razão registra; TDR 2.1.9-005 está
+  contrato cancelado; janela de aviso em Contratos (`tests/contratos-cancelar/conferir.js` passou). O `_sql_editor` (gatilho para
+  contrato removido) foi colado pelo dono e conferido no banco em 10/12. Achado da análise: nos 9 TDRs já fechados o projeto pagou US$ 5.080,98 a mais do que o razão registra; TDR 2.1.9-005 está
   `em_licitacao` com contrato rescindido (corrigir à parte).
 - **Variação cambial — B1 feita (10/12).** Dono decidiu a Parte B pela recomendação: dois sentidos, retroativo e automático quando o TDR
   fecha (sem câmbio da UNESCO, não lança e vira tarefa do financeiro). Migração `20261220_tdr_variacao_cambial` **aplicada** (só leitura:
