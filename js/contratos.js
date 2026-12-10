@@ -727,7 +727,66 @@ window.salvar=async function(){
     }
   }
 
+  // Cancelando: mostra antes o que acontece com o TDR e com a economia (o banco faz; a tela só explica)
+  if(contratoEditando&&dados.status==='cancelado'&&contratoEditando.status!=='cancelado'){
+    await abrirCancContrato(dados);
+    return;
+  }
+
   await executarSalvarContrato(dados);
+};
+
+// ── CANCELAR CONTRATO: se o TDR ficar sem contrato, volta a Aprovado e a economia liberada dele é estornada
+// (gatilho trg_contrato_cancelado_tdr → fn_tdr_reabrir_sem_contrato). Contrato com lançamento não cancela (encerrar).
+var CC={dados:null};
+async function abrirCancContrato(dados){
+  CC.dados=dados;
+  var c=contratoEditando, tdrId=c.tdr_id, h='', tdr=null, outros=[], econ=[];
+  document.getElementById('cc-sub').textContent='Contrato '+(c.numero||'')+' · cancelado não volta';
+  if(tdrId){
+    try{
+      var rs=await Promise.all([
+        db.from('tdrs').select('id,numero,status,valor_brl').eq('id',tdrId).maybeSingle(),
+        db.from('contratos').select('id,numero,status').eq('tdr_id',tdrId).neq('id',c.id).neq('status','cancelado'),
+        db.from('contrato_encerramentos').select('id,valor_liberado_brl').eq('tdr_id',tdrId).eq('tipo','economia_contratacao').eq('status','ativo')
+      ]);
+      tdr=rs[0].data; outros=rs[1].data||[]; econ=rs[2].data||[];
+    }catch(e){}
+  }
+  h+='<p class="ct-enc-intro">O contrato deixa de valer e não pode ser reativado. Só cancele contrato que <b>não chegou a ser executado</b>; '
+    +'se houve entrega ou pagamento, use "Pedir encerramento" (libera o que não foi executado).</p>';
+  if(!tdrId||!tdr){
+    h+='<div class="ct-enc-ind"><span>Sem TDR: o valor do contrato deixa de contar na atividade.</span></div>';
+  }else if(outros.length){
+    h+='<div class="ct-enc-ind"><span>O TDR <strong>'+esc(tdr.numero)+'</strong> continua com '+outros.length+' outro(s) contrato(s) ('
+      +outros.map(function(o){return esc(o.numero);}).join(', ')+') e não muda de fase.</span></div>';
+  }else if(tdr.status==='contratado'){
+    var econBrl=econ.reduce(function(s,e){return s+(parseFloat(e.valor_liberado_brl)||0);},0);
+    h+='<div class="ct-enc-ind"><span>O TDR <strong>'+esc(tdr.numero)+'</strong> fica sem contrato e <strong>volta a Aprovado</strong>.</span></div>'
+      +'<div class="ct-enc-ind"><span>O valor do TDR continua reservado na atividade</span><b>'+fmtBRL(tdr.valor_brl||0)+'</b>'
+      +'<small>Depois, contrate de novo ou peça o cancelamento do TDR para liberar esse valor.</small></div>';
+    if(econBrl>0)h+='<div class="ct-enc-ind"><span>A economia liberada deste TDR será estornada</span><b>'+fmtBRL(econBrl)+'</b>'
+      +'<small>Ela vinha da diferença entre o TDR e este contrato, que deixa de existir.</small></div>';
+  }else{
+    h+='<div class="ct-enc-ind"><span>O TDR <strong>'+esc(tdr.numero)+'</strong> não muda de fase.</span></div>';
+  }
+  document.getElementById('cc-body').innerHTML=h;
+  var b=document.getElementById('cc-btn'); b.disabled=false;
+  ctAbrir('modal-ctcanc');
+}
+window.fecharCancContrato=function(){ctFechar('modal-ctcanc');CC.dados=null;};
+window.confirmarCancContrato=async function(){
+  if(!CC.dados)return;
+  var b=document.getElementById('cc-btn'); b.disabled=true;
+  var dados=CC.dados, tdrId=contratoEditando&&contratoEditando.tdr_id;
+  try{
+    await executarSalvarContrato(dados);
+    ctFechar('modal-ctcanc');CC.dados=null;
+    if(tdrId){
+      var r=await db.from('tdrs').select('numero,status').eq('id',tdrId).maybeSingle();
+      if(r.data&&r.data.status==='aprovado')toast('O TDR '+r.data.numero+' voltou a Aprovado. Contrate de novo ou peça o cancelamento do TDR para liberar o valor.','info',10000);
+    }
+  }catch(e){b.disabled=false;}
 };
 
 // Contrato travado: dispara já o e-mail do aviso (rem_11); o cron reenvia o que falhar.
@@ -1516,6 +1575,7 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Escape'){
     e.preventDefault();
     if(topo.id==='modal-encerramento')fecharModalEncerramento();
+    else if(topo.id==='modal-ctcanc')fecharCancContrato();
     else if(topo.id==='modal-encp')fecharEncp();
     else if(topo.id==='modal-produtos')fecharModalProd();
     else fecharModal();

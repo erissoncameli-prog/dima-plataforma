@@ -2,7 +2,7 @@
 
 Pedido do dono em 10/12/2026, a partir do contrato 4500573518 (Jaksilande Araújo de Lima, TDR 1.2.1-004, rescindido por
 distrato em 03/12/2026): "o TDR não está comprometendo valor da atividade?" e "ao cancelar o contrato, o valor deve ser liberado
-automaticamente?". **Nada implementado ainda** — este arquivo é o plano para aprovação.
+automaticamente?". **Parte A implementada em 10/12/2026** (migração `20261219_contrato_cancelado_tdr`; decisão 1 aprovada pelo dono). Parte B aguarda as decisões 2–4.
 
 ---
 

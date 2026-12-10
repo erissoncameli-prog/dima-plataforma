@@ -68,6 +68,23 @@
     </div>
   </div>
 </div>
+<!-- CANCELAR CONTRATO: o que acontece com o TDR e a economia (migração 20261219_contrato_cancelado_tdr) -->
+<div class="modal-overlay ct-ov" id="modal-ctcanc" role="dialog" aria-modal="true" aria-labelledby="cc-titulo">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title" id="cc-titulo" style="color:var(--erro-txt)"><i data-ic="alerta"></i>Cancelar o contrato</div>
+        <div class="modal-sub" id="cc-sub"></div>
+      </div>
+      <button type="button" class="modal-close" onclick="fecharCancContrato()" aria-label="Fechar"><i data-ic="x"></i></button>
+    </div>
+    <div class="modal-body" id="cc-body"></div>
+    <div class="modal-footer">
+      <button type="button" class="ct-btn" onclick="fecharCancContrato()">Voltar</button>
+      <button type="button" class="ct-btn perigo" id="cc-btn" onclick="confirmarCancContrato()">Cancelar o contrato</button>
+    </div>
+  </div>
+</div>
 <!-- DECISÃO DO PEDIDO DE ENCERRAMENTO (responsável/substituto, com senha) e cancelamento do pedido -->
 <div class="modal-overlay ct-ov" id="modal-encp" role="dialog" aria-modal="true" aria-labelledby="ep-titulo">
   <div class="modal" style="max-width:640px">
@@ -92,6 +109,6 @@
 <script defer src="../js/ajuda.js?v=a5d8152058"></script>
 <script src="../js/diag-tema.js?v=d6cdde20bf"></script>
 <script src="../js/kpi-graficos.js?v=54009eba42"></script>
-<script src="../js/contratos.js?v=fb871464f8"></script>
+<script src="../js/contratos.js?v=ef9a472861"></script>
 </body>
 </html>

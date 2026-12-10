@@ -341,8 +341,17 @@ saldo_livre_usd = orcamento_usd
   indenização). **Regularizado assim**: contrato 4500563116 (liberação de R$ 57.000 estornada; nova de R$ 54.043,57 com a
   cotação original; indenização R$ 2.956,43 a pagar; tarefa "Anexar termo" para o super_admin).
 - **`economia_contratacao`**: libera a economia planejado−firmado de um TDR contratado. UI: aba Financeiro do modal em `pages/tdrs.html` → `painelEconomiaTDR`. Usa RPCs (restritas a `super_admin`/`coordenacao`):
-  - `fn_liberar_economia_tdr(p_tdr_id uuid, p_justificativa text, p_taxa numeric)` — calcula economia = `tdrs.valor_brl − Σ contratos.valor_total_brl`, grava a liberação e loga em `tdr_acoes`.
+  - `fn_liberar_economia_tdr(p_tdr_id uuid, p_justificativa text, p_taxa numeric)` — calcula economia = `tdrs.valor_brl − Σ contratos.valor_total_brl` (contrato cancelado não conta, desde 10/12/2026), grava a liberação e loga em `tdr_acoes`.
   - `fn_estornar_economia_tdr(p_encerramento_id uuid, p_motivo text)` — marca `status='revertido'` (só `tipo='economia_contratacao'`).
+- **Contrato cancelado devolve o TDR** (migração `20261219_contrato_cancelado_tdr` + `_sql_editor` do gatilho de remoção; plano em
+  `docs/contratos/plano-cancelamento-e-cambio.md`, Parte A; testes `supabase/tests/contratos/10_cancelar_tdr.sql` (produção em transação desfeita)
+  e `node tests/contratos-cancelar/conferir.js`): cancelar só vale para contrato **sem lançamento** (com lançamento = pedir encerramento) e devolve
+  só o excedente. Quando o TDR `contratado` fica sem nenhum contrato fora de `cancelado` (cancelado, desligado do TDR ou removido),
+  `trg_contrato_cancelado_tdr` → `fn_tdr_reabrir_sem_contrato` (sem EXECUTE para cliente) põe o TDR em **`aprovado`** (data de contratação e
+  licitação limpas, chave `dima.tdr_fase`), **estorna a economia** `economia_contratacao` ativa do TDR, grava `tdr_acoes` e avisa a equipe e a
+  coordenação (sino `tdr_aprovado`). O valor do TDR segue comprometido: daí a coordenação contrata de novo ou pede o cancelamento do TDR, que libera.
+  `MODELO_PENDENTE` não trava TDR que **volta** a aprovado (vindo da licitação ou da contratação). Tela: janela `#modal-ctcanc` em Contratos
+  (`abrirCancContrato`) explica antes de salvar o que acontece com o TDR e a economia.
 - O relatório A4 `js/relatorio-saldo-atividade.js` espelha a view; é alimentado por `pages/relatorios.html` e `pages/dashboard.html`, que embedam `encerramentos:contrato_encerramentos(...)` na atividade.
 
 ### Razão orçamentário e remanejamento (⚠️ ler antes de mexer em orçamento)

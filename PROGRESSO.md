@@ -3,7 +3,18 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
-## Estado atual — 09/12/2026
+## Estado atual — 10/12/2026
+
+- **Contrato cancelado devolve o TDR (10/12, pedido do dono a partir do 4500573518, Jaksilande, TDR 1.2.1-004).** Análise e plano em
+  `docs/contratos/plano-cancelamento-e-cambio.md`. O caso da Jaksilande está certo (distrato liberou R$ 76.995,41 = US$ 13.733,24; o TDR segue
+  comprometendo US$ 19.025,20, sobra presa ≈ US$ 1.700 por câmbio). **Parte A feita**: migração `20261219_contrato_cancelado_tdr` **aplicada**
+  (5/5 casos em produção em transação desfeita) — TDR sem contrato válido volta a Aprovado e a economia dele é estornada; economia não conta
+  contrato cancelado; janela de aviso em Contratos (`tests/contratos-cancelar/conferir.js` passou). **Falta**: colar
+  `20261219_contrato_cancelado_tdr_sql_editor.sql` no SQL Editor (gatilho para contrato removido); Parte B (variação cambial) depende das
+  decisões 2–4 do plano — achado: nos 9 TDRs já fechados o projeto pagou US$ 5.080,98 a mais do que o razão registra; TDR 2.1.9-005 está
+  `em_licitacao` com contrato rescindido (corrigir à parte).
+
+## 09/12/2026
 
 - **CAR na conferência da Matriz (09/12, relato do dono no 4500571706 P3, Israel Costa de Sousa).** Os 15 códigos achados não foram
   gravados porque o motivo "conferido" tem 9 letras (o banco pede 10) e o botão desativado tinha a mesma cara do ativo, sem dizer o que
