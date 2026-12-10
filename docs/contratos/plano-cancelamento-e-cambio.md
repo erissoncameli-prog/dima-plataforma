@@ -1,0 +1,148 @@
+# Contrato cancelado, TDR preso e variação cambial — plano
+
+Pedido do dono em 10/12/2026, a partir do contrato 4500573518 (Jaksilande Araújo de Lima, TDR 1.2.1-004, rescindido por
+distrato em 03/12/2026): "o TDR não está comprometendo valor da atividade?" e "ao cancelar o contrato, o valor deve ser liberado
+automaticamente?". **Nada implementado ainda** — este arquivo é o plano para aprovação.
+
+---
+
+## 1. Diagnóstico (dados de produção em 10/12/2026)
+
+### 1.1 O caso da Jaksilande
+
+| | R$ | US$ |
+|---|---|---|
+| TDR 1.2.1-004 (planejado, comprometido no razão) | 97.000,00 | 19.025,20 (≈ R$ 5,10) |
+| Produto 1 aprovado, **a pagar** | 16.000,00 | ≈ 2.845 (estimado) |
+| Indenização do distrato, **a pagar** | 4.004,59 | — (câmbio UNESCO no pagamento) |
+| Liberado (81.000 não executado − 4.004,59) | 76.995,41 | 13.733,24 (PTAX 03/12 = 5,6065) |
+| **Ainda preso pelo TDR** (19.025,20 − 13.733,24) | | **5.291,96** |
+| O que de fato falta pagar (20.004,59) | | ≈ 3.570 |
+
+O mecanismo funcionou como desenhado (TDR segue `contratado` e comprometido por inteiro; a liberação entra como crédito à parte;
+painel e razão dão o mesmo saldo livre da 1.2.1, US$ 17.898,45). A sobra de **≈ US$ 1.700** presa é **variação cambial**: o
+TDR foi convertido a ≈ 5,10 e a liberação a 5,61 — o mesmo real virou menos dólar na volta, e nada solta essa diferença no fim.
+
+### 1.2 O mesmo cálculo em todos os TDRs com contrato terminado
+
+Variação = (US$ do TDR + excedente de contrato) − US$ pago (câmbio UNESCO; sem ele, o estimado do lançamento) − US$ liberado.
+Positivo = sobra presa no razão; **negativo = o projeto gastou mais dólar do que o razão registra**.
+
+| TDR | Situação do contrato | A pagar | Variação US$ |
+|---|---|---|---|
+| 1.1.1-001 | encerrado | 0 | −890,81 |
+| 1.5.5-001 | encerrado | 0 | −735,38 |
+| 1.5.5-002 | encerrado | 0 | −520,07 |
+| 1.5.5-003 | encerrado | 0 | −799,75 |
+| 1.5.5-005 | encerrado | 0 | −825,53 |
+| 2.1.4-006 | encerrado | 0 | −50,73 |
+| 2.1.5-002 | encerrado | 0 | +196,73 |
+| 2.1.9-001 | encerrado | 0 | −1.237,64 |
+| 2.1.9-002 | encerrado | 0 | −217,80 |
+| **Subtotal (já fechados)** | | | **−5.080,98** |
+| 2.1.4-001 | rescindido | 1 (indenização) | −816,91 (≈ −1.350 depois de pagar) |
+| 1.2.1-004 | rescindido | 2 | +5.291,96 (≈ +1.720 depois de pagar) |
+| 2.1.9-005 | rescindido | 2 | +5.532,01 (≈ +1.720 depois de pagar) |
+
+**Achado principal:** nos contratos pagos quando o dólar estava perto de R$ 5,00, o projeto consumiu mais dólar do que o TDR
+reservou, e o razão não cobra essa diferença (pagamento de contrato com TDR não entra em `vw_orcamento_debitos`). Somando tudo,
+depois de pagos os pendentes, o razão está **otimista em ≈ US$ 3.000**. Liberar só a variação positiva (o caso da Jaksilande)
+aumentaria esse buraco. Por isso a parte B abaixo começa por **mostrar** e só depois **lançar**, e lança nos dois sentidos.
+
+Cinco lançamentos pagos não têm o câmbio da UNESCO gravado (1.1.1-001 ×2, 1.5.5-003, 2.1.9-001 ×2 — usam o estimado); a conta
+desses fica aproximada até o Financeiro registrar o câmbio.
+
+### 1.3 Cancelar contrato hoje
+
+- Contrato com qualquer lançamento financeiro **não pode** ser cancelado (`CONTRATO_COM_PAGAMENTO`): o caminho é o pedido de
+  encerramento/distrato, que libera o não executado. Cancelar é para contrato que **nunca rodou** (assinado por engano, fornecedor
+  desistiu antes de começar).
+- Cancelar devolve só o **excedente** (parte do contrato acima do TDR, `contrato_coberturas`). O valor do TDR continua comprometido.
+- **Nenhum gatilho de `contratos` mexe no TDR**: ele fica `contratado`.
+- **E fica preso para sempre**: `fn_tcan_salvar`/`fn_tcan_validar` recusam cancelar TDR `contratado` (`TDR_COM_CONTRATO`), e
+  `fn_tdr_mudar_fase` não tem caminho de volta a partir de `contratado`. Hoje não há nenhum caso (nenhum contrato cancelado ligado
+  a TDR), mas o primeiro que acontecer trava o dinheiro da atividade.
+- Se o TDR teve **economia liberada** (`economia_contratacao`, planejado − contratado) e o contrato for cancelado, a economia
+  continua ativa: se o TDR voltar a poder contratar pelo valor cheio, a mesma economia seria gasta duas vezes.
+
+---
+
+## 2. Parte A — contrato cancelado devolve o TDR (prioridade: alta, risco baixo)
+
+**Regra:** quando um contrato vai para `cancelado` e o TDR dele fica **sem nenhum contrato fora de `cancelado`**:
+
+1. O TDR volta de `contratado` (ou `em_licitacao`) para **`aprovado`**, com `dt_contratacao`, modalidade, processo e data da
+   licitação limpos — o mesmo que `fn_lic_anular` já faz (chave `dima.tdr_fase='rpc'` para passar por `trg_tdr_guarda_fase`).
+   Rodadas de licitação ficam como estão (histórico); a próxima rodada é uma nova.
+2. **Economia do TDR estornada sozinha**: toda `contrato_encerramentos` `economia_contratacao` ativa do TDR vira `revertido`
+   ("contrato X cancelado"), porque a base do cálculo (planejado − contratado) deixou de existir.
+3. Registro em `tdr_acoes` (`editado`, com o texto "Contrato X cancelado — TDR voltou a Aprovado"; o check da ação não muda) e
+   aviso no sino à equipe do TDR (`fn_tdr_avisar`) e à coordenação: "o TDR voltou a Aprovado: contrate de novo ou peça o
+   cancelamento do TDR para liberar o valor".
+4. O TDR **não** é cancelado sozinho: cancelar exige a cadeia com nota técnica (coordenação → responsável → UNESCO), e o TDR
+   pode ser relançado. A partir de `aprovado`, o pedido de cancelamento já funciona e libera o valor pelo caminho existente.
+
+**Onde:** novo gatilho `AFTER UPDATE OF status ON contratos` (`trg_contrato_cancelado_tdr`, SECURITY DEFINER, sem EXECUTE para
+cliente). Também precisa liberar a trava de `fn_tcan_validar`/`fn_tcan_salvar`, que hoje olha `t.status = 'contratado'` — passa a
+bastar "nenhum contrato fora de cancelado" (com o gatilho, as duas coisas andam juntas, mas a regra fica coerente).
+
+**Tela:** ao escolher "Cancelado" no contrato, a janela avisa antes de salvar: "O TDR X volta a Aprovado; a economia de R$ Y liberada
+dele será estornada." Cartão do TDR mostra o contrato cancelado e o selo "Aprovado".
+
+**Testes:** `supabase/tests/contratos/10_cancelar_tdr.sql` (produção em transação desfeita): TDR com 1 contrato cancelado volta a
+aprovado; com 2 contratos, cancelar 1 não mexe; economia estornada; contrato com lançamento continua recusado; saldo livre da
+atividade antes/depois; pedido de cancelamento do TDR aceito depois.
+
+---
+
+## 3. Parte B — variação cambial do TDR terminado
+
+### B1. Mostrar (sem mudar saldo)
+
+- View **`vw_tdr_variacao_cambial`** (security_invoker): por TDR não cancelado, não `execucao_direta`, com contrato: compromisso US$
+  (TDR + excedente), pago US$ (câmbio UNESCO; estimado marcado `usd_estimado = true`), liberado US$, a pagar (R$ e nº),
+  `variacao_usd` e `situacao` = `em_execucao` (algum contrato vigente/suspenso/travado) | `aguardando_pagamento` (terminado, com
+  a pagar) | `fechado` (terminado, nada a pagar) | `ajustado` (já lançado, B2).
+- Relatório novo no grupo Orçamento (**Or5 "Variação cambial dos TDRs"**, FolhaA4) e linha no relatório A4 de saldo da atividade.
+- Auditor: `fn_auditoria_orcamento` ganha "Orçamento: variação cambial não lançada" (info por TDR fechado; médio se a soma da
+  atividade passar do saldo livre) e "Orçamento: pagamento sem câmbio da UNESCO" (já ajuda a limpar os 5 lançamentos).
+
+### B2. Lançar (muda o saldo — precisa da decisão do dono, item 4)
+
+- Quando o TDR fica `fechado` (último contrato terminal **e** nenhum lançamento a pagar), o banco grava **um** ajuste por TDR:
+  - variação **positiva** ⇒ crédito na atividade (`contrato_encerramentos.tipo = 'ajuste_cambial'` → `orcamento_fontes` crédito);
+  - variação **negativa** ⇒ débito na atividade (`orcamento_fontes` ajuste negativo do mesmo tipo, ou coluna nova em
+    `vw_orcamento_debitos` lendo a tabela de ajustes — a decidir na implementação, o que exigir menos DROP).
+  - Imutável; correção = estorno (como o resto do razão). Pagamento corrigido depois ⇒ ajuste complementar.
+- `vw_saldo_atividade`, `vw_orcamento_atividade`, `fn_conferir_orcamento` e `fn_orcamento_extrato` passam a contar o ajuste (as
+  duas fontes de saldo continuam iguais). `fn_cob_reavaliar` roda depois (crédito pode liberar contrato travado; débito pode deixar
+  a atividade em déficit — **não trava nada já contratado**, só aparece como déficit e no auditor).
+- Limite de ruído: ignorar |variação| < US$ 1 (mesma regra de "diferença de centavos" do Remanejamento).
+- Os checks de `contrato_encerramentos.tipo` e `orcamento_fontes.tipo` exigem DROP CONSTRAINT ⇒ parte em `*_sql_editor.sql`.
+- Texto do guia do Remanejamento ("Como funciona") e do Manual atualizados junto.
+
+---
+
+## 4. Decisões para o dono
+
+1. **Parte A**: TDR volta a `aprovado` sozinho e a economia é estornada sozinha — ok? (Alternativa: só avisar e deixar a
+   coordenação decidir; o risco é a economia ficar ativa e ser gasta duas vezes.)
+2. **Parte B2, sentido**: lançar a variação **nos dois sentidos** (recomendado — o razão passa a refletir o dólar real gasto) ou só a
+   positiva (mais simples, mas deixa o razão otimista em ≈ US$ 3.000 e piora com o tempo)?
+3. **Parte B2, retroativo**: aplicar aos 9 TDRs já fechados (−US$ 5.080,98 de uma vez, espalhados por 1.1.1, 1.5.5, 2.1.4, 2.1.5 e
+   2.1.9) ou só daqui para frente? Recomendo mostrar primeiro (B1), conferir o impacto por atividade e decidir com o relatório na mão.
+4. **Automático ou com aprovação?** O lançamento pode nascer sozinho quando o TDR fecha (como a liberação PTAX) ou virar um botão
+   "Lançar variação cambial" da coordenação, com justificativa. Recomendo automático para positivo e negativo pequeno, e pedido
+   com aprovação acima de um valor (ex.: US$ 2.000).
+
+**Ordem sugerida:** A → B1 → (decisões 2–4 com o Or5 em mãos) → B2.
+
+---
+
+## 5. Fora do escopo, visto na análise
+
+- **TDR 2.1.9-005** está `em_licitacao` com o contrato 4500575461 já **rescindido** — o TDR nunca passou a `contratado`
+  (o contrato entrou durante a licitação). O razão está certo (o TDR está comprometido e a liberação entrou), mas a fase está
+  errada e a rodada de licitação deve estar aberta. Corrigir à parte (registrar a contratação ou corrigir a rodada).
+- Indenização do distrato fica sem US$ até o pagamento; o "a pagar em US$" do painel não a conta nesse intervalo. Pode usar a PTAX
+  do dia como estimativa (`usd_estimado`), igual aos demais lançamentos a pagar.
