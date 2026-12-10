@@ -24,9 +24,13 @@
   do razão e no painel, regra automática por gatilhos deferidos, tarefa "Informar câmbio da UNESCO", sino, regularização, extrato e auditor).
   Teste em produção desfeito (`supabase/tests/contratos/20_ajuste_cambial.sql`): 9 TDRs lançados, razão = painel, extrato fecha, conferência sem falha.
   Telas: Or5 (no saldo × fora), A4 de saldo, Visão Geral, extrato, guia do Remanejamento e Manual. O `20261221_tdr_ajuste_cambial_sql_editor.sql` foi colado pelo dono e conferido
-  (sino com tipo `tdr_ajuste_cambial`; 7 gatilhos `trg_ajcambio_*` ativos). a regularização dos 9 TDRs já fechados
+  (sino com tipo `tdr_ajuste_cambial`; 7 gatilhos `trg_ajcambio_*` ativos). A regularização dos 9 TDRs já fechados
   **foi lançada em 10/12** com o ok do dono (pelo SQL Editor; −US$ 4.361,37: 1.1.1 −569,72, 1.5.5 −2.803,30, 2.1.4 −50,73, 2.1.5 +196,73,
   2.1.9 −1.134,35). Conferido: razão = painel, extrato fecha, `fn_conferir_orcamento` sem falha, auditor sem item de variação, 13 avisos no sino.
+- **Fim da sessão de 10/12 — nada pela metade.** Partes A, B1 e B2 do plano de cancelamento e câmbio concluídas, aplicadas no banco e
+  enviadas (`main` e `claude/gifted-rubin-rf3jeg`). Não há `_sql_editor` pendente. A observar: o TDR 2.1.9-005 tem 2 lançamentos a pagar
+  (Produto 1, R$ 16.000, e a indenização do distrato, R$ 4.350,45); quando forem pagos com o câmbio da UNESCO, a variação dele entra
+  sozinha no saldo da 2.1.9 (prevista ≈ +US$ 1.921,85). Pendência antiga continua: registrar os 15 imóveis do CAR do 4500571706 P3 (abaixo, 09/12).
 
 ## 09/12/2026
 
