@@ -210,6 +210,9 @@ const RELATORIOS = [
   { id:'Or4', tema:'orcamento', titulo:'Extrato orçamentário da atividade',
     desc:'Créditos com procedência, débitos de hoje, fontes do saldo, remanejamentos e histórico dos TDRs de uma atividade.',
     filtros:['atividade_obrig'] },
+  { id:'Or5', paisagem:true, tema:'orcamento', titulo:'Variação cambial dos TDRs',
+    desc:'TDRs com contrato terminado: quanto em dólar o TDR reservou, quanto foi pago e liberado, e a diferença causada pelo câmbio, com o efeito no saldo livre de cada atividade.',
+    filtros:['variacao_sit','atividade'] },
   // ── MATRIZ ────────────────────────────────────────────────
   { id:'M1', tema:'matriz', titulo:'Progresso dos Indicadores',
     desc:'% de avanço de cada indicador da matriz em relação à meta.',
@@ -350,6 +353,9 @@ function getAbasPermitidas(){
   await carregarAuxiliares();
   renderTemas('todos');
   renderLista('todos');
+  // relatorios.html?rel=Or5 (botão da Auditoria) já abre o relatório, se a pessoa tem o tema
+  const relUrl = new URLSearchParams(location.search).get('rel');
+  if(relUrl) selecionarRel(relUrl);
   iniciarSino();
 })();
 
@@ -526,6 +532,16 @@ function renderFiltros(lista){
             <option value="liberado">Já liberado</option>
             <option value="com_saldo">Todos com saldo</option>
             <option value="acima">Contrato acima do TDR</option>
+          </select>
+        </div>`;
+      case 'variacao_sit': return `
+        <div class="config-grupo">
+          <span class="config-lbl">Situação do TDR</span>
+          <select class="config-select" id="fil-var-sit">
+            <option value="">Contrato terminado (fechados e aguardando pagamento)</option>
+            <option value="fechado">Fechados (nada a pagar)</option>
+            <option value="aguardando_pagamento">Aguardando pagamento</option>
+            <option value="todos">Todos, inclusive em execução</option>
           </select>
         </div>`;
       case 'tipo_liberacao': return `
@@ -1101,6 +1117,7 @@ async function gerarRelatorio(id){
       case 'Or2': html = await relO2(); break;
       case 'Or3': html = await relO3(); break;
       case 'Or4': html = await relO4(); break;
+      case 'Or5': html = await relO5(); break;
       case 'Pt1': html = await PatRel.pt1({ situacao:filVal('fil-pat-sit'), local:filVal('fil-pat-local'), categoria:filVal('fil-pat-cat') }); break;
       case 'Pt2': html = await PatRel.pt2({ pessoa:filVal('fil-pat-pessoa') }); break;
       case 'Pt3': html = await PatRel.pt3({ data:filVal('fil-pat-data') }); break;
@@ -2851,6 +2868,75 @@ async function relO3(){
     </table>`}
   </div>
   <p style="font-size:10px;color:var(--cinza-500)">US$ = R$ ÷ cotação do dia da liberação. Liberação estornada não volta ao saldo e fica fora do total. Encerramento de contrato com saldo é pedido por quem administra o contrato e aprovado com senha pelo responsável (ou substituto) da atividade; os registrados antes dessa regra mostram só quem registrou. Na rescisão por distrato, o devolvido já é líquido da indenização ao contratado.</p>`;
+}
+
+// Or5 — variação cambial dos TDRs (fn_tdr_variacao_cambial, mesma conta do auditor). Só mostra: nada aqui muda o saldo.
+async function relO5(){
+  const sitFil = filVal('fil-var-sit'), ativFil = filVal('fil-atividade');
+  const [{data, error}, sal] = await Promise.all([db.rpc('fn_tdr_variacao_cambial'), saldoPorAtividade()]);
+  if(error) throw error;
+  const todos = (data||[]).filter(r=>!ativFil || r.atividade_id===ativFil);
+  const rows = todos.filter(r=> sitFil==='todos' ? true : sitFil ? r.situacao===sitFil : r.situacao!=='em_execucao');
+  const n = v => Number(v||0);
+  const fech = todos.filter(r=>r.situacao==='fechado' && Math.abs(n(r.variacao_usd))>=1);
+  const aguard = todos.filter(r=>r.situacao==='aguardando_pagamento');
+  const semCambio = todos.reduce((s,r)=>s+n(r.n_sem_cambio_unesco),0);
+  const somaFech = fech.reduce((s,r)=>s+n(r.variacao_usd),0);
+  const somaPrev = aguard.reduce((s,r)=>s+n(r.variacao_prevista_usd),0);
+  const SIT = { fechado:['Fechado','rb-verde'], aguardando_pagamento:['Aguardando pagamento','rb-ouro'], em_execucao:['Em execução','rb-cinza'] };
+  const selo = k => { const x=SIT[k]||[k,'rb-cinza']; return `<span class="rep-badge ${x[1]}">${esc(x[0])}</span>`; };
+  const varCel = (v, est) => v==null ? '<span style="color:var(--cinza-400)">—</span>'
+    : `<span${n(v)<0?' style="color:var(--erro)"':''}>${est?'≈ ':''}${n(v)>0?'+':''}${usd2(v)}</span>`;
+  // por atividade: só os fechados (o que a regra vai lançar); livre depois = livre hoje + variação
+  const porAtv = {};
+  fech.forEach(r=>{ const k=r.atividade_id; (porAtv[k]=porAtv[k]||{codigo:r.atividade_codigo, tdrs:[], soma:0}); porAtv[k].tdrs.push(r.tdr_numero); porAtv[k].soma+=n(r.variacao_usd); });
+  const atvRows = Object.entries(porAtv).sort((a,b)=>a[1].codigo.localeCompare(b[1].codigo,'pt',{numeric:true})).map(([id,a])=>{
+    const livre = sal[id] ? n(sal[id].saldo_livre_usd) : null, depois = livre==null ? null : livre + a.soma;
+    return `<tr><td class="mono">${esc(a.codigo)}</td><td>${a.tdrs.map(t=>`<span class="mono">${esc(t)}</span>`).join(', ')}</td>
+      <td class="mono" style="text-align:right">${varCel(a.soma)}</td>
+      <td class="mono" style="text-align:right">${usd2(livre)}</td>
+      <td class="mono" style="text-align:right${depois!=null&&depois<0?';color:var(--erro)':''}">${usd2(depois)}</td></tr>`;
+  }).join('');
+  const tdrRows = rows.map(r=>{
+    const notas = [];
+    if(n(r.n_sem_cambio_unesco)>0) notas.push(`${r.n_sem_cambio_unesco} pagamento(s) sem o câmbio da UNESCO: usado o US$ estimado do lançamento.`);
+    if(n(r.a_pagar_n)>0) notas.push(`${r.a_pagar_n} lançamento(s) a pagar (${fmtBRL(r.a_pagar_brl)}): a variação prevista desconta esse valor pelo US$ estimado; a definitiva sai depois do pagamento.`);
+    if(n(r.excedente_usd)) notas.push(`Inclui ${usd2(r.excedente_usd)} de contrato acima do valor do TDR.`);
+    return `<tbody class="rep-grupo"><tr class="rep-mae">
+      <td class="mono">${esc(r.tdr_numero)}</td><td class="mono">${esc(r.atividade_codigo||'—')}</td>
+      <td>${selo(r.situacao)}</td>
+      <td class="mono" style="text-align:right">${usd2(r.compromisso_usd)}</td>
+      <td class="mono" style="text-align:right">${n(r.n_sem_cambio_unesco)?'≈ ':''}${usd2(r.pago_usd)}</td>
+      <td class="mono" style="text-align:right">${usd2(r.liberado_usd)}</td>
+      <td class="mono" style="text-align:right">${n(r.a_pagar_brl)?fmtBRL(r.a_pagar_brl):'—'}</td>
+      <td class="mono" style="text-align:right">${varCel(r.variacao_usd, r.situacao==='fechado'&&r.estimada)}</td>
+      <td class="mono" style="text-align:right">${r.situacao==='aguardando_pagamento'?varCel(r.variacao_prevista_usd,true):'—'}</td>
+    </tr>${linhaDet(9,'Contratos',r.contratos)}${notas.length?linhaDet(9,'Observação',notas.join(' ')):''}</tbody>`;
+  }).join('');
+  return `
+  <div class="rep-stats rep-stats-4">
+    <div class="rep-stat"><div class="rep-stat-lbl">TDRs fechados com variação</div><div class="rep-stat-val">${fech.length}</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Variação dos fechados</div><div class="rep-stat-val"${somaFech<0?' style="color:var(--erro)"':''}>${somaFech>0?'+':''}${usd2(somaFech)}</div><div class="rep-stat-sub">ainda fora do saldo livre</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Aguardando pagamento</div><div class="rep-stat-val">${aguard.length}</div><div class="rep-stat-sub">previsto ${somaPrev>0?'+':''}${usd2(somaPrev)}</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Pagamentos sem câmbio da UNESCO</div><div class="rep-stat-val"${semCambio?' style="color:var(--aviso)"':''}>${semCambio}</div></div>
+  </div>
+  ${fech.length?`<div class="rep-secao">
+    <div class="rep-secao-titulo">Efeito no saldo livre de cada atividade (TDRs fechados)</div>
+    <table class="rep-tbl">
+      <thead><tr><th>Atividade</th><th>TDRs</th><th style="text-align:right">Variação</th><th style="text-align:right">Saldo livre hoje</th><th style="text-align:right">Saldo livre com a variação</th></tr></thead>
+      <tbody>${atvRows}</tbody>
+    </table>
+  </div>`:''}
+  <div class="rep-secao">
+    <div class="rep-secao-titulo">TDRs</div>
+    ${rows.length===0?oVazio('Nenhum TDR com esses filtros.'):`
+    <table class="rep-tbl">
+      <thead><tr><th>TDR</th><th>Atividade</th><th>Situação</th><th style="text-align:right">Reservado pelo TDR</th><th style="text-align:right">Pago</th>
+        <th style="text-align:right">Liberado</th><th style="text-align:right">A pagar (R$)</th><th style="text-align:right">Variação</th><th style="text-align:right">Prevista</th></tr></thead>
+      ${tdrRows}
+    </table>`}
+  </div>
+  <p style="font-size:10px;color:var(--cinza-500)">Variação = reservado pelo TDR em US$ (com o contrato acima do TDR) − pago em US$ (câmbio da UNESCO do pagamento) − liberado à atividade em US$ (PTAX do dia da liberação). Negativa: o mesmo real custou mais dólar do que o TDR previu, e o saldo livre da atividade ainda conta esse dinheiro como disponível. Positiva: sobra presa no TDR. Este relatório só mostra: o ajuste no saldo será lançado quando o TDR fecha (contrato terminado e nada a pagar). ≈ = valor estimado.</p>`;
 }
 
 async function relO4(){

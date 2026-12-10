@@ -126,11 +126,25 @@ const BEM = vw_pat_bens[10].id
 const pat_documentos = [1, 2, 3, 4, 5, 6].map(k => ({ id: uid('77777777', k), bem_id: BEM, tipo: k < 4 ? 'foto' : 'laudo', nome: `arquivo_${k}_laudo_tecnico_de_vistoria_do_bem_patrimonial.pdf`,
   url: '/storage/v1/object/public/patrimonio-docs/x.jpg', enviado_em: '2026-05-01T10:00:00Z', ativo: true }))
 
+// Or5 — variação cambial: situações e textos longos (contratos em lista, observações)
+const SITV = ['fechado', 'aguardando_pagamento', 'em_execucao']
+const fn_tdr_variacao_cambial = Array.from({ length: 30 }, (_, i) => {
+  const sit = pick(SITV, i), comp = 19025.2 + i * 4321.09, pago = comp * (0.6 + (i % 5) * 0.1), lib = comp * 0.3
+  const v = sit === 'em_execucao' ? null : Math.round((comp - pago - lib) * 100) / 100
+  return { tdr_id: uid('99999999', i + 1), tdr_numero: `${1 + (i % 4)}.${1 + (i % 3)}.${i + 1}-00${1 + (i % 3)}`, atividade_id: atividades[i % 12].id,
+    atividade_codigo: atividades[i % 12].codigo, situacao: sit, compromisso_usd: comp, pago_usd: pago, liberado_usd: lib, excedente_usd: i % 4 === 0 ? 1234.56 : 0,
+    a_pagar_brl: sit === 'aguardando_pagamento' ? 20004.59 * (i + 1) : 0, a_pagar_n: sit === 'aguardando_pagamento' ? 2 : 0,
+    n_sem_cambio_unesco: i % 3 === 0 ? 2 : 0, variacao_usd: v, variacao_prevista_usd: v == null ? null : v - 3570.12, estimada: i % 3 === 0,
+    contratos: Array.from({ length: 1 + (i % 4) }, (_, k) => `450057${3500 + i * 4 + k} (${pick(['encerrado', 'rescindido', 'vigente'], k + i)})`).join(', ') }
+})
+const vw_saldo_atividade = atividades.map((a, i) => ({ id: a.id, orcamento_usd: a.orcamento_usd, comprometido_usd: a.orcamento_usd * 0.7, pago_usd: a.orcamento_usd * 0.3,
+  a_pagar_usd: 1000, liberado_usd: 500, saldo_livre_usd: i % 5 === 0 ? 800.5 : 25891.59 + i * 1000, status_saldo: 'ok', excedente_contrato_usd: 0 }))
+
 module.exports = {
   banco: {
-    usuarios, atividades, remanejamentos, tdr_cancelamentos, contrato_encerramentos, contrato_encerramento_documentos, contrato_encerramento_pedidos, contratos,
+    usuarios, atividades, remanejamentos, tdr_cancelamentos, contrato_encerramentos, contrato_encerramento_documentos, contrato_encerramento_pedidos, contratos, vw_saldo_atividade,
     pat_locais, pat_categorias, vw_pat_bens, vw_pat_eventos, pat_ocorrencias, pat_baixas, pat_documentos,
-    __rpc: { fn_orcamento_extrato: extrato, fn_pat_posicao, fn_pat_inv_lista: [{ id: INV, numero: 'INV-2026-0001', titulo: invDet.inventario.titulo }], fn_pat_inv_detalhe: invDet },
+    __rpc: { fn_orcamento_extrato: extrato, fn_tdr_variacao_cambial, fn_pat_posicao, fn_pat_inv_lista: [{ id: INV, numero: 'INV-2026-0001', titulo: invDet.inventario.titulo }], fn_pat_inv_detalhe: invDet },
   },
   filtros: {
     Or4: { 'fil-atividade': atividades[0].id },

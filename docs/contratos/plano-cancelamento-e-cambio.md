@@ -2,7 +2,7 @@
 
 Pedido do dono em 10/12/2026, a partir do contrato 4500573518 (Jaksilande Araújo de Lima, TDR 1.2.1-004, rescindido por
 distrato em 03/12/2026): "o TDR não está comprometendo valor da atividade?" e "ao cancelar o contrato, o valor deve ser liberado
-automaticamente?". **Parte A implementada em 10/12/2026** (migração `20261219_contrato_cancelado_tdr`; decisão 1 aprovada pelo dono). Parte B aguarda as decisões 2–4.
+automaticamente?". **Parte A implementada em 10/12/2026** (migração `20261219_contrato_cancelado_tdr`; decisão 1 aprovada pelo dono). Decisões 2–4 tomadas pelo dono em 10/12/2026 (seção 4). **Parte B1 implementada em 10/12/2026** (migração `20261220_tdr_variacao_cambial`, relatório Or5, dois itens no auditor). Falta a B2 (lançar).
 
 ---
 
@@ -135,7 +135,40 @@ atividade antes/depois; pedido de cancelamento do TDR aceito depois.
    "Lançar variação cambial" da coordenação, com justificativa. Recomendo automático para positivo e negativo pequeno, e pedido
    com aprovação acima de um valor (ex.: US$ 2.000).
 
-**Ordem sugerida:** A → B1 → (decisões 2–4 com o Or5 em mãos) → B2.
+**Respostas do dono (10/12/2026), todas pela recomendação:**
+
+1. Sim (Parte A feita).
+2. **Dois sentidos.**
+3. **Retroativo** aos TDRs já fechados, numa regularização única do super_admin com motivo, **depois** de o Financeiro registrar o
+   câmbio da UNESCO nos 5 pagamentos que estão sem ele. Impacto conferido em 10/12 (nenhuma atividade fica negativa):
+
+   | Atividade | Variação US$ | Livre hoje | Livre depois |
+   |---|---|---|---|
+   | 1.1.1 | −890,81 | 25.891,59 | 25.000,78 |
+   | 1.5.5 | −2.880,73 | 40.577,93 | 37.697,20 |
+   | 2.1.4 | −50,73 | 29.168,65 | 29.117,92 |
+   | 2.1.5 | +196,73 | 1.327,47 | 1.524,20 |
+   | 2.1.9 | −1.455,44 | 20.230,14 | 18.774,70 |
+
+4. **Automático, com trava em vez de aprovação**: quando o TDR fica `fechado`, o banco confere se todos os pagamentos têm o câmbio
+   da UNESCO; se têm, lança e avisa no sino a coordenação, o responsável da atividade e o financeiro; se falta, não lança e cria a
+   tarefa "Informar câmbio da UNESCO" para o financeiro (preenchido o câmbio, lança). |variação| < US$ 1 é ignorada. Sem
+   aprovação por valor.
+
+**Ordem:** A (feito) → B1 (feito) → Financeiro registra os 5 câmbios → B2 (regra automática + regularização dos já fechados).
+
+### B1 como ficou (10/12/2026)
+- `vw_tdr_variacao_cambial` **não é legível pelo cliente** (lê lançamentos e contratos: quem não vê o Financeiro veria "pago = 0" e
+  uma variação errada); a tela lê `fn_tdr_variacao_cambial()` (super_admin ou `relatorios_orcamento`). Só TDR não cancelado, fora
+  de execução direta, com pelo menos um contrato não cancelado. `variacao_usd` = null em execução; `variacao_prevista_usd` desconta
+  o a pagar pelo US$ estimado (sem ele, a PTAX mais recente). PTAX lida direto de `cotacoes_ptax` (sem `fn_cotacao_usd`, que dá
+  erro com cotação parada e derrubaria a view).
+- Relatório **Or5 "Variação cambial dos TDRs"** (grupo Orçamento, paisagem; filtros situação e atividade): números, efeito no saldo
+  livre por atividade (só fechados), tabela por TDR com contratos e observações. `relatorios.html?rel=Or5` abre direto.
+- Auditor (`fn_auditoria_orcamento`): "Orçamento: variação cambial do TDR X fora do saldo" (info; médio se as negativas da atividade
+  deixariam o livre negativo) e "Orçamento: pagamento sem câmbio da UNESCO no contrato X" (baixo, um por lançamento). Na Auditoria,
+  botões "Ver relatório Or5" e "Abrir lançamento".
+- A linha no relatório A4 de saldo da atividade ficou para a B2 (quando o ajuste existir, a linha mostra o lançado).
 
 ---
 

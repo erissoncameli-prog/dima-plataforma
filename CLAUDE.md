@@ -352,6 +352,12 @@ saldo_livre_usd = orcamento_usd
   coordenação (sino `tdr_aprovado`). O valor do TDR segue comprometido: daí a coordenação contrata de novo ou pede o cancelamento do TDR, que libera.
   `MODELO_PENDENTE` não trava TDR que **volta** a aprovado (vindo da licitação ou da contratação). Tela: janela `#modal-ctcanc` em Contratos
   (`abrirCancContrato`) explica antes de salvar o que acontece com o TDR e a economia.
+- **Variação cambial do TDR** (plano `docs/contratos/plano-cancelamento-e-cambio.md`, Parte B; B1 no ar em 10/12/2026, migração
+  `20261220_tdr_variacao_cambial`): variação = (US$ do TDR + excedente) − US$ pago (câmbio UNESCO; sem ele, o estimado) − US$ liberado;
+  negativa = o saldo livre conta como disponível um dólar já gasto. `vw_tdr_variacao_cambial` (sem leitura pelo cliente) → tela por
+  `fn_tdr_variacao_cambial()` (super_admin ou `relatorios_orcamento`); relatório **Or5**; auditor "Orçamento: variação cambial…" e
+  "Orçamento: pagamento sem câmbio da UNESCO…". **Ainda não muda saldo.** B2 decidida (dois sentidos, retroativo, automático quando o
+  TDR fecha; sem câmbio da UNESCO não lança e vira tarefa do financeiro), a implementar.
 - O relatório A4 `js/relatorio-saldo-atividade.js` espelha a view; é alimentado por `pages/relatorios.html` e `pages/dashboard.html`, que embedam `encerramentos:contrato_encerramentos(...)` na atividade.
 
 ### Razão orçamentário e remanejamento (⚠️ ler antes de mexer em orçamento)

@@ -481,6 +481,8 @@ function renderConfBarra() {
 const AU_ACOES = [
   { t: /^Lançamento financeiro vencido/, tab: 'execucao_financeira', mod: 'financeiro', rot: 'Abrir lançamento', url: a => 'financeiro.html?lancamento=' + a.referencia_id },
   { t: /^Orçamento: atividade .* saldo livre negativo/, tab: 'atividades', mod: 'remanejamentos', rot: 'Pedir remanejamento', url: a => 'remanejamentos.html?destino=' + a.referencia_id },
+  { t: /^Orçamento: variação cambial/, mod: 'relatorios', rot: 'Ver relatório Or5', url: () => 'relatorios.html?rel=Or5' },
+  { t: /^Orçamento: pagamento sem câmbio da UNESCO/, tab: 'execucao_financeira', mod: 'financeiro', rot: 'Abrir lançamento', url: a => 'financeiro.html?lancamento=' + a.referencia_id },
   { t: /^(Orçamento: )?TDR /, tab: 'tdrs', mod: 'tdrs', rot: 'Abrir TDR', url: a => 'tdrs.html?tdr=' + a.referencia_id },
   { t: /^TDR \(documento\):/, mod: 'tdrs', rot: 'Abrir TDRs', url: () => 'tdrs.html' },
   { t: /^Viagem/, tab: 'viagem_protocolos', mod: 'viagens', rot: 'Abrir protocolo', url: a => 'viagens.html?protocolo=' + a.referencia_id },

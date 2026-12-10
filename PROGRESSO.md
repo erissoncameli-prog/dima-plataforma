@@ -13,6 +13,12 @@
   `20261219_contrato_cancelado_tdr_sql_editor.sql` no SQL Editor (gatilho para contrato removido); Parte B (variação cambial) depende das
   decisões 2–4 do plano — achado: nos 9 TDRs já fechados o projeto pagou US$ 5.080,98 a mais do que o razão registra; TDR 2.1.9-005 está
   `em_licitacao` com contrato rescindido (corrigir à parte).
+- **Variação cambial — B1 feita (10/12).** Dono decidiu a Parte B pela recomendação: dois sentidos, retroativo e automático quando o TDR
+  fecha (sem câmbio da UNESCO, não lança e vira tarefa do financeiro). Migração `20261220_tdr_variacao_cambial` **aplicada** (só leitura:
+  `vw_tdr_variacao_cambial` + `fn_tdr_variacao_cambial()`, números iguais aos da análise; 2 itens novos em `fn_auditoria_orcamento`), relatório
+  **Or5** em Relatórios › Orçamento (`tests/relatorios/rodar.js --semente sementes/orc-pat.js --ids Or5` sem nada fora da folha em paisagem),
+  botões na Auditoria. **Próximo**: Financeiro registra o câmbio da UNESCO nos 5 pagamentos sem ele (2.1.9-001 ×2, 1.1.1-001 ×2, 1.5.5-003);
+  depois a B2 (ajuste no razão: tipo novo nos checks de `contrato_encerramentos`/`orcamento_fontes` exige `_sql_editor`).
 
 ## 09/12/2026
 
