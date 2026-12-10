@@ -189,7 +189,7 @@ atividade antes/depois; pedido de cancelamento do TDR aceito depois.
   deixou de estar fechado ⇒ reverte. Aviso no sino (coordenação, responsáveis da atividade, Financeiro; link Or5), depois
   `fn_cob_reavaliar`. Erro na regra não desfaz a ação de quem trabalhou: vira aviso e o auditor aponta o TDR "fora do saldo".
 - Regularização: `fn_tdr_ajuste_cambial_regularizar(motivo)` (super_admin ou SQL Editor; motivo ≥ 20) lança os fechados sem ajuste,
-  com um aviso só no sino. Testada em transação desfeita: 9 TDRs, −US$ 4.361,37.
+  com um aviso só no sino. Testada em transação desfeita: 9 TDRs, −US$ 4.361,37. **Executada em 10/12/2026** com o ok do dono: 9 TDRs, −US$ 4.361,37.
 - `_sql_editor`: tipo de sino `tdr_ajuste_cambial` (antes dele, o aviso sai como `tdr_aprovado`) e gatilhos de remoção de contrato e
   lançamento.
 - Telas: Or5 mostra "Fechado · no saldo" / "fora do saldo", "Já no saldo" por atividade e a data do lançamento; A4 de saldo da
