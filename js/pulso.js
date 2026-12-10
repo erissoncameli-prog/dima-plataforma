@@ -112,12 +112,12 @@ function pIc(n) { return '<svg class="pu-ic" viewBox="0 0 24 24" aria-hidden="tr
     const meus = S.ciclos.filter(c => c.meu), outros = S.ciclos.filter(c => !c.meu)
     const cartao = c =>
       '<button type="button" class="pu-ci" data-id="' + c.id + '" aria-current="' + (c.id === S.sel) + '" onclick="PU.abrir(\'' + c.id + '\')">' +
-      '<span class="pu-ci-l1"><b>' + esc(c.titulo) + '</b>' + selo(c) + '</span>' +
+      '<span class="pu-ci-l1"><b>' + esc(c.titulo) + '</b>' + selo(c) + (c.coeditor ? '<span class="pu-st co">coeditor</span>' : '') + '</span>' +
       '<span class="pu-ci-meta"><span>' + pIc('calendario') + dataBR(c.criado_em) + '</span>' +
       '<span>' + pIc('pessoas') + c.n_respostas + '</span>' +
       '<span title="Perguntas">' + pIc('lista') + c.n_perguntas + '</span>' +
       (c.indices && c.indices.comprometimento != null ? '<span title="Comprometimento · Sintonia">' + pIc('barras') + c.indices.comprometimento + ' · ' + c.indices.sintonia + '</span>' : '') +
-      '</span>' + (!c.meu && c.autor ? '<span class="pu-ci-autor">por ' + esc(c.autor) + '</span>' : '') + '</button>'
+      '</span>' + (!c.criador && c.autor ? '<span class="pu-ci-autor">por ' + esc(c.autor) + '</span>' : '') + '</button>'
     el.innerHTML =
       (meus.length ? '<div class="pu-lista-tit">Meus ciclos</div>' + meus.map(cartao).join('') : '') +
       (outros.length ? '<div class="pu-lista-tit"' + (meus.length ? ' style="margin-top:8px"' : '') + '>Outros ciclos (acompanhamento)</div>' + outros.map(cartao).join('') : '') +
@@ -167,12 +167,16 @@ function pIc(n) { return '<svg class="pu-ic" viewBox="0 0 24 24" aria-hidden="tr
     const p = r.participacao || {}
     const pct = p.usuarios_ativos ? Math.round((p.cadastrados || 0) / p.usuarios_ativos * 100) : null
     const escalas = r.perguntas.filter(q => q.tipo === 'escala')
-    const podeStatus = r.meu || ehAdmin
+    const meu = r.meu || !!c.meu
+    const podeStatus = meu || ehAdmin
+    const quem = c.criador ? 'Criado por você' : 'Criado por ' + esc(c.autor || '—') + (c.coeditor ? ' · você é coeditor(a)' : ' · só leitura')
+    const nEd = c.n_editores || 0
     const cab = '<div class="pu-box"><div class="pu-hdr"><div><h3>' + esc(c.titulo) + selo(c) + '</h3>' +
-      '<p>' + (r.meu ? 'Criado por você' : 'Criado por ' + esc(c.autor || '—') + ' · só leitura') + ' em ' + dataBR(c.criado_em) +
+      '<p>' + quem + ' em ' + dataBR(c.criado_em) +
       (c.fecha_em ? ' · fecha em ' + new Date(c.fecha_em).toLocaleString('pt-BR') : '') +
       ' · ' + r.perguntas.length + ' pergunta' + (r.perguntas.length === 1 ? '' : 's') +
-      ' · convidados: ' + (c.aceita_convidados ? (c.limite_convidados ? 'até ' + c.limite_convidados : 'sem limite') : 'não aceita') + '</p></div></div>' +
+      ' · convidados: ' + (c.aceita_convidados ? (c.limite_convidados ? 'até ' + c.limite_convidados : 'sem limite') : 'não aceita') +
+      ' · ' + (nEd ? nEd + ' coeditor' + (nEd === 1 ? '' : 'es') : 'sem coeditores') + '</p></div></div>' +
       '<div class="pu-acoes">' +
         (c.aberto ? '<button class="btn btn-primary btn-sm" onclick="PU.qr()">' + pIc('qr') + 'Projetar QR Code</button>' : '') +
         '<button class="btn btn-secondary btn-sm" onclick="PU.copiar()">' + pIc('link') + 'Copiar link</button>' +
@@ -182,6 +186,7 @@ function pIc(n) { return '<svg class="pu-ic" viewBox="0 0 24 24" aria-hidden="tr
           ? '<button class="btn btn-secondary btn-sm" onclick="PU.editarPerguntas()">' + pIc('editar') + 'Editar perguntas</button>'
           : '<button class="btn btn-secondary btn-sm" onclick="PU.verPerguntas()">' + pIc('lista') + 'Ver perguntas</button>') +
         (escalas.length ? '<button class="btn btn-secondary btn-sm" onclick="PU.espelho()">' + pIc('alvo') + (r.espelho?.meu ? 'Rever minha expectativa' : 'Minha expectativa') + '</button>' : '') +
+        '<button class="btn btn-ghost btn-sm" onclick="PU.editores()">' + pIc('pessoas') + ((c.criador || ehAdmin) ? 'Quem pode editar' : 'Coeditores') + '</button>' +
         '<button class="btn btn-ghost btn-sm" onclick="PU.novo(\'' + c.id + '\')">' + pIc('copiar') + 'Novo ciclo com estas perguntas</button>' +
         (podeStatus ? (c.aberto
           ? '<button class="btn btn-ghost btn-sm" onclick="PU.status(\'encerrado\')">' + pIc('parar') + 'Encerrar</button>'
@@ -440,11 +445,65 @@ function pIc(n) { return '<svg class="pu-ic" viewBox="0 0 24 24" aria-hidden="tr
     await carregarLista(true)
   }
 
+  // ── Coeditores: quem pode editar o ciclo (o criador ou o super_admin escolhe; até 5) ──
+  async function editores() {
+    const c = cicloSel(); if (!c) return
+    modal(cabModal('Quem pode editar') + '<div class="modal-body">' + esqueleto(2, 40) + '</div>')
+    const [ed, us] = await Promise.all([
+      db.rpc('fn_pulso_editores', { p_ciclo: c.id }),
+      db.from('usuarios').select('id,nome_completo,perfil').eq('ativo', true).order('nome_completo'),
+    ])
+    if (ed.error) { fecharModal(); toast(pulsoErro(ed.error), 'error'); return }
+    S.edt = { ciclo: c, dados: ed.data, lista: (ed.data.editores || []).map(e => ({ id: e.usuario_id, nome: e.nome, ativo: e.usuario_ativo })),
+              pessoas: (us.data || []).filter(u => u.id !== ed.data.criador?.id) }
+    desenharEditores()
+  }
+
+  function desenharEditores() {
+    const E = S.edt, d = E.dados, pode = d.pode_gerir, max = d.maximo || 5
+    const ids = new Set(E.lista.map(x => x.id))
+    const opc = E.pessoas.filter(u => !ids.has(u.id))
+    const linhas = E.lista.length ? E.lista.map((x, i) =>
+      '<li class="pu-ed-li"><span>' + esc(x.nome || '—') + (x.ativo === false ? ' <small>(conta desativada)</small>' : '') + '</span>' +
+      (pode ? '<button type="button" class="btn btn-ghost btn-sm" onclick="PU.edtTirar(' + i + ')" aria-label="Tirar ' + esc(x.nome || '') + '">' + pIc('lixo') + 'Tirar</button>' : '') + '</li>').join('')
+      : '<li class="pu-ed-vazio">Ninguém além de quem criou.</li>'
+    document.getElementById('pu-modal-c').innerHTML = cabModal('Quem pode editar') + '<div class="modal-body">' +
+      '<p class="pu-sub" style="margin:0 0 12px"><b>' + esc(E.ciclo.titulo) + '</b> · criado por ' + esc(d.criador?.nome || '—') + '</p>' +
+      '<div class="pu-dica" style="margin-bottom:14px">' + pIc('info') + '<div>Coeditores podem o mesmo que quem criou: editar o ciclo e as perguntas até a 1ª resposta, projetar o QR, encerrar e reabrir, ver o resultado (só com 5 respostas ou mais) e exportar. ' +
+        'Só quem criou o ciclo, ou o super_admin, inclui ou tira coeditores. Até ' + max + ' pessoas.</div></div>' +
+      '<ul class="pu-ed-lista">' + linhas + '</ul>' +
+      (pode && E.lista.length < max ? '<div class="form-group" style="margin:14px 0 0"><label class="form-label" for="pu-ed-add">Incluir pessoa</label>' +
+        '<div class="pu-ed-add"><select class="form-control" id="pu-ed-add"><option value="">Escolha…</option>' +
+        opc.map(u => '<option value="' + u.id + '">' + esc(u.nome_completo) + '</option>').join('') + '</select>' +
+        '<button type="button" class="btn btn-secondary" onclick="PU.edtIncluir()">' + pIc('mais') + 'Incluir</button></div></div>' : '') +
+      (pode && E.lista.length >= max ? '<p class="pu-sub" style="margin:12px 0 0">Limite de ' + max + ' coeditores atingido.</p>' : '') +
+      '</div><div class="modal-footer">' +
+      (pode ? '<button class="btn btn-secondary" onclick="PU.fecharModal()">Cancelar</button><button class="btn btn-primary" id="pu-ed-ok" onclick="PU.edtSalvar()">Salvar</button>'
+            : '<button class="btn btn-primary" onclick="PU.fecharModal()">Fechar</button>') + '</div>'
+  }
+
+  function edtIncluir() {
+    const sel = document.getElementById('pu-ed-add'), id = sel && sel.value
+    if (!id) { toast('Escolha uma pessoa.', 'warning'); return }
+    const u = S.edt.pessoas.find(x => x.id === id)
+    S.edt.lista.push({ id, nome: u ? u.nome_completo : '', ativo: true })
+    desenharEditores()
+  }
+  function edtTirar(i) { S.edt.lista.splice(i, 1); desenharEditores() }
+
+  async function edtSalvar() {
+    const b = document.getElementById('pu-ed-ok'); b.disabled = true; b.textContent = 'Salvando…'
+    const { error } = await db.rpc('fn_pulso_editores_salvar', { p_ciclo: S.edt.ciclo.id, p_usuarios: S.edt.lista.map(x => x.id) })
+    if (error) { b.disabled = false; b.textContent = 'Salvar'; toast(pulsoErro(error), 'error'); return }
+    fecharModal(); toast('Coeditores atualizados', 'success')
+    await carregarLista(true)
+  }
+
   // ── Perguntas: ver / editar ─────────────────────────────────────────
   function verPerguntas() {
     const r = S.res
     modal(cabModal('Perguntas do ciclo') + '<div class="modal-body">' +
-      (r.meu ? '<div class="pu-dica" style="margin-bottom:14px">' + pIc('cadeado') + '<div>O ciclo já recebeu respostas, então as perguntas estão travadas. Para mudar, use “Novo ciclo com estas perguntas” e edite no ciclo novo.</div></div>' : '') +
+      ((r.meu || cicloSel()?.meu) ? '<div class="pu-dica" style="margin-bottom:14px">' + pIc('cadeado') + '<div>O ciclo já recebeu respostas, então as perguntas estão travadas. Para mudar, use “Novo ciclo com estas perguntas” e edite no ciclo novo.</div></div>' : '') +
       '<ol class="pu-ver">' + r.perguntas.map(q =>
         '<li><em>' + esc(q.tema) + ' · ' + esc(PULSO_TIPOS[q.tipo]?.curto || q.tipo) + (q.obrigatoria ? '' : ' · opcional') + (q.invertida ? ' · invertida' : '') + '</em>' + esc(q.texto) +
         (q.tipo === 'escolha' ? '<ul>' + q.opcoes.map(o => '<li>' + esc(o) + '</li>').join('') + '</ul>' : '') + '</li>').join('') + '</ol>' +
@@ -729,7 +788,7 @@ function pIc(n) { return '<svg class="pu-ic" viewBox="0 0 24 24" aria-hidden="tr
     const podeStatus = c.meu || ehAdmin
     return '<tr><td class="pu-t-tit"><button type="button" class="pu-link" onclick="PU.abrir(\'' + c.id + '\')">' + esc(c.titulo) + '</button>' +
         '<div class="pu-t-al">' + selo(c) + '<span class="pu-t-meta">' + c.n_perguntas + ' pergunta' + (c.n_perguntas === 1 ? '' : 's') + '</span>' + al.map(y => '<span class="pu-nivel ' + y[0] + '">' + esc(y[1]) + '</span>').join('') + '</div></td>' +
-      '<td>' + (c.meu ? 'Você' : esc(c.autor || '—')) + '</td><td>' + dataBR(c.criado_em) + '</td>' +
+      '<td>' + (c.criador ? 'Você' : esc(c.autor || '—') + (c.coeditor ? ' <span class="pu-st co">coeditor</span>' : '')) + '</td><td>' + dataBR(c.criado_em) + '</td>' +
       '<td>' + (c.fecha_em ? new Date(c.fecha_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—') + '</td>' +
       '<td class="n"><b>' + c.n_respostas + '</b></td><td class="n">' + c.n_cadastrados + ' / ' + c.n_convidados + '</td>' +
       '<td class="n">' + (i?.comprometimento ?? '—') + '</td><td class="n">' + (i?.sintonia ?? '—') + '</td><td class="n">' + (i ? sinal(i.enps) : '—') + '</td>' +
@@ -808,7 +867,9 @@ function pIc(n) { return '<svg class="pu-ic" viewBox="0 0 24 24" aria-hidden="tr
   }
 
   window.PU = { aba, filtro, ordenar, buscar, qrDe, statusDe, exportarMenu, exportar, exportarLista,
-    abrir, novo, criar, editarCiclo, salvarCiclo, status, espelho, salvarEspelho, qr, fecharQR, copiar, tarefa, fecharModal,
+    abrir, novo, criar, editarCiclo, salvarCiclo, editores, edtIncluir, edtTirar, edtSalvar, status, espelho, salvarEspelho, qr, fecharQR, copiar, tarefa, fecharModal,
     verPerguntas, editarPerguntas, edAdd, edMover, edRemover, edTipo, edRisco, edPadrao, edSalvar }
   await carregarLista()
+  const cicloUrl = new URLSearchParams(location.search).get('ciclo')
+  if (cicloUrl && S.ciclos.some(c => c.id === cicloUrl)) abrir(cicloUrl)
 })()

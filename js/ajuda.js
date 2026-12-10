@@ -1238,6 +1238,7 @@ Object.assign(AJUDA, {
         'Qualquer pessoa cria um ciclo. Até a primeira resposta, quem criou pode mudar as perguntas ("Editar perguntas") e o título, os convidados, o limite de convidados e o prazo ("Editar ciclo"). Depois da primeira resposta tudo isso trava.',
         'Mostre o QR em tela cheia para a equipe responder pelo celular.',
         'Encerrar e reabrir é de quem criou o ciclo.',
+        'Para dividir o ciclo com alguém, quem criou clica em "Quem pode editar" e escolhe até 5 pessoas (coeditores). Elas podem fazer o mesmo que quem criou, com as mesmas travas, e veem o ciclo em "Meus ciclos" com o selo "coeditor". Só quem criou (ou o super_admin) inclui ou tira coeditores.',
       ]},
       { titulo: 'Anonimato e resultados', itens: [
         'As respostas não guardam quem respondeu nem a hora.',

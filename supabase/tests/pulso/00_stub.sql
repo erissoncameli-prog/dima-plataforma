@@ -26,3 +26,7 @@ create table public.lgpd_tratamentos (
   tabelas text[] not null default '{}', compartilhamento text not null, transferencia_internacional text,
   retencao_prazo interval, retencao_criterio text not null, medidas_seguranca text, ripd text,
   ativo boolean not null default true);
+-- sino (coeditores do ciclo, migração 20261223)
+create table public.notificacoes (
+  id uuid primary key default gen_random_uuid(), usuario_id uuid, tipo text, titulo text, mensagem text,
+  lida boolean, link text, entidade_tipo text, entidade_id uuid, criado_em timestamptz default now());

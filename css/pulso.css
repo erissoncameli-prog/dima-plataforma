@@ -52,6 +52,15 @@ html[data-tema="escuro"] body.dgm :is(.main-content, .pu-ov) {
 .pu-st::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .pu-st.ab { background: var(--ok-bg); color: var(--ok); }
 .pu-st.en { background: var(--bg-2); color: var(--txt-2); }
+.pu-st.co { background: var(--bg-2); color: var(--pri-600); }
+.pu-st.co::before { display: none; }
+.pu-ed-lista { list-style: none; margin: 0; padding: 0; border: 1px solid var(--lin); border-radius: var(--r-in); }
+.pu-ed-li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; font-size: 13.5px; color: var(--txt); }
+.pu-ed-li + .pu-ed-li { border-top: 1px solid var(--lin); }
+.pu-ed-li small { color: var(--txt-3); }
+.pu-ed-vazio { padding: 12px; font-size: 13px; color: var(--txt-2); }
+.pu-ed-add { display: flex; gap: 8px; }
+.pu-ed-add .form-control { flex: 1; min-width: 0; }
 @media (prefers-reduced-motion: no-preference) { .pu-st.ab::before { animation: pu-pisca 2s var(--ease) infinite; } }
 @keyframes pu-pisca { 50% { opacity: .35; } }
 

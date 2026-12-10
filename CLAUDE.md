@@ -935,12 +935,18 @@ Plano e decisões em `docs/diagnostico/plano-regioes-campo.md` (migrações `202
 Migrações `20261006_pulso_equipe*.sql` (a `_c_perguntas` torna as perguntas personalizáveis); testes locais
 `supabase/tests/pulso/rodar.sh` (v1 → migração c → testes das perguntas, inclusive a cópia do legado).
 - **Quem faz o quê**: qualquer usuário ativo cria ciclo (`fn_pulso_criar_ciclo`, nav `pulso` para todos os perfis).
-  Vê o resultado o **criador**; super_admin/coordenação veem todos (só leitura). **Perguntas: só o criador edita**
+  Vê o resultado o **criador** (e os coeditores); super_admin/coordenação veem todos (só leitura). **Perguntas: só o criador edita**
   (`fn_pulso_salvar_perguntas`) e só **até a 1ª resposta** (`pulso:perguntas_travadas`). Encerrar/reabrir: criador
   ou super_admin (só status). Regras em `fn_pulso_pode_ver` / `fn_pulso_dono`.
   **Configuração do ciclo** (título, aceitar convidados, limite de convidados, prazo) segue a mesma trava das perguntas
   (migração `20261222_pulso_editar_ciclo`, testes em `supabase/tests/pulso/40_testes_editar_ciclo.sql`): só o criador, só até a
   1ª resposta (`pulso:ciclo_travado`), por `fn_pulso_alterar`; depois só status. Tela: botão "Editar ciclo" (`editarCiclo`/`salvarCiclo`).
+  **Coeditores** (migração `20261223_pulso_coeditores` + `_sql_editor` do sino `pulso_coeditor` e do ROPA; testes
+  `supabase/tests/pulso/50_testes_coeditores.sql`): o criador (ou super_admin) escolhe até 5 usuários ativos em `pulso_ciclo_editores`
+  (sem policy nem grant; tirar = `ativo=false` + quem/quando), só por `fn_pulso_editores_salvar(ciclo, uuid[])`; lista em `fn_pulso_editores`.
+  `fn_pulso_dono`/`fn_pulso_pode_ver` contam o coeditor, então ele faz tudo o que o criador faz (com as mesmas travas), menos gerir coeditores
+  (`fn_pulso_pode_gerir_editores`). `fn_pulso_ciclos` traz `criador`, `coeditor`, `n_editores`. Novo coeditor é avisado no sino
+  (`tarefa_observador` até colar o `_sql_editor`). Tela: botão "Quem pode editar"/"Coeditores" (`PU.editores`), selo `.pu-st.co`, `pulso.html?ciclo=<id>`.
 - **Perguntas são dado do ciclo**: `pulso_ciclos.perguntas` (jsonb), padrão = `fn_pulso_perguntas_padrao()` (as 7
   originais, chaves q1…q6 + `texto`). Novo ciclo pode copiar as perguntas de outro que a pessoa enxerga
   (`p_copiar_de`) — mesma `chave` = mesma pergunta (série). Tipos: `escala` (1–5; `indice`, `invertida`), `nps` (0–10),
