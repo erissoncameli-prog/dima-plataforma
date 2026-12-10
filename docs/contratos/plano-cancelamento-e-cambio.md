@@ -144,18 +144,22 @@ atividade antes/depois; pedido de cancelamento do TDR aceito depois.
 
    | Atividade | Variação US$ | Livre hoje | Livre depois |
    |---|---|---|---|
-   | 1.1.1 | −890,81 | 25.891,59 | 25.000,78 |
-   | 1.5.5 | −2.880,73 | 40.577,93 | 37.697,20 |
+   | 1.1.1 | −569,72 | 25.891,59 | 25.321,87 |
+   | 1.5.5 | −2.803,30 | 40.577,93 | 37.774,63 |
    | 2.1.4 | −50,73 | 29.168,65 | 29.117,92 |
    | 2.1.5 | +196,73 | 1.327,47 | 1.524,20 |
-   | 2.1.9 | −1.455,44 | 20.230,14 | 18.774,70 |
+   | 2.1.9 | −1.134,35 | 20.230,14 | 19.095,79 |
+   | **Total** | **−4.361,37** | | |
+
+   Números já com o câmbio dos 5 pagamentos que estavam sem ele: o comprovante da UNESCO não foi localizado e o dono mandou usar a
+   PTAX de venda do dia do pagamento (migração `20261220_cambio_unesco_ptax_5_pagamentos`, observação gravada em cada lançamento).
 
 4. **Automático, com trava em vez de aprovação**: quando o TDR fica `fechado`, o banco confere se todos os pagamentos têm o câmbio
    da UNESCO; se têm, lança e avisa no sino a coordenação, o responsável da atividade e o financeiro; se falta, não lança e cria a
    tarefa "Informar câmbio da UNESCO" para o financeiro (preenchido o câmbio, lança). |variação| < US$ 1 é ignorada. Sem
    aprovação por valor.
 
-**Ordem:** A (feito) → B1 (feito) → Financeiro registra os 5 câmbios → B2 (regra automática + regularização dos já fechados).
+**Ordem:** A (feito) → B1 (feito) → 5 câmbios (feito, PTAX do dia) → B2 (regra automática + regularização dos já fechados).
 
 ### B1 como ficou (10/12/2026)
 - `vw_tdr_variacao_cambial` **não é legível pelo cliente** (lê lançamentos e contratos: quem não vê o Financeiro veria "pago = 0" e

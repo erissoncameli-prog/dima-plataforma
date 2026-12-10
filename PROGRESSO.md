@@ -16,8 +16,9 @@
   fecha (sem câmbio da UNESCO, não lança e vira tarefa do financeiro). Migração `20261220_tdr_variacao_cambial` **aplicada** (só leitura:
   `vw_tdr_variacao_cambial` + `fn_tdr_variacao_cambial()`, números iguais aos da análise; 2 itens novos em `fn_auditoria_orcamento`), relatório
   **Or5** em Relatórios › Orçamento (`tests/relatorios/rodar.js --semente sementes/orc-pat.js --ids Or5` sem nada fora da folha em paisagem),
-  botões na Auditoria. **Próximo**: Financeiro registra o câmbio da UNESCO nos 5 pagamentos sem ele (2.1.9-001 ×2, 1.1.1-001 ×2, 1.5.5-003);
-  depois a B2 (ajuste no razão: tipo novo nos checks de `contrato_encerramentos`/`orcamento_fontes` exige `_sql_editor`).
+  botões na Auditoria. Os 5 pagamentos sem câmbio da UNESCO (4500544253 ×2, 4500544255 ×2, 4500554319) receberam a **PTAX de venda do dia do
+  pagamento** por decisão do dono (comprovante não localizado; migração `20261220_cambio_unesco_ptax_5_pagamentos` aplicada, observação no
+  lançamento). Variação dos 9 TDRs fechados passou a −US$ 4.361,37. **Próximo**: a B2 (ajuste no razão: tipo novo nos checks de `contrato_encerramentos`/`orcamento_fontes` exige `_sql_editor`).
 
 ## 09/12/2026
 
