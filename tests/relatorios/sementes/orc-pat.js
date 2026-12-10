@@ -135,10 +135,14 @@ const fn_tdr_variacao_cambial = Array.from({ length: 30 }, (_, i) => {
     atividade_codigo: atividades[i % 12].codigo, situacao: sit, compromisso_usd: comp, pago_usd: pago, liberado_usd: lib, excedente_usd: i % 4 === 0 ? 1234.56 : 0,
     a_pagar_brl: sit === 'aguardando_pagamento' ? 20004.59 * (i + 1) : 0, a_pagar_n: sit === 'aguardando_pagamento' ? 2 : 0,
     n_sem_cambio_unesco: i % 3 === 0 ? 2 : 0, variacao_usd: v, variacao_prevista_usd: v == null ? null : v - 3570.12, estimada: i % 3 === 0,
-    contratos: Array.from({ length: 1 + (i % 4) }, (_, k) => `450057${3500 + i * 4 + k} (${pick(['encerrado', 'rescindido', 'vigente'], k + i)})`).join(', ') }
+    contratos: Array.from({ length: 1 + (i % 4) }, (_, k) => `450057${3500 + i * 4 + k} (${pick(['encerrado', 'rescindido', 'vigente'], k + i)})`).join(', '),
+    // B2: parte dos fechados já lançada no saldo (uma com valor antigo, para a nota de recálculo)
+    ajuste_usd: sit === 'fechado' && i % 2 === 0 ? (i % 4 === 0 ? v - 10 : v) : null,
+    ajuste_em: sit === 'fechado' && i % 2 === 0 ? '2026-12-10T15:00:00Z' : null,
+    ajuste_origem: i % 4 === 0 ? 'regularizacao' : 'automatico' }
 })
 const vw_saldo_atividade = atividades.map((a, i) => ({ id: a.id, orcamento_usd: a.orcamento_usd, comprometido_usd: a.orcamento_usd * 0.7, pago_usd: a.orcamento_usd * 0.3,
-  a_pagar_usd: 1000, liberado_usd: 500, saldo_livre_usd: i % 5 === 0 ? 800.5 : 25891.59 + i * 1000, status_saldo: 'ok', excedente_contrato_usd: 0 }))
+  a_pagar_usd: 1000, liberado_usd: 500, saldo_livre_usd: i % 5 === 0 ? 800.5 : 25891.59 + i * 1000, status_saldo: 'ok', excedente_contrato_usd: 0, variacao_cambial_usd: i % 3 === 0 ? -2803.3 : 0 }))
 
 module.exports = {
   banco: {

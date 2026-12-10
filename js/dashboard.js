@@ -1002,7 +1002,8 @@ function renderSaldo(){
     var tdrsAtv = D.tdrs.filter(function(t){ return t.atividade_id===s.id && t.status!=='cancelado'; });
     // o excedente de contrato é valor firmado (não "a firmar")
     var firmado = tdrsAtv.reduce(function(acc,t){ return acc + (_firmSet[t.id] ? parseFloat(t.valor_usd||0) : 0); }, 0)
-                + parseFloat(s.excedente_contrato_usd||0);
+                + parseFloat(s.excedente_contrato_usd||0)
+                - parseFloat(s.variacao_cambial_usd||0);  // variação cambial dos TDRs fechados (custo real em dólar)
     var orc  = parseFloat(s.orcamento_usd||0);
     var comp = parseFloat(s.comprometido_usd||0);
     return {
@@ -1216,7 +1217,7 @@ async function abrirRelatorioA4Saldo(){
     var rows = (D.atv||[]).map(function(a){
       var res = (D.res||[]).find(function(r){return r.id===a.resultado_id;});
       var sal = (D.sal||[]).find(function(s){return s.id===a.id;});
-      return { codigo:a.codigo, nome_pt:a.nome_pt, orcamento_usd:a.orcamento_usd, orcamento_original_usd:a.orcamento_original_usd, excedente_contrato_usd: sal?sal.excedente_contrato_usd:0, resultado: res?{codigo:res.codigo}:null, tdrs: tdrsByAtv[a.id]||[], encerramentos: encByAtv[a.id]||[] };
+      return { codigo:a.codigo, nome_pt:a.nome_pt, orcamento_usd:a.orcamento_usd, orcamento_original_usd:a.orcamento_original_usd, excedente_contrato_usd: sal?sal.excedente_contrato_usd:0, variacao_cambial_usd: sal?sal.variacao_cambial_usd:0, resultado: res?{codigo:res.codigo}:null, tdrs: tdrsByAtv[a.id]||[], encerramentos: encByAtv[a.id]||[] };
     });
     var resps = await Promise.all([
       db.from('cotacoes_usd').select('cotacao').order('data_ref',{ascending:false}).limit(1),

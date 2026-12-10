@@ -895,7 +895,7 @@ const SAL_ST_REL = { ok:['OK','rb-verde'], atencao:['Atenção','rb-ouro'], crit
 const seloSaldo = k => { const s=SAL_ST_REL[k]||[k||'—','rb-cinza']; return `<span class="rep-badge ${s[1]}">${esc(s[0])}</span>`; };
 async function saldoPorAtividade(){
   const {data, error} = await db.from('vw_saldo_atividade')
-    .select('id,orcamento_usd,comprometido_usd,pago_usd,a_pagar_usd,liberado_usd,saldo_livre_usd,status_saldo,excedente_contrato_usd');
+    .select('id,orcamento_usd,comprometido_usd,pago_usd,a_pagar_usd,liberado_usd,saldo_livre_usd,status_saldo,excedente_contrato_usd,variacao_cambial_usd');
   if(error) throw error;
   return Object.fromEntries((data||[]).map(s=>[s.id, s]));
 }
@@ -2882,18 +2882,24 @@ async function relO5(){
   const aguard = todos.filter(r=>r.situacao==='aguardando_pagamento');
   const semCambio = todos.reduce((s,r)=>s+n(r.n_sem_cambio_unesco),0);
   const somaFech = fech.reduce((s,r)=>s+n(r.variacao_usd),0);
+  // lançada = ajuste ativo com o mesmo valor de hoje (tdr_ajustes_cambiais); o resto ainda está fora do saldo
+  const noSaldo = r => r.ajuste_usd!=null && n(r.ajuste_usd)===n(r.variacao_usd);
+  const fora = r => n(r.variacao_usd) - n(r.ajuste_usd);
+  const nLanc = fech.filter(noSaldo).length;
+  const somaFora = fech.reduce((s,r)=>s+fora(r),0);
   const somaPrev = aguard.reduce((s,r)=>s+n(r.variacao_prevista_usd),0);
-  const SIT = { fechado:['Fechado','rb-verde'], aguardando_pagamento:['Aguardando pagamento','rb-ouro'], em_execucao:['Em execução','rb-cinza'] };
+  const SIT = { no_saldo:['Fechado · no saldo','rb-verde'], fechado:['Fechado · fora do saldo','rb-ouro'], aguardando_pagamento:['Aguardando pagamento','rb-ouro'], em_execucao:['Em execução','rb-cinza'] };
   const selo = k => { const x=SIT[k]||[k,'rb-cinza']; return `<span class="rep-badge ${x[1]}">${esc(x[0])}</span>`; };
   const varCel = (v, est) => v==null ? '<span style="color:var(--cinza-400)">—</span>'
     : `<span${n(v)<0?' style="color:var(--erro)"':''}>${est?'≈ ':''}${n(v)>0?'+':''}${usd2(v)}</span>`;
   // por atividade: só os fechados (o que a regra vai lançar); livre depois = livre hoje + variação
   const porAtv = {};
-  fech.forEach(r=>{ const k=r.atividade_id; (porAtv[k]=porAtv[k]||{codigo:r.atividade_codigo, tdrs:[], soma:0}); porAtv[k].tdrs.push(r.tdr_numero); porAtv[k].soma+=n(r.variacao_usd); });
+  fech.forEach(r=>{ const k=r.atividade_id; (porAtv[k]=porAtv[k]||{codigo:r.atividade_codigo, tdrs:[], soma:0, fora:0}); porAtv[k].tdrs.push(r.tdr_numero); porAtv[k].soma+=n(r.variacao_usd); porAtv[k].fora+=fora(r); });
   const atvRows = Object.entries(porAtv).sort((a,b)=>a[1].codigo.localeCompare(b[1].codigo,'pt',{numeric:true})).map(([id,a])=>{
-    const livre = sal[id] ? n(sal[id].saldo_livre_usd) : null, depois = livre==null ? null : livre + a.soma;
+    const livre = sal[id] ? n(sal[id].saldo_livre_usd) : null, depois = livre==null ? null : livre + a.fora;
     return `<tr><td class="mono">${esc(a.codigo)}</td><td>${a.tdrs.map(t=>`<span class="mono">${esc(t)}</span>`).join(', ')}</td>
       <td class="mono" style="text-align:right">${varCel(a.soma)}</td>
+      <td class="mono" style="text-align:right">${varCel(a.soma - a.fora)}</td>
       <td class="mono" style="text-align:right">${usd2(livre)}</td>
       <td class="mono" style="text-align:right${depois!=null&&depois<0?';color:var(--erro)':''}">${usd2(depois)}</td></tr>`;
   }).join('');
@@ -2902,9 +2908,10 @@ async function relO5(){
     if(n(r.n_sem_cambio_unesco)>0) notas.push(`${r.n_sem_cambio_unesco} pagamento(s) sem o câmbio da UNESCO: usado o US$ estimado do lançamento.`);
     if(n(r.a_pagar_n)>0) notas.push(`${r.a_pagar_n} lançamento(s) a pagar (${fmtBRL(r.a_pagar_brl)}): a variação prevista desconta esse valor pelo US$ estimado; a definitiva sai depois do pagamento.`);
     if(n(r.excedente_usd)) notas.push(`Inclui ${usd2(r.excedente_usd)} de contrato acima do valor do TDR.`);
+    if(r.ajuste_usd!=null) notas.push(`Lançada no saldo em ${oData(r.ajuste_em)} (${r.ajuste_origem==='regularizacao'?'regularização dos TDRs já fechados':'automático, quando o TDR fechou'}): ${usd2(r.ajuste_usd)}.${noSaldo(r)?'':' O valor de hoje mudou; a regra recalcula no próximo movimento do TDR.'}`);
     return `<tbody class="rep-grupo"><tr class="rep-mae">
       <td class="mono">${esc(r.tdr_numero)}</td><td class="mono">${esc(r.atividade_codigo||'—')}</td>
-      <td>${selo(r.situacao)}</td>
+      <td>${selo(r.situacao==='fechado' && noSaldo(r) ? 'no_saldo' : r.situacao)}</td>
       <td class="mono" style="text-align:right">${usd2(r.compromisso_usd)}</td>
       <td class="mono" style="text-align:right">${n(r.n_sem_cambio_unesco)?'≈ ':''}${usd2(r.pago_usd)}</td>
       <td class="mono" style="text-align:right">${usd2(r.liberado_usd)}</td>
@@ -2916,14 +2923,14 @@ async function relO5(){
   return `
   <div class="rep-stats rep-stats-4">
     <div class="rep-stat"><div class="rep-stat-lbl">TDRs fechados com variação</div><div class="rep-stat-val">${fech.length}</div></div>
-    <div class="rep-stat"><div class="rep-stat-lbl">Variação dos fechados</div><div class="rep-stat-val"${somaFech<0?' style="color:var(--erro)"':''}>${somaFech>0?'+':''}${usd2(somaFech)}</div><div class="rep-stat-sub">ainda fora do saldo livre</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Variação dos fechados</div><div class="rep-stat-val"${somaFech<0?' style="color:var(--erro)"':''}>${somaFech>0?'+':''}${usd2(somaFech)}</div><div class="rep-stat-sub">${nLanc} de ${fech.length} no saldo${Math.abs(somaFora)>=0.01?' · fora '+(somaFora>0?'+':'')+usd2(somaFora):''}</div></div>
     <div class="rep-stat"><div class="rep-stat-lbl">Aguardando pagamento</div><div class="rep-stat-val">${aguard.length}</div><div class="rep-stat-sub">previsto ${somaPrev>0?'+':''}${usd2(somaPrev)}</div></div>
     <div class="rep-stat"><div class="rep-stat-lbl">Pagamentos sem câmbio da UNESCO</div><div class="rep-stat-val"${semCambio?' style="color:var(--aviso)"':''}>${semCambio}</div></div>
   </div>
   ${fech.length?`<div class="rep-secao">
     <div class="rep-secao-titulo">Efeito no saldo livre de cada atividade (TDRs fechados)</div>
     <table class="rep-tbl">
-      <thead><tr><th>Atividade</th><th>TDRs</th><th style="text-align:right">Variação</th><th style="text-align:right">Saldo livre hoje</th><th style="text-align:right">Saldo livre com a variação</th></tr></thead>
+      <thead><tr><th>Atividade</th><th>TDRs</th><th style="text-align:right">Variação</th><th style="text-align:right">Já no saldo</th><th style="text-align:right">Saldo livre hoje</th><th style="text-align:right">Saldo livre com o que falta</th></tr></thead>
       <tbody>${atvRows}</tbody>
     </table>
   </div>`:''}
@@ -2936,7 +2943,7 @@ async function relO5(){
       ${tdrRows}
     </table>`}
   </div>
-  <p style="font-size:10px;color:var(--cinza-500)">Variação = reservado pelo TDR em US$ (com o contrato acima do TDR) − pago em US$ (câmbio da UNESCO do pagamento) − liberado à atividade em US$ (PTAX do dia da liberação). Negativa: o mesmo real custou mais dólar do que o TDR previu, e o saldo livre da atividade ainda conta esse dinheiro como disponível. Positiva: sobra presa no TDR. Este relatório só mostra: o ajuste no saldo será lançado quando o TDR fecha (contrato terminado e nada a pagar). ≈ = valor estimado.</p>`;
+  <p style="font-size:10px;color:var(--cinza-500)">Variação = reservado pelo TDR em US$ (com o contrato acima do TDR) − pago em US$ (câmbio da UNESCO do pagamento) − liberado à atividade em US$ (PTAX do dia da liberação). Negativa: o mesmo real custou mais dólar do que o TDR previu, e o saldo livre da atividade ainda conta esse dinheiro como disponível. Positiva: sobra que volta ao saldo. Quando o TDR fecha (contratos terminados, nada a pagar e todos os pagamentos com o câmbio da UNESCO), a variação entra sozinha no saldo livre da atividade; sem o câmbio da UNESCO, o Financeiro recebe a tarefa "Informar câmbio da UNESCO". Variação abaixo de US$ 1 não é lançada. ≈ = valor estimado.</p>`;
 }
 
 async function relO4(){
@@ -2954,7 +2961,7 @@ async function relO4(){
   const r = e.resumo;
   const FONTE = { dotacao_original:'Dotação original', revisao_orcamentaria:'Revisão orçamentária', economia_contratacao:'Economia de contratação',
     encerramento_contrato:'Encerramento de contrato', remanejamento_recebido:'Remanejamento recebido', remanejamento_cedido:'Remanejamento cedido' };
-  const DEB = { tdr:'TDR', execucao_direta:'Execução direta', excedente_contrato:'Contrato acima do TDR', pagamento_contrato_sem_tdr:'Contrato sem TDR' };
+  const DEB = { tdr:'TDR', execucao_direta:'Execução direta', excedente_contrato:'Contrato acima do TDR', pagamento_contrato_sem_tdr:'Contrato sem TDR', variacao_cambial:'Variação cambial do TDR' };
   const neg = v => Number(v)<0 ? ' style="text-align:right;color:var(--erro)"' : ' style="text-align:right"';
   const cred = (e.creditos||[]).map(c=>{
     const proc = [c.remanejamento&&'pedido '+c.remanejamento, c.atividade_procedencia&&'de '+c.atividade_procedencia,
@@ -3134,15 +3141,16 @@ async function relA4(){
   const [{data:ativs, error},{data:cotRows},{data:sal},{data:dir}] = await Promise.all([
     q,
     db.from('cotacoes_usd').select('cotacao').order('data_ref',{ascending:false}).limit(1),
-    db.from('vw_saldo_atividade').select('id,excedente_contrato_usd'),
+    db.from('vw_saldo_atividade').select('id,excedente_contrato_usd,variacao_cambial_usd'),
     db.from('vw_tdr_execucao_direta').select('*'),
   ]);
   if(error) throw error;
   const taxa = parseFloat(cotRows?.[0]?.cotacao || 0);
   // contrato acima do TDR (razão, rem_08) entra no comprometido, como na Visão Geral
   const excPorAtv = Object.fromEntries((sal||[]).map(s => [s.id, s.excedente_contrato_usd]));
+  const varPorAtv = Object.fromEntries((sal||[]).map(s => [s.id, s.variacao_cambial_usd]));
 
-  let rows = (ativs||[]).map(a => ({ ...a, excedente_contrato_usd: excPorAtv[a.id] || 0 }));
+  let rows = (ativs||[]).map(a => ({ ...a, excedente_contrato_usd: excPorAtv[a.id] || 0, variacao_cambial_usd: varPorAtv[a.id] || 0 }));
   if(resFil) rows = rows.filter(a => resNum(a.resultado?.codigo)===resFil);
 
   // Lógica de cálculo e montagem do HTML fica em js/relatorio-saldo-atividade.js,
@@ -3391,7 +3399,7 @@ async function relA5(){
       <div class="rep-stat"><div class="rep-stat-lbl">Orçamento vigente</div><div class="rep-stat-val">${usd2(vig)}</div>
         <div class="rep-stat-sub">${aproxBRL(vig)}${orig && Math.abs(orig-vig)>0.005 ? (ptax?' · ':'')+'original '+usd2(orig) : ''}</div></div>
       <div class="rep-stat"><div class="rep-stat-lbl">Comprometido</div><div class="rep-stat-val">${usd2(sa.comprometido_usd)}</div>
-        <div class="rep-stat-sub">TDRs ${fmtBRL(tdrBrl)}${Number(sa.excedente_contrato_usd||0)>0 ? ' · contrato acima do TDR '+usd2(sa.excedente_contrato_usd) : ''}</div></div>
+        <div class="rep-stat-sub">TDRs ${fmtBRL(tdrBrl)}${Number(sa.excedente_contrato_usd||0)>0 ? ' · contrato acima do TDR '+usd2(sa.excedente_contrato_usd) : ''}${Number(sa.variacao_cambial_usd||0) ? ' · variação cambial '+usd2(-Number(sa.variacao_cambial_usd)) : ''}</div></div>
       <div class="rep-stat"><div class="rep-stat-lbl">Pago</div><div class="rep-stat-val" style="color:var(--sucesso)">${usd2(sa.pago_usd)}</div>
         <div class="rep-stat-sub">${fmtBRL(a._ef.pago)}${a._ef.apagar ? ' · a pagar '+fmtBRL(a._ef.apagar) : ''}</div></div>
       <div class="rep-stat"><div class="rep-stat-lbl">Saldo livre</div><div class="rep-stat-val"${saldo<0?' style="color:var(--erro)"':''}>${usd2(saldo)}</div>

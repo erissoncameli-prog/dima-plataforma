@@ -219,7 +219,7 @@ function remGuiaHTML() {
     <p>A tabela agrupa as atividades por resultado. Clique numa atividade para ver as <b>fontes</b> do saldo dela.</p>
     <table class="rm-tab rg-tab"><tbody>
       <tr><td><b>Orçamento vigente</b> ${remQ('orcamento_vigente')}</td><td>Dotação original ± remanejamentos efetivados. Ninguém edita à mão.</td></tr>
-      <tr><td><b>Comprometido</b> ${remQ('comprometido')}</td><td>TDRs (valor planejado) + viagens + contrato acima do TDR.</td></tr>
+      <tr><td><b>Comprometido</b> ${remQ('comprometido')}</td><td>TDRs (valor planejado) + viagens + contrato acima do TDR, acertado pela variação cambial dos TDRs fechados.</td></tr>
       <tr><td><b>Saldo</b> ${remQ('saldo')}</td><td>Orçamento − comprometido + liberações. Negativo = déficit.</td></tr>
       <tr><td><b>Reservado</b> ${remQ('reservado')}</td><td>Preso a pedido de remanejamento em aprovação.</td></tr>
       <tr><td><b>Remanejável</b> ${remQ('remanejavel')}</td><td>O que dá para ceder hoje.</td></tr>
@@ -272,6 +272,11 @@ function remGuiaHTML() {
         anterior, na ordem de chegada. Se havia pedido de cobertura em andamento, ele é cancelado automaticamente.</li>
       <li><b>Pedir cobertura</b> ${remQ('falta_cobrir')}: em "Saldos por resultado", o botão já monta o pedido com a
         atividade do contrato como destino e o valor que falta.</li>
+      <li><b>Variação cambial do TDR</b>: o TDR reserva o valor em dólar do dia em que foi cadastrado, mas cada pagamento
+        sai pelo câmbio da UNESCO daquele dia. Quando o TDR fecha (contratos terminados, nada a pagar), a diferença em dólar
+        entra sozinha no saldo: se o real custou mais dólar, sai do saldo livre; se custou menos, a sobra volta. Sem o câmbio
+        da UNESCO em algum pagamento, nada é lançado e o Financeiro recebe a tarefa "Informar câmbio da UNESCO". Diferença
+        abaixo de US$ 1 não é lançada. Detalhe no relatório Or5 e no extrato da atividade.</li>
     </ul>`)}
 
   ${sec('estorno', '7. Estorno', `

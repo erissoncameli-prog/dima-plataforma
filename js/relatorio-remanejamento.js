@@ -175,7 +175,7 @@ async function relAbrirExtratoA4(atividadeId) {
     return
   }
   const r = e.resumo
-  const DEB = { tdr: 'TDR', execucao_direta: 'Execução direta', excedente_contrato: 'Contrato acima do TDR', pagamento_contrato_sem_tdr: 'Contrato sem TDR' }
+  const DEB = { tdr: 'TDR', execucao_direta: 'Execução direta', excedente_contrato: 'Contrato acima do TDR', pagamento_contrato_sem_tdr: 'Contrato sem TDR', variacao_cambial: 'Variação cambial do TDR' }
   const cred = e.creditos.map(c => {
     const proc = [c.remanejamento && 'pedido ' + c.remanejamento, c.atividade_procedencia && 'de ' + c.atividade_procedencia,
                   c.contrato && 'contrato ' + c.contrato, c.tdr && 'TDR ' + c.tdr, c.estorno_de && 'estorno'].filter(Boolean).join(' · ')

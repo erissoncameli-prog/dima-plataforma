@@ -18,7 +18,13 @@
   **Or5** em Relatórios › Orçamento (`tests/relatorios/rodar.js --semente sementes/orc-pat.js --ids Or5` sem nada fora da folha em paisagem),
   botões na Auditoria. Os 5 pagamentos sem câmbio da UNESCO (4500544253 ×2, 4500544255 ×2, 4500554319) receberam a **PTAX de venda do dia do
   pagamento** por decisão do dono (comprovante não localizado; migração `20261220_cambio_unesco_ptax_5_pagamentos` aplicada, observação no
-  lançamento). Variação dos 9 TDRs fechados passou a −US$ 4.361,37. **Próximo**: a B2 (ajuste no razão: tipo novo nos checks de `contrato_encerramentos`/`orcamento_fontes` exige `_sql_editor`).
+  lançamento). Variação dos 9 TDRs fechados passou a −US$ 4.361,37.
+- **Variação cambial — B2 no ar (10/12).** Migração `20261221_tdr_ajuste_cambial` **aplicada** (tabela `tdr_ajustes_cambiais`, ajuste no débito
+  do razão e no painel, regra automática por gatilhos deferidos, tarefa "Informar câmbio da UNESCO", sino, regularização, extrato e auditor).
+  Teste em produção desfeito (`supabase/tests/contratos/20_ajuste_cambial.sql`): 9 TDRs lançados, razão = painel, extrato fecha, conferência sem falha.
+  Telas: Or5 (no saldo × fora), A4 de saldo, Visão Geral, extrato, guia do Remanejamento e Manual. **Falta**: (1) o dono colar
+  `20261221_tdr_ajuste_cambial_sql_editor.sql` (tipo de sino próprio + gatilhos de remoção); (2) rodar a regularização dos 9 TDRs já
+  fechados (`fn_tdr_ajuste_cambial_regularizar(motivo)`, super_admin), que tira US$ 4.361,37 do saldo livre de 1.1.1, 1.5.5, 2.1.4, 2.1.9 e põe US$ 196,73 no 2.1.5.
 
 ## 09/12/2026
 

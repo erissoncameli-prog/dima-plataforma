@@ -1101,6 +1101,7 @@ Object.assign(AJUDA, {
       ]},
       { titulo: 'Valores', itens: [
         'Saldo por atividade segue a mesma regra da Visão Geral: orçamento menos o comprometido em TDRs e o excedente de contratos, mais as economias liberadas.',
+        'Quando um TDR fecha, a variação cambial (o que os pagamentos custaram a mais ou a menos em dólar, pelo câmbio da UNESCO) entra no saldo da atividade. O relatório Or5 mostra cada TDR e se a variação já está no saldo.',
         'Os relatórios da Matriz usam as mesmas situações da tela da Matriz.',
       ]},
     ]

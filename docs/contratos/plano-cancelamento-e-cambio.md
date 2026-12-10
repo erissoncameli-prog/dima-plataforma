@@ -2,7 +2,7 @@
 
 Pedido do dono em 10/12/2026, a partir do contrato 4500573518 (Jaksilande Araújo de Lima, TDR 1.2.1-004, rescindido por
 distrato em 03/12/2026): "o TDR não está comprometendo valor da atividade?" e "ao cancelar o contrato, o valor deve ser liberado
-automaticamente?". **Parte A implementada em 10/12/2026** (migração `20261219_contrato_cancelado_tdr`; decisão 1 aprovada pelo dono). Decisões 2–4 tomadas pelo dono em 10/12/2026 (seção 4). **Parte B1 implementada em 10/12/2026** (migração `20261220_tdr_variacao_cambial`, relatório Or5, dois itens no auditor). Falta a B2 (lançar).
+automaticamente?". **Parte A implementada em 10/12/2026** (migração `20261219_contrato_cancelado_tdr`; decisão 1 aprovada pelo dono). Decisões 2–4 tomadas pelo dono em 10/12/2026 (seção 4). **Parte B1 implementada em 10/12/2026** (migração `20261220_tdr_variacao_cambial`, relatório Or5, dois itens no auditor). **Parte B2 no ar em 10/12/2026** (migração `20261221_tdr_ajuste_cambial` + `_sql_editor`): regra automática; a regularização dos 9 já fechados é um passo à parte, do super_admin.
 
 ---
 
@@ -173,6 +173,28 @@ atividade antes/depois; pedido de cancelamento do TDR aceito depois.
   deixariam o livre negativo) e "Orçamento: pagamento sem câmbio da UNESCO no contrato X" (baixo, um por lançamento). Na Auditoria,
   botões "Ver relatório Or5" e "Abrir lançamento".
 - A linha no relatório A4 de saldo da atividade ficou para a B2 (quando o ajuste existir, a linha mostra o lançado).
+
+### B2 como ficou (10/12/2026)
+- Tabela **`tdr_ajustes_cambiais`** (sem policy nem grant; imutável: só vira `revertido` e, num recálculo, ganha `substituido_por`;
+  um ativo por TDR). Não usa `contrato_encerramentos` nem `orcamento_fontes` (os checks pediriam DROP e o encerramento tem gatilhos
+  de PTAX e aprovação que não servem aqui).
+- O ajuste entra **no débito** do razão: `vw_orcamento_debitos.debito_usd` = … − variação (coluna `variacao_cambial_usd`). Daí chega
+  às fontes (PEPS), `fn_cob_livre`, trava de TDR, `fn_rem_validar` e extrato (linha `variacao_cambial`). O painel faz a mesma conta:
+  `vw_saldo_atividade.comprometido_usd` = TDRs + excedente − variação; `saldo_livre_usd` = … + variação (coluna `variacao_cambial_usd`).
+  Razão e painel continuam iguais (`fn_conferir_orcamento` sem falha; extrato fecha).
+- Regra única `fn_tdr_ajuste_cambial_avaliar(tdr)` (sem EXECUTE para cliente), chamada por gatilhos **deferidos** (rodam no fim da
+  transação, depois de todo o encerramento) em contratos, lançamentos, liberações, coberturas e TDRs: fechado e com todos os câmbios
+  ⇒ lança (|variação| ≥ US$ 1) ou recalcula (revertido + novo); fechado sem câmbio da UNESCO ⇒ não lança e abre a tarefa
+  "Informar câmbio da UNESCO" para o Financeiro (`entidade_tipo='tdr_ajuste_cambial'`), concluída sozinha quando o câmbio chega;
+  deixou de estar fechado ⇒ reverte. Aviso no sino (coordenação, responsáveis da atividade, Financeiro; link Or5), depois
+  `fn_cob_reavaliar`. Erro na regra não desfaz a ação de quem trabalhou: vira aviso e o auditor aponta o TDR "fora do saldo".
+- Regularização: `fn_tdr_ajuste_cambial_regularizar(motivo)` (super_admin ou SQL Editor; motivo ≥ 20) lança os fechados sem ajuste,
+  com um aviso só no sino. Testada em transação desfeita: 9 TDRs, −US$ 4.361,37.
+- `_sql_editor`: tipo de sino `tdr_ajuste_cambial` (antes dele, o aviso sai como `tdr_aprovado`) e gatilhos de remoção de contrato e
+  lançamento.
+- Telas: Or5 mostra "Fechado · no saldo" / "fora do saldo", "Já no saldo" por atividade e a data do lançamento; A4 de saldo da
+  atividade, Visão Geral e extrato mostram a linha da variação. Guia do Remanejamento e Manual atualizados.
+  Testes: `supabase/tests/contratos/20_ajuste_cambial.sql`.
 
 ---
 
