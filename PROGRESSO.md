@@ -11,7 +11,8 @@
   (5/5 casos em produção em transação desfeita) — TDR sem contrato válido volta a Aprovado e a economia dele é estornada; economia não conta
   contrato cancelado; janela de aviso em Contratos (`tests/contratos-cancelar/conferir.js` passou). O `_sql_editor` (gatilho para
   contrato removido) foi colado pelo dono e conferido no banco em 10/12. Achado da análise: nos 9 TDRs já fechados o projeto pagou US$ 5.080,98 a mais do que o razão registra; TDR 2.1.9-005 está
-  `em_licitacao` com contrato rescindido (corrigir à parte).
+  `em_licitacao` com contrato rescindido — **corrigido em 10/12**: contratação registrada (21/10/2026, data de início do contrato 4500575461) pela
+  função oficial da fase, em nome do dono e com o motivo; a rodada 1 (dispensa) fechou como "com propostas". O saldo não mudou.
 - **Variação cambial — B1 feita (10/12).** Dono decidiu a Parte B pela recomendação: dois sentidos, retroativo e automático quando o TDR
   fecha (sem câmbio da UNESCO, não lança e vira tarefa do financeiro). Migração `20261220_tdr_variacao_cambial` **aplicada** (só leitura:
   `vw_tdr_variacao_cambial` + `fn_tdr_variacao_cambial()`, números iguais aos da análise; 2 itens novos em `fn_auditoria_orcamento`), relatório

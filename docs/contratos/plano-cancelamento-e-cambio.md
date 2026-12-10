@@ -202,6 +202,6 @@ atividade antes/depois; pedido de cancelamento do TDR aceito depois.
 
 - **TDR 2.1.9-005** está `em_licitacao` com o contrato 4500575461 já **rescindido** — o TDR nunca passou a `contratado`
   (o contrato entrou durante a licitação). O razão está certo (o TDR está comprometido e a liberação entrou), mas a fase está
-  errada e a rodada de licitação deve estar aberta. Corrigir à parte (registrar a contratação ou corrigir a rodada).
+  errada e a rodada de licitação deve estar aberta. Corrigir à parte (registrar a contratação ou corrigir a rodada). **Corrigido em 10/12/2026** a pedido do dono: contratação registrada por `fn_tdr_mudar_fase` (data 21/10/2026, início do contrato; motivo no `tdr_acoes`); a rodada 1 fechou como "com propostas".
 - Indenização do distrato fica sem US$ até o pagamento; o "a pagar em US$" do painel não a conta nesse intervalo. Pode usar a PTAX
   do dia como estimativa (`usd_estimado`), igual aos demais lançamentos a pagar.
