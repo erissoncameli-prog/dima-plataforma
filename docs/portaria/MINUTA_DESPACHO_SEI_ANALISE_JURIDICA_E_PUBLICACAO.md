@@ -33,13 +33,13 @@ Senhor Secretário,
    d) **arts. 10 e 11 da Portaria:** divulgação de informações no portal público do Programa e compartilhamento de dados agregados com instituições públicas e parceiras por meio de interface de programação de aplicações (API), à luz da Lei Federal nº 12.527, de 2011, e da LGPD;
 
    e) **art. 13, §§ 1º, 2º e 4º, da Portaria e Cláusulas Primeira, Segunda, Terceira, Sétima e Oitava do Termo:** titularidade dos dados e uso do programa de computador mediante licença de uso gratuita, não exclusiva e por prazo indeterminado (art. 9º da Lei Federal nº 9.609, de 1998). Peço que se avaliem também:
-      - a compatibilidade com o art. 4º da mesma Lei, considerando a declaração sobre a origem do programa (item 8.2) e a ressalva de direitos da Secretaria (item 8.3);
+      - a compatibilidade com o art. 4º da mesma Lei, considerando a declaração do licenciante sobre a origem do programa (item 8.2: concepção por iniciativa própria, desenvolvimento sem ordem de serviço, plano de trabalho ou contratação, predominantemente fora do expediente, com equipamentos e serviços próprios e sem ônus para a SEMA, o Programa ou seus financiadores, com auxílio de ferramentas de inteligência artificial e com histórico de autoria registrado em repositório de código) e a ressalva de direitos da Secretaria (item 8.3);
       - as garantias de acesso ao código-fonte e de exportação dos dados mantidos em serviços de terceiros;
       - a continuidade dos direitos da Secretaria em caso de desligamento do licenciante;
 
    f) **art. 1º, § 2º, art. 13, § 3º, e art. 14, inciso II, da Portaria e Cláusulas Quarta e Quinta do Termo:** uso da Plataforma exclusivo para a gestão do Programa, com a utilização em outros projetos ou programas da SEMA condicionada a termo de aceite prévio do desenvolvedor (modelo no Anexo Único do Termo);
 
-   g) **art. 1º, § 3º, e art. 13, § 5º, da Portaria e item 1.3 do Termo:** compatibilidade com as normas e os procedimentos da UNESCO, com o documento do Programa e com os direitos sobre os componentes desenvolvidos por terceiros contratados, inclusive o portal público.
+   g) **art. 1º, § 3º, e art. 13, § 5º, da Portaria e item 1.3 do Termo:** compatibilidade com as normas e os procedimentos da UNESCO, com o documento do Programa e com os direitos sobre os componentes desenvolvidos por terceiros contratados, inclusive o portal público e as contribuições desses terceiros incorporadas a outros arquivos da Plataforma.
 
 4. Concluída a manifestação jurídica e feitos os ajustes necessários, solicito a Vossa Senhoria:
 
