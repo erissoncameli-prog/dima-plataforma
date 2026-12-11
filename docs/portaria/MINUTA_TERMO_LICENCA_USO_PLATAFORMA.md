@@ -7,7 +7,7 @@
 > Portaria SEMA nº XX, de XX de dezembro de 2026.*
 
 LICENCIANTE: ERISSON CAMELI SANTIAGO, brasileiro, servidor público do
-Estado do Acre, portador do RG nº \[●\] e do CPF nº \[●\], residente e
+Estado do Acre, portador do RG e do CPF nº \[●\], residente e
 domiciliado em \[●\], Rio Branco/AC, autor do programa de computador
 objeto deste Termo.
 
