@@ -1,7 +1,7 @@
 **DESPACHO Nº XX/2026/SEMA/DIMA**
 
-**Processo SEI nº:** XXXX.XXXXXX/2026-XX
-**Interessado:** Diretoria de Meio Ambiente - DIMA
+**Processo SEI nº:** XXXX.XXXXXX/2026-XX\
+**Interessado:** Diretoria de Meio Ambiente - DIMA\
 **Assunto:** Minuta de Portaria que institui a Plataforma Inteligente de Gestão de Projetos como sistema oficial de gestão do Programa de Resiliência Socioambiental nas APAs Igarapé São Francisco e Lago do Amapá, e minuta do Termo de Licença de Uso da Plataforma. Análise jurídica, assinatura e publicação.
 
 Ao Gabinete do Secretário de Estado do Meio Ambiente,
@@ -53,5 +53,5 @@ Senhor Secretário,
 
 Respeitosamente,
 
-**[NOME DO(A) SIGNATÁRIO(A)]**
+**[NOME DO(A) SIGNATÁRIO(A)]**\
 Diretor(a) de Meio Ambiente - DIMA/SEMA
