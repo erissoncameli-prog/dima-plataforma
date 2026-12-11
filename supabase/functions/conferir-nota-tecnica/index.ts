@@ -30,6 +30,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1'
 import { gerarDocx, montarBlocos, textoPlano } from './modelo.ts'
+import { caminhoDaNota, notaRepetida, type Repetida } from './repetida.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -60,7 +61,7 @@ async function sha256Hex(buf: Uint8Array) {
 
 type Regra = { id: string; ok: boolean; titulo: string; detalhe?: string; corrigir?: string }
 type Contexto = {
-  entregaId: string; contratoNumero: string; produtoNumero: number | null; produtoDescricao: string
+  entregaId: string; produtoId: string; contratoNumero: string; produtoNumero: number | null; produtoDescricao: string
   fornecedor: string; pessoasAceitas: { id: string; nome: string }[]; dataRef: string // yyyy-mm-dd
 }
 
@@ -136,28 +137,43 @@ async function conferir(admin: any, bytes: Uint8Array, ctx: Contexto, sha: strin
     detalhe: `Contrato ${ctx.contratoNumero}`,
     corrigir: `A nota não cita o contrato nº ${ctx.contratoNumero}. Inclua o número do contrato no texto da nota.` })
 
-  // nota já usada em outro produto
-  const chaves = [sha, info.codigo_verificador].filter(Boolean)
-  let dup: any = null
-  if (chaves.length) {
-    const { data } = await admin.from('nota_tecnica_conferencias')
-      .select('entrega_id, origem, aprovada, sha256, codigo_verificador')
+  // nota já usada em outro produto (ou em entrega deste produto que não foi devolvida) — regra em repetida.ts
+  let dup: Repetida = null
+  {
+    const { data: outras, error: eO } = await admin.from('nota_tecnica_conferencias')
+      .select('entrega_id, origem, aprovada, caminho, sha256, codigo_crc, entrega:contratos_produtos_entregas(produto_id, situacao, numero_entrega)')
       .neq('entrega_id', ctx.entregaId)
       .is('retirada_em', null)
+      .or('aprovada.eq.true,origem.eq.calibracao')
       .or(`sha256.eq.${sha}` + (info.codigo_verificador ? `,codigo_verificador.eq.${info.codigo_verificador}` : ''))
-      .limit(20)
-    dup = (data || []).find((c: any) => c.aprovada || c.origem === 'calibracao') || null
+      .limit(50)
+    if (eO) throw new Error('não foi possível verificar se a nota já foi usada (' + eO.message + ')')
+    if (outras?.length) {
+      const { data: devs, error: eD } = await admin.from('entrega_conferencias')
+        .select('entrega_id, despacho_anterior')
+        .eq('decisao', 'devolvida').in('entrega_id', [...new Set(outras.map((c: any) => c.entrega_id))])
+      if (eD) throw new Error('não foi possível verificar as devoluções da conferência (' + eD.message + ')')
+      dup = notaRepetida(outras,
+        (devs || []).map((d: any) => ({ entrega_id: d.entrega_id, caminho: caminhoDaNota(d.despacho_anterior?.nota_tecnica_url) })),
+        { produtoId: ctx.produtoId, sha, crc: (info.codigo_crc as string) || null })
+    }
   }
-  let dupTxt = ''
-  if (dup) {
+  let dupDet: string | undefined, dupCor: string | undefined
+  if (dup?.tipo === 'devolvida') {
+    dupDet = `Versão devolvida pela conferência${dup.numeroEntrega ? ` na ${dup.numeroEntrega}ª entrega` : ''}`
+    dupCor = 'Esta é a mesma versão da nota que a conferência da coordenação devolveu. Corrija a nota no SEI, assine de novo e gere o PDF: a versão nova (outro código CRC) é aceita.'
+  } else if (dup) {
     const { data: e } = await admin.from('contratos_produtos_entregas')
       .select('numero_entrega, produto:contratos_produtos(numero_produto, descricao), contrato:contratos(numero)')
       .eq('id', dup.entrega_id).maybeSingle()
-    dupTxt = e ? `produto ${e.produto?.numero_produto ?? '?'} do contrato ${e.contrato?.numero ?? '?'}` : 'outro produto'
+    const txt = dup.mesmoProduto ? `${dup.numeroEntrega ? dup.numeroEntrega + 'ª' : 'outra'} entrega deste mesmo produto`
+      : e ? `produto ${e.produto?.numero_produto ?? '?'} do contrato ${e.contrato?.numero ?? '?'}` : 'outro produto'
+    dupDet = dup.mesmoProduto ? `Já usada na ${txt}` : `Já usada no ${txt}`
+    dupCor = dup.mesmoProduto
+      ? `Esta nota (mesmo arquivo ou mesmo documento SEI) já vale para a ${txt}. Cada entrega aceita precisa da sua própria nota técnica.`
+      : `Esta nota (mesmo arquivo ou mesmo documento SEI) já foi usada para aprovar o ${txt}. Cada produto precisa da sua própria nota técnica.`
   }
-  add({ id: 'repetida', ok: !dup, titulo: 'Nota exclusiva deste produto',
-    detalhe: dup ? `Já usada no ${dupTxt}` : undefined,
-    corrigir: dup ? `Esta nota (mesmo arquivo ou mesmo documento SEI) já foi usada para aprovar o ${dupTxt}. Cada produto precisa da sua própria nota técnica.` : undefined })
+  add({ id: 'repetida', ok: !dup, titulo: 'Nota exclusiva deste produto', detalhe: dupDet, corrigir: dupCor })
 
   // produto
   let okProd = false
@@ -241,6 +257,7 @@ async function contexto(admin: any, entregaId: string, aprovadorId: string | nul
     : { data: [] }
   return {
     entregaId,
+    produtoId: e.produto_id,
     contratoNumero: e.contrato.numero || '',
     produtoNumero: e.produto?.numero_produto ?? null,
     produtoDescricao: e.produto?.descricao || '',
@@ -399,6 +416,7 @@ Deno.serve(async (req) => {
 
   // nota já conferida e aprovada para esta entrega (ainda válida): não aceita outra.
   // Só super_admin troca direto; quem anexou pode antes RETIRAR a nota (acao 'retirar'), o que solta a trava.
+  // Devolvida pela conferência da coordenação, a nota também deixa de travar.
   const { data: ultConf } = await admin.from('nota_tecnica_conferencias')
     .select('caminho, arquivo_nome, nt_numero, aprovada, conferido_em, retirada_em')
     .eq('entrega_id', entrega_id).eq('origem', 'tela')
@@ -406,8 +424,11 @@ Deno.serve(async (req) => {
   const vigente = ultConf && ultConf.aprovada && !ultConf.retirada_em && ent.situacao === 'em_analise'
     && Date.now() - Date.parse(ultConf.conferido_em) < 2 * 864e5
   if (vigente && ultConf.caminho !== cam) {
-    const { data: perfil } = await doUsuario.rpc('fn_perfil_atual')
-    if (perfil !== 'super_admin') {
+    // a conferência da coordenação devolveu a entrega depois desta nota: a troca fica livre
+    const { data: dev } = await admin.from('entrega_conferencias').select('id')
+      .eq('entrega_id', entrega_id).eq('decisao', 'devolvida').gt('conferido_em', ultConf.conferido_em).limit(1)
+    const { data: perfil } = dev?.length ? { data: null } : await doUsuario.rpc('fn_perfil_atual')
+    if (!dev?.length && perfil !== 'super_admin') {
       return resp({ ok: false, bloqueada: true,
         erro: `Esta entrega já tem nota técnica conferida (${ultConf.nt_numero || ultConf.arquivo_nome || 'nota aprovada'}). ` +
               'Para trocar, use "Retirar nota" (quem anexou) ou peça a um super_admin.' }, 409)

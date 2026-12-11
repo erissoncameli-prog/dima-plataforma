@@ -102,6 +102,21 @@ function prConfirmarReenvio(){
     prAbrir('modal-reenvio-unesco');
   });
 }
+// Devolver ao fornecedor com a nota técnica já conferida (#modal-nt-devolver)
+var _ntdResolver=null;
+function prConfirmarDevolver(){
+  return new Promise(function(res){
+    _ntdResolver=res;
+    var n=ntConf&&ntConf.nota||{};
+    document.getElementById('ntd-nota').textContent=n.numero||ntConf&&ntConf.nome||'A nota técnica';
+    prAbrir('modal-nt-devolver');
+  });
+}
+function ntdResponder(v){
+  prFechar('modal-nt-devolver');
+  var r=_ntdResolver;_ntdResolver=null;
+  if(r)r(v);
+}
 function reuResponder(v){
   prFechar('modal-reenvio-unesco');
   var r=_reuResolver;_reuResolver=null;
@@ -1172,14 +1187,40 @@ function htmlDevConf(d,podeUsar){
     +'<span>'+esc(d.conferido_por||'')+' · '+fmtDT(d.conferido_em)+'</span></div>'
     +'<div class="pr-cdev-txt">'+esc(d.justificativa||'')+'</div>'
     +'<p class="pr-cdev-nota">'+(a&&a.numero?'A aprovação técnica anterior ('+esc(a.numero)+(a.data?', '+fmtData(a.data):'')+(a.por_nome?', '+esc(a.por_nome):'')+') ficou sem efeito. ':'A aprovação técnica anterior ficou sem efeito. ')
-    +(podeUsar?'Decida de novo: devolva ao fornecedor com estes pontos ou, se discordar, aprove de novo — a conferência é refeita.'
+    +(podeUsar?'Escolha o que precisa ser corrigido. Se você discorda da devolução, aprove de novo — a conferência é refeita.'
       :'Cabe ao responsável ou substituto da atividade decidir de novo: devolver ao fornecedor ou aprovar outra vez.')+'</p>'
-    +(podeUsar?'<div><button type="button" class="btn btn-sm btn-secondary" onclick="prUsarDevConf(\''+esc(d.id)+'\')">'+prIc('despacho','p')+'Usar no despacho de devolução</button></div>':'')
+    +(podeUsar?'<div class="pr-cdev-ops">'
+      +'<button type="button" class="pr-cdev-op" data-op="nota" onclick="prDevSoNota(\''+esc(d.id)+'\')">'+prIc('doc','p')
+        +'<span><b>O erro está só na nota técnica</b><small>Você anexa a nota corrigida e aprova de novo. O fornecedor não precisa entregar outra vez.</small></span></button>'
+      +'<button type="button" class="pr-cdev-op" data-op="produto" onclick="prUsarDevConf(\''+esc(d.id)+'\')">'+prIc('volta','p')
+        +'<span><b>O produto precisa de ajuste</b><small>Devolve ao fornecedor, com estes pontos no despacho. Ele terá de fazer uma nova entrega.</small></span></button>'
+      +'</div>':'')
     +'</section>';
 }
-function prUsarDevConf(id){
+function devConfPorId(id){
   var d=null;
   Object.keys(devConf).forEach(function(k){devConf[k].forEach(function(x){if(x.id===id)d=x;});});
+  return d;
+}
+// O erro era só da nota: mesma entrega, nota nova, aprovar de novo (as duas conferências são refeitas).
+function prDevSoNota(id){
+  var d=devConfPorId(id),td=document.getElementById('f-despacho');
+  if(!d||!td)return;
+  var a=d.despacho_anterior||{},parcial=a.tipo_decisao==='aprovacao_parcial';
+  selecionarDecisao(parcial?'aprovacao_parcial':'aprovacao_total',true);
+  var pct=document.getElementById('f-pct');
+  if(parcial&&pct&&!pct.value&&a.pct_entregue){pct.value=a.pct_entregue;calcValorParcial(pct.value,parseFloat(produtoAtual.valor_brl||0));}
+  if(!td.value.trim())td.value='Aprovação refeita com a nota técnica corrigida, conforme a conferência de '+(CONF_PARTE[d.parte]||d.parte)+' da coordenação.'
+    +(a.texto?'\n\n'+a.texto:'');
+  if(ntConf&&ntConf.devolvida){ntConf=null;ntNome('nenhuma anexada');ntRender(null);}
+  var pn=document.getElementById('pr-nt'),btn=document.getElementById('nt-btn-anexar');
+  if(pn){pn.scrollIntoView({block:'center',behavior:'smooth'});pn.classList.add('alvo');setTimeout(function(){pn.classList.remove('alvo');},2500);}
+  if(btn&&!btn.hidden)btn.focus({preventScroll:true});
+  toast(ntConf&&ntConf.aprovada?'A nota corrigida já está conferida. Revise o despacho e clique em Aprovar.'
+    :'“Aprovar” marcada. Anexe a nota corrigida e assinada de novo no SEI, revise o despacho e aprove.','info',8000);
+}
+function prUsarDevConf(id){
+  var d=devConfPorId(id);
   var td=document.getElementById('f-despacho');
   if(!d||!td)return;
   selecionarDecisao('devolucao',true);
@@ -1375,7 +1416,7 @@ function removerDoc(i){docsEntrega.splice(i,1);renderListaDocs();}
 // ── Nota técnica: conferida no servidor (Edge Function conferir-nota-tecnica) ──
 // A tela envia o PDF ao bucket privado, pede a conferência e mostra o que corrigir. A aprovação só
 // passa no banco (trg_entrega_exige_nota) com a conferência aprovada do MESMO arquivo.
-var ntConf=null;   // {id, por, caminho, url, nome, aprovada, regras, nota}
+var ntConf=null;   // {id, por, caminho, url, nome, aprovada, devolvida, regras, nota} — devolvida: a conferência da coordenação devolveu a aprovação feita com ela
 var ntRetiradas=[]; // conferências desta entrega retiradas antes da aprovação (histórico)
 var NT_MAX=15*1024*1024;
 
@@ -1412,6 +1453,7 @@ function ntRender(estado,msg){
     }).join('')+'</ul>';
   h+=ntConf.aprovada?'<details class="pr-nt-regras"><summary>Ver as '+regras.length+' conferências</summary>'+lista+'</details>':lista;
   if(!ntConf.aprovada)h+='<p class="pr-nt-dica">Corrija no SEI, gere o PDF de novo e anexe. <a href="#" onclick="event.preventDefault();ntGuiaAbrir()">Ver o modelo da nota</a></p>';
+  if(ntConf.devolvida)h='<p class="pr-nt-dev">'+prIc('volta','p')+'<span>Esta é a nota da aprovação que a conferência devolveu. Se o erro está nela, clique em Substituir e anexe a nota corrigida.</span></p>'+h;
   box.innerHTML=h;
 }
 
@@ -1421,15 +1463,16 @@ function ntRender(estado,msg){
 // só na tela). A retirada vai ao servidor (acao 'retirar') e fica registrada com o motivo.
 function ntPodeRetirar(){
   if(!ntConf||!entregaAtual||entregaAtual.situacao!=='em_analise')return false;
+  if(ntConf.devolvida)return false;   // devolvida pela conferência: troca direto, sem retirar
   if(!ntConf.aprovada)return true;
   return appState.perfil==='super_admin'||(!!ntConf.por&&ntConf.por===(appState.usuario&&appState.usuario.id));
 }
 function ntTravar(){
-  var travada=!!(ntConf&&ntConf.aprovada), sa=appState.perfil==='super_admin', pode=ntPodeRetirar();
+  var travada=!!(ntConf&&ntConf.aprovada&&!ntConf.devolvida), sa=appState.perfil==='super_admin', pode=ntPodeRetirar();
   var btn=document.getElementById('nt-btn-anexar'),tr=document.getElementById('nt-trava'),trt=document.getElementById('nt-trava-txt');
   if(btn){
     btn.hidden=travada&&!sa;
-    btn.innerHTML=prIc('clipe','p')+(travada&&sa?' Trocar nota (super_admin)':(ntConf||entregaAtual&&entregaAtual.nota_tecnica_url?' Substituir':' Anexar PDF'));
+    btn.innerHTML=prIc('clipe','p')+(travada&&sa?' Trocar nota (super_admin)':(ntConf||entregaAtual&&entregaAtual.nota_tecnica_url&&!devConfPendente(entregaAtual)?' Substituir':' Anexar PDF'));
   }
   if(tr)tr.hidden=!travada;
   if(trt)trt.textContent=!travada?'':pode?'Nota conferida — para trocar, retire-a':'Nota conferida — só quem anexou pode retirá-la';
@@ -1452,8 +1495,9 @@ function ntHist(){
     }).join('')+'</ul></details>';
 }
 
-// Ao abrir a janela: vale a nota gravada na entrega (se a última conferência dela foi aprovada) ou, com a
-// entrega ainda em análise, a última conferência aprovada da tela (≤ 2 dias, não retirada) — a mesma que trava.
+// Ao abrir a janela: com a entrega em análise vale a ÚLTIMA conferência da tela (aprovada, ≤ 2 dias, não retirada) —
+// a mesma que o banco exige para aprovar. A nota gravada na entrega pode ser a antiga, de uma aprovação que a
+// conferência da coordenação devolveu. Fora da análise, vale a gravada.
 async function ntCarregarEstado(){
   ntConf=null;ntRetiradas=[];
   var cam=ntCaminhoDeUrl(entregaAtual&&entregaAtual.nota_tecnica_url);
@@ -1466,7 +1510,13 @@ async function ntCarregarEstado(){
   ntHist();
   var recente=function(x){return (Date.now()-new Date(x.conferido_em).getTime())<=2*864e5;};
   var c=null;
-  if(cam){
+  var boa=function(x){return !!x&&x.origem==='tela'&&x.aprovada&&!x.retirada_em&&recente(x);};
+  var ult=lista.find(function(x){return x.origem==='tela';}),dev=devConfPendente(entregaAtual);
+  if(entregaAtual.situacao==='em_analise'&&boa(ult))c=ult;
+  else if(dev){
+    ntNome('nenhuma anexada');
+    ntRender(null);return;
+  } else if(cam){
     c=lista.find(function(x){return x.caminho===cam;});
     if(!c||c.origem!=='tela'||!recente(c)||c.retirada_em){
       ntRender(null,c&&c.retirada_em?'Esta nota foi retirada. Anexe a nova nota.':'A nota anexada ainda não foi conferida. Anexe o PDF de novo para conferir.');return;
@@ -1476,8 +1526,9 @@ async function ntCarregarEstado(){
     if(!c||c.retirada_em||!c.aprovada||!recente(c)){ntNome('nenhuma anexada');ntRender(null);return;}
   } else {ntRender(null);return;}
   ntConf={id:c.id,por:c.conferido_por,caminho:c.caminho,
-    url:cam?entregaAtual.nota_tecnica_url:db.storage.from('entregas-docs').getPublicUrl(c.caminho).data.publicUrl,
-    nome:c.arquivo_nome||entregaAtual.nota_tecnica_nome||'Nota técnica',aprovada:c.aprovada,regras:c.regras,
+    devolvida:!!(dev&&new Date(c.conferido_em)<new Date(dev.conferido_em)),
+    url:cam===c.caminho?entregaAtual.nota_tecnica_url:db.storage.from('entregas-docs').getPublicUrl(c.caminho).data.publicUrl,
+    nome:c.arquivo_nome||cam===c.caminho&&entregaAtual.nota_tecnica_nome||'Nota técnica',aprovada:c.aprovada,regras:c.regras,
     nota:{numero:c.nt_numero,sei:c.sei_documento,signatarios:c.signatarios,data:c.data_assinatura}};
   ntNome(ntConf.nome);
   ntRender(c.aprovada?'ok':'erro');
@@ -1632,7 +1683,7 @@ async function ntSenhaConfirmar(){
 
 async function selNotaTecnica(file){
   if(!file||!entregaAtual||!produtoAtual)return;
-  if(ntConf&&ntConf.aprovada){
+  if(ntConf&&ntConf.aprovada&&!ntConf.devolvida){
     if(appState.perfil!=='super_admin'){toast('A nota técnica já foi conferida. Para trocar, use "Retirar nota" (quem anexou) e anexe a nova.','warning',7000);return;}
     if(!confirm('Trocar a nota técnica já conferida?\n\nA nota atual foi aprovada na conferência. Se continuar, passa a valer a nova nota (se ela também passar). A troca fica registrada no histórico.'))return;
   }
@@ -1979,6 +2030,8 @@ async function emitirDespacho(tipoBtn){
   }
 
   if(tipo!=='devolucao'&&!(await ntPedirSenha(tipo,pctAprov,valorAprov)))return;
+  // devolver com uma nota que já passou na conferência costuma ser engano: o erro era só da nota
+  if(tipo==='devolucao'&&ntConf&&ntConf.aprovada&&!ntConf.devolvida&&!(await prConfirmarDevolver()))return;
 
   // Gerar número de despacho
   var anoAtual=new Date().getFullYear();
@@ -2171,7 +2224,7 @@ function prFechar(id){
 }
 var PR_FECHAR={'modal-nt-senha':function(){ntSenhaFechar(false);},'lightbox':function(){fecharLightbox();},'modal-geo-csv':function(){fecharModalGeoCsv();},'modal-matriz-edit':function(){fecharModalMatrizEdit();},
   'modal-anexo-edit':function(){fecharModalAnexoEdit();},'modal-prod':function(){fecharModal();},
-  'modal-reenvio-unesco':function(){reuResponder(false);}};
+  'modal-reenvio-unesco':function(){reuResponder(false);},'modal-nt-devolver':function(){ntdResponder(false);}};
 document.addEventListener('keydown',function(e){
   var topo=prPilha.length?prPilha[prPilha.length-1].el:null; if(!topo)return;
   if(e.key==='Escape'){e.preventDefault();(PR_FECHAR[topo.id]||function(){prFechar(topo.id);})();}

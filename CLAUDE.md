@@ -1393,6 +1393,13 @@ testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação
   `retirada_em/por/motivo` (só service_role grava), deixa de travar a troca, não conta como nota repetida e o trigger recusa aprovar
   com ela (`NOTA_TECNICA_RETIRADA`). Tela: botão "Retirar nota" (`ntRetirarAbrir`, janela `#modal-nt-retirar`), histórico em `#nt-hist`;
   ao reabrir a entrega em análise, `ntCarregarEstado` mostra a última conferência aprovada da tela (a que trava), não só a gravada na entrega.
+  **Nota repetida** (10/12/2026, caso 4500572185 P3; regra em `conferir-nota-tecnica/repetida.ts`, testes `node tests/nota-tecnica/repetida.js` e
+  `tela.js`): nota anexada em entrega **devolvida do mesmo produto** não conta como usada; conta em outro produto e em entrega do mesmo produto
+  aprovada/em conferência/em avaliação. A **versão** (SHA-256 ou CRC) da nota que a conferência da coordenação devolveu (`despacho_anterior`) não
+  serve para outra entrega; corrigida e assinada de novo no SEI (mesmo nº, outro CRC) passa. Devolução pela conferência também solta a trava da nota
+  na própria entrega. Tela: o quadro "Devolvido pela conferência" tem dois caminhos (`prDevSoNota` = só a nota, mesma entrega; `prUsarDevConf` =
+  devolver ao fornecedor); ao abrir vale a **última** conferência da tela, não a nota gravada na entrega; devolver com nota já conferida pede
+  confirmação (`#modal-nt-devolver`).
   **Guia, modelo e senha** (`_c_senha`): marcar aprovar abre `#modal-nt-guia` (`ntGuiaAbrir`: requisitos + modelo da função, ação `modelo`,
   `modelo.ts` = padrão das 8 seções das notas aprovadas; `o` = obrigatório em amarelo, `c` = a completar; copiar texto ou baixar .docx gerado
   no servidor com `npm:docx`). Checklist da conferência em `ntRender`. Aprovar (total/parcial) pede a **senha de login** (`#modal-nt-senha`,

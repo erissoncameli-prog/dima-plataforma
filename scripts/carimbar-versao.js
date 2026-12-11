@@ -26,9 +26,11 @@ function paginas() {
 }
 
 const hashes = {}
+// No Windows o git grava os arquivos com CRLF; sem isto o carimbo mudaria em todas as páginas a cada computador.
+const conteudo = arq => Buffer.from(fs.readFileSync(arq, 'latin1').replace(/\r\n/g, '\n'), 'latin1')
 function hashDe(arq) {
   if (!(arq in hashes)) {
-    hashes[arq] = fs.existsSync(arq) ? crypto.createHash('sha256').update(fs.readFileSync(arq)).digest('hex').slice(0, 10) : null
+    hashes[arq] = fs.existsSync(arq) ? crypto.createHash('sha256').update(conteudo(arq)).digest('hex').slice(0, 10) : null
   }
   return hashes[arq]
 }

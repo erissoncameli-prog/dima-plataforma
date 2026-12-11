@@ -5,6 +5,12 @@
 
 ## Estado atual — 10/12/2026
 
+- **Nota técnica recusada como "já usada" na 2ª entrega do mesmo produto (10/12, relato do dono: 4500572185 P3, Maria Lucia Hall de Souza).**
+  A conferência devolveu por erro na Nota 94; Claudio anexou a 102 corrigida na 1ª entrega, devolveu ao fornecedor em vez de aprovar e a 102 ficou
+  presa lá. Corrigido na `conferir-nota-tecnica` (`repetida.ts`, sem migração) e na tela de Produtos (dois caminhos na devolução da conferência,
+  última nota conferida ao reabrir, confirmação ao devolver com nota conferida). Testes novos em `tests/nota-tecnica/`. **Falta (pessoas)**: Claudio
+  anexar a Nota 102 mais recente (CRC DC74122E) na 2ª entrega e aprovar; depois, refazer as conferências de Matriz e gênero.
+  Função publicada (v9) e conferida. De quebra, `scripts/carimbar-versao.js` passou a ignorar CRLF (no Windows recarimbava todas as páginas).
 - **Contrato cancelado devolve o TDR (10/12, pedido do dono a partir do 4500573518, Jaksilande, TDR 1.2.1-004).** Análise e plano em
   `docs/contratos/plano-cancelamento-e-cambio.md`. O caso da Jaksilande está certo (distrato liberou R$ 76.995,41 = US$ 13.733,24; o TDR segue
   comprometendo US$ 19.025,20, sobra presa ≈ US$ 1.700 por câmbio). **Parte A feita**: migração `20261219_contrato_cancelado_tdr` **aplicada**

@@ -17,7 +17,7 @@
 <script>try{document.documentElement.dataset.tema=localStorage.getItem('diag_tema')==='escuro'?'escuro':'claro'}catch(e){document.documentElement.dataset.tema='claro'}</script>
 <!-- design system da mesa (tokens + tema, escopo body.dgm) + componentes de Produtos -->
 <link href="../css/diagnostico-mesa.css?v=8f2242e3b9" rel="stylesheet">
-<link href="../css/produtos.css?v=935631d350" rel="stylesheet">
+<link href="../css/produtos.css?v=fa5da975d1" rel="stylesheet">
 <link href="../css/kpi-graficos.css?v=82609bfdfb" rel="stylesheet">
 </head>
 <body class="dgm">
@@ -152,6 +152,24 @@
   </div>
 </div>
 
+<!-- Devolver ao fornecedor com a nota técnica já conferida -->
+<div class="modal-overlay pr-ov pr-sobre" id="modal-nt-devolver" role="dialog" aria-modal="true" aria-labelledby="ntd-titulo">
+  <div class="modal" style="max-width:500px">
+    <div class="modal-header">
+      <div class="modal-title" id="ntd-titulo"><i data-ic="volta"></i>Devolver ao fornecedor?</div>
+      <button type="button" class="modal-close" onclick="ntdResponder(false)" aria-label="Fechar"><i data-ic="x"></i></button>
+    </div>
+    <div class="modal-body">
+      <p style="margin:0 0 8px"><b id="ntd-nota"></b> já foi conferida pelo sistema nesta entrega. Você já pode aprovar.</p>
+      <p style="margin:0">Se devolver, o fornecedor recebe o despacho por e-mail e terá de registrar uma nova entrega. Devolva só se o <b>produto</b> precisa de ajuste. Se o erro estava só na nota técnica, volte e clique em Aprovar.</p>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-primary" onclick="ntdResponder(false)">Voltar à avaliação</button>
+      <button type="button" class="btn btn-secondary" id="ntd-ok" onclick="ntdResponder(true)"><i data-ic="volta"></i>Devolver mesmo assim</button>
+    </div>
+  </div>
+</div>
+
 <!-- Reenviar à UNESCO (histórico de e-mails do produto aprovado) -->
 <div class="modal-overlay pr-ov pr-sobre" id="modal-reenvio-unesco" role="dialog" aria-modal="true" aria-labelledby="reu-titulo">
   <div class="modal" style="max-width:480px">
@@ -237,7 +255,7 @@
 <script src="../js/layout.js?v=bdabb768d2"></script>
 <script defer src="../js/guia-app.js?v=e4272d7506"></script>
 <script defer src="../js/guias-plataforma.js?v=ec14cb7f30"></script>
-<script defer src="../js/ajuda.js?v=4782aa384c"></script>
+<script defer src="../js/ajuda.js?v=390dccea82"></script>
 <script src="../js/diag-tema.js?v=d6cdde20bf"></script>
 <script src="../js/kpi-graficos.js?v=54009eba42"></script>
 <script src="../js/produtos-matriz.js?v=b5bb799838"></script>
@@ -245,7 +263,7 @@
 <script src="../js/produtos-conferencia.js?v=7f131a6742"></script>
 <script src="../js/impressao-texto.js?v=58cd664635"></script>
 <script src="../js/produtos-aderencia.js?v=2e43bc4ace"></script>
-<script src="../js/produtos.js?v=5189b27b69"></script>
+<script src="../js/produtos.js?v=2cb5c75304"></script>
 <script>document.querySelectorAll('i[data-ic]').forEach(function(e){e.outerHTML=prIc(e.dataset.ic);});</script>
 </body>
 </html>

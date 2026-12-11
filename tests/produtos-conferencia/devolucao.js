@@ -1,5 +1,6 @@
 // Devolução pela conferência da coordenação, vista por quem avalia (js/produtos.js: htmlDevConf, prUsarDevConf,
-// histórico). Banco falso. Três casos: quem avalia (quadro + "Usar no despacho"), quem só lê (quadro sem botão e
+// histórico). Banco falso. Três casos: quem avalia (quadro + "O produto precisa de ajuste"; o caminho
+// "O erro está só na nota técnica" é conferido em tests/nota-tecnica/tela.js), quem só lê (quadro sem botão e
 // linha do tempo com a aprovação sem efeito, sem repetir o despacho) e sem a devolução (fornecedor: nada aparece).
 // uso: PW_CANAL=msedge node tests/produtos-conferencia/devolucao.js   (ou sem PW_CANAL, com o Chromium do Playwright)
 'use strict'
@@ -92,14 +93,14 @@ const VISTAS = [['computador', { width: 1440, height: 900 }], ['celular', { widt
         if (!/Devolvido pela conferência de gênero/.test(r.quadro)) problemas.push(`${nome}: quadro não apareceu: ${r.quadro.slice(0, 120)}`)
         if (!/Larisse/.test(r.quadro) || !/apresentar os participantes por sexo/.test(r.quadro)) problemas.push(`${nome}: quadro sem autora ou sem o motivo inteiro`)
         if (!/DESP-2026-001/.test(r.quadro) || !/ficou sem efeito/.test(r.quadro)) problemas.push(`${nome}: quadro não diz que a aprovação ficou sem efeito`)
-        if (r.botao !== avaliar) problemas.push(`${nome}: botão "Usar no despacho" ${r.botao ? 'apareceu para quem só lê' : 'faltou para quem avalia'}`)
+        if (r.botao !== avaliar) problemas.push(`${nome}: os dois caminhos ${r.botao ? 'apareceu para quem só lê' : 'faltou para quem avalia'}`)
       }
 
       if (caso === 'avalia') {
         if (!/Conferência de gênero devolveu/.test(r.mini)) problemas.push(`${nome}: histórico de entregas sem a devolução`)
         if (!/Sem efeito/.test(r.corpo)) problemas.push(`${nome}: despacho antigo não marcado como sem efeito`)
         await pg.screenshot({ path: path.join(SAIDA, `devolucao-${nome}.png`) })
-        await pg.click('#mp-body .pr-cdev button')
+        await pg.click('#mp-body .pr-cdev [data-op="produto"]')
         const d = await pg.evaluate(() => ({
           txt: document.getElementById('f-despacho').value,
           devol: document.querySelector('input[name="decisao"][value="devolucao"]').checked,
