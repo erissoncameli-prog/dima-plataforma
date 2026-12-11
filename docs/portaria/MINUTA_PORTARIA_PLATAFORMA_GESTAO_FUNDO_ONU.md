@@ -1,6 +1,6 @@
 **PORTARIA SEMA Nº XX, DE XX DE DEZEMBRO DE 2026.**
 
-> *Institui a Plataforma de Gestão Inteligente de Projetos como sistema
+> *Institui a Plataforma Inteligente de Gestão de Projetos como sistema
 > oficial de gestão do Programa de Resiliência Socioambiental nas Áreas
 > de Proteção Ambiental Igarapé São Francisco e Lago do Amapá, executado
 > no âmbito do Fundo Brasil-ONU para o Desenvolvimento Sustentável da
@@ -39,7 +39,7 @@ financiadores, aos órgãos de controle e à sociedade,
 
 **DA INSTITUIÇÃO E DAS FINALIDADES**
 
-Art. 1º Fica instituída a Plataforma de Gestão Inteligente de Projetos,
+Art. 1º Fica instituída a Plataforma Inteligente de Gestão de Projetos,
 doravante denominada Plataforma, como sistema oficial de gestão do
 Programa de Resiliência Socioambiental nas Áreas de Proteção Ambiental
 Igarapé São Francisco e Lago do Amapá, doravante denominado Programa.
@@ -251,18 +251,27 @@ fornecedores, das sanções contratuais.
 **DA TITULARIDADE E DA CONTINUIDADE**
 
 Art. 13. Pertencem ao Estado do Acre, por meio da SEMA, os dados, os
-documentos e os registros da Plataforma, bem como o código-fonte, a
-documentação técnica e as demais criações a ela relativas, observado o
-art. 4º da Lei Federal nº 9.609, de 19 de fevereiro de 1998, e
-ressalvado o disposto no § 2º deste artigo.
+documentos e os registros inseridos na Plataforma.
 
-§ 1º Os serviços de hospedagem, de repositório de código e de banco de
+§ 1º O programa de computador da Plataforma, de autoria de Erisson
+Cameli Santiago, é utilizado pela SEMA mediante licença de uso gratuita,
+não exclusiva e por prazo indeterminado, nos termos do art. 9º da Lei
+Federal nº 9.609, de 19 de fevereiro de 1998, a ser formalizada em termo
+próprio juntado ao processo no Sistema Eletrônico de Informações - SEI.
+
+§ 2º A licença de que trata o § 1º abrange o uso, a manutenção, a
+correção e a adaptação da Plataforma, inclusive em outros projetos e
+programas executados pela SEMA, bem como o acesso ao código-fonte e à
+documentação técnica necessários a essas atividades, e subsiste após o
+encerramento do Programa.
+
+§ 3º Os serviços de hospedagem, de repositório de código e de banco de
 dados utilizados pela Plataforma, ainda que mantidos em contas de
 terceiros, serão administrados em favor da SEMA, assegurados à
-Secretaria o acesso integral e a exportação de todos os dados e do
-código-fonte a qualquer tempo.
+Secretaria o acesso integral e a exportação de todos os dados a qualquer
+tempo.
 
-§ 2º Os direitos sobre componentes desenvolvidos por terceiros
+§ 4º Os direitos sobre componentes desenvolvidos por terceiros
 contratados no âmbito do Programa, inclusive o portal público,
 observarão o disposto nos respectivos instrumentos contratuais e no
 documento do Programa, cabendo à DIMA adotar as providências necessárias
