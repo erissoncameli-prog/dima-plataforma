@@ -48,7 +48,13 @@ Igarapé São Francisco e Lago do Amapá, doravante denominado Programa.
 os colaboradores, os consultores e os fornecedores que atuem na execução
 do Programa, nos limites dos respectivos perfis de acesso.
 
-§ 2º O uso da Plataforma não afasta a observância das normas, dos
+§ 2º O uso da Plataforma é exclusivo para a gestão do Programa,
+executado no âmbito do Fundo Brasil-ONU para o Desenvolvimento
+Sustentável da Amazônia, e sua utilização em outros projetos ou
+programas depende de termo de aceite prévio do desenvolvedor e mentor da
+Plataforma, na forma do art. 13 desta Portaria.
+
+§ 3º O uso da Plataforma não afasta a observância das normas, dos
 procedimentos e das exigências da UNESCO e dos demais financiadores
 aplicáveis ao Programa.
 
@@ -260,18 +266,24 @@ Federal nº 9.609, de 19 de fevereiro de 1998, a ser formalizada em termo
 próprio juntado ao processo no Sistema Eletrônico de Informações - SEI.
 
 § 2º A licença de que trata o § 1º abrange o uso, a manutenção, a
-correção e a adaptação da Plataforma, inclusive em outros projetos e
-programas executados pela SEMA, bem como o acesso ao código-fonte e à
-documentação técnica necessários a essas atividades, e subsiste após o
-encerramento do Programa.
+correção e a adaptação da Plataforma, exclusivamente na gestão do
+Programa, bem como o acesso ao código-fonte e à documentação técnica
+necessários a essas atividades, e subsiste após o encerramento do
+Programa para a consulta, a preservação e a auditoria dos registros
+dele.
 
-§ 3º Os serviços de hospedagem, de repositório de código e de banco de
+§ 3º A utilização da Plataforma em outros projetos ou programas da SEMA
+depende de termo de aceite prévio do desenvolvedor e mentor da
+Plataforma, que fixará o projeto alcançado, as condições de uso e o
+prazo, e será juntado ao processo no SEI.
+
+§ 4º Os serviços de hospedagem, de repositório de código e de banco de
 dados utilizados pela Plataforma, ainda que mantidos em contas de
 terceiros, serão administrados em favor da SEMA, assegurados à
 Secretaria o acesso integral e a exportação de todos os dados a qualquer
 tempo.
 
-§ 4º Os direitos sobre componentes desenvolvidos por terceiros
+§ 5º Os direitos sobre componentes desenvolvidos por terceiros
 contratados no âmbito do Programa, inclusive o portal público,
 observarão o disposto nos respectivos instrumentos contratuais e no
 documento do Programa, cabendo à DIMA adotar as providências necessárias
@@ -286,7 +298,8 @@ pela legislação arquivística, nos termos da Lei Federal nº 8.159, de 8
 de janeiro de 1991; e
 
 II - poderá utilizar a Plataforma na gestão de outros projetos e
-programas executados pela Diretoria, mediante ato próprio.
+programas executados pela Diretoria somente após o termo de aceite de
+que trata o § 3º do art. 13 desta Portaria.
 
 **CAPÍTULO IX**
 
