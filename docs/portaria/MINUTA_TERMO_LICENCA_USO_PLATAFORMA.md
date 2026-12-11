@@ -12,10 +12,10 @@ domiciliado em \[●\], Rio Branco/AC, autor do programa de computador
 objeto deste Termo.
 
 LICENCIADA: ESTADO DO ACRE, por meio da SECRETARIA DE ESTADO DO MEIO
-AMBIENTE - SEMA, inscrita no CNPJ sob o nº \[●\], com sede na Rua
-Benjamin Constant, nº 856, Centro, Rio Branco/AC, CEP \[●\], neste ato
-representada por seu Secretário, LEONARDO DAS NEVES CARVALHO, nomeado
-pelo Decreto Governamental nº 8.131-P, de 15 de outubro de 2024.
+AMBIENTE - SEMA, inscrita no CNPJ sob o nº 63.601.769/0001-85, com sede
+na Rua Benjamin Constant, nº 856, Centro, Rio Branco/AC, CEP 69900-160,
+neste ato representada por seu Secretário, LEONARDO DAS NEVES CARVALHO,
+nomeado pelo Decreto Governamental nº 8.131-P, de 15 de outubro de 2024.
 
 As partes, com fundamento no art. 9º da Lei Federal nº 9.609, de 19 de
 fevereiro de 1998, e no art. 13 da Portaria SEMA nº XX, de XX de
@@ -37,9 +37,11 @@ o Desenvolvimento Sustentável da Amazônia e identificado pelos códigos
 218BRA2001 e 218BRA2002, doravante Programa.
 
 1.3. Não integram o objeto deste Termo os componentes desenvolvidos por
-terceiros contratados no âmbito do Programa, inclusive o portal público,
-nem as bibliotecas de terceiros utilizadas pela Plataforma, que seguem
-as respectivas licenças.
+terceiros contratados no âmbito do Programa, inclusive o portal público
+e as contribuições desses terceiros incorporadas a outros arquivos da
+Plataforma, que seguem os respectivos instrumentos contratuais, nem as
+bibliotecas de terceiros utilizadas pela Plataforma, que seguem as
+respectivas licenças.
 
 **CLÁUSULA SEGUNDA - DA NATUREZA DA LICENÇA**
 
@@ -129,10 +131,39 @@ impliquem deformação, mutilação ou outra modificação que prejudiquem a
 sua honra ou reputação, nos termos do art. 2º, § 1º, da Lei Federal nº
 9.609, de 1998.
 
-8.2. O LICENCIANTE declara que concebeu e desenvolveu a Plataforma
-\[descrever: período, meios utilizados e relação com as atribuições do
-cargo\], e que o programa não viola direitos de terceiros, ressalvados
-os componentes indicados no item 1.3.
+8.2. O LICENCIANTE declara que:
+
+a\) concebeu a Plataforma por iniciativa própria, diante do volume de
+processos do Programa, cujo acompanhamento era feito, até então, em
+planilhas eletrônicas; em dezembro de 2026, a Plataforma registra 27
+atividades, 75 Termos de Referência, 38 contratos, 36 fornecedores, 24
+protocolos de viagem e 49 usuários;
+
+b\) o desenvolvimento não foi objeto de ordem de serviço, plano de
+trabalho ou contratação da SEMA ou do Programa \[confirmar\];
+
+c\) desenvolveu a Plataforma predominantemente fora do horário de
+expediente;
+
+d\) utilizou equipamentos de informática próprios e serviços mantidos em
+contas pessoais, custeados, quando pagos, com recursos próprios, sem
+ônus para a SEMA, o Programa ou seus financiadores, a saber: assistentes
+de inteligência artificial (Claude, da Anthropic, por assinatura e por
+créditos de API), banco de dados, autenticação, armazenamento e funções
+em nuvem (Supabase), repositório de código (GitHub) e publicação do
+sistema (Vercel);
+
+e\) o desenvolvimento contou com o auxílio de ferramentas de
+inteligência artificial, utilizadas sob sua concepção, direção e
+revisão;
+
+f\) o código-fonte é mantido desde 28 de março de 2026 em repositório
+que registra a autoria e a data de cada alteração, e incorpora
+componentes do Sistema Integrado de Gestão de Unidades de Conservação do
+Acre - SIGUC-AC, também de sua autoria;
+
+g\) o programa não viola direitos de terceiros, ressalvados os
+componentes indicados no item 1.3.
 
 8.3. A celebração deste Termo não importa renúncia da LICENCIADA a
 direitos que lhe caibam sobre a Plataforma por força do art. 4º da Lei
