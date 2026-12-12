@@ -11,15 +11,24 @@
 // Os pedidos sem login respondem SEMPRE igual e na mesma hora (o e-mail sai em segundo plano): a resposta não revela
 // se o e-mail existe nem em que situação está a conta. O link só existe no e-mail; no banco fica o SHA-256.
 // A senha nunca é conferida no navegador nem gravada por ele.
+//
+// Limite por origem (achado C21, 12/12/2026): antes de pedir_senha/pedir_retorno, o pedido é registrado pela origem
+// (resumo HMAC do IP, nunca o IP — _shared/origem.ts) em fn_acesso_origem_registrar, que recusa acima de
+// acesso_regras.pedidos_origem_hora por hora e tem um disjuntor geral (acesso_regras.disjuntor_hora) que avisa o
+// super_admin e o Auditor. Recusado ⇒ a MESMA resposta de sempre, sem e-mail. Se a migração ainda não estiver no
+// banco (função inexistente), segue como antes: o teto antigo de fn_senha_pedir continua valendo.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { conferirSenhaComBloqueio } from '../_shared/senha.ts'
 import { enviarAcessoAgora, novoToken, sha256, linkSenha } from '../_shared/acesso-email.ts'
+import { origemDoPedido, resumoOrigem } from '../_shared/origem.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
+// Chave do resumo da origem: segredo que só o servidor tem (trocar a chave só zera a contagem da última hora)
+const SEGREDO_ORIGEM = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const SITE_URL = 'https://fundobrasilonu-plataforma.vercel.app'
 
 const resp = (b: unknown, status = 200) =>
@@ -37,6 +46,21 @@ function regraSenha (s: unknown): string | null {
 const msgErro = (m: string) => String(m || '').replace(/^[A-Z_]+:\s*/, '')
 const codErro = (m: string) => (String(m || '').match(/^([A-Z_]+):/) || [])[1] || 'ERRO'
 const agoraBR = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Rio_Branco', dateStyle: 'short', timeStyle: 'short' })
+
+// Pode seguir com o pedido? false = passou do limite da origem ou o disjuntor está ligado (a resposta não muda)
+async function origemLiberada (admin: any, req: Request, acao: string): Promise<boolean> {
+  const o = origemDoPedido(req.headers)
+  const hash = o.ip ? await resumoOrigem(o.ip, SEGREDO_ORIGEM) : null
+  const { data, error } = await admin.rpc('fn_acesso_origem_registrar',
+    { p_origem_hash: hash, p_fonte: o.fonte, p_acao: acao === 'pedir_senha' ? 'senha' : 'retorno' })
+  if (error) {
+    // migração ainda não aplicada: segue (fn_senha_pedir ainda tem o teto geral antigo); qualquer outro erro recusa
+    if (error.code === 'PGRST202' || /could not find the function/i.test(error.message)) return true
+    console.error('fn_acesso_origem_registrar:', error.message)
+    return false
+  }
+  return !!(data as any)?.ok
+}
 
 // Segundo plano: o e-mail não atrasa a resposta (mesma resposta para quem existe e para quem não existe)
 function emSegundoPlano (p: Promise<unknown>) {
@@ -59,6 +83,7 @@ Deno.serve(async (req) => {
     // ── pedidos sem login: resposta sempre igual ──────────────────────
     if (acao === 'pedir_senha' || acao === 'pedir_retorno') {
       const email = String(corpo.email || '').trim().slice(0, 254)
+      if (!(await origemLiberada(admin, req, acao))) return resp({ ok: true })
       const token = novoToken()
       const hash = await sha256(token)
       const { data, error } = acao === 'pedir_senha'

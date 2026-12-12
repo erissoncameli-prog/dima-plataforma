@@ -2197,8 +2197,8 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
   todos os textos em PT/EN/ES (`TX`). Lógica de entrar igual: conta desativada sai, `deve_trocar_senha` → trocar-senha, `dima_redirect`.
 - **Esqueceu a senha?** e **Pedir para voltar a entrar** → Edge Function **`conta-acesso`** (migração `20261127_acessos_e_retorno_senha`;
   pedido 21/11/2026). Resposta **sempre igual** e na hora (e-mail em segundo plano): não revela se o e-mail existe nem a situação da conta.
-  - Conta ativa ⇒ e-mail com **link de uso único, 24 h** (`acesso_links`, só o SHA-256; pedido novo anula o anterior; 3/h por pessoa,
-    100/h no total) para **a própria pessoa criar a senha** em `pages/nova-senha.html` (`js/nova-senha.js`; `no-referrer`, o código sai da
+  - Conta ativa ⇒ e-mail com **link de uso único, 24 h** (`acesso_links`, só o SHA-256; pedido novo anula o anterior; 3/h por pessoa;
+    limite por origem e disjuntor geral, ver "Limite de tentativas de senha e captcha") para **a própria pessoa criar a senha** em `pages/nova-senha.html` (`js/nova-senha.js`; `no-referrer`, o código sai da
     barra; abrir não usa o link, só o botão). **A senha nunca vai por e-mail.** Regras: 8+, número, maiúscula, minúscula e **não repetir
     senha já usada** (`usuario_senhas_historico`, preenchida por gatilho em `auth.users`; `fn_senha_ja_usada` compara as 12 últimas + a
     atual — pgcrypto só confere bcrypt `$2a$`). Gravou ⇒ outras sessões encerradas, `deve_trocar_senha` = false, pedidos de senha
@@ -2554,7 +2554,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 | `tdr-fase` | Reconfirma a senha e muda a fase do TDR (`fn_tdr_mudar_fase`, só service_role): submeter, abrir avaliação, devolver (motivo ≥ 20), enviar à UNESCO, aprovar, registrar contratação; e corrige/anula rodada de licitação (`acao:'corrigir_licitacao'`/`'anular_licitacao'`, só super_admin); mesmo bloqueio por tentativas do remanejamento | ✅ |
 | `patrimonio-termo` | Reconfirma a senha e aceita/recusa o termo de responsabilidade ou empréstimo do Patrimônio (`fn_pat_termo_decidir`) e aprova/devolve o pedido de baixa (`acao:'decidir_baixa'` → `fn_pat_baixa_decidir`) e assina o inventário pela comissão (`acao:'assinar_inventario'` → `fn_pat_inv_assinar`) e a devolução de bens por quem recebe de volta (`acao:'assinar_devolucao'` → `fn_pat_devolucao_assinar`), todos só service_role; mesmo bloqueio por tentativas do remanejamento | ✅ |
 | `acesso-emails` | Envia a fila `acesso_notificacoes` (aviso de inatividade, entrada suspensa, entrada liberada, resumo dos suspensos para o super_admin); cron `acesso-emails` (15 min) | ✅ |
-| `conta-acesso` | Sem login: pedido de nova senha (link de 24 h por e-mail) e de voltar a entrar (confirmação por e-mail); página do link (`info`, `definir_senha` sem repetir senha usada, `confirmar_retorno`); logado: `trocar_senha`. Resposta igual para todos nos pedidos sem login | ✅ |
+| `conta-acesso` | Sem login: pedido de nova senha (link de 24 h por e-mail) e de voltar a entrar (confirmação por e-mail); página do link (`info`, `definir_senha` sem repetir senha usada, `confirmar_retorno`); logado: `trocar_senha`. Resposta igual para todos nos pedidos sem login, com limite por origem (`fn_acesso_origem_registrar`, resumo HMAC do IP) | ✅ |
 | `presenca-emails` | Lista de presença: roda `fn_presenca_rotina` e envia a fila `presenca_notificacoes` (link pessoal de cada convidado, 10 min depois do início da reunião); cron `presenca-emails` (a cada minuto, só com pendência) | ✅ |
 | `senha-confirmar` | Confere a senha da pessoa logada no banco (`fn_senha_tentativa`, bloqueio de 5 erros/30 min) para as telas que pedem a senha antes de agir (pagamento, cancelar viagem, Atividades, TDRs); não abre sessão nova | ✅ |
 | `mapa-confirmar` | Mapa Interativo: reconfirma a senha (bloqueio por tentativas do remanejamento) e emite a confirmação de uso único (`fn_mapa_confirmacao_emitir`) que as gravações do mapa consomem | ✅ |
@@ -2628,6 +2628,19 @@ qualquer função por `/rest/v1/rpc`. Por isso:
   (nada é carregado da Cloudflare). Ordem para ligar: preencher `SITEKEY` + carimbo + `VERSAO` do `diagnostico-sw.js` ⇒ deploy ⇒ só então
   ligar o captcha no Supabase com a chave secreta. Para desligar, o inverso. Login novo em qualquer tela = pedir `DimaCaptcha.token()` e
   mandar `options.captchaToken`, senão para de funcionar quando o captcha estiver ligado. Teste: `node tests/captcha/conferir.js`.
+- **Pedidos sem login de nova senha / voltar a entrar = limite por ORIGEM** (achado C21, migração `20261225_seg_pedidos_por_origem` +
+  `_ropa_sql_editor`): o teto geral de 100 links/hora (que deixava qualquer um travar a recuperação de senha de todos) saiu. A `conta-acesso`
+  chama `fn_acesso_origem_registrar(resumo, fonte, ação)` (só service_role, trava por origem) **antes** de `fn_senha_pedir`/`fn_retorno_pedir`;
+  recusado ⇒ a **mesma** resposta de sempre, sem e-mail. Origem = **`cf-connecting-ip`** (a Cloudflare grava, o cliente não forja); o
+  `x-forwarded-for` do Supabase guarda em 1º o valor que o cliente mandou (forjável) e só é usado sem o da Cloudflare (`fonte='xff'`, o Auditor
+  avisa). IPv6 conta o /64. **O IP nunca vai ao banco**: só o HMAC-SHA-256 (`_shared/origem.ts`, chave = segredo do servidor; SHA-256 puro de IPv4
+  se desfaz testando os 4 bilhões de endereços) em `acesso_pedidos_origem` (sem policy nem grant; resumo vira NULL em 24 h por
+  `fn_acesso_origem_retencao`, cron `acesso-origem-retencao` de hora em hora; linha com mais de 30 dias é reaproveitada, nada se apaga; ROPA
+  TRAT-007). Limites em `acesso_regras`: `pedidos_origem_hora` (10) e **disjuntor** `disjuntor_hora` (300/h nos pedidos aceitos e nos links
+  emitidos), que avisa os super_admins no sino (uma vez por hora, `acesso_disjuntor_acionamentos`) e o Auditor (`fn_auditoria_acessos`: disjuntor =
+  alto, origem acima do limite = médio, origem sem `cf-connecting-ip` = info). O limite de 3 por conta/hora continua. Testes: `supabase/tests/seguranca/rodar.sh`
+  (30 pedidos simultâneos da mesma origem ⇒ 10 aceitos) e `node tests/conta-acesso-origem/conferir.js`. Outra rota pública com e-mail ou custo:
+  mesmo padrão (`_shared/origem.ts` + função de registro), nunca teto geral que silencia.
 
 ### Responsáveis da atividade e avisos do sino (migração `20261026_seg_responsaveis_avisos` + `_sql_editor`)
 - `atividade_responsaveis`: incluir/alterar só super_admin/coordenação ativos (`fn_perfil_atual()`); remoção física só

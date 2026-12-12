@@ -5,6 +5,17 @@
 
 ## Estado atual — 12/12/2026
 
+- **Recuperação de senha: limite por origem no lugar do teto geral (12/12, achado C21 da auditoria de 08/12).** Código pronto e enviado,
+  **nada aplicado no banco nem publicado** (ferramenta do Supabase não conectou). Feito: migração `20261225_seg_pedidos_por_origem`
+  (tabela `acesso_pedidos_origem` só com o resumo HMAC do IP, 10 pedidos por origem/hora, disjuntor de 300/hora que avisa o super_admin no
+  sino e o Auditor; teto silencioso de 100 saiu de `fn_senha_pedir`/`fn_retorno_pedir`; 3 por conta continua; retenção 24 h por UPDATE +
+  cron `acesso-origem-retencao`), `_shared/origem.ts` + `conta-acesso` (recusa com a mesma resposta). Conferido: no Supabase o
+  `x-forwarded-for` aceita o valor do cliente em 1º lugar (forjável) — por isso a origem vem do `cf-connecting-ip`. Testes locais passaram
+  (`supabase/tests/seguranca/rodar.sh`, `node tests/conta-acesso-origem/conferir.js`). **Falta, nesta ordem**: (1) aplicar a migração
+  (cabe no apply_migration); (2) publicar a `conta-acesso` com `_shared/origem.ts`, `_shared/senha.ts` e `_shared/acesso-email.ts`
+  embutidos (junto com o item de senha abaixo; a função nova funciona antes da migração — cai no caminho antigo); (3) colar
+  `20261225_seg_pedidos_por_origem_ropa_sql_editor.sql` (TRAT-007); (4) depois de alguns pedidos reais, conferir
+  `select fonte, count(*) from acesso_pedidos_origem group by 1` — tudo `cf` confirma que o cabeçalho da Cloudflare chega à Edge Function.
 - **Limite de tentativas de senha (12/12, pedido do dono; sem indício de ataque, prevenção).** Código pronto e enviado, **nada aplicado
   no banco nem publicado** (a ferramenta do Supabase não conectou na sessão). Feito: migração `20261224_seg_senha_tentativa`
   (`fn_senha_tentativa`: senha conferida no banco com trava por pessoa — 20 tentativas simultâneas ⇒ 5 gravadas), `_shared/senha.ts` nas
