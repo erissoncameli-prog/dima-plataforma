@@ -29,7 +29,10 @@
   Atividades e TDRs (antes conferiam a senha no navegador, sem bloqueio), captcha Turnstile pronto e **desligado** (`js/captcha.js`,
   `SITEKEY` vazio) na entrada, app de campo (VERSAO 40) e Pulso. As telas funcionam antes da publicação (404 ⇒ caminho antigo).
   Testes: `supabase/tests/seguranca/rodar.sh`, `node tests/senha-confirmar/conferir.js`, `node tests/captcha/conferir.js`.
-  **Falta, nesta ordem**: (1) aplicar a migração; (2) publicar `senha-confirmar` (verify_jwt true) e as 6 Edge Functions
+  **Migração `20261224_seg_senha_tentativa` aplicada em 12/12** (conferida em produção em transação desfeita: senha certa passa, o 5º erro
+  bloqueia, bloqueado recusa até a certa, `origem` gravada; só service_role executa). Enquanto as Edge Functions não forem publicadas, elas
+  seguem no caminho antigo, que agora também espera a trava por pessoa.
+  **Falta, nesta ordem**: (2) publicar `senha-confirmar` (verify_jwt true) e as 6 Edge Functions
   (`_shared/senha.ts` embutido, conferir antes que a versão do repositório é a publicada); (3) dono: criar o widget Turnstile
   gratuito na Cloudflare e passar a chave do SITE (pública) → preencher `SITEKEY`, carimbo, VERSAO + 1, deploy; (4) só depois,
   ligar o captcha no Supabase com a chave secreta; (5) painel do Supabase: conferir Rate Limits (sign-in por IP) e ligar a proteção
