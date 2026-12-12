@@ -134,8 +134,15 @@ async function entrar(ev) {
   try {
     const email = document.getElementById('login-email').value.trim()
     const senha = document.getElementById('login-senha').value
-    const { data, error } = await diagDb.auth.signInWithPassword({ email, password: senha })
+    // captcha contra robôs (js/captcha.js; null enquanto estiver desligado)
+    let captchaToken = null
+    try { captchaToken = window.DimaCaptcha ? await DimaCaptcha.token(document.getElementById('login-captcha')) : null }
+    catch (_) { throw new Error('Não foi possível fazer a verificação de segurança. Confira a internet e tente de novo.') }
+    const { data, error } = await diagDb.auth.signInWithPassword(
+      captchaToken ? { email, password: senha, options: { captchaToken } } : { email, password: senha })
     if (error) throw new Error(/invalid/i.test(error.message) ? 'E-mail ou senha incorretos.'
+      : (error.status === 429 || /too many|rate limit/i.test(error.message)) ? 'Muitas tentativas. Aguarde alguns minutos e tente de novo.'
+      : /captcha/i.test(error.message) ? 'Não foi possível fazer a verificação de segurança. Recarregue a tela e tente de novo.'
       : /banned|disabled/i.test(error.message) ? 'Sua entrada está suspensa: a conta foi desativada ou ficou 15 dias sem uso. Peça a liberação ao administrador (super_admin). As fichas guardadas neste aparelho continuam salvas.'
       : 'Não foi possível entrar. Verifique a internet.')
     const uid = data.user.id

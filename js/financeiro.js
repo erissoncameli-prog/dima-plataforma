@@ -1421,16 +1421,11 @@ async function verificarSenhaEPagar() {
   document.getElementById('senha-pgto-erro').hidden = true;
   if (!senha) { _erroSenha('Informe sua senha.'); return; }
   _btnSenha('Verificando…', true);
-  const email = appState.sessao?.user?.email || appState.usuario?.email || '';
-  if (!email) {
-    _erroSenha('Não foi possível identificar o e-mail da sessão. Recarregue a página.');
-    _btnSenha('Confirmar', false);
-    return;
-  }
   try {
-    const { error } = await db.auth.signInWithPassword({ email, password: senha });
-    if (error) {
-      _erroSenha('Senha incorreta. Tente novamente.');
+    // senha conferida no servidor, com o bloqueio por tentativas (dimaConfirmarSenha, js/config.js)
+    const conf = await dimaConfirmarSenha(senha, 'pagamento');
+    if (!conf.ok) {
+      _erroSenha(conf.mensagem);
       _btnSenha('Confirmar', false);
       document.getElementById('inp-senha-pgto').select();
       return;

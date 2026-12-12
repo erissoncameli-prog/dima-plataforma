@@ -44,6 +44,10 @@ Quill 2.0.2 .......................... BSD-3-Clause Slab, Jason Chen
 PDF.js (pdfjs-dist) .................. Apache-2.0   Mozilla Foundation
 Transformers.js 4.3.0 ................ Apache-2.0   Hugging Face, Inc.
 
+Cloudflare Turnstile ................. serviço      Cloudflare, Inc. (desafio contra robôs no login,
+  js/captcha.js; script carregado de challenges.cloudflare.com só quando a chave do site está
+  preenchida — uso gratuito, sob os termos do serviço da Cloudflare)
+
 Edge Functions (Deno) usam os pacotes npm @anthropic-ai/sdk (MIT),
 @supabase/supabase-js (MIT), nodemailer (MIT-0), jszip (MIT), unpdf (MIT) e docx (MIT).
 

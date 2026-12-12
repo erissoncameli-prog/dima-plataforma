@@ -28,6 +28,7 @@
 // O conteúdo da nota nunca sai daqui: só o resultado das regras e os dados de identificação
 // (nº da nota, nº SEI, códigos, signatários, data) são gravados.
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { conferirSenhaComBloqueio } from '../_shared/senha.ts'
 import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1'
 import { gerarDocx, montarBlocos, textoPlano } from './modelo.ts'
 import { caminhoDaNota, notaRepetida, type Repetida } from './repetida.ts'
@@ -368,11 +369,9 @@ Deno.serve(async (req) => {
     if (!['aprovacao_total', 'aprovacao_parcial'].includes(tipo)) return resp({ ok: false, erro: 'Decisão inválida.' }, 400)
     if (ent.situacao !== 'em_analise') return resp({ ok: false, erro: 'Esta entrega não está em avaliação.' }, 409)
     if (typeof corpo.senha !== 'string' || !corpo.senha) return resp({ ok: false, erro: 'Digite sua senha.' }, 400)
-    const { data: bloqueadoAte } = await admin.rpc('fn_rem_senha_bloqueada_ate', { p_usuario_id: usuarioId })
-    if (bloqueadoAte) return resp({ ok: false, erro: 'SENHA_BLOQUEADA', bloqueado_ate: bloqueadoAte }, 429)
-    const ok = await conferirSenha(u.user.email || '', corpo.senha)
-    await admin.rpc('fn_rem_registrar_tentativa', { p_usuario_id: usuarioId, p_sucesso: ok })
-    if (!ok) return resp({ ok: false, erro: 'SENHA_INVALIDA' }, 401)
+    const sen = await conferirSenhaComBloqueio(admin, usuarioId, u.user.email || '', corpo.senha, 'nota-tecnica')
+    if (sen.bloqueado_ate) return resp({ ok: false, erro: 'SENHA_BLOQUEADA', bloqueado_ate: sen.bloqueado_ate }, 429)
+    if (!sen.ok) return resp({ ok: false, erro: 'SENHA_INVALIDA' }, 401)
     const { error: eS } = await admin.from('entrega_aprovacao_senhas').insert({
       entrega_id, usuario_id: usuarioId, tipo_decisao: tipo,
       ip: (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || null, user_agent: req.headers.get('user-agent'),
@@ -457,18 +456,3 @@ Deno.serve(async (req) => {
   }
 })
 
-async function conferirSenha(email: string, senha: string): Promise<boolean> {
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST', headers: { apikey: ANON_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: senha }),
-  })
-  if (!r.ok) return false
-  const j = await r.json().catch(() => null)
-  // encerra a sessão criada só para conferir a senha
-  if (j?.access_token) {
-    await fetch(`${SUPABASE_URL}/auth/v1/logout?scope=local`, {
-      method: 'POST', headers: { apikey: ANON_KEY, Authorization: `Bearer ${j.access_token}` },
-    }).catch(() => {})
-  }
-  return !!j?.access_token
-}

@@ -4,21 +4,19 @@
 //
 // { acao: 'criar'|'editar'|'excluir', senha }   (JWT do usuário)
 //   1. quem chama = o JWT (nunca um id vindo do corpo);
-//   2. bloqueio por tentativas: o mesmo da assinatura de remanejamento
-//      (fn_rem_senha_bloqueada_ate / fn_rem_registrar_tentativa: 5 erros em 30 min ⇒ 30 min bloqueado);
-//   3. a senha é reconfirmada no servidor; a sessão criada para conferir é encerrada na hora e a
-//      senha nunca é gravada;
+//   2 e 3. a senha de login é conferida no banco com o bloqueio por tentativas (_shared/senha.ts →
+//      fn_senha_tentativa: 5 erros em 30 min ⇒ 30 min bloqueado; a senha nunca é gravada);
 //   4. devolve uma confirmação de uso único (5 min, fn_mapa_confirmacao_emitir, só service_role),
 //      que a função de gravação do mapa consome (fn_mapa_ponto_salvar etc.). Quem pode gravar
 //      continua decidido pelo banco (fn_mapa_pode_editar).
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { conferirSenhaComBloqueio } from '../_shared/senha.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
-const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 
 const resp = (body: unknown, status = 200) =>
@@ -41,30 +39,12 @@ Deno.serve(async (req) => {
     return resp({ ok: false, erro: 'Dados incompletos (ação e senha).' }, 400)
   }
 
-  const { data: bloqueadoAte } = await admin.rpc('fn_rem_senha_bloqueada_ate', { p_usuario_id: usuarioId })
-  if (bloqueadoAte) return resp({ ok: false, erro: 'SENHA_BLOQUEADA', bloqueado_ate: bloqueadoAte }, 429)
-
-  const ok = await conferirSenha(u.user.email, senha)
-  await admin.rpc('fn_rem_registrar_tentativa', { p_usuario_id: usuarioId, p_sucesso: ok })
-  if (!ok) return resp({ ok: false, erro: 'SENHA_INVALIDA' }, 401)
+  const sen = await conferirSenhaComBloqueio(admin, usuarioId, u.user.email, senha, 'mapa:' + acao)
+  if (sen.bloqueado_ate) return resp({ ok: false, erro: 'SENHA_BLOQUEADA', bloqueado_ate: sen.bloqueado_ate }, 429)
+  if (!sen.ok) return resp({ ok: false, erro: 'SENHA_INVALIDA' }, 401)
 
   const { data, error } = await admin.rpc('fn_mapa_confirmacao_emitir', { p_usuario_id: usuarioId, p_acao: acao })
   if (error) return resp({ ok: false, erro: error.message }, 409)
   return resp({ ok: true, confirmacao: data })
 })
 
-async function conferirSenha(email: string, senha: string): Promise<boolean> {
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
-    headers: { apikey: ANON_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: senha }),
-  })
-  if (!r.ok) return false
-  const j = await r.json().catch(() => null)
-  if (j?.access_token) {
-    await fetch(`${SUPABASE_URL}/auth/v1/logout?scope=local`, {
-      method: 'POST', headers: { apikey: ANON_KEY, Authorization: `Bearer ${j.access_token}` },
-    }).catch(() => {})
-  }
-  return !!j?.access_token
-}

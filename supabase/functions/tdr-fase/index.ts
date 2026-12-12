@@ -4,10 +4,8 @@
 // { tdr_id, para, motivo?, dt?, hash, senha }   (JWT do usuário)
 //   para = 'submetido' | 'em_avaliacao' | 'pendente_correcao' | 'em_revisao_unesco' | 'aprovado' | 'contratado'
 //   1. quem chama = o JWT (nunca um id vindo do corpo);
-//   2. bloqueio por tentativas: o mesmo da assinatura de remanejamento
-//      (fn_rem_senha_bloqueada_ate / fn_rem_registrar_tentativa: 5 erros em 30 min ⇒ 30 min sem assinar);
-//   3. a senha de login é reconfirmada no servidor; a sessão criada para conferir é encerrada
-//      na hora e a senha nunca é gravada;
+//   2 e 3. a senha de login é conferida no banco com o bloqueio por tentativas (_shared/senha.ts →
+//      fn_senha_tentativa: 5 erros em 30 min ⇒ 30 min bloqueado; a senha nunca é gravada);
 //   4. fn_tdr_mudar_fase (só service_role) confere quem pode cada passo, o motivo da devolução
 //      (≥ 20) e o hash que a pessoa viu (mudou ⇒ DOCUMENTO_ALTERADO); grava tdr_acoes e avisa a
 //      equipe do TDR no sino.
@@ -17,13 +15,13 @@
 // { acao: 'anular_licitacao',   rodada_id, motivo, hash, senha }                          → fn_lic_anular
 //   mesma senha e mesmo bloqueio; hash = fn_lic_hash(rodada) que a tela leu.
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { conferirSenhaComBloqueio } from '../_shared/senha.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': 'https://fundobrasilonu-plataforma.vercel.app',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
-const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const FASES = ['submetido', 'em_avaliacao', 'pendente_correcao', 'em_revisao_unesco', 'aprovado', 'contratado']
 
@@ -76,26 +74,8 @@ Deno.serve(async (req) => {
 
 // bloqueio por tentativas + senha; devolve a resposta de erro, ou null se a senha confere
 async function falhaDeSenha(admin: ReturnType<typeof createClient>, usuarioId: string, email: string, senha: string) {
-  const { data: bloqueadoAte } = await admin.rpc('fn_rem_senha_bloqueada_ate', { p_usuario_id: usuarioId })
-  if (bloqueadoAte) return resp({ ok: false, erro: 'SENHA_BLOQUEADA', bloqueado_ate: bloqueadoAte }, 429)
-  const ok = await conferirSenha(email, senha)
-  await admin.rpc('fn_rem_registrar_tentativa', { p_usuario_id: usuarioId, p_sucesso: ok })
-  return ok ? null : resp({ ok: false, erro: 'SENHA_INVALIDA' }, 401)
+  const sen = await conferirSenhaComBloqueio(admin, usuarioId, email, senha, 'tdr-fase')
+  if (sen.bloqueado_ate) return resp({ ok: false, erro: 'SENHA_BLOQUEADA', bloqueado_ate: sen.bloqueado_ate }, 429)
+  return sen.ok ? null : resp({ ok: false, erro: 'SENHA_INVALIDA' }, 401)
 }
 
-async function conferirSenha(email: string, senha: string): Promise<boolean> {
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
-    headers: { apikey: ANON_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: senha }),
-  })
-  if (!r.ok) return false
-  const j = await r.json().catch(() => null)
-  // encerra a sessão criada só para conferir a senha
-  if (j?.access_token) {
-    await fetch(`${SUPABASE_URL}/auth/v1/logout?scope=local`, {
-      method: 'POST', headers: { apikey: ANON_KEY, Authorization: `Bearer ${j.access_token}` },
-    }).catch(() => {})
-  }
-  return !!j?.access_token
-}

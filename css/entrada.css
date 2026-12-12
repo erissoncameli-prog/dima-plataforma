@@ -139,6 +139,9 @@ html[data-tema="escuro"] .en-grupo button[aria-pressed="true"] { background: #2A
 .en-olho:hover { color: var(--en-txt); }
 .en-caps { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 12.5px; font-weight: 600; color: var(--en-aviso); }
 .en-caps svg.en-ic { width: 15px; height: 15px; }
+/* captcha (js/captcha.js): invisível até a Cloudflare pedir uma interação */
+.en-captcha { display: flex; justify-content: center; }
+.en-captcha:empty { display: none; }
 
 .en-link { border: 0; background: none; padding: 6px 2px; min-height: 32px; font: 600 13px var(--en-ff); color: var(--en-foco); cursor: pointer;
   text-decoration: underline; text-underline-offset: 3px; text-decoration-color: transparent; transition: text-decoration-color var(--en-mov); }

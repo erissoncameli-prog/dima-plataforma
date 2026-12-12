@@ -3,6 +3,22 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
+## Estado atual — 12/12/2026
+
+- **Limite de tentativas de senha (12/12, pedido do dono; sem indício de ataque, prevenção).** Código pronto e enviado, **nada aplicado
+  no banco nem publicado** (a ferramenta do Supabase não conectou na sessão). Feito: migração `20261224_seg_senha_tentativa`
+  (`fn_senha_tentativa`: senha conferida no banco com trava por pessoa — 20 tentativas simultâneas ⇒ 5 gravadas), `_shared/senha.ts` nas
+  6 Edge Functions que pediam senha (assinar-remanejamento, tdr-fase, patrimonio-termo, mapa-confirmar, conferir-nota-tecnica,
+  conta-acesso), Edge Function nova `senha-confirmar` + `dimaConfirmarSenha` para Financeiro (pagamento), Viagens (cancelar),
+  Atividades e TDRs (antes conferiam a senha no navegador, sem bloqueio), captcha Turnstile pronto e **desligado** (`js/captcha.js`,
+  `SITEKEY` vazio) na entrada, app de campo (VERSAO 40) e Pulso. As telas funcionam antes da publicação (404 ⇒ caminho antigo).
+  Testes: `supabase/tests/seguranca/rodar.sh`, `node tests/senha-confirmar/conferir.js`, `node tests/captcha/conferir.js`.
+  **Falta, nesta ordem**: (1) aplicar a migração; (2) publicar `senha-confirmar` (verify_jwt true) e as 6 Edge Functions
+  (`_shared/senha.ts` embutido, conferir antes que a versão do repositório é a publicada); (3) dono: criar o widget Turnstile
+  gratuito na Cloudflare e passar a chave do SITE (pública) → preencher `SITEKEY`, carimbo, VERSAO + 1, deploy; (4) só depois,
+  ligar o captcha no Supabase com a chave secreta; (5) painel do Supabase: conferir Rate Limits (sign-in por IP) e ligar a proteção
+  contra senhas vazadas. ROPA (TRAT-007: Cloudflare como operadora, recebe o IP) quando o captcha for ligado.
+
 ## Estado atual — 10/12/2026
 
 - **Nota técnica recusada como "já usada" na 2ª entrega do mesmo produto (10/12, relato do dono: 4500572185 P3, Maria Lucia Hall de Souza).**

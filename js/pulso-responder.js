@@ -98,6 +98,7 @@ function prIc(n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true
       '<label for="pr-email">E-mail</label><input id="pr-email" type="email" inputmode="email" autocomplete="username" required>' +
       '<label for="pr-senha">Senha</label><input id="pr-senha" type="password" autocomplete="current-password" required>' +
       (msgErro ? erroHTML(msgErro) : '') +
+      '<div id="pr-captcha"></div>' +
       '<button class="btn" type="submit" id="pr-entrar">' + prIc('entrar') + 'Entrar</button></form>' +
       '<button class="lnk" id="pr-voltar">Voltar</button>', msgErro ? 'x' : 'entra')
     document.getElementById(msgErro ? 'pr-senha' : 'pr-email').focus()
@@ -107,8 +108,19 @@ function prIc(n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true
       const email = document.getElementById('pr-email').value.trim(), senha = document.getElementById('pr-senha').value
       if (!email || !senha) { telaLogin('Informe e-mail e senha.'); return }
       const b = document.getElementById('pr-entrar'); b.disabled = true; b.textContent = 'Entrando…'
-      const { error } = await db.auth.signInWithPassword({ email, password: senha })
-      if (error) { telaLogin('E-mail ou senha incorretos.'); document.getElementById('pr-email').value = email; return }
+      // captcha contra robôs (js/captcha.js; null enquanto estiver desligado)
+      let captchaToken = null
+      try { captchaToken = window.DimaCaptcha ? await DimaCaptcha.token(document.getElementById('pr-captcha')) : null }
+      catch (_) { telaLogin('Não foi possível fazer a verificação de segurança. Recarregue a página e tente de novo.'); document.getElementById('pr-email').value = email; return }
+      const { error } = await db.auth.signInWithPassword(
+        captchaToken ? { email, password: senha, options: { captchaToken } } : { email, password: senha })
+      if (error) {
+        const m = (error.message || '') + ' ' + (error.status || '')
+        telaLogin(/429|too many|rate limit/i.test(m) ? 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'
+          : /captcha/i.test(m) ? 'Não foi possível fazer a verificação de segurança. Recarregue a página e tente de novo.'
+          : 'E-mail ou senha incorretos.')
+        document.getElementById('pr-email').value = email; return
+      }
       S.loginAqui = true
       await carregar()
     }

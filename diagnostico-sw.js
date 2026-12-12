@@ -6,7 +6,7 @@
 //
 // Ao mudar QUALQUER arquivo do shell abaixo, incremente VERSAO — é o que faz
 // o aparelho baixar a versão nova.
-const VERSAO = 39
+const VERSAO = 40
 const CACHE = 'dima-diag-v' + VERSAO
 const CACHE_LOGOS = 'dima-diag-logos'  // fora da troca de versão
 const SHELL = [
@@ -32,6 +32,7 @@ const SHELL = [
   '/js/autoria.js',
   '/css/autoria.css',
   '/js/logos.js',
+  '/js/captcha.js',
   '/js/diag-regras.js',
   '/js/diag-offline.js',
   '/js/diag-sync.js',

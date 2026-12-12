@@ -3,10 +3,9 @@
 // { acao: 'assinar', remanejamento_id, decisao: 'aprovar'|'devolver'|'recusar'|'cancelar',
 //   motivo?, hash, senha }   (JWT do usuário)
 //   1. identifica o usuário pelo JWT;
-//   2. bloqueio: 5 senhas erradas em 30 min ⇒ 30 min sem assinar (rem_tentativas_senha);
-//   3. RECONFIRMA A SENHA DE LOGIN no Auth (grant_type=password) com o e-mail do
-//      próprio JWT; a sessão criada é encerrada na hora; a senha nunca é gravada
-//      nem logada;
+//   2 e 3. RECONFIRMA A SENHA DE LOGIN no banco, com o bloqueio de 5 senhas erradas em
+//      30 min ⇒ 30 min sem assinar (_shared/senha.ts → fn_senha_tentativa, numa transação só);
+//      a senha nunca é gravada nem logada;
 //   4. só então chama fn_rem_assinar com service_role (a RPC não tem EXECUTE
 //      para authenticated — sem passar por aqui não há assinatura). `hash` é o
 //      fn_rem_hash que a pessoa viu na tela: documento alterado ⇒ recusa;
@@ -45,6 +44,7 @@
 // A aprovação nunca depende do e-mail: ele sai da fila depois do COMMIT e o
 // que falhar fica pendente para o cron.
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { conferirSenhaComBloqueio } from '../_shared/senha.ts'
 import nodemailer from 'npm:nodemailer@6'
 import { logosEmail } from '../_shared/logos-email.ts'
 import { drenarApiPedidos } from '../_shared/api-pedidos-email.ts'
@@ -57,7 +57,6 @@ const CORS = {
 }
 const SITE_URL  = 'https://fundobrasilonu-plataforma.vercel.app'
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
-const ANON_KEY     = Deno.env.get('SUPABASE_ANON_KEY')!
 const SERVICE_KEY  = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const MAX_TENTATIVAS_EMAIL = 5
 
@@ -103,16 +102,10 @@ Deno.serve(async (req) => {
     return resp({ ok: false, erro: 'Dados incompletos (pedido, decisão, hash e senha).' }, 400)
   }
 
-  // 2. bloqueio por tentativas
-  const { data: bloqueadoAte } = await admin.rpc('fn_rem_senha_bloqueada_ate', { p_usuario_id: usuarioId })
-  if (bloqueadoAte) {
-    return resp({ ok: false, erro: 'SENHA_BLOQUEADA', bloqueado_ate: bloqueadoAte }, 429)
-  }
-
-  // 3. senha de login reconfirmada no servidor
-  const ok = await conferirSenha(u.user.email, senha)
-  await admin.rpc('fn_rem_registrar_tentativa', { p_usuario_id: usuarioId, p_sucesso: ok })
-  if (!ok) return resp({ ok: false, erro: 'SENHA_INVALIDA' }, 401)
+  // 2 e 3. senha de login reconfirmada no servidor, com o bloqueio por tentativas (_shared/senha.ts)
+  const sen = await conferirSenhaComBloqueio(admin, usuarioId, u.user.email, senha, 'assinar:' + corpo.acao)
+  if (sen.bloqueado_ate) return resp({ ok: false, erro: 'SENHA_BLOQUEADA', bloqueado_ate: sen.bloqueado_ate }, 429)
+  if (!sen.ok) return resp({ ok: false, erro: 'SENHA_INVALIDA' }, 401)
 
   // 4. assinatura
   const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || null
@@ -181,22 +174,6 @@ Deno.serve(async (req) => {
   return resp({ ok: true, resultado: res, emails })
 })
 
-async function conferirSenha(email: string, senha: string): Promise<boolean> {
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
-    headers: { apikey: ANON_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: senha }),
-  })
-  if (!r.ok) return false
-  const j = await r.json().catch(() => null)
-  // encerra a sessão criada só para conferir a senha
-  if (j?.access_token) {
-    await fetch(`${SUPABASE_URL}/auth/v1/logout?scope=local`, {
-      method: 'POST', headers: { apikey: ANON_KEY, Authorization: `Bearer ${j.access_token}` },
-    }).catch(() => {})
-  }
-  return !!j?.access_token
-}
 
 const ETAPA_NOME: Record<string, string> = {
   solicitacao: 'Solicitação (coordenação)', liberacao_origem: 'Liberação pela atividade de origem',

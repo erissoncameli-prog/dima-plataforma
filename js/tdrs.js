@@ -1781,27 +1781,22 @@ async function confirmarSenhaTDR(){
     return;
   }
   try{
-    // Pegar e-mail direto da sessão Auth (não depende da tabela usuarios)
-    const {data:{session}}=await db.auth.getSession();
-    const email=session?.user?.email||appState.usuario?.email||appState.sessao?.user?.email;
-    if(!email){
-      toast('Não foi possível identificar o e-mail do usuário. Faça login novamente.','error');
-      btn.textContent='Confirmar';btn.disabled=false;
-      return;
-    }
+    // Senha conferida no servidor, com o bloqueio por tentativas (dimaConfirmarSenha, js/config.js)
+    const conf=await dimaConfirmarSenha(senha,'tdr');
 
-    const {data:authData,error:authErr}=await db.auth.signInWithPassword({email,password:senha});
-
-    if(authErr||!authData?.session){
+    if(conf.erro==='SENHA_INVALIDA'){
       document.getElementById('senha-tdr-erro').style.display='flex';
       document.getElementById('senha-tdr-input').value='';
       document.getElementById('senha-tdr-input').focus();
       btn.textContent='Confirmar';btn.disabled=false;
       return;
     }
-
-    // Usar a nova sessão diretamente (mesmo usuário, token atualizado)
-    appState.sessao=authData.session;
+    if(!conf.ok){
+      fecharSenhaTDR();
+      btn.textContent='Confirmar';btn.disabled=false;
+      toast(conf.mensagem,'error');
+      return;
+    }
 
     // Salvar callback ANTES de fecharSenhaTDR (que zera senhaTDRCallback)
     const cb=senhaTDRCallback;

@@ -779,13 +779,11 @@ async function confirmarSenha() {
   btn.disabled = true;
 
   try {
-    // Verificar senha via Supabase reautenticação
-    const { error } = await db.auth.signInWithPassword({
-      email: appState.usuario.email,
-      password: senha
-    });
+    // Senha conferida no servidor, com o bloqueio por tentativas (dimaConfirmarSenha, js/config.js)
+    const conf = await dimaConfirmarSenha(senha, 'atividade');
 
-    if (error) {
+    if (!conf.ok) {
+      document.getElementById('senha-erro-txt').textContent = conf.mensagem;
       document.getElementById('senha-erro').hidden = false;
       document.getElementById('senha-input').value = '';
       document.getElementById('senha-input').focus();

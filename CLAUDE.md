@@ -2556,6 +2556,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 | `acesso-emails` | Envia a fila `acesso_notificacoes` (aviso de inatividade, entrada suspensa, entrada liberada, resumo dos suspensos para o super_admin); cron `acesso-emails` (15 min) | ✅ |
 | `conta-acesso` | Sem login: pedido de nova senha (link de 24 h por e-mail) e de voltar a entrar (confirmação por e-mail); página do link (`info`, `definir_senha` sem repetir senha usada, `confirmar_retorno`); logado: `trocar_senha`. Resposta igual para todos nos pedidos sem login | ✅ |
 | `presenca-emails` | Lista de presença: roda `fn_presenca_rotina` e envia a fila `presenca_notificacoes` (link pessoal de cada convidado, 10 min depois do início da reunião); cron `presenca-emails` (a cada minuto, só com pendência) | ✅ |
+| `senha-confirmar` | Confere a senha da pessoa logada no banco (`fn_senha_tentativa`, bloqueio de 5 erros/30 min) para as telas que pedem a senha antes de agir (pagamento, cancelar viagem, Atividades, TDRs); não abre sessão nova | ✅ |
 | `mapa-confirmar` | Mapa Interativo: reconfirma a senha (bloqueio por tentativas do remanejamento) e emite a confirmação de uso único (`fn_mapa_confirmacao_emitir`) que as gravações do mapa consomem | ✅ |
 | `siguc-dados` | Mapa Interativo: ponte de leitura para a API de dados ambientais do SIGUC (alertas DETER, focos, séries anuais, embargos, ASV); só usuário com o módulo Mapa; a chave fica em `integracao_chaves` | ✅ |
 | `prodes-proxy` | PRODES (TerraBrasilis) no retângulo do imóvel CAR: devolve `{anual, historico}` do WFS geral `prodes-amazon-nb:*` (o endereço `prodes-amazonia-nb` responde 404); só usuário logado | ✅ |
@@ -2611,6 +2612,22 @@ qualquer função por `/rest/v1/rpc`. Por isso:
 - `fn_registrar_acao_tdr` usa sempre `auth.uid()` (o `p_usuario_id` é ignorado), exige ver o TDR e só muda a fase com a
   regra de `tdrs_update`; `tdr_acoes` só aceita linha em nome de quem grava. `fn_audit_log` e `fn_verificar_senha` não
   são executáveis por cliente nenhum.
+
+### Limite de tentativas de senha e captcha (12/12/2026 — ⚠️ ler antes de mexer em login ou em confirmação por senha)
+- **Confirmação por senha dentro da plataforma** (assinaturas, fase do TDR, Patrimônio, Mapa, nota técnica, trocar senha, pagamento,
+  cancelar viagem, Atividades, TDRs) = conferida **no banco** por `fn_senha_tentativa(usuario, senha, origem)` (migração
+  `20261224_seg_senha_tentativa`, só service_role): trava por pessoa (`pg_advisory_xact_lock`), compara com o bcrypt de `auth.users`
+  (o pgcrypto só calcula com o prefixo `$2a$` — `$2b$` cai em outro algoritmo) e grava em `rem_tentativas_senha` (`origem`). Bloqueio igual
+  ao de sempre: 5 erros em 30 min ⇒ 30 min. Edge Functions usam `_shared/senha.ts` (`conferirSenhaComBloqueio`; sem a migração, cai no
+  caminho antigo de login no Auth); telas usam **`dimaConfirmarSenha(senha, origem)`** (`js/config.js` → Edge Function `senha-confirmar`).
+  **Nunca** `signInWithPassword` para conferir senha numa tela nem `grant_type=password` numa Edge Function nova. Testes:
+  `supabase/tests/seguranca/rodar.sh` (inclui 20 tentativas simultâneas ⇒ 5 gravadas) e `node tests/senha-confirmar/conferir.js`.
+- **Login** (entrada, app de campo, Pulso) vai direto do navegador ao Supabase Auth: o plano Pro **não** permite limite por conta ali
+  (o gancho de verificação de senha é só Team/Enterprise). A proteção é o limite **por IP** do Supabase (Authentication › Rate Limits) +
+  **captcha Cloudflare Turnstile** (gratuito): `js/captcha.js` (`DimaCaptcha.montar/token`), **desligado enquanto `SITEKEY` estiver vazio**
+  (nada é carregado da Cloudflare). Ordem para ligar: preencher `SITEKEY` + carimbo + `VERSAO` do `diagnostico-sw.js` ⇒ deploy ⇒ só então
+  ligar o captcha no Supabase com a chave secreta. Para desligar, o inverso. Login novo em qualquer tela = pedir `DimaCaptcha.token()` e
+  mandar `options.captchaToken`, senão para de funcionar quando o captcha estiver ligado. Teste: `node tests/captcha/conferir.js`.
 
 ### Responsáveis da atividade e avisos do sino (migração `20261026_seg_responsaveis_avisos` + `_sql_editor`)
 - `atividade_responsaveis`: incluir/alterar só super_admin/coordenação ativos (`fn_perfil_atual()`); remoção física só

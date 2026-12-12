@@ -19,7 +19,7 @@
       erro_cred: 'E-mail ou senha incorretos.', erro_gen: 'Não foi possível conectar. Verifique a internet e tente novamente.',
       erro_rede: 'Sem conexão com o servidor da plataforma. Verifique a internet; em rede de empresa ou universidade, o endereço supabase.co pode estar bloqueado — tente pelo celular (4G).',
       erro_serv: c => `O servidor não conseguiu concluir a entrada (código ${c}). Tente de novo em alguns minutos; se continuar, avise a coordenação informando este código.`,
-      erro_conf: 'E-mail não confirmado. Peça ao administrador para reenviar a confirmação.', erro_muitas: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
+      erro_conf: 'E-mail não confirmado. Peça ao administrador para reenviar a confirmação.', erro_muitas: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.', erro_captcha: 'Não foi possível fazer a verificação de segurança. Recarregue a página e tente de novo.',
       erro_desat: 'Sua entrada está suspensa: a conta foi desativada ou ficou 15 dias sem uso.',
       lib_btn: 'Pedir para voltar a entrar', lib_titulo: 'Pedir para voltar a entrar',
       lib_sub: 'Sua entrada fica suspensa se a conta passou 15 dias sem uso ou foi desativada. Informe o e-mail da conta e o motivo: você recebe um e-mail para confirmar o pedido, e o administrador decide.',
@@ -36,7 +36,7 @@
       erro_cred: 'Incorrect email or password.', erro_gen: 'Could not connect. Check your internet and try again.',
       erro_rede: 'No connection to the platform server. Check your internet; on a company or university network, the address supabase.co may be blocked — try on your phone (mobile data).',
       erro_serv: c => `The server could not complete the sign-in (code ${c}). Try again in a few minutes; if it continues, tell the coordination this code.`,
-      erro_conf: 'Email not confirmed. Ask the administrator to resend the confirmation.', erro_muitas: 'Too many attempts. Wait a few minutes and try again.',
+      erro_conf: 'Email not confirmed. Ask the administrator to resend the confirmation.', erro_muitas: 'Too many attempts. Wait a few minutes and try again.', erro_captcha: 'The security check could not be completed. Reload the page and try again.',
       erro_desat: 'Your access is suspended: the account was disabled or went unused for 15 days.',
       lib_btn: 'Ask to sign in again', lib_titulo: 'Ask to sign in again',
       lib_sub: 'Access is suspended when the account goes unused for 15 days or is disabled. Enter the account email and the reason: you get an email to confirm the request, and the administrator decides.',
@@ -53,7 +53,7 @@
       erro_cred: 'Correo o contraseña incorrectos.', erro_gen: 'No fue posible conectar. Verifique internet e inténtelo de nuevo.',
       erro_rede: 'Sin conexión con el servidor de la plataforma. Verifique internet; en una red de empresa o universidad, la dirección supabase.co puede estar bloqueada — intente desde el celular (datos móviles).',
       erro_serv: c => `El servidor no pudo completar el inicio de sesión (código ${c}). Inténtelo de nuevo en unos minutos; si continúa, informe este código a la coordinación.`,
-      erro_conf: 'Correo no confirmado. Pida al administrador que reenvíe la confirmación.', erro_muitas: 'Demasiados intentos. Espere unos minutos e inténtelo de nuevo.',
+      erro_conf: 'Correo no confirmado. Pida al administrador que reenvíe la confirmación.', erro_muitas: 'Demasiados intentos. Espere unos minutos e inténtelo de nuevo.', erro_captcha: 'No fue posible completar la verificación de seguridad. Recargue la página e inténtelo de nuevo.',
       erro_desat: 'Su acceso está suspendido: la cuenta fue desactivada o pasó 15 días sin uso.',
       lib_btn: 'Pedir volver a entrar', lib_titulo: 'Pedir volver a entrar',
       lib_sub: 'El acceso queda suspendido si la cuenta pasó 15 días sin uso o fue desactivada. Ingrese el correo de la cuenta y el motivo: recibirá un correo para confirmar la solicitud y el administrador decide.',
@@ -264,6 +264,9 @@
     window.location.replace(destino)
   }
 
+  // desafio contra robôs: preparado ao abrir a tela, roda só no Entrar (js/captcha.js; nada se estiver desligado)
+  if (window.DimaCaptcha) DimaCaptcha.montar($('en-captcha'))
+
   $('en-form').addEventListener('submit', async e => {
     e.preventDefault()
     const erro = $('en-erro'), btn = $('en-entrar'), inE = $('en-email')
@@ -277,12 +280,18 @@
     mostrarErro(erro, ''); $('en-liberar').hidden = true; ocupado(btn, true, 'entrando')
     let saindo = false
     try {
-      const { data, error } = await db.auth.signInWithPassword({ email, password: pw })
+      // captcha contra robôs (js/captcha.js; null enquanto estiver desligado)
+      let captchaToken = null
+      try { captchaToken = window.DimaCaptcha ? await DimaCaptcha.token() : null }
+      catch (eC) { mostrarErro(erro, t('erro_captcha')); return }
+      const { data, error } = await db.auth.signInWithPassword(
+        captchaToken ? { email, password: pw, options: { captchaToken } } : { email, password: pw })
       if (error) {
         const m = error.message || ''
         const msg = /Invalid login credentials|invalid_credentials|User not found/.test(m) ? 'erro_cred'
           : /Email not confirmed|email_not_confirmed/.test(m) ? 'erro_conf'
-          : /Too many requests|rate limit/i.test(m) ? 'erro_muitas'
+          : /Too many requests|rate limit/i.test(m) || error.status === 429 ? 'erro_muitas'
+          : /captcha/i.test(m) ? 'erro_captcha'
           : /disabled|banned/i.test(m) ? 'erro_desat' : null
         if (!msg) { mostrarErro(erro, textoFalha(error)); $('en-liberar').hidden = true; return }
         mostrarErro(erro, t(msg)); $('en-liberar').hidden = msg !== 'erro_desat'; if (msg === 'erro_cred') senha.select(); return

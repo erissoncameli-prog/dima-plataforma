@@ -31,7 +31,7 @@
       <label class="at-f" for="senha-input">Sua senha
         <input id="senha-input" type="password" autocomplete="current-password" placeholder="Digite sua senha" onkeydown="if(event.key==='Enter')confirmarSenha()">
       </label>
-      <div class="at-erro" id="senha-erro" role="alert" hidden><i data-ic="alerta"></i>Senha incorreta. Tente novamente.</div>
+      <div class="at-erro" id="senha-erro" role="alert" hidden><i data-ic="alerta"></i><span id="senha-erro-txt">Senha incorreta. Tente novamente.</span></div>
     </div>
     <div class="at-mf">
       <button type="button" class="at-btn" onclick="fecharSenha()">Cancelar</button>
@@ -55,8 +55,8 @@
 </div>
 
 <script src="../js/vendor/supabase-js-2.120.0.js"></script>
-<script src="../js/config.js?v=ce68cad3ec"></script>
-<script src="../js/autoria.js?v=bbf8be165d"></script>
+<script src="../js/config.js?v=b393006df5"></script>
+<script src="../js/autoria.js?v=9be35febd9"></script>
 <script src="../js/logos.js?v=7fadcdd164"></script>
 <script src="../js/layout.js?v=bdabb768d2"></script>
 <script defer src="../js/guia-app.js?v=e4272d7506"></script>
@@ -65,6 +65,6 @@
 <script src="../js/diag-tema.js?v=d6cdde20bf"></script>
 <script src="../js/kpi-graficos.js?v=54009eba42"></script>
 <script src="../js/tarefas-vinculadas.js?v=c9aff045a1"></script>
-<script src="../js/atividades.js?v=a47bb8048f"></script>
+<script src="../js/atividades.js?v=adf4bbe547"></script>
 </body>
 </html>

@@ -547,6 +547,41 @@ async function abrirDoc(url, expiraEm = 3600) {
   else window.open(assinada, '_blank');
 }
 
+// Confirma a senha de login da pessoa logada NO SERVIDOR (Edge Function senha-confirmar), com o bloqueio
+// por tentativas das assinaturas (5 erros em 30 min ⇒ 30 min). Nunca conferir senha com signInWithPassword na tela.
+// origem: 'pagamento' | 'viagem_cancelar' | 'atividade' | 'tdr'.
+// Devolve { ok, erro: 'SENHA_INVALIDA'|'SENHA_BLOQUEADA'|'REDE'|'SESSAO'|..., mensagem, bloqueado_ate }.
+async function dimaConfirmarSenha(senha, origem) {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) return { ok: false, erro: 'SESSAO', mensagem: 'Sua sessão acabou. Entre de novo.' };
+  let res;
+  try {
+    res = await fetch(SUPABASE_URL + '/functions/v1/senha-confirmar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token, 'apikey': SUPABASE_ANON_KEY },
+      body: JSON.stringify({ senha, origem }),
+    });
+  } catch (e) {
+    return { ok: false, erro: 'REDE', mensagem: 'Erro de conexão. Verifique a internet e tente novamente.' };
+  }
+  // Função ainda não publicada (transição): confere como antes, no Auth. Sai quando a senha-confirmar estiver no ar.
+  if (res.status === 404) {
+    const email = session.user?.email;
+    const { error } = await db.auth.signInWithPassword({ email, password: senha });
+    return error ? { ok: false, erro: 'SENHA_INVALIDA', mensagem: 'Senha incorreta. Tente novamente.' } : { ok: true };
+  }
+  const j = await res.json().catch(() => ({}));
+  if (res.ok && j.ok) return { ok: true };
+  if (j.erro === 'SENHA_BLOQUEADA') {
+    const ate = j.bloqueado_ate ? new Date(j.bloqueado_ate).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+    return { ok: false, erro: j.erro, bloqueado_ate: j.bloqueado_ate,
+      mensagem: 'Muitas tentativas com a senha errada. Tente de novo' + (ate ? ' às ' + ate : ' mais tarde') + '.' };
+  }
+  if (j.erro === 'SENHA_INVALIDA') return { ok: false, erro: j.erro, mensagem: 'Senha incorreta. Tente novamente.' };
+  if (res.status === 401) return { ok: false, erro: 'SESSAO', mensagem: 'Sua sessão acabou. Entre de novo.' };
+  return { ok: false, erro: j.erro || 'ERRO', mensagem: j.erro || 'Não foi possível conferir a senha.' };
+}
+
 // Resolve <img data-arquivo-src> / <a data-arquivo-href> dentro de um container
 async function assinarImagens(root) {
   const escopo = root || document;

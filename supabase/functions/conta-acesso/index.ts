@@ -12,6 +12,7 @@
 // se o e-mail existe nem em que situação está a conta. O link só existe no e-mail; no banco fica o SHA-256.
 // A senha nunca é conferida no navegador nem gravada por ele.
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { conferirSenhaComBloqueio } from '../_shared/senha.ts'
 import { enviarAcessoAgora, novoToken, sha256, linkSenha } from '../_shared/acesso-email.ts'
 
 const CORS = {
@@ -19,7 +20,6 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
-const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
 const SITE_URL = 'https://fundobrasilonu-plataforma.vercel.app'
 
 const resp = (b: unknown, status = 200) =>
@@ -46,20 +46,6 @@ function emSegundoPlano (p: Promise<unknown>) {
   else p.catch(e => console.error('conta-acesso (fundo):', (e as Error).message))
 }
 
-async function conferirSenha (email: string, senha: string): Promise<boolean> {
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST', headers: { apikey: ANON_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: senha }),
-  })
-  if (!r.ok) return false
-  const j = await r.json().catch(() => null)
-  if (j?.access_token) {
-    await fetch(`${SUPABASE_URL}/auth/v1/logout?scope=local`, {
-      method: 'POST', headers: { apikey: ANON_KEY, Authorization: `Bearer ${j.access_token}` },
-    }).catch(() => {})
-  }
-  return true
-}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
@@ -129,11 +115,9 @@ Deno.serve(async (req) => {
 
       // 1º acesso com senha temporária (trocar-senha.html): a sessão acabou de ser aberta com ela; não pede de novo
       if (!perfil.deve_trocar_senha) {
-        const { data: bloq } = await admin.rpc('fn_rem_senha_bloqueada_ate', { p_usuario_id: uid })
-        if (bloq) return resp({ ok: false, codigo: 'SENHA_BLOQUEADA', erro: 'Muitas tentativas com a senha errada. Tente de novo mais tarde.', bloqueado_ate: bloq }, 429)
-        const ok = await conferirSenha(u.user.email, String(corpo.senha_atual || ''))
-        await admin.rpc('fn_rem_registrar_tentativa', { p_usuario_id: uid, p_sucesso: ok })
-        if (!ok) return resp({ ok: false, codigo: 'SENHA_ATUAL', erro: 'A senha atual está incorreta.' }, 401)
+        const sen = await conferirSenhaComBloqueio(admin, uid, u.user.email, String(corpo.senha_atual || ''), 'trocar-senha')
+        if (sen.bloqueado_ate) return resp({ ok: false, codigo: 'SENHA_BLOQUEADA', erro: 'Muitas tentativas com a senha errada. Tente de novo mais tarde.', bloqueado_ate: sen.bloqueado_ate }, 429)
+        if (!sen.ok) return resp({ ok: false, codigo: 'SENHA_ATUAL', erro: 'A senha atual está incorreta.' }, 401)
       }
 
       const nova = corpo.nova

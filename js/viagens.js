@@ -2763,12 +2763,10 @@ async function confirmarCancelamento(){
   erroEl.style.display='none';
   btn.disabled=true;btn.textContent='Verificando…';
 
-  // Reautenticar com a senha do usuário logado
-  const{data:{session}}=await db.auth.getSession();
-  const email=session?.user?.email;
-  const{error:authErr}=await db.auth.signInWithPassword({email,password:senha});
-  if(authErr){
-    erroEl.textContent='Senha incorreta. Tente novamente.';
+  // Senha conferida no servidor, com o bloqueio por tentativas (dimaConfirmarSenha, js/config.js)
+  const conf=await dimaConfirmarSenha(senha,'viagem_cancelar');
+  if(!conf.ok){
+    erroEl.textContent=conf.mensagem;
     erroEl.style.display='block';
     btn.disabled=false;btn.textContent='Cancelar protocolo';
     return;

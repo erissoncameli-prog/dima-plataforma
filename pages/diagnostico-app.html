@@ -71,6 +71,7 @@ document.documentElement.dataset.tema=t;})()</script>
     <input class="campo" id="login-email" type="email" autocomplete="username" required>
     <label class="rot" for="login-senha">Senha</label>
     <input class="campo" id="login-senha" type="password" autocomplete="current-password" required>
+    <div id="login-captcha"></div>
     <p class="erro-msg" id="login-erro" role="alert" hidden></p>
     <button class="btn btn-prim btn-bloco" style="margin-top:16px" type="submit" id="btn-login">Entrar</button>
     <p class="dica">O primeiro acesso precisa de internet. Depois, o app abre com um PIN, mesmo sem sinal.</p>
@@ -428,6 +429,7 @@ document.documentElement.dataset.tema=t;})()</script>
 <script src="../js/config.js"></script>
 <script src="../js/autoria.js"></script>
 <script src="../js/logos.js"></script>
+<script src="../js/captcha.js"></script>
 <script>
   // Logos de Dados do sistema; sem rede no 1º uso, as cópias de pwa/logos/ (no cache do service worker).
   DimaLogos.usarReserva({
