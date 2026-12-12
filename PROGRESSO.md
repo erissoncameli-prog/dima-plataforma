@@ -24,8 +24,8 @@
   `20261127_acessos_e_b_senha_comparacao`, que normaliza para `$2a$`); conferida em produção em transação desfeita (repetida = sim, gravada
   como `$2b$` = sim, nova = não). Nada aplicado agora. Novo teste de regressão `supabase/tests/seguranca/30_senha_ja_usada.sql` (em
   `rodar.sh`): passa com a versão atual e falha com a antiga.
-- **Limite de tentativas de senha (12/12, pedido do dono; sem indício de ataque, prevenção).** Código pronto e enviado, **nada aplicado
-  no banco nem publicado** (a ferramenta do Supabase não conectou na sessão). Feito: migração `20261224_seg_senha_tentativa`
+- **Limite de tentativas de senha (12/12, pedido do dono; sem indício de ataque, prevenção).** **Migração aplicada e Edge Functions
+  publicadas em 12/12**; falta só o captcha (passos 3–5 abaixo). Feito: migração `20261224_seg_senha_tentativa`
   (`fn_senha_tentativa`: senha conferida no banco com trava por pessoa — 20 tentativas simultâneas ⇒ 5 gravadas), `_shared/senha.ts` nas
   6 Edge Functions que pediam senha (assinar-remanejamento, tdr-fase, patrimonio-termo, mapa-confirmar, conferir-nota-tecnica,
   conta-acesso), Edge Function nova `senha-confirmar` + `dimaConfirmarSenha` para Financeiro (pagamento), Viagens (cancelar),
@@ -35,8 +35,10 @@
   **Migração `20261224_seg_senha_tentativa` aplicada em 12/12** (conferida em produção em transação desfeita: senha certa passa, o 5º erro
   bloqueia, bloqueado recusa até a certa, `origem` gravada; só service_role executa). Enquanto as Edge Functions não forem publicadas, elas
   seguem no caminho antigo, que agora também espera a trava por pessoa.
-  **Falta, nesta ordem**: (2) publicar `senha-confirmar` (verify_jwt true) e as 6 Edge Functions (a `conta-acesso` já foi, v4 de 12/12 — faltam as outras 5)
-  (`_shared/senha.ts` embutido, conferir antes que a versão do repositório é a publicada); (3) dono: criar o widget Turnstile
+  **Edge Functions publicadas em 12/12** (conferidas contra o repositório): `senha-confirmar` v1, `conta-acesso` v4,
+  `patrimonio-termo` v5, `assinar-remanejamento` v12, `mapa-confirmar` v2, `tdr-fase` v3, `conferir-nota-tecnica` v10 — todas com
+  `_shared/senha.ts` (e `ipDoPedido` de `_shared/origem.ts` nas três que gravam o IP da assinatura).
+  **Falta, nesta ordem**: (3) dono: criar o widget Turnstile
   gratuito na Cloudflare e passar a chave do SITE (pública) → preencher `SITEKEY`, carimbo, VERSAO + 1, deploy; (4) só depois,
   ligar o captcha no Supabase com a chave secreta; (5) painel do Supabase: conferir Rate Limits (sign-in por IP) e ligar a proteção
   contra senhas vazadas. ROPA (TRAT-007: Cloudflare como operadora, recebe o IP) quando o captcha for ligado.
