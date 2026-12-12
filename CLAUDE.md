@@ -2201,7 +2201,9 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
     limite por origem e disjuntor geral, ver "Limite de tentativas de senha e captcha") para **a própria pessoa criar a senha** em `pages/nova-senha.html` (`js/nova-senha.js`; `no-referrer`, o código sai da
     barra; abrir não usa o link, só o botão). **A senha nunca vai por e-mail.** Regras: 8+, número, maiúscula, minúscula e **não repetir
     senha já usada** (`usuario_senhas_historico`, preenchida por gatilho em `auth.users`; `fn_senha_ja_usada` compara as 12 últimas + a
-    atual — pgcrypto só confere bcrypt `$2a$`). Gravou ⇒ outras sessões encerradas, `deve_trocar_senha` = false, pedidos de senha
+    atual; os hashes são normalizados para `$2a$` antes do `crypt` — o pgcrypto só calcula bcrypt com `$2a$`, com `$2b$` devolve outra
+    coisa e nunca bate; a 1ª versão fazia o contrário e foi corrigida em `20261127_acessos_e_b_senha_comparacao`; teste de regressão em
+    `supabase/tests/seguranca/30_senha_ja_usada.sql`). Gravou ⇒ outras sessões encerradas, `deve_trocar_senha` = false, pedidos de senha
     fechados e e-mail "senha alterada".
   - Conta suspensa ⇒ o pedido vira "voltar a entrar"; conta desativada ⇒ nada sai (`acesso_links.finalidade='negado'`, Auditor).
   - "Pedir para voltar a entrar" (motivo ≥ 10) ⇒ e-mail para **confirmar o pedido**; só depois (`fn_retorno_confirmar`) vira

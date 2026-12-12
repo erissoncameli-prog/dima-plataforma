@@ -1,5 +1,5 @@
 -- Stub mínimo para testar a migração 20261225_seg_pedidos_por_origem num Postgres LOCAL (não aplicar em produção).
--- Roda depois de 00_stub.sql (papéis, pgcrypto, auth.users).
+-- Roda depois de 00_stub.sql (papéis, pgcrypto, auth.users) e de 30_senha_ja_usada.sql.
 create schema cron;
 create table cron.job (jobid bigserial primary key, jobname text, schedule text, command text);
 create function cron.schedule(p_nome text, p_quando text, p_cmd text) returns bigint language sql as
