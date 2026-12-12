@@ -11,17 +11,14 @@
   `x-forwarded-for`). Sem mudança no banco (colunas `text`). `node tests/conta-acesso-origem/conferir.js` passou. **Falta**: publicar as
   três funções pelo MCP com `_shared/origem.ts` embutido (além do `_shared/senha.ts` do item de senha abaixo — dá para publicar tudo de uma vez;
   a ferramenta do Supabase não conectou nesta sessão).
-- **Recuperação de senha: limite por origem no lugar do teto geral (12/12, achado C21 da auditoria de 08/12).** Código pronto e enviado,
-  **nada aplicado no banco nem publicado** (ferramenta do Supabase não conectou). Feito: migração `20261225_seg_pedidos_por_origem`
-  (tabela `acesso_pedidos_origem` só com o resumo HMAC do IP, 10 pedidos por origem/hora, disjuntor de 300/hora que avisa o super_admin no
-  sino e o Auditor; teto silencioso de 100 saiu de `fn_senha_pedir`/`fn_retorno_pedir`; 3 por conta continua; retenção 24 h por UPDATE +
-  cron `acesso-origem-retencao`), `_shared/origem.ts` + `conta-acesso` (recusa com a mesma resposta). Conferido: no Supabase o
-  `x-forwarded-for` aceita o valor do cliente em 1º lugar (forjável) — por isso a origem vem do `cf-connecting-ip`. Testes locais passaram
-  (`supabase/tests/seguranca/rodar.sh`, `node tests/conta-acesso-origem/conferir.js`). **Falta, nesta ordem**: (1) aplicar a migração
-  (cabe no apply_migration); (2) publicar a `conta-acesso` com `_shared/origem.ts`, `_shared/senha.ts` e `_shared/acesso-email.ts`
-  embutidos (junto com o item de senha abaixo; a função nova funciona antes da migração — cai no caminho antigo); (3) colar
-  `20261225_seg_pedidos_por_origem_ropa_sql_editor.sql` (TRAT-007); (4) depois de alguns pedidos reais, conferir
-  `select fonte, count(*) from acesso_pedidos_origem group by 1` — tudo `cf` confirma que o cabeçalho da Cloudflare chega à Edge Function.
+- **Recuperação de senha: limite por origem no lugar do teto geral (12/12, achado C21 da auditoria de 08/12) — NO AR.**
+  Migração `20261225_seg_pedidos_por_origem` **aplicada** (tabela `acesso_pedidos_origem` só com o resumo HMAC do IP, 10 pedidos por
+  origem/hora, disjuntor de 300/hora que avisa o super_admin no sino e o Auditor; teto silencioso de 100 saiu de `fn_senha_pedir`/
+  `fn_retorno_pedir`; 3 por conta continua; retenção 24 h + cron `acesso-origem-retencao`). Teste em produção em bloco desfeito: 10 aceitos e
+  o 11º recusado, outra origem passa. **`conta-acesso` v4 publicada** (com `_shared/origem.ts` e `_shared/senha.ts`; a v3 no ar ainda era
+  de 02/12, sem a conferência de senha no banco). Chamada real pelo banco (e-mail inexistente): resposta `{"ok":true}` e linha com
+  `fonte='cf'` — o `cf-connecting-ip` chega à Edge Function. ROPA TRAT-007 atualizado pelo `execute_sql` (o `_ropa_sql_editor.sql` fica
+  como registro; não precisa colar). Uso real: 5 links de acesso em 30 dias, longe do disjuntor.
 - **"Não repetir senha já usada" conferido (12/12).** Suspeita: `fn_senha_ja_usada` trocava `$2a$` por `$2b$` antes do `crypt`, e o pgcrypto
   só calcula bcrypt com `$2a$`. Conferido em produção: com `$2b$` a comparação falha. **A versão no ar já estava certa** (migração
   `20261127_acessos_e_b_senha_comparacao`, que normaliza para `$2a$`); conferida em produção em transação desfeita (repetida = sim, gravada
@@ -38,7 +35,7 @@
   **Migração `20261224_seg_senha_tentativa` aplicada em 12/12** (conferida em produção em transação desfeita: senha certa passa, o 5º erro
   bloqueia, bloqueado recusa até a certa, `origem` gravada; só service_role executa). Enquanto as Edge Functions não forem publicadas, elas
   seguem no caminho antigo, que agora também espera a trava por pessoa.
-  **Falta, nesta ordem**: (2) publicar `senha-confirmar` (verify_jwt true) e as 6 Edge Functions
+  **Falta, nesta ordem**: (2) publicar `senha-confirmar` (verify_jwt true) e as 6 Edge Functions (a `conta-acesso` já foi, v4 de 12/12 — faltam as outras 5)
   (`_shared/senha.ts` embutido, conferir antes que a versão do repositório é a publicada); (3) dono: criar o widget Turnstile
   gratuito na Cloudflare e passar a chave do SITE (pública) → preencher `SITEKEY`, carimbo, VERSAO + 1, deploy; (4) só depois,
   ligar o captcha no Supabase com a chave secreta; (5) painel do Supabase: conferir Rate Limits (sign-in por IP) e ligar a proteção
