@@ -30,3 +30,8 @@ create function public.fn_rem_registrar_tentativa(p_usuario_id uuid, p_sucesso b
 returns void language sql security definer set search_path to 'public' as $$
   insert into public.rem_tentativas_senha (usuario_id, sucesso) values (p_usuario_id, p_sucesso)
 $$;
+
+-- como em 20261127_acessos_e_retorno_senha (só a tabela; a função vem de 20261127_acessos_e_b_senha_comparacao)
+create table public.usuario_senhas_historico (
+  id bigserial primary key, usuario_id uuid not null, hash text not null,
+  criado_em timestamptz not null default now());

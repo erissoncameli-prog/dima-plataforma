@@ -5,6 +5,11 @@
 
 ## Estado atual — 12/12/2026
 
+- **"Não repetir senha já usada" conferido (12/12).** Suspeita: `fn_senha_ja_usada` trocava `$2a$` por `$2b$` antes do `crypt`, e o pgcrypto
+  só calcula bcrypt com `$2a$`. Conferido em produção: com `$2b$` a comparação falha. **A versão no ar já estava certa** (migração
+  `20261127_acessos_e_b_senha_comparacao`, que normaliza para `$2a$`); conferida em produção em transação desfeita (repetida = sim, gravada
+  como `$2b$` = sim, nova = não). Nada aplicado agora. Novo teste de regressão `supabase/tests/seguranca/30_senha_ja_usada.sql` (em
+  `rodar.sh`): passa com a versão atual e falha com a antiga.
 - **Limite de tentativas de senha (12/12, pedido do dono; sem indício de ataque, prevenção).** Código pronto e enviado, **nada aplicado
   no banco nem publicado** (a ferramenta do Supabase não conectou na sessão). Feito: migração `20261224_seg_senha_tentativa`
   (`fn_senha_tentativa`: senha conferida no banco com trava por pessoa — 20 tentativas simultâneas ⇒ 5 gravadas), `_shared/senha.ts` nas
