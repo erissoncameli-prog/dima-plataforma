@@ -2643,6 +2643,7 @@ qualquer função por `/rest/v1/rpc`. Por isso:
   alto, origem acima do limite = médio, origem sem `cf-connecting-ip` = info). O limite de 3 por conta/hora continua. Testes: `supabase/tests/seguranca/rodar.sh`
   (30 pedidos simultâneos da mesma origem ⇒ 10 aceitos) e `node tests/conta-acesso-origem/conferir.js`. Outra rota pública com e-mail ou custo:
   mesmo padrão (`_shared/origem.ts` + função de registro), nunca teto geral que silencia.
+- **IP de quem assina/aprova** (`p_ip` de `assinar-remanejamento`, `patrimonio-termo`, `entrega_aprovacao_senhas` da `conferir-nota-tecnica`) = **`ipDoPedido(req.headers)`** de `_shared/origem.ts`: `cf-connecting-ip` validado, IP **completo** (o /64 de `origemDoPedido` é só para limite); sem ele, o 1º do `x-forwarded-for` como antes; não sendo IP, grava NULL. Nunca ler `x-forwarded-for` direto numa Edge Function. Teste: `node tests/conta-acesso-origem/conferir.js`.
 
 ### Responsáveis da atividade e avisos do sino (migração `20261026_seg_responsaveis_avisos` + `_sql_editor`)
 - `atividade_responsaveis`: incluir/alterar só super_admin/coordenação ativos (`fn_perfil_atual()`); remoção física só

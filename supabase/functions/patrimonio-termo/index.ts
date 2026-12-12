@@ -23,6 +23,7 @@
 //   e grava um TD-AAAA-NNNN por pessoa que devolve.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { conferirSenhaComBloqueio } from '../_shared/senha.ts'
+import { ipDoPedido } from '../_shared/origem.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -69,7 +70,7 @@ Deno.serve(async (req) => {
   if (sen.bloqueado_ate) return resp({ ok: false, erro: 'SENHA_BLOQUEADA', bloqueado_ate: sen.bloqueado_ate }, 429)
   if (!sen.ok) return resp({ ok: false, erro: 'SENHA_INVALIDA' }, 401)
 
-  const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || null
+  const ip = ipDoPedido(req.headers)  // cf-connecting-ip, IP completo (_shared/origem.ts)
   const ua = req.headers.get('user-agent')
   const { data, error } = ehDev
     ? await admin.rpc('fn_pat_devolucao_assinar', {

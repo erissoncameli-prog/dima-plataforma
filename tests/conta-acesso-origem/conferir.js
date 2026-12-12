@@ -6,7 +6,7 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
 ;(async () => {
-  const { normalizarIp, origemDoPedido, resumoOrigem } = await import(pathToFileURL(
+  const { normalizarIp, origemDoPedido, resumoOrigem, ipCompleto, ipDoPedido } = await import(pathToFileURL(
     path.resolve(__dirname, '../../supabase/functions/_shared/origem.ts')))
   const h = (o) => ({ get: (n) => (n in o ? o[n] : null) })
 
@@ -39,6 +39,24 @@ const { pathToFileURL } = require('node:url')
   assert.deepStrictEqual(origemDoPedido(h({})), { ip: null, fonte: 'nenhuma' })
   // dois endereços do mesmo /64 = mesma origem
   assert.strictEqual(origemDoPedido(h({ 'cf-connecting-ip': '2804:14c:5b:8000::1' })).ip, origemDoPedido(h({ 'cf-connecting-ip': '2804:14c:5b:8000:9::9' })).ip)
+
+  // ipDoPedido (registro das assinaturas): IP COMPLETO, sem cortar o IPv6 no /64
+  assert.strictEqual(ipCompleto(' 189.4.5.6 '), '189.4.5.6')
+  assert.strictEqual(ipCompleto('2804:14C:5B:8000:1:2:3:4'), '2804:14c:5b:8000:1:2:3:4')
+  assert.strictEqual(ipCompleto('[2804:14c:5b:8000::abcd]'), '2804:14c:5b:8000::abcd')
+  assert.strictEqual(ipCompleto('fe80::1%eth0'), 'fe80::1')
+  assert.strictEqual(ipCompleto('::ffff:189.4.5.6'), '189.4.5.6')
+  for (const x of ['', null, undefined, 'abc', '<script>', '256.1.1.1', '2804::14c::1', 'a'.repeat(70), '1.2.3.4; drop']) assert.strictEqual(ipCompleto(x), null, String(x))
+  // cf-connecting-ip vale mais que o x-forwarded-for forjado ("forjado, IP real")
+  assert.strictEqual(ipDoPedido(h({ 'cf-connecting-ip': '189.4.5.6', 'x-forwarded-for': '6.6.6.6, 189.4.5.6' })), '189.4.5.6')
+  assert.strictEqual(ipDoPedido(h({ 'cf-connecting-ip': '2804:14c:5b:8000:9::9', 'x-forwarded-for': '6.6.6.6' })), '2804:14c:5b:8000:9::9')
+  assert.notStrictEqual(ipDoPedido(h({ 'cf-connecting-ip': '2804:14c:5b:8000::1' })), ipDoPedido(h({ 'cf-connecting-ip': '2804:14c:5b:8000::2' })),
+    'dois aparelhos do mesmo /64 não podem virar o mesmo IP no registro')
+  // sem cf-connecting-ip (ou inválido): 1º do x-forwarded-for, como antes; lixo não é gravado
+  assert.strictEqual(ipDoPedido(h({ 'x-forwarded-for': ' 1.1.1.1 , 189.4.5.6' })), '1.1.1.1')
+  assert.strictEqual(ipDoPedido(h({ 'cf-connecting-ip': 'lixo', 'x-forwarded-for': '189.4.5.6' })), '189.4.5.6')
+  assert.strictEqual(ipDoPedido(h({ 'x-forwarded-for': '<script>, 189.4.5.6' })), null)
+  assert.strictEqual(ipDoPedido(h({})), null)
 
   // resumo: 64 hex, depende da chave, igual para o mesmo IP, diferente do SHA-256 puro
   const a = await resumoOrigem('189.4.5.6', 'k1')

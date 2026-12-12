@@ -8,6 +8,9 @@
 // IPv6: conta o prefixo /64 (um só aparelho recebe um /64 inteiro e trocaria de endereço a cada pedido).
 // Resumo com chave secreta (HMAC): SHA-256 puro de um IPv4 se desfaz em segundos testando os 4 bilhões de endereços.
 //
+// ipDoPedido: o mesmo cabeçalho, com o IP inteiro, para o registro das assinaturas (assinar-remanejamento,
+// patrimonio-termo, conferir-nota-tecnica).
+//
 // Sem dependência de Deno: o teste roda no Node (tests/conta-acesso-origem/conferir.js).
 
 export type FonteOrigem = 'cf' | 'xff' | 'nenhuma'
@@ -53,6 +56,28 @@ export function origemDoPedido (h: { get (n: string): string | null }): { ip: st
   const xff = normalizarIp((h.get('x-forwarded-for') || '').split(',')[0])
   if (xff) return { ip: xff, fonte: 'xff' }
   return { ip: null, fonte: 'nenhuma' }
+}
+
+// IPv6 completo (sem prefixo), em minúsculas, sem colchetes nem zona; IPv4 dentro do IPv6 → IPv4. null se não for IPv6
+function ipv6Completo (s: string): string | null {
+  const t = s.toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, '')
+  if (!ipv6Prefixo(t)) return null
+  const v4 = t.match(/^(?:::|(?:0{1,4}:){5})ffff:(\d+\.\d+\.\d+\.\d+)$/)
+  return v4 ? ipv4(v4[1]) : t
+}
+
+// Endereço completo validado (IPv4 ou IPv6 inteiro, sem cortar no /64), ou null se não for um IP
+export function ipCompleto (bruto: string | null | undefined): string | null {
+  const s = String(bruto ?? '').trim()
+  if (!s || s.length > 64) return null
+  return ipv4(s) ?? ipv6Completo(s)
+}
+
+// IP de quem assinou/aprovou (dado de prova da assinatura, gravado em p_ip): endereço COMPLETO — o /64 de
+// origemDoPedido serve para limite, não para registro. cf-connecting-ip primeiro (o cliente não o forja); sem ele,
+// o 1º do x-forwarded-for, como antes (forjável: o Supabase guarda em 1º o valor que o cliente mandou).
+export function ipDoPedido (h: { get (n: string): string | null }): string | null {
+  return ipCompleto(h.get('cf-connecting-ip')) ?? ipCompleto((h.get('x-forwarded-for') || '').split(',')[0])
 }
 
 // HMAC-SHA-256 em hexadecimal (64 caracteres), com chave que só o servidor tem

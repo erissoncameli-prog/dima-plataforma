@@ -45,6 +45,7 @@
 // que falhar fica pendente para o cron.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { conferirSenhaComBloqueio } from '../_shared/senha.ts'
+import { ipDoPedido } from '../_shared/origem.ts'
 import nodemailer from 'npm:nodemailer@6'
 import { logosEmail } from '../_shared/logos-email.ts'
 import { drenarApiPedidos } from '../_shared/api-pedidos-email.ts'
@@ -108,7 +109,7 @@ Deno.serve(async (req) => {
   if (!sen.ok) return resp({ ok: false, erro: 'SENHA_INVALIDA' }, 401)
 
   // 4. assinatura
-  const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || null
+  const ip = ipDoPedido(req.headers)  // cf-connecting-ip, IP completo (_shared/origem.ts)
   if (ehApi) {
     const { data: resA, error: eAp } = await admin.rpc('fn_api_pedido_decidir', {
       p_usuario_id: usuarioId, p_pedido: pedido_id, p_decisao: decisao,

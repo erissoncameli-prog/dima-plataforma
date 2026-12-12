@@ -29,6 +29,7 @@
 // (nº da nota, nº SEI, códigos, signatários, data) são gravados.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { conferirSenhaComBloqueio } from '../_shared/senha.ts'
+import { ipDoPedido } from '../_shared/origem.ts'
 import { extractText, getDocumentProxy } from 'npm:unpdf@0.12.1'
 import { gerarDocx, montarBlocos, textoPlano } from './modelo.ts'
 import { caminhoDaNota, notaRepetida, type Repetida } from './repetida.ts'
@@ -374,7 +375,7 @@ Deno.serve(async (req) => {
     if (!sen.ok) return resp({ ok: false, erro: 'SENHA_INVALIDA' }, 401)
     const { error: eS } = await admin.from('entrega_aprovacao_senhas').insert({
       entrega_id, usuario_id: usuarioId, tipo_decisao: tipo,
-      ip: (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || null, user_agent: req.headers.get('user-agent'),
+      ip: ipDoPedido(req.headers), user_agent: req.headers.get('user-agent'),
     })
     if (eS) return resp({ ok: false, erro: eS.message }, 500)
     return resp({ ok: true })
