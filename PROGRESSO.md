@@ -8,9 +8,10 @@
 - **IP das assinaturas pelo cabeçalho da Cloudflare (12/12, desdobramento do C21).** `assinar-remanejamento`, `patrimonio-termo` e
   `conferir-nota-tecnica` gravavam como IP de quem assinou/aprovou o 1º do `x-forwarded-for`, que o cliente forja. Agora usam
   `ipDoPedido` (novo em `_shared/origem.ts`: `cf-connecting-ip` validado, IP completo, sem cortar o IPv6 no /64; sem ele, o 1º do
-  `x-forwarded-for`). Sem mudança no banco (colunas `text`). `node tests/conta-acesso-origem/conferir.js` passou. **Falta**: publicar as
-  três funções pelo MCP com `_shared/origem.ts` embutido (além do `_shared/senha.ts` do item de senha abaixo — dá para publicar tudo de uma vez;
-  a ferramenta do Supabase não conectou nesta sessão).
+  `x-forwarded-for`). Sem mudança no banco (colunas `text`). `node tests/conta-acesso-origem/conferir.js` passou. **Publicadas em
+  12/12 pelo MCP**: `assinar-remanejamento` v12, `patrimonio-termo` v5 e `conferir-nota-tecnica` v10, com `_shared/origem.ts` e `_shared/senha.ts`
+  (a conferência de senha no banco do item abaixo foi junto). Antes, a versão no ar foi conferida contra o repositório (a `assinar-remanejamento`
+  byte a byte, antes e depois; as outras duas lidas).
 - **Recuperação de senha: limite por origem no lugar do teto geral (12/12, achado C21 da auditoria de 08/12) — NO AR.**
   Migração `20261225_seg_pedidos_por_origem` **aplicada** (tabela `acesso_pedidos_origem` só com o resumo HMAC do IP, 10 pedidos por
   origem/hora, disjuntor de 300/hora que avisa o super_admin no sino e o Auditor; teto silencioso de 100 saiu de `fn_senha_pedir`/
