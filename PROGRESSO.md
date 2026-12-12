@@ -9,7 +9,7 @@
   `conferir-nota-tecnica` gravavam como IP de quem assinou/aprovou o 1º do `x-forwarded-for`, que o cliente forja. Agora usam
   `ipDoPedido` (novo em `_shared/origem.ts`: `cf-connecting-ip` validado, IP completo, sem cortar o IPv6 no /64; sem ele, o 1º do
   `x-forwarded-for`). Sem mudança no banco (colunas `text`). `node tests/conta-acesso-origem/conferir.js` passou. **Publicadas em
-  12/12 pelo MCP**: `assinar-remanejamento` v12, `patrimonio-termo` v5 e `conferir-nota-tecnica` v10, com `_shared/origem.ts` e `_shared/senha.ts`
+  12/12 pelo MCP**: `assinar-remanejamento` v12, `patrimonio-termo` v5 e `conferir-nota-tecnica` v11, com `_shared/origem.ts` e `_shared/senha.ts`
   (a conferência de senha no banco do item abaixo foi junto). Antes, a versão no ar foi conferida contra o repositório (a `assinar-remanejamento`
   byte a byte, antes e depois; as outras duas lidas).
 - **Recuperação de senha: limite por origem no lugar do teto geral (12/12, achado C21 da auditoria de 08/12) — NO AR.**
@@ -37,7 +37,7 @@
   bloqueia, bloqueado recusa até a certa, `origem` gravada; só service_role executa). Enquanto as Edge Functions não forem publicadas, elas
   seguem no caminho antigo, que agora também espera a trava por pessoa.
   **Edge Functions publicadas em 12/12** (conferidas contra o repositório): `senha-confirmar` v1, `conta-acesso` v4,
-  `patrimonio-termo` v5, `assinar-remanejamento` v12, `mapa-confirmar` v2, `tdr-fase` v3, `conferir-nota-tecnica` v10 — todas com
+  `patrimonio-termo` v5, `assinar-remanejamento` v12, `mapa-confirmar` v2, `tdr-fase` v3, `conferir-nota-tecnica` v11 (republicada da mesma versão do repositório por outra sessão ao mesmo tempo) — todas com
   `_shared/senha.ts` (e `ipDoPedido` de `_shared/origem.ts` nas três que gravam o IP da assinatura).
   **Falta, nesta ordem**: (3) dono: criar o widget Turnstile
   gratuito na Cloudflare e passar a chave do SITE (pública) → preencher `SITEKEY`, carimbo, VERSAO + 1, deploy; (4) só depois,
