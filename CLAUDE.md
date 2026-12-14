@@ -1621,8 +1621,14 @@ testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação
   `#modal-dev-cancelar`; com devolução registrada não há Cancelar/Excluir do protocolo (cancelar marcaria pagos como cancelados).
 - **Devolução vai à UNESCO antes de confirmar** (migração `20261226_viagem_devolucao_unesco`, pedido do dono 14/12/2026 pelo VGM-2026-021;
   testes `supabase/tests/viagens/20_devolucao_unesco.sql` (12 passos, produção em transação desfeita) e `node tests/viagens-devolucao-unesco/conferir.js`):
-  depois do comprovante do viajante (diária `devolvido`) ou com a passagem `aguardando_unesco`, quem confere clica em **"Enviar à UNESCO"** /
-  **"Pedir reembolso à UNESCO"** (sempre por botão, nunca automático) — financeiro, coordenação ou super_admin com o módulo Viagens, **fora do
+  **o comprovante das diárias vai SOZINHO** (migração `20261227_viagem_devolucao_unesco_auto`, pedido do dono 14/12/2026; testes
+  `supabase/tests/viagens/21_devolucao_unesco_auto.sql`): gravou o comprovante (`fn_viagem_devolucao_informar`) ⇒ pendente em
+  `fn_viagem_dev_unesco_auto_pendentes`; a tela chama `notificar-unesco-conclusao` `{acao:'drenar_devolucoes'}` (`devDrenarUnesco`) e o cron
+  `viagem-devolucao-emails` (a cada minuto, só com pendência) é a reserva; envio sem pessoa (`fn_viagem_dev_unesco_reservar_auto`,
+  `unesco_enviado_auto`, `unesco_enviado_por` NULL, histórico `devolucao_unesco_auto`); até 5 tentativas (`unesco_auto_tentativas/_erro`,
+  `fn_viagem_dev_unesco_auto_falhou`; na 5ª avisa o financeiro na tarefa) e daí o botão **"Enviar à UNESCO"** vale; comprovante trocado sai de novo
+  sozinho. Botão "Enviar/Reenviar à UNESCO" na diária só para reenviar ou quando o automático falhou. **Passagem** continua por botão
+  **"Pedir reembolso à UNESCO"** — financeiro, coordenação ou super_admin com o módulo Viagens, **fora do
   protocolo** (`fn_viagem_dev_unesco_bloqueio`; tela pergunta `fn_viagem_devolucao_pode_enviar_unesco`). E-mail pela Edge Function
   `notificar-unesco-conclusao` `{acao:'devolucao', devolucao_id}` (v23): diária = comprovante anexado + pedido de confirmação do crédito e do
   câmbio; passagem = bilhete(s) ativos do viajante + pedido de reembolso/crédito à agência. Reserva/trava `fn_viagem_dev_unesco_reservar` e
@@ -2555,7 +2561,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 | `enviar-email-tarefa` | E-mails do Painel de Tarefas (atribuição, prazo, comentário, subtarefa, revisão, reunião .ics, edital) chamados pela tela; `{acao:'drenar'}` (cron `tarefas-emails`) envia a fila `tarefa_email_fila` das tarefas criadas pelo sistema e os **comunicados** (um e-mail por destinatário, anexos e link de ciência); `comunicado_teste` manda só a quem pediu | ✅ |
 | `enviar-email-viagem` | Notificação de viagem aprovada | ✅ |
 | `enviar-email-produto` | Notificação de produto (entregue, aprovado, devolvido, pago) e envio à UNESCO com anexos; um envio por vez com nova tentativa; grava `produto_notif_log` com `detalhes` por destinatário; `reenviar_unesco:true` reenvia só à UNESCO | ✅ |
-| `notificar-unesco-conclusao` | E-mail à UNESCO: conclusão do protocolo (realizado ou não realizado, com as devoluções) e, com `acao:'devolucao'`, o comprovante de devolução das diárias ou o pedido de reembolso da passagem (regra e trava no banco, `fn_viagem_dev_unesco_*`) | ✅ |
+| `notificar-unesco-conclusao` | E-mail à UNESCO: conclusão do protocolo (realizado ou não realizado, com as devoluções) e, com `acao:'devolucao'`, o comprovante de devolução das diárias ou o pedido de reembolso da passagem (regra e trava no banco, `fn_viagem_dev_unesco_*`); `acao:'drenar_devolucoes'` (tela do viajante e cron `viagem-devolucao-emails`) envia sozinho os comprovantes de diárias pendentes | ✅ |
 | `prestacao-publica` | Prestação de contas pública (sem auth) | ❌ |
 | `dynamic-endpoint` | Endpoint genérico com roteamento | ✅ |
 | `cron-prestacao` | Cron de prestação de contas | ✅ |

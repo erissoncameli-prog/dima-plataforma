@@ -705,10 +705,10 @@ const AJUDA = {
         { titulo: 'Viagem não realizada e devoluções', itens: [
           'Quem não viajou (ou voltou antes) registra isso na prestação de contas, com a justificativa. As diárias pagas precisam ser devolvidas por depósito na conta da UNESCO; a passagem é pedida de volta à agência.',
           'Diárias: o viajante faz o depósito e anexa o comprovante em "Informar devolução". O financeiro recebe a tarefa.',
-          'O financeiro (ou a coordenação) confere o comprovante e clica em "Enviar à UNESCO". O e-mail leva o comprovante e pede à UNESCO a confirmação do crédito e o câmbio. Quem está no protocolo não envia.',
-          'Passagem: o mesmo botão aparece como "Pedir reembolso à UNESCO" e leva o bilhete, pedindo o reembolso (ou crédito) junto à agência.',
+          'Assim que o viajante salva o comprovante, a plataforma envia sozinha um e-mail à UNESCO com o comprovante, pedindo a confirmação do crédito e o câmbio. Se o envio automático falhar, o financeiro (ou a coordenação, fora do protocolo) usa o botão "Enviar à UNESCO".',
+          'Passagem: o financeiro clica em "Pedir reembolso à UNESCO"; o e-mail leva o bilhete e pede o reembolso (ou crédito) junto à agência.',
           'Só depois do envio à UNESCO aparece o botão "Confirmar" para o financeiro, que confirma com a senha usando o que a UNESCO respondeu. O valor que voltou é devolvido ao TDR da atividade.',
-          'Se o viajante trocar o comprovante depois do envio, é preciso enviar de novo à UNESCO antes de confirmar.',
+          'Se o viajante trocar o comprovante depois do envio, a plataforma envia o novo à UNESCO; confirme só com a resposta sobre ele.',
           'Quando ninguém viajou e todas as devoluções estão confirmadas, o protocolo fica "Não realizado". A coordenação então clica em "Notificar UNESCO — conclusão": o e-mail de encerramento leva o resumo das devoluções e os comprovantes.',
         ]},
         { titulo: 'Limite do TDR (passagens e diárias)', itens: [

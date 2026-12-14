@@ -32,6 +32,9 @@ const INTERVALO_REENVIO_S = 120
 // Quem pode mandar o e-mail de CONCLUSÃO à UNESCO (mesmo critério da tela de Viagens).
 // O e-mail da DEVOLUÇÃO (acao 'devolucao') tem regra no banco: fn_viagem_dev_unesco_reservar
 // (financeiro, coordenação ou super_admin fora do protocolo) — migração 20261226_viagem_devolucao_unesco.
+// O comprovante das DIÁRIAS sai sozinho (acao 'drenar_devolucoes', chamada pela tela logo depois de o viajante
+// gravar o comprovante e pelo cron viagem-devolucao-emails): fn_viagem_dev_unesco_auto_pendentes /
+// fn_viagem_dev_unesco_reservar_auto / fn_viagem_dev_unesco_auto_falhou — migração 20261227_viagem_devolucao_unesco_auto.
 const PERFIS_ENVIO = ['super_admin', 'coordenacao']
 // O e-mail de conclusão só sai com o protocolo encerrado
 const SITUACOES_CONCLUSAO = ['realizado', 'nao_realizado']
@@ -191,7 +194,9 @@ function recusaDoBanco(msg: string): Recusa {
 
 // ── e-mail da DEVOLUÇÃO (diárias: comprovante; passagem: pedido de reembolso) ──
 // deno-lint-ignore no-explicit-any
-async function enviarDevolucao(supabase: any, usuario: string, devolucaoId: string, cors: Record<string, string>) {
+// usuario = null ⇒ envio automático (sem pessoa; só comprovante de diárias pendente, regra no banco)
+async function enviarDevolucao(supabase: any, usuario: string | null, devolucaoId: string, cors: Record<string, string>) {
+  const auto = usuario === null
   const { data: dev, error } = await supabase
     .from('viagem_devolucoes')
     .select('*, protocolo:viagem_protocolos(id, numero, destino_principal, dt_saida, dt_retorno), viajante:viagem_viajantes(id, nome, funcao)')
@@ -200,13 +205,14 @@ async function enviarDevolucao(supabase: any, usuario: string, devolucaoId: stri
   if (error || !dev) throw new Recusa('Devolução não encontrada.', 404)
 
   // Regra e trava no banco (quem pode, situação da devolução, envio em dobro)
-  const { error: errRes } = await supabase.rpc('fn_viagem_dev_unesco_reservar', {
-    p_usuario: usuario, p_devolucao: devolucaoId, p_segundos: TRAVA_ENVIO_S,
-  })
+  const { error: errRes } = auto
+    ? await supabase.rpc('fn_viagem_dev_unesco_reservar_auto', { p_devolucao: devolucaoId, p_segundos: TRAVA_ENVIO_S })
+    : await supabase.rpc('fn_viagem_dev_unesco_reservar', { p_usuario: usuario, p_devolucao: devolucaoId, p_segundos: TRAVA_ENVIO_S })
   if (errRes) throw recusaDoBanco(errRes.message)
 
   let enviado = false
   let nAnexos = 0
+  let erroEnvio = ''
   try {
     const p = dev.protocolo || {}
     const v = dev.viajante || {}
@@ -257,7 +263,7 @@ DATA DO DEPÓSITO: ${fmtData(dev.dt_devolucao)}
 
 Solicitamos, por gentileza, a confirmação do crédito na conta da UNESCO e o câmbio aplicado, para registrarmos a devolução no controle financeiro do Programa.
 
-${attachments.length ? 'Segue em anexo o comprovante do depósito.' : 'O comprovante do depósito está disponível pelo link abaixo.'}
+${attachments.length ? 'Segue em anexo o comprovante do depósito.' : 'O comprovante do depósito está disponível pelo link abaixo.'}${auto ? '\nEste e-mail foi enviado automaticamente pela plataforma quando o comprovante foi registrado.' : ''}
 ${rodapeAnexos(linhasLink, semLink, e)}
 
 Atenciosamente,
@@ -292,11 +298,18 @@ fundobrasilonuacre@gmail.com`
     const titulo = ehDiaria ? `Protocolo ${num} — devolução de diárias` : `Protocolo ${num} — pedido de reembolso da passagem`
     await enviarUnesco(supabase, assunto, titulo, 'Viagens e diárias · Devolução', montar(semEsc), montar(escH), attachments)
     enviado = true
+  } catch (e) {
+    erroEnvio = e instanceof Error ? e.message : String(e)
+    throw e
   } finally {
     // Sucesso: grava data, contagem, histórico e comentário na tarefa do financeiro. Falha: solta a trava.
     await supabase.rpc('fn_viagem_dev_unesco_registrar', {
       p_usuario: usuario, p_devolucao: devolucaoId, p_enviado: enviado, p_anexos: nAnexos,
     })
+    // Envio automático que falhou: guarda o erro e espera 5 min (na 5ª tentativa avisa o financeiro)
+    if (auto && !enviado) {
+      await supabase.rpc('fn_viagem_dev_unesco_auto_falhou', { p_devolucao: devolucaoId, p_erro: erroEnvio || 'falha no envio' })
+    }
   }
   return new Response(JSON.stringify({ ok: true, anexos: nAnexos }), { headers: { ...cors, 'Content-Type': 'application/json' } })
 }
@@ -312,6 +325,23 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     )
+
+    // Envio automático dos comprovantes de diárias: não depende de quem chama (tela do viajante ou cron);
+    // só sai o que o banco lista como pendente, um por vez.
+    if (acao === 'drenar_devolucoes') {
+      const { data: pend, error: errP } = await supabase.rpc('fn_viagem_dev_unesco_auto_pendentes')
+      if (errP) throw new Error(errP.message)
+      const ids: string[] = (pend || []).map((r: any) => typeof r === 'string' ? r : r?.fn_viagem_dev_unesco_auto_pendentes).filter(Boolean)
+      let enviados = 0
+      const falhas: string[] = []
+      for (const id of ids) {
+        try { await enviarDevolucao(supabase, null, id, cors); enviados++ } catch (e) {
+          falhas.push(e instanceof Error ? e.message : String(e))
+        }
+      }
+      return new Response(JSON.stringify({ ok: true, pendentes: ids.length, enviados, falhas: falhas.length }),
+        { headers: { ...cors, 'Content-Type': 'application/json' } })
+    }
 
     // Quem chama: usuário logado. enviado_por vem do token, nunca do corpo da requisição.
     const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')

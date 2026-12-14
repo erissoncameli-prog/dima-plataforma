@@ -2118,11 +2118,16 @@ async function confirmarComp(){
 // ══════════════════════════════════════════════════════════════
 const DEV_ST={aguardando_devolucao:['Aguardando devolução do viajante','al'],devolvido:['Devolvido — aguarda confirmação do financeiro','in'],
   aguardando_unesco:['Aguardando resposta da UNESCO/agência','al'],confirmado:['Confirmado','ok'],cancelado:['Cancelado','']};
-// Antes de confirmar, a devolução vai à UNESCO pelo botão "Enviar à UNESCO" (20261226_viagem_devolucao_unesco):
-// diária devolvida = comprovante do depósito; passagem = pedido de reembolso. O rótulo mostra em que passo está.
+// Antes de confirmar, a devolução vai à UNESCO (20261226_viagem_devolucao_unesco): o comprovante das diárias sai
+// SOZINHO quando o viajante o grava (20261227_viagem_devolucao_unesco_auto; botão só para reenviar ou se o envio
+// automático falhar 5 vezes); a passagem, pelo botão "Pedir reembolso à UNESCO". O rótulo mostra em que passo está.
+const DEV_AUTO_MAX=5;
+const devAutoFalhou=d=>d.componente==='diaria'&&!d.unesco_enviado_em&&(d.unesco_auto_tentativas||0)>=DEV_AUTO_MAX;
 function devRotulo(d){
   if(d.componente==='diaria'&&d.status==='devolvido')
-    return d.unesco_enviado_em?['Enviado à UNESCO — aguarda a confirmação do crédito','in']:['Comprovante recebido — falta enviar à UNESCO','al'];
+    return d.unesco_enviado_em?['Enviado à UNESCO — aguarda a confirmação do crédito','in']
+      :devAutoFalhou(d)?['Envio automático falhou','al']
+      :['Comprovante recebido — enviando à UNESCO','in'];
   if(d.componente==='passagem'&&d.status==='aguardando_unesco')
     return d.unesco_enviado_em?['Pedido enviado à UNESCO — aguarda o resultado','in']:['Falta pedir o reembolso à UNESCO','al'];
   return DEV_ST[d.status]||[d.status,''];
@@ -2183,14 +2188,16 @@ function renderDevolucoesViajante(p,v){
       if(d.componente==='passagem')det+=` · custo de cancelamento <b>${fmtBRL(d.custo_cancelamento_brl)}</b>`;
       if(d.credito_companhia_brl)det+=` · crédito com a companhia ${fmtBRL(d.credito_companhia_brl)}`;
     }
-    if(d.unesco_enviado_em)det+=` · ${d.componente==='diaria'?'comprovante enviado':'pedido enviado'} à UNESCO em ${fmtData(String(d.unesco_enviado_em).split('T')[0])}${d.unesco_envios>1?` (${d.unesco_envios} envios)`:''}`;
+    if(d.unesco_enviado_em)det+=` · ${d.componente==='diaria'?'comprovante enviado':'pedido enviado'} à UNESCO em ${fmtData(String(d.unesco_enviado_em).split('T')[0])}${d.unesco_enviado_auto?' (automático)':''}${d.unesco_envios>1?` (${d.unesco_envios} envios)`:''}`;
+    else if(devAutoFalhou(d)&&d.unesco_auto_erro)det+=` · envio automático à UNESCO falhou: ${esc(d.unesco_auto_erro)}`;
     if(d.status==='cancelado')det+=` · ${esc(d.cancelado_motivo||'')}`;
     const docs=[d.comprovante_url?`<a href="#" data-arquivo="${esc(d.comprovante_url)}">${viIc('clipe','p')}comprovante</a>`:'',
                 d.documento_url?`<a href="#" data-arquivo="${esc(d.documento_url)}">${viIc('clipe','p')}documento UNESCO/agência</a>`:''].filter(Boolean).join(' ');
     const acoes=[];
     if(d.componente==='diaria'&&['aguardando_devolucao','devolvido'].includes(d.status)&&devPodeOperar(p,v))
       acoes.push(`<button type="button" class="btn btn-secondary btn-sm" onclick="abrirDevInformar('${d.id}')">${viIc('upload','p')}${d.status==='devolvido'?'Trocar comprovante':'Informar devolução'}</button>`);
-    if(d._env?.pode){
+    // diária: o envio é automático; o botão aparece para reenviar ou quando o automático falhou
+    if(d._env?.pode&&(d.componente!=='diaria'||d.unesco_enviado_em||devAutoFalhou(d))){
       const ehD=d.componente==='diaria';
       const rotEnv=d.unesco_enviado_em?(ehD?'Reenviar à UNESCO':'Reenviar pedido à UNESCO'):(ehD?'Enviar à UNESCO':'Pedir reembolso à UNESCO');
       acoes.push(`<button type="button" class="btn ${d.unesco_enviado_em?'btn-secondary':'btn-primary'} btn-sm" data-dev-unesco="${d.id}" onclick="abrirDevUnesco('${d.id}')">${viIc('email','p')}${rotEnv}</button>`);
@@ -2198,7 +2205,9 @@ function renderDevolucoesViajante(p,v){
     if(d._conf?.pode)
       acoes.push(`<button type="button" class="btn btn-primary btn-sm" onclick="abrirDevConfirmar('${d.id}')">${viIc('check','p')}Confirmar</button>`);
     else if(d._conf?.falta_unesco)
-      acoes.push(`<span class="vi-chip al">${viIc('email','p')}Envie à UNESCO antes de confirmar</span>`);
+      acoes.push(d.componente==='diaria'&&!devAutoFalhou(d)
+        ?`<span class="vi-chip in">${viIc('email','p')}Aguardando o envio automático à UNESCO</span>`
+        :`<span class="vi-chip al">${viIc('email','p')}Envie à UNESCO antes de confirmar</span>`);
     else if(d._conf?.bloqueio)
       acoes.push(`<span class="vi-chip al">${viIc('alerta','p')}Você ${d._conf.bloqueio==='viajante'?'viaja':'pediu'} neste protocolo: outra pessoa confirma</span>`);
     if(isAdmin&&DEV_PEND.includes(d.status))
@@ -2306,10 +2315,22 @@ async function confirmarDevInformar(){
       p_url:arq.url,p_nome:arq.nome,p_sha256:arq.sha});
     if(error)throw error;
     document.getElementById('modal-dev-informar').classList.remove('aberto');
-    toast('Devolução informada. O financeiro vai confirmar.','success');
+    toast('Devolução informada. O comprovante está sendo enviado à UNESCO; depois o financeiro confirma.','success');
+    await devDrenarUnesco();
     await abrirDetalhe(protAtual.id);carregar();
   }catch(e){devErro('devinf',devMsg(e));}
   finally{btn.disabled=false;}
+}
+
+// Envio automático do comprovante à UNESCO logo após gravar (o cron viagem-devolucao-emails é a reserva).
+// A regra (o que está pendente) é do banco; erro aqui não atrapalha a pessoa.
+async function devDrenarUnesco(){
+  try{
+    const{data:{session}}=await db.auth.getSession();
+    await fetch(SUPABASE_URL+'/functions/v1/notificar-unesco-conclusao',{method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+(session?.access_token||''),'apikey':SUPABASE_ANON_KEY},
+      body:JSON.stringify({acao:'drenar_devolucoes'})});
+  }catch(e){console.warn('Envio automático à UNESCO: fica para a rotina.',e);}
 }
 
 // ── confirmar (financeiro, com senha) ──────────────────────────

@@ -5,6 +5,11 @@
 
 ## Estado atual — 14/12/2026
 
+- **Comprovante de devolução das diárias vai à UNESCO sozinho (14/12, 2º pedido do dono) — NO AR.** Ao o beneficiário salvar o
+  comprovante, a plataforma manda o e-mail à UNESCO com o comprovante (sem esperar o financeiro); a rotina `viagem-devolucao-emails` (cada
+  minuto) é a reserva; 5 falhas ⇒ aviso na tarefa do financeiro e o botão "Enviar à UNESCO" volta. Passagem segue por botão ("Pedir reembolso").
+  Migração `20261227_viagem_devolucao_unesco_auto` **aplicada** (8 testes em produção, transação desfeita), `notificar-unesco-conclusao` **v24**.
+  DEV-2026-0005 e 0007 (VGM-2026-021), que esperavam o envio, saíram pela rotina logo depois da migração.
 - **Devolução de viagem vai à UNESCO antes da confirmação (14/12, pedido do dono pelo VGM-2026-021) — NO AR.** Antes, o comprovante
   de devolução das diárias nunca saía para a UNESCO, o financeiro "conferia o crédito com a UNESCO" por fora e o protocolo "Não realizado"
   não tinha botão de e-mail de conclusão. Agora: botão **"Enviar à UNESCO"** (diária) / **"Pedir reembolso à UNESCO"** (passagem), para
