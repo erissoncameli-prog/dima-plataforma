@@ -1664,11 +1664,11 @@ function renderTimeline(p){
     icone:'<svg class="vi-ic p"><use href="#vi-email"/></svg>', cor:'var(--info-txt)',
     label:'UNESCO notificada — conclusão',
     data:p.notificado_unesco_conclusao_em,
-    desc:'E-mail com documentos de prestação enviado para projetounesco.acre@gmail.com'
+    desc:'E-mail com os documentos de prestação de contas enviado à UNESCO'
   });
 
   // Notificações enviadas por e-mail
-  const NOTIF_LABELS_LOCAL={solicitado:'Solicitação registrada',aprovado:'Aprovação',rejeitado:'Não aprovado',em_prestacao:'Prestação de contas',realizado:'Conclusão',conclusao_unesco:'UNESCO — conclusão (reenvio)'};
+  const NOTIF_LABELS_LOCAL={solicitado:'Solicitação registrada',aprovado:'Aprovação',rejeitado:'Não aprovado',em_prestacao:'Prestação de contas',realizado:'Conclusão',conclusao_unesco:'UNESCO — conclusão (reenvio)',devolucao_unesco:'UNESCO — devolução (comprovante ou pedido de reembolso)'};
   (p.notif_log||[]).forEach(n=>{
     etapas.push({
       icone:'<svg class="vi-ic p"><use href="#vi-email"/></svg>', cor:'var(--info)',
@@ -1963,7 +1963,7 @@ async function abrirDetalhe(id){
       footer+=`<span style="margin-left:auto;font-size:11px;color:var(--alerta-txt);display:flex;align-items:center;gap:6px">${viIc('relogio','p')} Falta a prestação de ${esc(prestFaltaDocs(p).map(v=>v.nome).join(', '))}: o protocolo só é confirmado com relatório e cartões de embarque de quem viajou.</span>`;
     else if(p.situacao==='em_prestacao')
       footer+=`<button class="btn btn-primary" style="margin-left:auto;background:var(--ok)" onclick="realizarProtocolo()"><svg class="vi-ic p"><use href="#vi-check"/></svg> Confirmar realizado → lançar financeiro</button>`;
-    if(p.situacao==='realizado'){
+    if(['realizado','nao_realizado'].includes(p.situacao)){
       if(p.notificado_unesco_conclusao_em){
         footer+=`<div style="display:flex;align-items:center;gap:8px;margin-left:auto">
           <span style="font-size:11px;color:var(--ok);display:flex;align-items:center;gap:4px"><svg class="vi-ic p"><use href="#vi-email"/></svg> UNESCO notificada (conclusão) em ${fmtData(p.notificado_unesco_conclusao_em.split('T')[0])}</span>
@@ -2118,6 +2118,15 @@ async function confirmarComp(){
 // ══════════════════════════════════════════════════════════════
 const DEV_ST={aguardando_devolucao:['Aguardando devolução do viajante','al'],devolvido:['Devolvido — aguarda confirmação do financeiro','in'],
   aguardando_unesco:['Aguardando resposta da UNESCO/agência','al'],confirmado:['Confirmado','ok'],cancelado:['Cancelado','']};
+// Antes de confirmar, a devolução vai à UNESCO pelo botão "Enviar à UNESCO" (20261226_viagem_devolucao_unesco):
+// diária devolvida = comprovante do depósito; passagem = pedido de reembolso. O rótulo mostra em que passo está.
+function devRotulo(d){
+  if(d.componente==='diaria'&&d.status==='devolvido')
+    return d.unesco_enviado_em?['Enviado à UNESCO — aguarda a confirmação do crédito','in']:['Comprovante recebido — falta enviar à UNESCO','al'];
+  if(d.componente==='passagem'&&d.status==='aguardando_unesco')
+    return d.unesco_enviado_em?['Pedido enviado à UNESCO — aguarda o resultado','in']:['Falta pedir o reembolso à UNESCO','al'];
+  return DEV_ST[d.status]||[d.status,''];
+}
 const DEV_FORMA={deposito:'Depósito na conta da UNESCO',reembolso_dinheiro:'Reembolso em dinheiro',credito_companhia:'Crédito com a companhia',sem_reembolso:'Sem reembolso'};
 const DEV_PEND=['aguardando_devolucao','devolvido','aguardando_unesco'];
 let devAtual=null;
@@ -2136,11 +2145,14 @@ function devPodeOperar(p,v){
   return ['super_admin','coordenacao'].includes(appState.perfil)||p.criado_por===appState.usuario?.id||devSouViajante(v);
 }
 async function devCarregarPodeConfirmar(p){
-  if(!['financeiro','super_admin'].includes(appState.perfil))return;
+  const conf=['financeiro','super_admin'].includes(appState.perfil);
+  const env=['financeiro','coordenacao','super_admin'].includes(appState.perfil);
+  if(!conf&&!env)return;
   const pend=(p.devolucoes||[]).filter(d=>['devolvido','aguardando_unesco'].includes(d.status));
-  await Promise.all(pend.map(async d=>{
-    const{data}=await db.rpc('fn_viagem_devolucao_pode_confirmar',{p_devolucao:d.id});d._conf=data||{};
-  }));
+  await Promise.all(pend.flatMap(d=>[
+    conf?db.rpc('fn_viagem_devolucao_pode_confirmar',{p_devolucao:d.id}).then(({data})=>{d._conf=data||{};}):null,
+    env?db.rpc('fn_viagem_devolucao_pode_enviar_unesco',{p_devolucao:d.id}).then(({data})=>{d._env=data||{};}):null,
+  ]));
 }
 function devErro(pre,msg){const el=document.getElementById(pre+'-erro');el.textContent=msg||'';el.style.display=msg?'block':'none';}
 const devMsg=e=>String(e?.message||e||'Erro').replace(/^[A-Z_]+:\s*/,'');
@@ -2156,7 +2168,7 @@ function renderDevolucoesViajante(p,v){
       <span class="vi-dev-just">${esc(v.desfecho_justificativa||'')}</span></div>`;
   }
   devs.forEach(d=>{
-    const[rot,cls]=DEV_ST[d.status]||[d.status,''];
+    const[rot,cls]=devRotulo(d);
     const comp=d.componente==='diaria'?'Diárias':'Passagem';
     let det='';
     if(d.componente==='diaria'){
@@ -2171,14 +2183,22 @@ function renderDevolucoesViajante(p,v){
       if(d.componente==='passagem')det+=` · custo de cancelamento <b>${fmtBRL(d.custo_cancelamento_brl)}</b>`;
       if(d.credito_companhia_brl)det+=` · crédito com a companhia ${fmtBRL(d.credito_companhia_brl)}`;
     }
+    if(d.unesco_enviado_em)det+=` · ${d.componente==='diaria'?'comprovante enviado':'pedido enviado'} à UNESCO em ${fmtData(String(d.unesco_enviado_em).split('T')[0])}${d.unesco_envios>1?` (${d.unesco_envios} envios)`:''}`;
     if(d.status==='cancelado')det+=` · ${esc(d.cancelado_motivo||'')}`;
     const docs=[d.comprovante_url?`<a href="#" data-arquivo="${esc(d.comprovante_url)}">${viIc('clipe','p')}comprovante</a>`:'',
                 d.documento_url?`<a href="#" data-arquivo="${esc(d.documento_url)}">${viIc('clipe','p')}documento UNESCO/agência</a>`:''].filter(Boolean).join(' ');
     const acoes=[];
     if(d.componente==='diaria'&&['aguardando_devolucao','devolvido'].includes(d.status)&&devPodeOperar(p,v))
       acoes.push(`<button type="button" class="btn btn-secondary btn-sm" onclick="abrirDevInformar('${d.id}')">${viIc('upload','p')}${d.status==='devolvido'?'Trocar comprovante':'Informar devolução'}</button>`);
+    if(d._env?.pode){
+      const ehD=d.componente==='diaria';
+      const rotEnv=d.unesco_enviado_em?(ehD?'Reenviar à UNESCO':'Reenviar pedido à UNESCO'):(ehD?'Enviar à UNESCO':'Pedir reembolso à UNESCO');
+      acoes.push(`<button type="button" class="btn ${d.unesco_enviado_em?'btn-secondary':'btn-primary'} btn-sm" data-dev-unesco="${d.id}" onclick="abrirDevUnesco('${d.id}')">${viIc('email','p')}${rotEnv}</button>`);
+    }
     if(d._conf?.pode)
       acoes.push(`<button type="button" class="btn btn-primary btn-sm" onclick="abrirDevConfirmar('${d.id}')">${viIc('check','p')}Confirmar</button>`);
+    else if(d._conf?.falta_unesco)
+      acoes.push(`<span class="vi-chip al">${viIc('email','p')}Envie à UNESCO antes de confirmar</span>`);
     else if(d._conf?.bloqueio)
       acoes.push(`<span class="vi-chip al">${viIc('alerta','p')}Você ${d._conf.bloqueio==='viajante'?'viaja':'pediu'} neste protocolo: outra pessoa confirma</span>`);
     if(isAdmin&&DEV_PEND.includes(d.status))
@@ -2303,7 +2323,8 @@ function abrirDevConfirmar(id){
     +(ehDiaria?`Diárias pagas ${fmtBRL(d.valor_pago_brl)} · a devolver ${fmtBRL(d.valor_previsto_brl)} · <b>informado ${fmtBRL(d.valor_informado_brl)}</b> em ${fmtData(d.dt_devolucao)}`
       +(d.comprovante_url?` · <a href="#" data-arquivo="${esc(d.comprovante_url)}">ver comprovante</a>`:'')
       :`Bilhete ${fmtBRL(d.valor_previsto_brl)}`)
-    +`<br><span style="color:var(--cinza-600)">Justificativa: ${esc(d.justificativa)}</span>`;
+    +`<br><span style="color:var(--cinza-600)">Justificativa: ${esc(d.justificativa)}</span>`
+    +(d.unesco_enviado_em?`<br><span style="color:var(--cinza-600)">Enviado à UNESCO em ${fmtData(String(d.unesco_enviado_em).split('T')[0])}. Confirme com o que a UNESCO respondeu (crédito e câmbio).</span>`:'');
   document.getElementById('devconf-forma-wrap').style.display=ehDiaria?'none':'';
   document.getElementById('devconf-doc-obrig').style.display=ehDiaria?'none':'';
   document.querySelector('input[name="devconf-forma"][value="reembolso_dinheiro"]').checked=true;
@@ -2365,6 +2386,59 @@ async function confirmarDevConfirmar(){
     await abrirDetalhe(protAtual.id);carregar();
   }catch(e){viDecErro('devconf','Falha: '+devMsg(e));}
   finally{btn.disabled=false;}
+}
+
+// ── enviar a devolução à UNESCO (financeiro, coordenação ou super_admin fora do protocolo) ─
+// Diária: e-mail com o comprovante do depósito pedindo a confirmação do crédito e o câmbio.
+// Passagem: e-mail com o(s) bilhete(s) pedindo o reembolso (ou crédito) junto à agência.
+// Regra e trava no banco (fn_viagem_dev_unesco_reservar); a confirmação só libera depois do envio.
+let devUniAtual=null,_devUniEnviando=false;
+function abrirDevUnesco(id){
+  const d=(protAtual?.devolucoes||[]).find(x=>x.id===id);if(!d?._env?.pode)return;
+  devUniAtual=d;
+  const v=(protAtual.viajantes||[]).find(x=>x.id===d.viajante_id);
+  const ehDiaria=d.componente==='diaria';
+  document.getElementById('devuni-titulo').innerHTML=`${viIc('email','p')} ${ehDiaria?'Enviar o comprovante à UNESCO':'Pedir o reembolso da passagem à UNESCO'}`;
+  const anexos=ehDiaria
+    ?(d.comprovante_url?[`<a href="#" data-arquivo="${esc(d.comprovante_url)}">${viIc('clipe','p')}comprovante do depósito</a>`]:[])
+    :(protAtual.comprovantes||[]).filter(c=>c.ativo&&c.tipo==='bilhete'&&c.viajante_id===d.viajante_id&&c.arquivo_url)
+      .map((c,i,a)=>`<a href="#" data-arquivo="${esc(c.arquivo_url)}">${viIc('clipe','p')}bilhete${a.length>1?' '+(i+1):''}${c.localizador?' · '+esc(c.localizador):''}</a>`);
+  document.getElementById('devuni-resumo').innerHTML=`<strong>${esc(d.numero)}</strong> · ${esc(protAtual.numero)} · ${esc(v?.nome||'')}<br>`
+    +(ehDiaria?`Diárias pagas ${fmtBRL(d.valor_pago_brl)} · <b>devolvido ${fmtBRL(d.valor_informado_brl)}</b> em ${fmtData(d.dt_devolucao)}`
+              :`Bilhete ${fmtBRL(d.valor_previsto_brl)} · passagem não utilizada`)
+    +`<br><span style="color:var(--cinza-600)">Justificativa: ${esc(d.justificativa)}</span>`;
+  document.getElementById('devuni-texto').innerHTML=(ehDiaria
+      ?'O e-mail vai para a UNESCO com o comprovante e pede a <b>confirmação do crédito</b> na conta da UNESCO e o <b>câmbio aplicado</b>.'
+      :'O e-mail vai para a UNESCO com o(s) bilhete(s) e pede o <b>reembolso (ou crédito)</b> junto à agência, com o custo de cancelamento e o câmbio.')
+    +' Fica registrado no histórico do protocolo e na tarefa do financeiro. Quando a UNESCO responder, o financeiro clica em <b>Confirmar</b>.';
+  document.getElementById('devuni-anexos').innerHTML=anexos.length
+    ?`<b>Vai anexado:</b> ${anexos.join(' · ')}`
+    :(ehDiaria?'<span style="color:var(--erro-txt)">Sem comprovante anexado.</span>':'<span style="color:var(--alerta-txt)">Nenhum bilhete anexado na plataforma: o e-mail sai sem anexo.</span>');
+  document.getElementById('devuni-reenvio').style.display=d.unesco_enviado_em?'':'none';
+  document.getElementById('devuni-reenvio').textContent=d.unesco_enviado_em
+    ?`Já enviado em ${fmtData(String(d.unesco_enviado_em).split('T')[0])}${d.unesco_envios>1?` (${d.unesco_envios} envios)`:''}. Reenvie só se a UNESCO não recebeu.`:'';
+  devErro('devuni','');
+  document.getElementById('modal-dev-unesco').classList.add('aberto');
+}
+async function confirmarDevUnesco(){
+  const d=devUniAtual;if(!d||_devUniEnviando)return;
+  _devUniEnviando=true;
+  const btn=document.getElementById('devuni-btn');btn.disabled=true;btn.setAttribute('aria-busy','true');
+  const orig=btn.innerHTML;btn.innerHTML=`${viIc('relogio','p')} Enviando…`;devErro('devuni','');
+  try{
+    const{data:{session}}=await db.auth.getSession();
+    const r=await fetch(`${SUPABASE_URL}/functions/v1/notificar-unesco-conclusao`,{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+(session?.access_token||''),'apikey':SUPABASE_ANON_KEY},
+      body:JSON.stringify({acao:'devolucao',devolucao_id:d.id})
+    });
+    const j=await r.json().catch(()=>({}));
+    if(!j.ok){devErro('devuni',String(j.error||'Não foi possível enviar.').replace(/^[A-Z_]+:\s*/,''));return;}
+    document.getElementById('modal-dev-unesco').classList.remove('aberto');
+    toast(`Enviado à UNESCO${j.anexos?` com ${j.anexos} anexo(s)`:''}. A confirmação fica liberada para o financeiro.`,'success');
+    await abrirDetalhe(protAtual.id);
+  }catch(e){devErro('devuni','Falha: '+devMsg(e));}
+  finally{_devUniEnviando=false;btn.disabled=false;btn.removeAttribute('aria-busy');btn.innerHTML=orig;}
 }
 
 // ── cancelar devolução registrada por engano ───────────────────

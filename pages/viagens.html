@@ -435,6 +435,26 @@
     </div>
   </div>
 </div>
+<div class="modal-overlay vi-ov" id="modal-dev-unesco" role="dialog" aria-modal="true" aria-labelledby="devuni-titulo">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-header">
+      <div><div class="modal-title" id="devuni-titulo"><svg class="vi-ic p"><use href="#vi-email"/></svg> Enviar à UNESCO</div>
+      <div style="font-size:11px;color:var(--cinza-500);margin-top:2px">Passo antes da confirmação: a UNESCO é dona da conta e informa o crédito e o câmbio</div></div>
+      <button type="button" class="modal-close" aria-label="Fechar" onclick="document.getElementById('modal-dev-unesco').classList.remove('aberto')"><svg class="vi-ic p"><use href="#vi-x"/></svg></button>
+    </div>
+    <div class="modal-body" style="padding:20px 24px">
+      <div id="devuni-resumo" style="font-size:12px;background:var(--cinza-50);border:1px solid var(--borda);border-radius:var(--raio);padding:10px 12px;margin-bottom:12px"></div>
+      <p id="devuni-texto" style="font-size:12px;color:var(--cinza-700);margin:0 0 10px"></p>
+      <div id="devuni-anexos" style="font-size:12px;margin-bottom:8px"></div>
+      <div id="devuni-reenvio" style="display:none;font-size:11px;color:var(--alerta-txt);margin-bottom:6px"></div>
+      <div id="devuni-erro" role="alert" style="display:none;color:var(--erro);font-size:11px;margin-top:4px"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="document.getElementById('modal-dev-unesco').classList.remove('aberto')">Voltar</button>
+      <button class="btn btn-primary" style="margin-left:auto" id="devuni-btn" onclick="confirmarDevUnesco()"><svg class="vi-ic p"><use href="#vi-email"/></svg> Enviar e-mail</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay vi-ov" id="modal-dev-cancelar" role="dialog" aria-modal="true" aria-labelledby="devcan-titulo">
   <div class="modal" style="max-width:460px">
     <div class="modal-header">
@@ -575,10 +595,10 @@
 <script src="../js/layout.js?v=bdabb768d2"></script>
 <script defer src="../js/guia-app.js?v=e4272d7506"></script>
 <script defer src="../js/guias-plataforma.js?v=ec14cb7f30"></script>
-<script defer src="../js/ajuda.js?v=390dccea82"></script>
+<script defer src="../js/ajuda.js?v=2130ead439"></script>
 <script src="../js/diag-tema.js?v=d6cdde20bf"></script>
 <script src="../js/kpi-graficos.js?v=54009eba42"></script>
 <script src="../js/viagem-bilhete.js?v=34ca8eb163"></script>
-<script src="../js/viagens.js?v=0d971b910d"></script>
+<script src="../js/viagens.js?v=1f8c0cfa2f"></script>
 </body>
 </html>

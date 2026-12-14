@@ -1619,6 +1619,19 @@ testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação
   (terminal; só pela função, `dima.viagem='devolucao'`); com devolução pendente o protocolo não vira `realizado`. Tela: quadro por
   viajante no detalhe (`renderDevolucoesViajante`), janelas `#modal-desfecho`, `#modal-dev-informar`, `#modal-dev-confirmar`,
   `#modal-dev-cancelar`; com devolução registrada não há Cancelar/Excluir do protocolo (cancelar marcaria pagos como cancelados).
+- **Devolução vai à UNESCO antes de confirmar** (migração `20261226_viagem_devolucao_unesco`, pedido do dono 14/12/2026 pelo VGM-2026-021;
+  testes `supabase/tests/viagens/20_devolucao_unesco.sql` (12 passos, produção em transação desfeita) e `node tests/viagens-devolucao-unesco/conferir.js`):
+  depois do comprovante do viajante (diária `devolvido`) ou com a passagem `aguardando_unesco`, quem confere clica em **"Enviar à UNESCO"** /
+  **"Pedir reembolso à UNESCO"** (sempre por botão, nunca automático) — financeiro, coordenação ou super_admin com o módulo Viagens, **fora do
+  protocolo** (`fn_viagem_dev_unesco_bloqueio`; tela pergunta `fn_viagem_devolucao_pode_enviar_unesco`). E-mail pela Edge Function
+  `notificar-unesco-conclusao` `{acao:'devolucao', devolucao_id}` (v23): diária = comprovante anexado + pedido de confirmação do crédito e do
+  câmbio; passagem = bilhete(s) ativos do viajante + pedido de reembolso/crédito à agência. Reserva/trava `fn_viagem_dev_unesco_reservar` e
+  registro `fn_viagem_dev_unesco_registrar` (só service_role): `viagem_devolucoes.unesco_enviado_em/_por/unesco_envios`, linha `devolucao_unesco`
+  no `viagem_notif_log` e comentário na tarefa do financeiro. **Confirmar exige o envio** (`trg_viagem_dev_exige_unesco`, `DEVOLUCAO_SEM_UNESCO`;
+  `fn_viagem_devolucao_pode_confirmar` devolve `falta_unesco`). Comprovante (ou valor/data) trocado depois do envio anula o envio (precisa
+  reenviar). Sem situação nova no check de `status` (o "enviado" é a coluna). Tela: rótulo `devRotulo`, janela `#modal-dev-unesco`
+  (`abrirDevUnesco`/`confirmarDevUnesco`). **Conclusão**: "Notificar UNESCO — conclusão" vale também para **`nao_realizado`**; a função recusa
+  outra situação e o e-mail lista as devoluções confirmadas (valores, reembolso/crédito/custo) e anexa comprovantes e documentos da UNESCO/agência.
 - **Prestação de contas por VIAJANTE e bloqueio** (migração `20261204_viagem_prestacao_viajante`, pedido do dono 29/11/2026; testes
   `supabase/tests/viagens/10_prestacao_viajante.sql` (produção em transação desfeita) e `node tests/viagens-prestacao/conferir.js`): cada
   viajante fica **em dia sozinho**, sem esperar os colegas do protocolo. Regra única em `fn_viagem_prestacao_falta(viajante)` →
@@ -2542,7 +2555,7 @@ auditoria_registros   — achados individuais (vinculados a execucao_id)
 | `enviar-email-tarefa` | E-mails do Painel de Tarefas (atribuição, prazo, comentário, subtarefa, revisão, reunião .ics, edital) chamados pela tela; `{acao:'drenar'}` (cron `tarefas-emails`) envia a fila `tarefa_email_fila` das tarefas criadas pelo sistema e os **comunicados** (um e-mail por destinatário, anexos e link de ciência); `comunicado_teste` manda só a quem pediu | ✅ |
 | `enviar-email-viagem` | Notificação de viagem aprovada | ✅ |
 | `enviar-email-produto` | Notificação de produto (entregue, aprovado, devolvido, pago) e envio à UNESCO com anexos; um envio por vez com nova tentativa; grava `produto_notif_log` com `detalhes` por destinatário; `reenviar_unesco:true` reenvia só à UNESCO | ✅ |
-| `notificar-unesco-conclusao` | Notificação UNESCO de conclusão | ✅ |
+| `notificar-unesco-conclusao` | E-mail à UNESCO: conclusão do protocolo (realizado ou não realizado, com as devoluções) e, com `acao:'devolucao'`, o comprovante de devolução das diárias ou o pedido de reembolso da passagem (regra e trava no banco, `fn_viagem_dev_unesco_*`) | ✅ |
 | `prestacao-publica` | Prestação de contas pública (sem auth) | ❌ |
 | `dynamic-endpoint` | Endpoint genérico com roteamento | ✅ |
 | `cron-prestacao` | Cron de prestação de contas | ✅ |

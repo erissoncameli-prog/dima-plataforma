@@ -29,8 +29,12 @@ const LINK_VALIDADE_TXT = '7 dias'
 // Banco: fn_viagem_conclusao_reservar/_liberar (migração 20261104_viagem_conclusao_trava_envio).
 const TRAVA_ENVIO_S = 300
 const INTERVALO_REENVIO_S = 120
-// Quem pode mandar o e-mail à UNESCO (mesmo critério da tela de Viagens)
+// Quem pode mandar o e-mail de CONCLUSÃO à UNESCO (mesmo critério da tela de Viagens).
+// O e-mail da DEVOLUÇÃO (acao 'devolucao') tem regra no banco: fn_viagem_dev_unesco_reservar
+// (financeiro, coordenação ou super_admin fora do protocolo) — migração 20261226_viagem_devolucao_unesco.
 const PERFIS_ENVIO = ['super_admin', 'coordenacao']
+// O e-mail de conclusão só sai com o protocolo encerrado
+const SITUACOES_CONCLUSAO = ['realizado', 'nao_realizado']
 
 class Recusa extends Error {
   status: number
@@ -42,8 +46,8 @@ const escH = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': 
 const linkar = (t: string) => escH(t).replace(/https:\/\/[^\s<]+/g, (u) => `<a href="${u}" style="color:#059669;word-break:break-all">${u}</a>`)
 
 // ── Wrapper HTML com barra de logos (mesmo padrão dos demais e-mails do sistema) ──
-function wrapHtml(corpo: string, linkBtn: { url: string; label: string } | undefined, logos: any, assunto = ''): string {
-  return emailDeTexto(corpo, { logos, assunto, botao: linkBtn, sobre: 'Viagens e diárias · Conclusão', motivo: `Enviado à UNESCO pela ${PLATAFORMA}.` })
+function wrapHtml(corpo: string, linkBtn: { url: string; label: string } | undefined, logos: any, assunto = '', sobre = 'Viagens e diárias · Conclusão'): string {
+  return emailDeTexto(corpo, { logos, assunto, botao: linkBtn, sobre, motivo: `Enviado à UNESCO pela ${PLATAFORMA}.` })
 }
 
 function fmtData(s: string | null): string {
@@ -62,11 +66,12 @@ function slugNome(nome: string): string {
 function extFromUrl(url: string): string {
   const clean = url.split('?')[0]
   const ext = clean.split('.').pop()?.toLowerCase() || ''
-  return ['pdf', 'jpg', 'jpeg', 'png', 'webp'].includes(ext) ? ext : 'jpg'
+  return ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'eml', 'msg'].includes(ext) ? ext : 'jpg'
 }
 
 const MIME: Record<string, string> = {
   pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+  eml: 'message/rfc822', msg: 'application/vnd.ms-outlook',
 }
 
 // Bucket e caminho a partir da URL "portadora" gravada na tabela
@@ -108,24 +113,217 @@ async function linkAssinado(supabase: any, url: string): Promise<string | null> 
   return error || !data?.signedUrl ? null : data.signedUrl
 }
 
+// ── peças comuns aos dois e-mails ────────────────────────────────────────
+type FileJob = { url: string; filename: string; rotulo: string; viajante: string }
+type Anexo = { filename: string; content: Buffer; contentType: string }
+
+const fmtBRL = (v: unknown) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0)
+const umaLinha = (t: unknown) => String(t ?? '').replace(/\s+/g, ' ').trim()
+const semEsc = (t: unknown) => String(t ?? '')
+const MOTIVO_DEV: Record<string, string> = {
+  viagem_nao_realizada: 'Viagem não realizada', retorno_antecipado: 'Retorno antecipado', outro: 'Outro',
+}
+const FORMA_DEV: Record<string, string> = {
+  deposito: 'depósito na conta da UNESCO', reembolso_dinheiro: 'reembolso em dinheiro',
+  credito_companhia: 'crédito com a companhia aérea', sem_reembolso: 'sem reembolso',
+}
+
+// Baixa em paralelo e anexa até o limite; o que não couber ganha link assinado (7 dias).
+// deno-lint-ignore no-explicit-any
+async function montarAnexos(supabase: any, jobs: FileJob[]) {
+  const buffers = await Promise.all(jobs.map(j => baixar(supabase, j.url)))
+  const attachments: Anexo[] = []
+  const skipped: FileJob[] = []
+  let totalBytes = 0
+  for (let i = 0; i < jobs.length; i++) {
+    const buf = buffers[i]
+    if (!buf || buf.byteLength === 0 || totalBytes + buf.byteLength > MAX_TOTAL_BYTES) { skipped.push(jobs[i]); continue }
+    const ext = jobs[i].filename.split('.').pop() || ''
+    attachments.push({ filename: jobs[i].filename, content: Buffer.from(buf), contentType: MIME[ext] || 'application/octet-stream' })
+    totalBytes += buf.byteLength
+  }
+  // Só o que não foi anexado ganha link — assinado e com validade limitada
+  // (cartão de embarque, relatório e comprovante trazem dado pessoal; e-mail é reencaminhado).
+  const linhasLink: string[] = []
+  const semLink: string[] = []
+  for (const j of skipped) {
+    const u = await linkAssinado(supabase, j.url)
+    if (u) linhasLink.push(`  ${j.viajante} — ${j.rotulo}: ${u}`)
+    else semLink.push(`${j.viajante} — ${j.rotulo}`)
+  }
+  return { attachments, linhasLink, semLink }
+}
+
+function rodapeAnexos(linhasLink: string[], semLink: string[], e: (t: unknown) => string): string {
+  const links = linhasLink.length
+    ? `\n${linhasLink.length} documento(s) não couberam no e-mail (limite de tamanho) ou não puderam ser anexados. Acesse pelos links abaixo, válidos por ${LINK_VALIDADE_TXT}:\n${linhasLink.map(e).join('\n')}`
+    : ''
+  const sem = semLink.length
+    ? `\n\nObservação: não foi possível anexar nem gerar link para: ${semLink.map(e).join('; ')}. Responda este e-mail para recebê-los.`
+    : ''
+  return links + sem
+}
+
+// deno-lint-ignore no-explicit-any
+async function enviarUnesco(supabase: any, assunto: string, titulo: string, sobre: string, corpoTxt: string, corpoHtml: string, attachments: Anexo[]) {
+  const transporter = nodemailer.createTransport({
+    host: 'smtp.gmail.com',
+    port: 587,
+    secure: false,
+    auth: { user: 'fundobrasilonuacre@gmail.com', pass: Deno.env.get('GMAIL_APP_PASSWORD')! },
+  })
+  await transporter.sendMail({
+    from: REMETENTE,
+    to: UNESCO_EMAIL,
+    subject: `[${PREFIXO}] ${assunto}`,
+    text: corpoTxt,
+    html: wrapHtml(corpoHtml, { url: `${SITE_URL}/pages/viagens.html`, label: 'Ver na plataforma' }, await logosEmail(supabase), titulo, sobre),
+    attachments,
+  })
+}
+
+// Erro do banco "CODIGO: texto" → recusa com o status certo e só o texto
+function recusaDoBanco(msg: string): Recusa {
+  const m = String(msg || '')
+  const status = /^(SEM_PERMISSAO|SEGREGACAO)/.test(m) ? 403 : /^(ENVIO_EM_ANDAMENTO|DEVOLUCAO)/.test(m) ? 409 : 400
+  return new Recusa(m.replace(/^[A-Z_]+:\s*/, ''), status)
+}
+
+// ── e-mail da DEVOLUÇÃO (diárias: comprovante; passagem: pedido de reembolso) ──
+// deno-lint-ignore no-explicit-any
+async function enviarDevolucao(supabase: any, usuario: string, devolucaoId: string, cors: Record<string, string>) {
+  const { data: dev, error } = await supabase
+    .from('viagem_devolucoes')
+    .select('*, protocolo:viagem_protocolos(id, numero, destino_principal, dt_saida, dt_retorno), viajante:viagem_viajantes(id, nome, funcao)')
+    .eq('id', devolucaoId)
+    .maybeSingle()
+  if (error || !dev) throw new Recusa('Devolução não encontrada.', 404)
+
+  // Regra e trava no banco (quem pode, situação da devolução, envio em dobro)
+  const { error: errRes } = await supabase.rpc('fn_viagem_dev_unesco_reservar', {
+    p_usuario: usuario, p_devolucao: devolucaoId, p_segundos: TRAVA_ENVIO_S,
+  })
+  if (errRes) throw recusaDoBanco(errRes.message)
+
+  let enviado = false
+  let nAnexos = 0
+  try {
+    const p = dev.protocolo || {}
+    const v = dev.viajante || {}
+    const num = p.numero || '—'
+    const slug = slugNome(v.nome)
+    const ehDiaria = dev.componente === 'diaria'
+    const jobs: FileJob[] = []
+    let bilhetes: any[] = []
+    if (ehDiaria) {
+      if (dev.comprovante_url) {
+        jobs.push({ url: dev.comprovante_url, filename: `devolucao_diarias_${slug}.${extFromUrl(dev.comprovante_url)}`,
+          rotulo: 'Comprovante de devolução das diárias', viajante: v.nome || '—' })
+      }
+    } else {
+      const { data } = await supabase.from('viagem_comprovantes')
+        .select('arquivo_url, localizador, bilhete, agencia, valor_brl, criado_em')
+        .eq('viajante_id', dev.viajante_id).eq('tipo', 'bilhete').eq('ativo', true).order('criado_em')
+      bilhetes = data || []
+      bilhetes.forEach((b, i) => {
+        if (b.arquivo_url) jobs.push({ url: b.arquivo_url, filename: `bilhete_${slug}${bilhetes.length > 1 ? '_' + (i + 1) : ''}.${extFromUrl(b.arquivo_url)}`,
+          rotulo: `Bilhete${bilhetes.length > 1 ? ' ' + (i + 1) : ''}`, viajante: v.nome || '—' })
+      })
+    }
+    const { attachments, linhasLink, semLink } = await montarAnexos(supabase, jobs)
+    if (ehDiaria && !attachments.length && !linhasLink.length) {
+      throw new Error('O comprovante de devolução não pôde ser anexado nem ter link gerado. O e-mail não foi enviado.')
+    }
+    nAnexos = attachments.length
+
+    const motivo = MOTIVO_DEV[dev.motivo] || dev.motivo || '—'
+    const montar = (e: (t: unknown) => string) => {
+      const cab = `PROTOCOLO : ${e(num)}
+DEVOLUÇÃO : ${e(dev.numero)}
+VIAJANTE  : ${e(v.nome || '—')}
+DESTINO   : ${e(p.destino_principal || '—')}
+PERÍODO   : ${fmtData(p.dt_saida)} a ${fmtData(p.dt_retorno)}
+MOTIVO    : ${e(motivo)}
+JUSTIFICATIVA: ${e(umaLinha(dev.justificativa) || '—')}`
+      if (ehDiaria) {
+        return `Prezados,
+
+Encaminhamos o comprovante de devolução de diárias referente ao Protocolo de Viagem ${e(num)}, registrado na ${PLATAFORMA}.
+
+${cab}
+DIÁRIAS PAGAS: ${fmtBRL(dev.valor_pago_brl)}
+VALOR DEVOLVIDO: ${fmtBRL(dev.valor_informado_brl)}
+DATA DO DEPÓSITO: ${fmtData(dev.dt_devolucao)}
+
+Solicitamos, por gentileza, a confirmação do crédito na conta da UNESCO e o câmbio aplicado, para registrarmos a devolução no controle financeiro do Programa.
+
+${attachments.length ? 'Segue em anexo o comprovante do depósito.' : 'O comprovante do depósito está disponível pelo link abaixo.'}
+${rodapeAnexos(linhasLink, semLink, e)}
+
+Atenciosamente,
+Equipe de Gestão
+${PROGRAMA}
+UNESCO / SEMA-AC
+fundobrasilonuacre@gmail.com`
+      }
+      const locs = bilhetes.map(b => umaLinha(b.localizador || b.bilhete)).filter(Boolean)
+      return `Prezados,
+
+Informamos que a passagem emitida para ${e(v.nome || '—')} no Protocolo de Viagem ${e(num)} não foi utilizada (${e(motivo.toLowerCase())}).
+
+${cab}
+VALOR DO BILHETE: ${fmtBRL(dev.valor_previsto_brl)}${locs.length ? `\nLOCALIZADOR: ${e(locs.join(', '))}` : ''}
+
+Solicitamos, por gentileza, o pedido de reembolso (ou de crédito) junto à agência e que nos informem o resultado: valor reembolsado ou crédito com a companhia aérea, custo de cancelamento e câmbio aplicado.
+
+${attachments.length ? `Segue(m) em anexo o(s) bilhete(s) (${attachments.length} arquivo(s)).` : jobs.length ? 'O(s) bilhete(s) está(ão) disponível(is) pelo link abaixo.' : 'O bilhete não foi anexado na plataforma.'}
+${rodapeAnexos(linhasLink, semLink, e)}
+
+Atenciosamente,
+Equipe de Gestão
+${PROGRAMA}
+UNESCO / SEMA-AC
+fundobrasilonuacre@gmail.com`
+    }
+
+    const assunto = ehDiaria
+      ? `Protocolo ${num} — Devolução de diárias (${dev.numero})`
+      : `Protocolo ${num} — Passagem não utilizada: pedido de reembolso (${dev.numero})`
+    const titulo = ehDiaria ? `Protocolo ${num} — devolução de diárias` : `Protocolo ${num} — pedido de reembolso da passagem`
+    await enviarUnesco(supabase, assunto, titulo, 'Viagens e diárias · Devolução', montar(semEsc), montar(escH), attachments)
+    enviado = true
+  } finally {
+    // Sucesso: grava data, contagem, histórico e comentário na tarefa do financeiro. Falha: solta a trava.
+    await supabase.rpc('fn_viagem_dev_unesco_registrar', {
+      p_usuario: usuario, p_devolucao: devolucaoId, p_enviado: enviado, p_anexos: nAnexos,
+    })
+  }
+  return new Response(JSON.stringify({ ok: true, anexos: nAnexos }), { headers: { ...cors, 'Content-Type': 'application/json' } })
+}
+
 Deno.serve(async (req) => {
   const cors = corsHeaders(req)
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
 
   try {
-    const { protocolo_id } = await req.json()
-    if (!protocolo_id) throw new Error('protocolo_id é obrigatório')
+    const { protocolo_id, acao, devolucao_id } = await req.json()
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     )
 
-    // Quem chama: usuário logado, ativo, super_admin ou coordenação.
-    // enviado_por vem do token, nunca do corpo da requisição.
+    // Quem chama: usuário logado. enviado_por vem do token, nunca do corpo da requisição.
     const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '')
     const { data: { user } } = await supabase.auth.getUser(jwt)
     if (!user) throw new Recusa('Sessão inválida. Entre de novo na plataforma.', 401)
+
+    if (acao === 'devolucao') {
+      if (!devolucao_id) throw new Error('devolucao_id é obrigatório')
+      return await enviarDevolucao(supabase, user.id, devolucao_id, cors)
+    }
+
+    if (!protocolo_id) throw new Error('protocolo_id é obrigatório')
     const { data: quem } = await supabase.from('usuarios').select('perfil, ativo').eq('id', user.id).maybeSingle()
     if (!quem?.ativo || !PERFIS_ENVIO.includes(quem.perfil)) {
       throw new Recusa('Só super_admin ou coordenação enviam o e-mail de conclusão à UNESCO.', 403)
@@ -134,11 +332,17 @@ Deno.serve(async (req) => {
 
     const { data: proto, error } = await supabase
       .from('viagem_protocolos')
-      .select('*, viajantes:viagem_viajantes(id, nome, funcao, relatorio_url, relatorio_nome, cartoes_embarque_urls, comprovantes:viagem_comprovantes(tipo, arquivo_url, ativo, criado_em))')
+      .select(`*, viajantes:viagem_viajantes(id, nome, funcao, desfecho, relatorio_url, relatorio_nome, cartoes_embarque_urls, comprovantes:viagem_comprovantes(tipo, arquivo_url, ativo, criado_em)),
+        devolucoes:viagem_devolucoes(numero, viajante_id, componente, status, motivo, valor_pago_brl, valor_previsto_brl, valor_informado_brl, dt_devolucao,
+          comprovante_url, forma, valor_creditado_brl, credito_companhia_brl, custo_cancelamento_brl, documento_url, criado_em)`)
       .eq('id', protocolo_id)
       .single()
 
     if (error || !proto) throw new Error('Protocolo não encontrado')
+    if (!SITUACOES_CONCLUSAO.includes(proto.situacao)) {
+      throw new Recusa('O e-mail de conclusão só sai com o protocolo realizado ou não realizado.', 409)
+    }
+    const naoRealizado = proto.situacao === 'nao_realizado'
 
     const num   = proto.numero || '—'
     const dest  = proto.destino_principal || '—'
@@ -158,13 +362,14 @@ Deno.serve(async (req) => {
     try {
 
       // Montar lista de todos os arquivos a baixar em paralelo
-      type FileJob = { url: string; filename: string; rotulo: string; viajante: string }
       const jobs: FileJob[] = []
-      let benefLines = ''
+      const nomes: Record<string, string> = {}
+      const beneficiarios: { nome: string; funcao: string; desfecho: string | null }[] = []
 
       for (const v of (proto.viajantes || [])) {
         const slug = slugNome(v.nome)
-        benefLines += `  • ${v.nome || '—'} (${v.funcao || '—'})\n`
+        nomes[v.id] = v.nome || '—'
+        beneficiarios.push({ nome: v.nome || '—', funcao: v.funcao || '—', desfecho: v.desfecho || null })
 
         if (v.relatorio_url) {
           jobs.push({ url: v.relatorio_url, filename: `relatorio_${slug}.${extFromUrl(v.relatorio_url)}`, rotulo: 'Relatório', viajante: v.nome || '—' })
@@ -185,62 +390,59 @@ Deno.serve(async (req) => {
         }
       }
 
-      // Baixar todos os arquivos em paralelo (service_role — o bucket é privado)
-      const buffers = await Promise.all(jobs.map(j => baixar(supabase, j.url)))
-
-      // Montar anexos respeitando o limite de tamanho total
-      const attachments: { filename: string; content: Buffer; contentType: string }[] = []
-      const skipped: FileJob[] = []
-      let totalBytes = 0
-
-      for (let i = 0; i < jobs.length; i++) {
-        const buf = buffers[i]
-        if (!buf || buf.byteLength === 0 || totalBytes + buf.byteLength > MAX_TOTAL_BYTES) {
-          skipped.push(jobs[i])
-          continue
+      // Devoluções confirmadas (viagem não realizada ou retorno antecipado): comprovante e documento da UNESCO/agência
+      const devs = ((proto.devolucoes || []) as any[]).filter(d => d.status === 'confirmado')
+        .sort((x, y) => String(x.criado_em).localeCompare(String(y.criado_em)))
+      for (const d of devs) {
+        const nome = nomes[d.viajante_id] || '—'
+        const slug = slugNome(nome)
+        const comp = d.componente === 'diaria' ? 'diarias' : 'passagem'
+        if (d.comprovante_url) {
+          jobs.push({ url: d.comprovante_url, filename: `devolucao_${comp}_${slug}.${extFromUrl(d.comprovante_url)}`,
+            rotulo: 'Comprovante de devolução das diárias', viajante: nome })
         }
-        const ext = jobs[i].filename.split('.').pop() || ''
-        attachments.push({ filename: jobs[i].filename, content: Buffer.from(buf), contentType: MIME[ext] || 'application/octet-stream' })
-        totalBytes += buf.byteLength
+        if (d.documento_url) {
+          jobs.push({ url: d.documento_url, filename: `${d.numero || 'devolucao'}_${comp}_${slug}.${extFromUrl(d.documento_url)}`,
+            rotulo: `Documento da UNESCO/agência (${d.componente === 'diaria' ? 'diárias' : 'passagem'})`, viajante: nome })
+        }
       }
 
-      // Só o que não foi anexado ganha link — assinado e com validade limitada
-      // (cartão de embarque e relatório trazem dado pessoal; e-mail é reencaminhado).
-      const linhasLink: string[] = []
-      const semLink: string[] = []
-      for (const j of skipped) {
-        const u = await linkAssinado(supabase, j.url)
-        if (u) linhasLink.push(`  ${j.viajante} — ${j.rotulo}: ${u}`)
-        else semLink.push(`${j.viajante} — ${j.rotulo}`)
-      }
-
+      const { attachments, linhasLink, semLink } = await montarAnexos(supabase, jobs)
       if (jobs.length && !attachments.length && !linhasLink.length) {
         throw new Error('Nenhum documento de prestação de contas pôde ser anexado nem ter link gerado. O e-mail não foi enviado.')
       }
 
-      const linksSection = linhasLink.length
-        ? `\n${linhasLink.length} documento(s) não couberam no e-mail (limite de tamanho) ou não puderam ser anexados. Acesse pelos links abaixo, válidos por ${LINK_VALIDADE_TXT}:\n${linhasLink.join('\n')}`
-        : ''
-      const skipNote = semLink.length
-        ? `\n\nObservação: não foi possível anexar nem gerar link para: ${semLink.join('; ')}. Responda este e-mail para recebê-los.`
-        : ''
+      const linhaDev = (d: any, e: (t: unknown) => string) => {
+        const nome = e(nomes[d.viajante_id] || '—')
+        if (d.componente === 'diaria') {
+          return `  • ${e(d.numero)} — ${nome} — diárias: devolvido ${fmtBRL(d.valor_informado_brl)} em ${fmtData(d.dt_devolucao)}; creditado ${fmtBRL(d.valor_creditado_brl)}`
+        }
+        const res = d.forma === 'credito_companhia' ? `crédito com a companhia aérea ${fmtBRL(d.credito_companhia_brl)}`
+          : d.forma === 'reembolso_dinheiro' ? `reembolso em dinheiro ${fmtBRL(d.valor_creditado_brl)}`
+          : FORMA_DEV[d.forma] || 'sem reembolso'
+        return `  • ${e(d.numero)} — ${nome} — passagem de ${fmtBRL(d.valor_previsto_brl)}: ${res}; custo de cancelamento ${fmtBRL(d.custo_cancelamento_brl)}`
+      }
+      const rotDesfecho: Record<string, string> = { nao_realizada: 'viagem não realizada', parcial: 'retorno antecipado' }
 
-      const corpo = `Prezados,
+      const montar = (e: (t: unknown) => string) => `Prezados,
 
-Informamos que o Protocolo de Viagem ${num} foi concluído e encerrado com sucesso na ${PLATAFORMA}.
+${naoRealizado
+  ? `Informamos que o Protocolo de Viagem ${e(num)} não foi realizado e foi encerrado na ${PLATAFORMA}, com as devoluções confirmadas.`
+  : `Informamos que o Protocolo de Viagem ${e(num)} foi concluído e encerrado com sucesso na ${PLATAFORMA}.`}
 
-PROTOCOLO : ${num}
-DESTINO   : ${dest}
+PROTOCOLO : ${e(num)}
+DESTINO   : ${e(dest)}
 PERÍODO   : ${saida} a ${ret}
-
+${naoRealizado ? 'SITUAÇÃO  : Viagem não realizada\n' : ''}
 Beneficiários:
-${benefLines || '  —\n'}
+${beneficiarios.map(b => `  • ${e(b.nome)} (${e(b.funcao)})${b.desfecho ? ` — ${rotDesfecho[b.desfecho] || e(b.desfecho)}` : ''}`).join('\n') || '  —'}
+${devs.length ? `\nDevoluções:\n${devs.map(d => linhaDev(d, e)).join('\n')}\n` : ''}
 ${
   attachments.length > 0
-    ? `Seguem em anexo os documentos de prestação de contas (${attachments.length} arquivo(s) — relatórios de viagem, cartões de embarque, bilhetes e comprovantes de pagamento das diárias).`
+    ? `Seguem em anexo os documentos de prestação de contas (${attachments.length} arquivo(s)${devs.length ? ', inclusive os comprovantes das devoluções' : ''}).`
     : jobs.length ? 'Os documentos de prestação de contas estão disponíveis pelos links abaixo.' : 'Não há documentos de prestação de contas cadastrados para este protocolo.'
 }
-${linksSection}${skipNote}
+${rodapeAnexos(linhasLink, semLink, e)}
 
 Atenciosamente,
 Equipe de Gestão
@@ -248,24 +450,13 @@ ${PROGRAMA}
 UNESCO / SEMA-AC
 fundobrasilonuacre@gmail.com`
 
-      const transporter = nodemailer.createTransport({
-        host: 'smtp.gmail.com',
-        port: 587,
-        secure: false,
-        auth: {
-          user: 'fundobrasilonuacre@gmail.com',
-          pass: Deno.env.get('GMAIL_APP_PASSWORD')!,
-        },
-      })
-
-      await transporter.sendMail({
-        from: REMETENTE,
-        to: UNESCO_EMAIL,
-        subject: `[${PREFIXO}] Protocolo ${num} — Conclusão e Prestação de Contas`,
-        text: corpo,
-        html: wrapHtml(corpo, { url: `${SITE_URL}/pages/viagens.html`, label: 'Ver na plataforma' }, await logosEmail(supabase), `Protocolo ${num} — conclusão e prestação de contas`),
-        attachments,
-      })
+      const assunto = naoRealizado
+        ? `Protocolo ${num} — Viagem não realizada: encerramento e devoluções`
+        : `Protocolo ${num} — Conclusão e Prestação de Contas`
+      const titulo = naoRealizado
+        ? `Protocolo ${num} — viagem não realizada`
+        : `Protocolo ${num} — conclusão e prestação de contas`
+      await enviarUnesco(supabase, assunto, titulo, 'Viagens e diárias · Conclusão', montar(semEsc), montar(escH), attachments)
       enviado = true
 
       // Registrar data de envio no protocolo

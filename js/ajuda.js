@@ -702,6 +702,15 @@ const AJUDA = {
           'Enviou o arquivo errado? Até a coordenação clicar em "Confirmar realizado", o próprio viajante, quem criou o protocolo, a coordenação e o financeiro podem clicar em "Trocar" no relatório ou em "Trocar"/"Remover" em cada cartão de embarque, com o motivo. O arquivo anterior não é apagado: fica no histórico do viajante ("Trocas e remoções"). Depois de confirmado, nada muda mais.',
           'Faltou um cartão de embarque (ou você removeu o errado)? No quadro "Prestação de contas" do viajante, clique em "Acrescentar cartão": o arquivo é gravado na hora. Na janela de prestação, o cartão escolhido só é gravado quando você clica em "Enviar prestação de contas" — a tela avisa enquanto não foi enviado.',
         ]},
+        { titulo: 'Viagem não realizada e devoluções', itens: [
+          'Quem não viajou (ou voltou antes) registra isso na prestação de contas, com a justificativa. As diárias pagas precisam ser devolvidas por depósito na conta da UNESCO; a passagem é pedida de volta à agência.',
+          'Diárias: o viajante faz o depósito e anexa o comprovante em "Informar devolução". O financeiro recebe a tarefa.',
+          'O financeiro (ou a coordenação) confere o comprovante e clica em "Enviar à UNESCO". O e-mail leva o comprovante e pede à UNESCO a confirmação do crédito e o câmbio. Quem está no protocolo não envia.',
+          'Passagem: o mesmo botão aparece como "Pedir reembolso à UNESCO" e leva o bilhete, pedindo o reembolso (ou crédito) junto à agência.',
+          'Só depois do envio à UNESCO aparece o botão "Confirmar" para o financeiro, que confirma com a senha usando o que a UNESCO respondeu. O valor que voltou é devolvido ao TDR da atividade.',
+          'Se o viajante trocar o comprovante depois do envio, é preciso enviar de novo à UNESCO antes de confirmar.',
+          'Quando ninguém viajou e todas as devoluções estão confirmadas, o protocolo fica "Não realizado". A coordenação então clica em "Notificar UNESCO — conclusão": o e-mail de encerramento leva o resumo das devoluções e os comprovantes.',
+        ]},
         { titulo: 'Limite do TDR (passagens e diárias)', itens: [
           'Passagens e diárias são pagas diretamente pela UNESCO e consomem o TDR de execução direta da atividade (2.1.7-001). O quadro no topo mostra quanto já foi usado e quanto resta, em dólar.',
           'Cada viajante gera um lançamento no Financeiro já ligado a esse TDR, com passagens e diárias juntas.',

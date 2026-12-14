@@ -3,6 +3,19 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
+## Estado atual — 14/12/2026
+
+- **Devolução de viagem vai à UNESCO antes da confirmação (14/12, pedido do dono pelo VGM-2026-021) — NO AR.** Antes, o comprovante
+  de devolução das diárias nunca saía para a UNESCO, o financeiro "conferia o crédito com a UNESCO" por fora e o protocolo "Não realizado"
+  não tinha botão de e-mail de conclusão. Agora: botão **"Enviar à UNESCO"** (diária) / **"Pedir reembolso à UNESCO"** (passagem), para
+  financeiro/coordenação/super_admin fora do protocolo; só depois do envio aparece **"Confirmar"**; "Notificar UNESCO — conclusão" também em
+  "Não realizado", com o resumo das devoluções e os comprovantes. Migração `20261226_viagem_devolucao_unesco` **aplicada** (12 testes em
+  produção em transação desfeita antes de aplicar); `notificar-unesco-conclusao` **v23 publicada**; tela, Manual e `CLAUDE.md` atualizados;
+  `node tests/viagens-devolucao-unesco/conferir.js` e `tests/viagens-prestacao/conferir.js` passaram. **VGM-2026-021 hoje**: DEV-0005 e
+  DEV-0007 (diárias, comprovante recebido) e DEV-0006 e DEV-0008 (passagens) esperam o "Enviar à UNESCO"/"Pedir reembolso" do financeiro;
+  depois, a resposta da UNESCO e o "Confirmar" com senha. Até o deploy da tela na Vercel, o botão "Confirmar" dessas devoluções some (o banco
+  já exige o envio).
+
 ## Estado atual — 12/12/2026
 
 - **IP das assinaturas pelo cabeçalho da Cloudflare (12/12, desdobramento do C21).** `assinar-remanejamento`, `patrimonio-termo` e
