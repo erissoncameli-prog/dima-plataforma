@@ -791,6 +791,7 @@ function renderCard(p){
       ${pass>0?`<span class="vi-chip">${viIc('aviao','p')}passagens ${fmtBRL(pass)}</span>`:''}
       ${diar>0?`<span class="vi-chip">${viIc('cama','p')}diárias ${fmtBRL(diar)}</span>`:''}
       ${devPendentes(p)?`<span class="vi-chip al">${viIc('volta','p')}${devPendentes(p)} devolução(ões) pendente(s)</span>`:''}
+      ${devPassagensUnesco(p)?`<span class="vi-chip in" title="O reembolso da passagem é resolvido pela UNESCO/agência; o financeiro registra quando ela informar">${viIc('aviao','p')}${devPassagensUnesco(p)===1?'1 passagem':devPassagensUnesco(p)+' passagens'}: reembolso com a UNESCO</span>`:''}
       ${pz?`<span class="vi-chip ${pz.dias<0?'er':'al'}">${viIc('relogio','p')}${pz.dias<0?'prestação vencida em '+pz.prazo.toLocaleDateString('pt-BR'):'prestação até '+pz.prazo.toLocaleDateString('pt-BR')}</span>`:''}
       ${(()=>{const r=prestResumo(p);if(p.situacao!=='em_prestacao'||r.total<2)return'';
         return `<span class="vi-chip ${r.emDia===r.total?'ok':''}" title="Cada viajante fica em dia quando entrega a parte dele">${viIc('pessoa','p')}${r.emDia===r.total?'todos em dia':`${r.emDia} de ${r.total} viajantes em dia`}</span>`;})()}
@@ -1956,9 +1957,9 @@ async function abrirDetalhe(id){
         <button class="btn btn-primary" onclick="abrirFormSPDs()"><svg class="vi-ic p"><use href="#vi-lapis"/></svg> SPDs / Atualizar</button>
       </div>`;
     if(p.situacao==='em_prestacao'&&devPendentes(p))
-      footer+=`<span style="margin-left:auto;font-size:11px;color:var(--alerta-txt);display:flex;align-items:center;gap:6px">${viIc('relogio','p')} ${devPendentes(p)} devolução(ões) pendente(s): conclua antes de confirmar o protocolo.</span>`;
+      footer+=`<span style="margin-left:auto;font-size:11px;color:var(--alerta-txt);display:flex;align-items:center;gap:6px">${viIc('relogio','p')} ${devPendentes(p)} devolução(ões) de diárias pendente(s): conclua antes de confirmar o protocolo.</span>`;
     else if(p.situacao==='em_prestacao'&&devTodosNaoRealizaram(p))
-      footer+=`<span style="margin-left:auto;font-size:11px;color:var(--cinza-600);display:flex;align-items:center;gap:6px">${viIc('volta','p')} Nenhum viajante foi: o protocolo fecha como "não realizado" quando as devoluções forem confirmadas.</span>`;
+      footer+=`<span style="margin-left:auto;font-size:11px;color:var(--cinza-600);display:flex;align-items:center;gap:6px">${viIc('volta','p')} Nenhum viajante foi: o protocolo fecha como "não realizado" quando as devoluções das diárias forem confirmadas; o reembolso das passagens segue com a UNESCO.</span>`;
     else if(p.situacao==='em_prestacao'&&prestFaltaDocs(p).length)
       footer+=`<span style="margin-left:auto;font-size:11px;color:var(--alerta-txt);display:flex;align-items:center;gap:6px">${viIc('relogio','p')} Falta a prestação de ${esc(prestFaltaDocs(p).map(v=>v.nome).join(', '))}: o protocolo só é confirmado com relatório e cartões de embarque de quem viajou.</span>`;
     else if(p.situacao==='em_prestacao')
@@ -2120,7 +2121,8 @@ const DEV_ST={aguardando_devolucao:['Aguardando devolução do viajante','al'],d
   aguardando_unesco:['Aguardando resposta da UNESCO/agência','al'],confirmado:['Confirmado','ok'],cancelado:['Cancelado','']};
 // Antes de confirmar, a devolução vai à UNESCO (20261226_viagem_devolucao_unesco): o comprovante das diárias sai
 // SOZINHO quando o viajante o grava (20261227_viagem_devolucao_unesco_auto; botão só para reenviar ou se o envio
-// automático falhar 5 vezes); a passagem, pelo botão "Pedir reembolso à UNESCO". O rótulo mostra em que passo está.
+// automático falhar 5 vezes). O reembolso da PASSAGEM fica a cargo da UNESCO/agência (20261228_viagem_encerrar_sem_passagem):
+// pedir pelo botão é opcional, ela não segura o protocolo e o financeiro confirma quando a UNESCO informar o resultado.
 const DEV_AUTO_MAX=5;
 const devAutoFalhou=d=>d.componente==='diaria'&&!d.unesco_enviado_em&&(d.unesco_auto_tentativas||0)>=DEV_AUTO_MAX;
 function devRotulo(d){
@@ -2129,13 +2131,15 @@ function devRotulo(d){
       :devAutoFalhou(d)?['Envio automático falhou','al']
       :['Comprovante recebido — enviando à UNESCO','in'];
   if(d.componente==='passagem'&&d.status==='aguardando_unesco')
-    return d.unesco_enviado_em?['Pedido enviado à UNESCO — aguarda o resultado','in']:['Falta pedir o reembolso à UNESCO','al'];
+    return d.unesco_enviado_em?['Pedido enviado à UNESCO — aguarda o resultado','in']:['Reembolso com a UNESCO — aguarda o resultado','in'];
   return DEV_ST[d.status]||[d.status,''];
 }
 const DEV_FORMA={deposito:'Depósito na conta da UNESCO',reembolso_dinheiro:'Reembolso em dinheiro',credito_companhia:'Crédito com a companhia',sem_reembolso:'Sem reembolso'};
 const DEV_PEND=['aguardando_devolucao','devolvido','aguardando_unesco'];
 let devAtual=null;
-function devPendentes(p){return (p.devolucoes||[]).filter(d=>DEV_PEND.includes(d.status)).length;}
+// só a devolução de diárias segura o protocolo; a passagem segue com a UNESCO mesmo depois do encerramento
+function devPendentes(p){return (p.devolucoes||[]).filter(d=>['aguardando_devolucao','devolvido'].includes(d.status)).length;}
+function devPassagensUnesco(p){return (p.devolucoes||[]).filter(d=>d.componente==='passagem'&&d.status==='aguardando_unesco').length;}
 function devTodosNaoRealizaram(p){
   const vs=(p.viajantes||[]).filter(v=>v.tem_passagem||v.tem_diaria);
   return vs.length>0&&vs.every(v=>v.desfecho==='nao_realizada');
@@ -2200,7 +2204,7 @@ function renderDevolucoesViajante(p,v){
     if(d._env?.pode&&(d.componente!=='diaria'||d.unesco_enviado_em||devAutoFalhou(d))){
       const ehD=d.componente==='diaria';
       const rotEnv=d.unesco_enviado_em?(ehD?'Reenviar à UNESCO':'Reenviar pedido à UNESCO'):(ehD?'Enviar à UNESCO':'Pedir reembolso à UNESCO');
-      acoes.push(`<button type="button" class="btn ${d.unesco_enviado_em?'btn-secondary':'btn-primary'} btn-sm" data-dev-unesco="${d.id}" onclick="abrirDevUnesco('${d.id}')">${viIc('email','p')}${rotEnv}</button>`);
+      acoes.push(`<button type="button" class="btn ${d.unesco_enviado_em||!ehD?'btn-secondary':'btn-primary'} btn-sm" data-dev-unesco="${d.id}" onclick="abrirDevUnesco('${d.id}')">${viIc('email','p')}${rotEnv}</button>`);
     }
     if(d._conf?.pode)
       acoes.push(`<button type="button" class="btn btn-primary btn-sm" onclick="abrirDevConfirmar('${d.id}')">${viIc('check','p')}Confirmar</button>`);

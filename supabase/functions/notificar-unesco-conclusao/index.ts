@@ -453,11 +453,18 @@ Deno.serve(async (req) => {
         return `  • ${e(d.numero)} — ${nome} — passagem de ${fmtBRL(d.valor_previsto_brl)}: ${res}; custo de cancelamento ${fmtBRL(d.custo_cancelamento_brl)}`
       }
       const rotDesfecho: Record<string, string> = { nao_realizada: 'viagem não realizada', parcial: 'retorno antecipado' }
+      // Passagem ainda sem resultado: o reembolso fica a cargo da UNESCO/agência e não segura o protocolo
+      // (migração 20261228_viagem_encerrar_sem_passagem); o e-mail lista para a UNESCO saber o que falta informar.
+      const passPend = ((proto.devolucoes || []) as any[])
+        .filter(d => d.componente === 'passagem' && d.status === 'aguardando_unesco')
+        .sort((x, y) => String(x.criado_em).localeCompare(String(y.criado_em)))
+      const linhaPass = (d: any, e: (t: unknown) => string) =>
+        `  • ${e(d.numero)} — ${e(nomes[d.viajante_id] || '—')} — passagem de ${fmtBRL(d.valor_previsto_brl)}`
 
       const montar = (e: (t: unknown) => string) => `Prezados,
 
 ${naoRealizado
-  ? `Informamos que o Protocolo de Viagem ${e(num)} não foi realizado e foi encerrado na ${PLATAFORMA}, com as devoluções confirmadas.`
+  ? `Informamos que o Protocolo de Viagem ${e(num)} não foi realizado e foi encerrado na ${PLATAFORMA}, com as devoluções ${passPend.length ? 'das diárias ' : ''}confirmadas.`
   : `Informamos que o Protocolo de Viagem ${e(num)} foi concluído e encerrado com sucesso na ${PLATAFORMA}.`}
 
 PROTOCOLO : ${e(num)}
@@ -466,7 +473,7 @@ PERÍODO   : ${saida} a ${ret}
 ${naoRealizado ? 'SITUAÇÃO  : Viagem não realizada\n' : ''}
 Beneficiários:
 ${beneficiarios.map(b => `  • ${e(b.nome)} (${e(b.funcao)})${b.desfecho ? ` — ${rotDesfecho[b.desfecho] || e(b.desfecho)}` : ''}`).join('\n') || '  —'}
-${devs.length ? `\nDevoluções:\n${devs.map(d => linhaDev(d, e)).join('\n')}\n` : ''}
+${devs.length ? `\nDevoluções:\n${devs.map(d => linhaDev(d, e)).join('\n')}\n` : ''}${passPend.length ? `\nPassagens não utilizadas — reembolso a cargo da UNESCO/agência:\n${passPend.map(d => linhaPass(d, e)).join('\n')}\nSolicitamos, por gentileza, que nos informem o resultado (reembolso, crédito com a companhia aérea ou custo de cancelamento) para o registro no controle financeiro do Programa.\n` : ''}
 ${
   attachments.length > 0
     ? `Seguem em anexo os documentos de prestação de contas (${attachments.length} arquivo(s)${devs.length ? ', inclusive os comprovantes das devoluções' : ''}).`

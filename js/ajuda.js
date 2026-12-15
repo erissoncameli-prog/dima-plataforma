@@ -706,10 +706,10 @@ const AJUDA = {
           'Quem não viajou (ou voltou antes) registra isso na prestação de contas, com a justificativa. As diárias pagas precisam ser devolvidas por depósito na conta da UNESCO; a passagem é pedida de volta à agência.',
           'Diárias: o viajante faz o depósito e anexa o comprovante em "Informar devolução". O financeiro recebe a tarefa.',
           'Assim que o viajante salva o comprovante, a plataforma envia sozinha um e-mail à UNESCO com o comprovante, pedindo a confirmação do crédito e o câmbio. Se o envio automático falhar, o financeiro (ou a coordenação, fora do protocolo) usa o botão "Enviar à UNESCO".',
-          'Passagem: o financeiro clica em "Pedir reembolso à UNESCO"; o e-mail leva o bilhete e pede o reembolso (ou crédito) junto à agência.',
-          'Só depois do envio à UNESCO aparece o botão "Confirmar" para o financeiro, que confirma com a senha usando o que a UNESCO respondeu. O valor que voltou é devolvido ao TDR da atividade.',
+          'Passagem: o reembolso fica a cargo da UNESCO, que resolve com a agência e depois informa o resultado. Pedir pelo botão "Pedir reembolso à UNESCO" é opcional (o e-mail leva o bilhete).',
+          'Diárias: só depois do envio à UNESCO aparece o botão "Confirmar" para o financeiro, que confirma com a senha usando o que a UNESCO respondeu. Passagem: o financeiro confirma quando a UNESCO informar o resultado, com o documento dela. O valor que voltou é devolvido ao TDR da atividade.',
           'Se o viajante trocar o comprovante depois do envio, a plataforma envia o novo à UNESCO; confirme só com a resposta sobre ele.',
-          'Quando ninguém viajou e todas as devoluções estão confirmadas, o protocolo fica "Não realizado". A coordenação então clica em "Notificar UNESCO — conclusão": o e-mail de encerramento leva o resumo das devoluções e os comprovantes.',
+          'Quando ninguém viajou e as devoluções das diárias estão confirmadas, o protocolo fica "Não realizado", mesmo com o reembolso da passagem ainda com a UNESCO. A passagem continua aberta para o financeiro confirmar depois. A coordenação clica em "Notificar UNESCO — conclusão": o e-mail de encerramento leva o resumo das devoluções, os comprovantes e as passagens que ainda aguardam o resultado.',
         ]},
         { titulo: 'Limite do TDR (passagens e diárias)', itens: [
           'Passagens e diárias são pagas diretamente pela UNESCO e consomem o TDR de execução direta da atividade (2.1.7-001). O quadro no topo mostra quanto já foi usado e quanto resta, em dólar.',

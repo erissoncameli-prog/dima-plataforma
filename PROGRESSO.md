@@ -3,6 +3,16 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
+## Estado atual — 15/12/2026
+
+- **VGM-2026-021 encerrado como "Não realizado"; reembolso da passagem não segura mais o protocolo (15/12, pedido do dono) — NO AR.**
+  Regra nova: com as diárias devolvidas e confirmadas, o protocolo fecha; a passagem fica a cargo da UNESCO e segue aberta para o financeiro
+  confirmar quando a UNESCO informar (pedir pelo botão ficou opcional). Migração `20261228_viagem_encerrar_sem_passagem` **aplicada** (ensaio
+  em produção desfeito antes, 5 testes ok); a própria migração fechou o VGM-2026-021 em nome da Marcela (que confirmou a última diária) e
+  comentou nas tarefas TR-074/TR-085. `notificar-unesco-conclusao` **v25** (o e-mail de conclusão lista as passagens que aguardam o resultado).
+  **Falta**: a coordenação clicar em "Notificar UNESCO — conclusão" no VGM-2026-021; depois, quando a UNESCO informar, a Marcela confirma
+  DEV-2026-0006 e 0008 (TR-074/TR-085; prazos 20/12 e 27/12 vão vencer antes — ajustar se precisar).
+
 ## Estado atual — 14/12/2026
 
 - **Comprovante de devolução das diárias vai à UNESCO sozinho (14/12, 2º pedido do dono) — NO AR.** Ao o beneficiário salvar o

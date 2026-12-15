@@ -1638,6 +1638,14 @@ testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação
   reenviar). Sem situação nova no check de `status` (o "enviado" é a coluna). Tela: rótulo `devRotulo`, janela `#modal-dev-unesco`
   (`abrirDevUnesco`/`confirmarDevUnesco`). **Conclusão**: "Notificar UNESCO — conclusão" vale também para **`nao_realizado`**; a função recusa
   outra situação e o e-mail lista as devoluções confirmadas (valores, reembolso/crédito/custo) e anexa comprovantes e documentos da UNESCO/agência.
+- **Reembolso da passagem não segura o protocolo** (migração `20261228_viagem_encerrar_sem_passagem`, pedido do dono 15/12/2026 pelo VGM-2026-021:
+  "as despesas com as passagens ficam a cargo da UNESCO resolver e depois nos passar"; testes `supabase/tests/viagens/22_encerrar_sem_passagem.sql`):
+  todos os viajantes `nao_realizada` + nenhuma diária pendente (`aguardando_devolucao`/`devolvido`) ⇒ `nao_realizado` por
+  `fn_viagem_encerrar_nao_realizado(protocolo, usuario)` (só service_role; chamada pela confirmação; comenta na tarefa da passagem que o protocolo
+  fechou). A passagem segue `aguardando_unesco` depois do encerramento e o financeiro confirma quando a UNESCO informar (lançamento de devolução
+  entra no TDR do mesmo jeito). Pedir o reembolso pelo botão é **opcional**: `trg_viagem_dev_exige_unesco` e `falta_unesco` valem só para diária.
+  `realizado` também só é barrado por diária pendente. Tela: `devPendentes` conta só diárias, chip "N passagens: reembolso com a UNESCO"
+  (`devPassagensUnesco`), rótulo "Reembolso com a UNESCO — aguarda o resultado". E-mail de conclusão (v25) lista as passagens que aguardam o resultado.
 - **Prestação de contas por VIAJANTE e bloqueio** (migração `20261204_viagem_prestacao_viajante`, pedido do dono 29/11/2026; testes
   `supabase/tests/viagens/10_prestacao_viajante.sql` (produção em transação desfeita) e `node tests/viagens-prestacao/conferir.js`): cada
   viajante fica **em dia sozinho**, sem esperar os colegas do protocolo. Regra única em `fn_viagem_prestacao_falta(viajante)` →
