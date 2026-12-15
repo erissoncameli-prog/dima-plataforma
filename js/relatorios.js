@@ -134,7 +134,7 @@ const RELATORIOS = [
     desc:'Visão tabular de todas as entregas com rastreabilidade completa: quem carregou, aprovou, data de pagamento e links para documentos.',
     filtros:['atividade','fornecedor','situacao_entrega','situacao_produto','tem_nota_tecnica','tem_despacho','periodo'], paisagem:true },
   { id:'P6', paisagem:true, tema:'produtos', temas:['produtos','financeiro'], titulo:'Produtos enviados para pagamento',
-    desc:'Produtos aprovados que estão a pagar no Financeiro e os que aguardam a conferência da coordenação: contrato, fornecedor, atividade, entrega, avaliação técnica, vencimento, valor e se a UNESCO recebeu o e-mail. Opcional: histórico do produto e e-mails de envio. Agrupe por fornecedor, por atividade ou pelos dois.',
+    desc:'Produtos aprovados que estão a pagar no Financeiro (os que aguardam a conferência da coordenação, pelo filtro Situação): contrato, fornecedor, atividade, entrega, avaliação técnica, vencimento, valor e se a UNESCO recebeu o e-mail. Opcional: histórico do produto e e-mails de envio. Agrupe por fornecedor, por atividade ou pelos dois.',
     filtros:['p6_agrupar','p6_situacao','atividade','resultado','fornecedor','p6_vencimento','p6_unesco','p6_mostrar'] },
   { id:'G1', paisagem:true, tema:'produtos', temas:['produtos','matriz'], titulo:'Gênero nos produtos',
     desc:'Marcador de gênero de cada produto conferido (0 a 3), distribuição pelo marcador e pessoas alcançadas por sexo, com a justificativa da conferente.',
@@ -608,8 +608,8 @@ function renderFiltros(lista){
       case 'p6_agrupar': return sel('Agrupar por','fil-p6-agrupar',
           '<option value="fornecedor">Fornecedor</option><option value="atividade">Atividade</option><option value="ambos">Atividade e fornecedor</option>', '');
       case 'p6_situacao': return sel('Situação','fil-p6-sit',
-          '<option value="">A pagar e em conferência</option><option value="a_pagar">Só a pagar no Financeiro</option>'
-          +'<option value="vencidos">Só a pagar vencidos</option><option value="em_conferencia">Só em conferência da coordenação</option>', '');
+          '<option value="a_pagar">A pagar no Financeiro</option><option value="vencidos">A pagar vencidos</option>'
+          +'<option value="em_conferencia">Em conferência da coordenação</option><option value="ambos">A pagar e em conferência</option>', '');
       case 'p6_unesco': return sel('E-mail à UNESCO','fil-p6-unesco',
           '<option value="sim">Recebeu</option><option value="parcial">Recebeu em parte</option><option value="nao">Não recebeu</option>', 'Todos');
       case 'p6_vencimento': return `
@@ -619,6 +619,7 @@ function renderFiltros(lista){
         <div class="config-grupo re-grupo-largo">
           <span class="config-lbl">Incluir também</span>
           <div class="re-chk-chips" id="fil-p6-mostrar" role="group" aria-label="Incluir também">
+            <label class="re-chk re-chk-chip"><input type="checkbox" value="so_resumo"><span>Só o resumo</span></label>
             <label class="re-chk re-chk-chip"><input type="checkbox" value="historico"><span>Histórico do produto</span></label>
             <label class="re-chk re-chk-chip"><input type="checkbox" value="emails"><span>E-mails de envio</span></label>
           </div>
@@ -5400,14 +5401,15 @@ function p6Unesco(logs){
 async function relP6(){
   _p6 = null;
   const agr = filVal('fil-p6-agrupar') || 'fornecedor';
-  const sitFil = filVal('fil-p6-sit') || '';
+  const sitFil = filVal('fil-p6-sit') || 'a_pagar';   // em conferência só entra se escolhido no filtro
   const unFil = filVal('fil-p6-unesco') || '';
   const ativFil = filVal('fil-atividade'), resFil = filVal('fil-resultado'), fornFil = filVal('fil-fornecedor');
   const vIni = filVal('fil-p6-vini'), vFim = filVal('fil-p6-vfim');
   const mostrar = new Set([...document.querySelectorAll('#fil-p6-mostrar input:checked')].map(i => i.value));
-  const verHist = mostrar.has('historico'), verMail = mostrar.has('emails');
+  const soResumo = mostrar.has('so_resumo');
+  const verHist = !soResumo && mostrar.has('historico'), verMail = !soResumo && mostrar.has('emails');
   const hoje = p6Hoje();
-  const querLanc = sitFil !== 'em_conferencia', querConf = sitFil === '' || sitFil === 'em_conferencia';
+  const querLanc = sitFil !== 'em_conferencia', querConf = sitFil === 'ambos' || sitFil === 'em_conferencia';
 
   // 1. lançamentos a pagar de contrato + entregas em conferência + cotação de referência (US$ estimado)
   const [rL, rC, rCot] = await Promise.all([
@@ -5625,12 +5627,26 @@ async function relP6(){
     <div class="rep-stat"><div class="rep-stat-lbl">A pagar no Financeiro</div><div class="rep-stat-val">${fmtBRL(soma(aPagar))}</div>
       <div class="rep-stat-sub">${aPagar.length} produto(s)${cot > 0 ? ' · ≈ ' + usd2(soma(aPagar) / cot) : ''}</div></div>
     <div class="rep-stat"><div class="rep-stat-lbl">Em conferência da coordenação</div><div class="rep-stat-val">${fmtBRL(soma(emConf))}</div>
-      <div class="rep-stat-sub">${querConf ? emConf.length + ' produto(s), ainda sem lançamento' : 'não incluídos neste filtro'}</div></div>
+      <div class="rep-stat-sub">${querConf ? emConf.length + ' produto(s), ainda sem lançamento' : 'escolha no filtro Situação para incluir'}</div></div>
     <div class="rep-stat"><div class="rep-stat-lbl">Vencidos</div><div class="rep-stat-val"${venc.length ? ' style="color:var(--erro)"' : ''}>${venc.length}</div>
       <div class="rep-stat-sub">${fmtBRL(soma(venc))} · ${em30.length} vencem em 30 dias (${fmtBRL(soma(em30))})</div></div>
     <div class="rep-stat"><div class="rep-stat-lbl">Aguardando (média)</div><div class="rep-stat-val">${esperas.length ? Math.round(esperas.reduce((s, d) => s + d, 0) / esperas.length) : 0} dias</div>
       <div class="rep-stat-sub">mais antigo: ${esperas.length ? Math.max(...esperas) : 0} dias · ${unNao} a pagar sem e-mail completo à UNESCO</div></div>
   </div>`;
+  // resumo: contagem e uma linha por produto (fornecedor, contrato e produto, valor), na mesma ordem dos grupos
+  const ordemResumo = agrupar(lista, agr === 'fornecedor' ? (i => i.ctr.fornecedor_id || '-') : (i => i.atv?.id || '-'), agr === 'fornecedor' ? nomeForn : nomeAtv)
+    .flatMap(g => agr === 'ambos' ? agrupar(g.itens, i => i.ctr.fornecedor_id || '-', nomeForn).flatMap(x => x.itens) : g.itens);
+  const resumo = `<div class="rep-secao">
+    <div class="rep-secao-titulo">Resumo <span class="rep-sm">· ${aPagar.length} produto(s) a pagar · ${fmtBRL(soma(aPagar))}${emConf.length ? ` · ${emConf.length} em conferência · ${fmtBRL(soma(emConf))}` : ''}</span></div>
+    <table class="rep-tbl">
+      <thead><tr><th style="width:4%">Nº</th><th>Fornecedor</th><th>Contrato e produto</th>${agr !== 'fornecedor' ? '<th>Atividade</th>' : ''}<th>Vencimento</th><th style="text-align:right">Valor R$</th></tr></thead>
+      <tbody>${ordemResumo.map((i, n) => `<tr>
+        <td class="mono">${n + 1}</td><td>${esc(nomeForn(i))}</td>
+        <td><span class="mono">${esc(i.ctr.numero || '—')}</span> · Produto #${esc(i.prod.numero_produto ?? '—')}${i.tipo === 'em_conferencia' ? ' <span class="rep-sm">(em conferência)</span>' : ''}</td>
+        ${agr !== 'fornecedor' ? `<td class="mono">${esc(i.atv?.codigo || '—')}</td>` : ''}
+        <td class="mono">${i.venc ? fmtDt(i.venc) : '—'}</td><td class="mono" style="text-align:right">${fmtBRL(i.valor)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="${agr !== 'fornecedor' ? 5 : 4}">${lista.length} produto(s)</td><td class="mono" style="text-align:right">${fmtBRL(soma(lista))}</td></tr></tfoot>
+    </table></div>`;
   const filtrosTxt = [vIni || vFim ? `Vencimento: ${vIni ? fmtDt(vIni) : 'início'} a ${vFim ? fmtDt(vFim) : 'sem limite'}` : ''].filter(Boolean).join(' · ');
 
   // ── dados planos para planilha/CSV ──
@@ -5652,7 +5668,7 @@ async function relP6(){
       : [[i.ctr.numero || '', i.prod.numero_produto ?? '', x.quando, x.evento, x.por, '(sem registro por destinatário)', '', `${x.l.total_enviados || 0} enviado(s), ${x.l.falhas || 0} falha(s)`, '', x.l.erro || '']]))]);
   _p6 = { abas };
 
-  return `${filtrosTxt ? `<p class="rep-sm" style="margin:0 0 10px">${esc(filtrosTxt)}</p>` : ''}${stats}${secoes}
+  return `${filtrosTxt ? `<p class="rep-sm" style="margin:0 0 10px">${esc(filtrosTxt)}</p>` : ''}${stats}${resumo}${soResumo ? '' : secoes}
   <p style="font-size:10px;color:var(--cinza-500);margin-top:8px">A pagar = lançamento do Financeiro ainda não pago, ligado ao produto pela entrega que o gerou
   (lançamento antigo sem o vínculo: pelo contrato e nº do produto). "Desde" = data do lançamento (a pagar) ou do início da conferência da coordenação.
   Em conferência = aprovado na avaliação técnica, aguardando a conferência da Matriz e de gênero; o valor é o previsto e o lançamento só nasce ao concluir.

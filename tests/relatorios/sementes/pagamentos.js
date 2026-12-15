@@ -1,6 +1,7 @@
 // Semente do P6 (Produtos enviados para pagamento): lançamentos a pagar ligados a entregas, lançamento antigo sem vínculo
 // (contrato + nº do produto), entregas em conferência, histórico com devolução e e-mails com e sem registro por destinatário.
-// P6_AGR=fornecedor|atividade|ambos troca o agrupamento; P6_SIMPLES=1 desliga histórico e e-mails.
+// P6_AGR=fornecedor|atividade|ambos troca o agrupamento; P6_SIT=a_pagar|vencidos|em_conferencia|ambos (padrão ambos);
+// P6_SIMPLES=1 desliga histórico e e-mails; P6_RES=1 marca "Só o resumo".
 'use strict'
 const dia = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
 const ts = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString() }
@@ -59,6 +60,7 @@ module.exports = {
     cotacoes_usd: [{ cotacao: 5.4321, data_ref: dia(-1) }], viagem_protocolos: [], viagem_viajantes: [],
     __rpc: { fn_fornecedores_diretorio: fornecedores, fn_conf_devolucoes: devol },
   },
-  filtros: { P6: Object.assign({ 'fil-p6-agrupar': process.env.P6_AGR || 'fornecedor' },
-    process.env.P6_SIMPLES ? {} : { '#fil-p6-mostrar input': true }) },
+  filtros: { P6: Object.assign({ 'fil-p6-agrupar': process.env.P6_AGR || 'fornecedor', 'fil-p6-sit': process.env.P6_SIT || 'ambos' },
+    process.env.P6_SIMPLES ? {} : { '#fil-p6-mostrar [value="historico"]': true, '#fil-p6-mostrar [value="emails"]': true },
+    process.env.P6_RES ? { '#fil-p6-mostrar [value="so_resumo"]': true } : {}) },
 }
