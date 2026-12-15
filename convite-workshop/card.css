@@ -123,3 +123,5 @@ h1.enorme { font-size: 170px; margin-top: 30px }
 .t-b.k-sintonia .foto { background-position: center 70% }
 .t-c .rede { opacity: .6 }
 .f-story.k-pendencias h1 { font-size: 100px } .f-story.k-pendencias .pend li { padding-block: 18px } .f-story.k-pendencias .pend b { font-size: 26px }
+/* QR sempre sobre fundo sólido: a rede do fundo atravessava a caixa translúcida e atrapalhava a leitura */
+.t-a .qr { background: #0A1A12; position: relative; z-index: 3 } .t-b .qr { background: #08140E; position: relative; z-index: 3 }
