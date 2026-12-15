@@ -133,6 +133,9 @@ const RELATORIOS = [
   { id:'P5', tema:'produtos', titulo:'Auditoria de Documentação de Entregas',
     desc:'Visão tabular de todas as entregas com rastreabilidade completa: quem carregou, aprovou, data de pagamento e links para documentos.',
     filtros:['atividade','fornecedor','situacao_entrega','situacao_produto','tem_nota_tecnica','tem_despacho','periodo'], paisagem:true },
+  { id:'P6', paisagem:true, tema:'produtos', temas:['produtos','financeiro'], titulo:'Produtos enviados para pagamento',
+    desc:'Produtos aprovados que estão a pagar no Financeiro e os que aguardam a conferência da coordenação: contrato, fornecedor, atividade, entrega, avaliação técnica, vencimento, valor e se a UNESCO recebeu o e-mail. Opcional: histórico do produto e e-mails de envio. Agrupe por fornecedor, por atividade ou pelos dois.',
+    filtros:['p6_agrupar','p6_situacao','atividade','resultado','fornecedor','p6_vencimento','p6_unesco','p6_mostrar'] },
   { id:'G1', paisagem:true, tema:'produtos', temas:['produtos','matriz'], titulo:'Gênero nos produtos',
     desc:'Marcador de gênero de cada produto conferido (0 a 3), distribuição pelo marcador e pessoas alcançadas por sexo, com a justificativa da conferente.',
     filtros:['atividade','resultado','periodo','marcador_genero'] },
@@ -602,6 +605,24 @@ function renderFiltros(lista){
             ${A5_BLOCOS.map(b=>`<label class="re-chk re-chk-chip"><input type="checkbox" value="${b[0]}"${b[2]?' checked':''}><span>${esc(b[1])}</span></label>`).join('')}
           </div>
         </div>`;
+      case 'p6_agrupar': return sel('Agrupar por','fil-p6-agrupar',
+          '<option value="fornecedor">Fornecedor</option><option value="atividade">Atividade</option><option value="ambos">Atividade e fornecedor</option>', '');
+      case 'p6_situacao': return sel('Situação','fil-p6-sit',
+          '<option value="">A pagar e em conferência</option><option value="a_pagar">Só a pagar no Financeiro</option>'
+          +'<option value="vencidos">Só a pagar vencidos</option><option value="em_conferencia">Só em conferência da coordenação</option>', '');
+      case 'p6_unesco': return sel('E-mail à UNESCO','fil-p6-unesco',
+          '<option value="sim">Recebeu</option><option value="parcial">Recebeu em parte</option><option value="nao">Não recebeu</option>', 'Todos');
+      case 'p6_vencimento': return `
+        <div class="config-grupo"><span class="config-lbl">Vencimento de</span><input type="date" class="config-input" id="fil-p6-vini"></div>
+        <div class="config-grupo"><span class="config-lbl">Vencimento até</span><input type="date" class="config-input" id="fil-p6-vfim"></div>`;
+      case 'p6_mostrar': return `
+        <div class="config-grupo re-grupo-largo">
+          <span class="config-lbl">Incluir também</span>
+          <div class="re-chk-chips" id="fil-p6-mostrar" role="group" aria-label="Incluir também">
+            <label class="re-chk re-chk-chip"><input type="checkbox" value="historico"><span>Histórico do produto</span></label>
+            <label class="re-chk re-chk-chip"><input type="checkbox" value="emails"><span>E-mails de envio</span></label>
+          </div>
+        </div>`;
       case 'atividade': return `
         <div class="config-grupo">
           <span class="config-lbl">Atividade</span>
@@ -1021,6 +1042,7 @@ function exportPrint(orientacao) {
 
 function exportCSV() {
   if (relAtivo === 'A5' && _a5) return a5Exportar('csv');
+  if (relAtivo === 'P6' && _p6) return exportarAbas(_p6.abas, 'P6_Produtos_enviados_para_pagamento', 'csv');
   const table = document.querySelector('#exp-preview-content table');
   if (!table) { alert('Nenhuma tabela encontrada neste relatório.'); return; }
   const rel = RELATORIOS.find(r => r.id === relAtivo);
@@ -1037,6 +1059,7 @@ function exportCSV() {
 
 async function exportExcel() {
   if (relAtivo === 'A5' && _a5) return a5Exportar('xlsx');
+  if (relAtivo === 'P6' && _p6) return exportarAbas(_p6.abas, 'P6_Produtos_enviados_para_pagamento', 'xlsx');
   try { await dimaLib('xlsx'); } catch (e) { toast(e.message, 'error'); return; }
   const tables = [...document.querySelectorAll('#exp-preview-content table')];
   if (!tables.length) { alert('Nenhuma tabela encontrada neste relatório.'); return; }
@@ -1113,6 +1136,7 @@ async function gerarRelatorio(id){
       case 'C5': html = await relC5(); break;
       case 'V4': html = await relV4(); break;
       case 'P5': html = await relP5(); break;
+      case 'P6': html = await relP6(); break;
       case 'Or1': html = await relO1(); break;
       case 'Or2': html = await relO2(); break;
       case 'Or3': html = await relO3(); break;
@@ -3598,10 +3622,12 @@ async function relA5(){
 }
 
 // Planilha (uma aba por bloco) ou CSV (aba Atividades) do A5
-async function a5Exportar(fmt){
-  const nome = `A5_Ficha_completa_da_atividade_${new Date().toISOString().slice(0,10)}`;
+function a5Exportar(fmt){ return exportarAbas(_a5.abas, 'A5_Ficha_completa_da_atividade', fmt); }
+// Planilha (uma aba por bloco) ou CSV (1ª aba) a partir de dados planos: abas = [[nome, cabeçalho, linhas]]
+async function exportarAbas(abas, prefixo, fmt){
+  const nome = `${prefixo}_${new Date().toISOString().slice(0,10)}`;
   if(fmt==='csv'){
-    const [, cab, lin] = _a5.abas[0];
+    const [, cab, lin] = abas[0];
     const cel = v => '"' + String(v ?? '').replace(/"/g,'""') + '"';
     const num = v => typeof v==='number' ? String(v).replace('.',',') : v;
     _download('﻿' + [cab, ...lin].map(l=>l.map(v=>cel(num(v))).join(';')).join('\r\n'), nome + '.csv', 'text/csv;charset=utf-8;');
@@ -3609,7 +3635,7 @@ async function a5Exportar(fmt){
   }
   try { await dimaLib('xlsx'); } catch (e) { toast(e.message, 'error'); return; }
   const wb = XLSX.utils.book_new();
-  _a5.abas.forEach(([aba, cab, lin])=>{
+  abas.forEach(([aba, cab, lin])=>{
     const ws = XLSX.utils.aoa_to_sheet([cab, ...lin]);
     ws['!cols'] = cab.map((c, i)=>({ wch: Math.min(60, Math.max(10, String(c).length + 2, ...lin.slice(0,300).map(l=>String(l[i] ?? '').length + 1))) }));
     XLSX.utils.book_append_sheet(wb, ws, aba);
@@ -5322,4 +5348,316 @@ async function relP5(){
       </tr></tfoot>
     </table>
   </div>`;
+}
+
+// ══════════════════════════════════════════════════════════════
+// P6 — PRODUTOS ENVIADOS PARA PAGAMENTO
+// Lançamento a pagar do Financeiro ligado a produto de contrato (pela entrega que o gerou,
+// contratos_produtos_entregas.lancamento_id; lançamento antigo sem o vínculo, pelo contrato + nº do produto,
+// como fn_pat_lancamento_do_produto) e, se pedido, entrega em conferência da coordenação (ainda vai ao Financeiro).
+// Só leitura; a RLS decide o que cada pessoa enxerga. Planilha/CSV saem dos dados planos em _p6.
+// ══════════════════════════════════════════════════════════════
+// mesma lista de NOTIF_UNESCO (js/produtos.js) e da Edge Function enviar-email-produto
+const P6_UNESCO = ['projetounesco.acre@gmail.com','m.lang@unesco.org'];
+const P6_SIT = { a_pagar:['A pagar','rb-ouro'], em_conferencia:['Em conferência','rb-azul'] };
+const P6_UN  = { sim:['Recebeu','rb-verde'], parcial:['Recebeu em parte','rb-ouro'], nao:['Não recebeu','rb-vermelho'], na:['Após a conferência','rb-cinza'] };
+const P6_DEC = { aprovacao_total:'Aprovação total', aprovacao_parcial:'Aprovação parcial', devolucao:'Devolução para ajustes' };
+const P6_EVT = { entregue:'Entrega registrada', aprovado:'Aprovado', aprovado_parcial:'Aprovação parcial', devolvido:'Devolvido', pago:'Pago', reenvio_unesco:'Reenvio à UNESCO' };
+const P6_DEST = { responsavel:'Responsável', fornecedor:'Fornecedor', unesco:'UNESCO' };
+const P6_ENT_SEL = 'id,produto_id,numero_entrega,situacao,dt_entrega,pct_entregue,valor_entregue,tipo_decisao,despacho_numero,despacho_data,despacho_texto,despachado_em,nota_tecnica_url,nota_tecnica_nome,arquivo_url,arquivo_nome,lancamento_id,conferencia_iniciada_em,criado_em,criado_por,despachado_por';
+let _p6 = null;   // { abas: [[nome, cabeçalho, linhas]] } da última geração
+
+const p6Hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone:'America/Rio_Branco' });
+const p6Dia  = ts => ts ? (String(ts).length <= 10 ? String(ts) : new Date(ts).toLocaleDateString('sv-SE', { timeZone:'America/Rio_Branco' })) : null;
+const p6DtHr = ts => ts ? new Date(ts).toLocaleString('pt-BR', { timeZone:'America/Rio_Branco', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '—';
+const p6Dias = (a, b) => Math.round((Date.parse(a + 'T12:00:00Z') - Date.parse(b + 'T12:00:00Z')) / 864e5);
+const p6Selo = (m, k) => { const s = m[k] || [k || '—','rb-cinza']; return `<span class="rep-badge ${s[1]}">${esc(s[0])}</span>`; };
+const p6Num  = v => v==null || v==='' || isNaN(Number(v)) ? '' : Math.round(Number(v) * 100) / 100;
+
+// .in() em lotes (URL curta mesmo com muitos ids)
+async function p6Em(tabela, sel, col, ids){
+  const u = [...new Set(ids.filter(Boolean))], out = [];
+  for(let i = 0; i < u.length; i += 150){
+    const { data, error } = await db.from(tabela).select(sel).in(col, u.slice(i, i + 150));
+    if(error) throw error;
+    out.push(...(data || []));
+  }
+  return out;
+}
+
+// Quais caixas da UNESCO receberam o e-mail da entrega — mesma regra de unescoRecebeu() (js/produtos.js e Edge Function):
+// log com detalhes = cada caixa unesco com ok; log antigo sem detalhes = aprovação sem falha conta como todas.
+function p6Unesco(logs){
+  const ok = {};
+  logs.forEach(l => {
+    if(Array.isArray(l.detalhes)) l.detalhes.forEach(d => { if(d && d.tipo==='unesco' && d.ok && d.para) ok[String(d.para).toLowerCase()] = true; });
+    else if((l.evento==='aprovado' || l.evento==='aprovado_parcial') && Number(l.falhas)===0 && Number(l.total_enviados) > 0) P6_UNESCO.forEach(e => { ok[e] = true; });
+  });
+  const faltam = P6_UNESCO.filter(e => !ok[e]);
+  return { st: !faltam.length ? 'sim' : faltam.length < P6_UNESCO.length ? 'parcial' : 'nao', faltam };
+}
+
+async function relP6(){
+  _p6 = null;
+  const agr = filVal('fil-p6-agrupar') || 'fornecedor';
+  const sitFil = filVal('fil-p6-sit') || '';
+  const unFil = filVal('fil-p6-unesco') || '';
+  const ativFil = filVal('fil-atividade'), resFil = filVal('fil-resultado'), fornFil = filVal('fil-fornecedor');
+  const vIni = filVal('fil-p6-vini'), vFim = filVal('fil-p6-vfim');
+  const mostrar = new Set([...document.querySelectorAll('#fil-p6-mostrar input:checked')].map(i => i.value));
+  const verHist = mostrar.has('historico'), verMail = mostrar.has('emails');
+  const hoje = p6Hoje();
+  const querLanc = sitFil !== 'em_conferencia', querConf = sitFil === '' || sitFil === 'em_conferencia';
+
+  // 1. lançamentos a pagar de contrato + entregas em conferência + cotação de referência (US$ estimado)
+  const [rL, rC, rCot] = await Promise.all([
+    querLanc ? db.from('execucao_financeira')
+      .select('id,contrato_id,numero_produto,descricao,numero_nf,valor_brl,dt_vencimento,criado_em,tdr_id,situacao')
+      .eq('situacao','a_pagar').not('contrato_id','is',null) : { data: [] },
+    querConf ? db.from('contratos_produtos_entregas').select(P6_ENT_SEL).eq('situacao','em_conferencia') : { data: [] },
+    db.from('cotacoes_usd').select('cotacao,data_ref').order('data_ref',{ascending:false}).limit(1),
+  ]);
+  if(rL.error) throw rL.error;
+  if(rC.error) throw rC.error;
+  const lancs = (rL.data || []).filter(l => l.contrato_id && l.situacao === 'a_pagar');
+  const entsConf = (rC.data || []).filter(e => e.situacao === 'em_conferencia');
+  const cot = Number(rCot.data?.[0]?.cotacao || 0);
+
+  // 2. produtos dos contratos com lançamento a pagar e entregas que geraram esses lançamentos
+  const [prodsCtr, entsLanc] = await Promise.all([
+    p6Em('contratos_produtos', 'id,contrato_id,numero_produto,descricao,valor_brl,valor_aprovado,pct_aprovado,situacao,dt_vencimento,criado_em', 'contrato_id', lancs.map(l => l.contrato_id)),
+    p6Em('contratos_produtos_entregas', P6_ENT_SEL, 'lancamento_id', lancs.map(l => l.id)),
+  ]);
+  const prodMap = Object.fromEntries(prodsCtr.map(p => [p.id, p]));
+  const faltaProd = [...new Set(entsConf.concat(entsLanc).map(e => e.produto_id))].filter(id => !prodMap[id]);
+  if(faltaProd.length) (await p6Em('contratos_produtos', 'id,contrato_id,numero_produto,descricao,valor_brl,valor_aprovado,pct_aprovado,situacao,dt_vencimento,criado_em', 'id', faltaProd)).forEach(p => { prodMap[p.id] = p; });
+  const entPorLanc = Object.fromEntries(entsLanc.map(e => [e.lancamento_id, e]));
+
+  // itens: lançamento → produto (pela entrega; senão contrato + nº do produto)
+  const itens = [], semProduto = [];
+  lancs.forEach(l => {
+    const e = entPorLanc[l.id];
+    const p = e ? prodMap[e.produto_id] : prodsCtr.find(x => x.contrato_id === l.contrato_id && l.numero_produto != null && x.numero_produto === l.numero_produto);
+    if(!p) { semProduto.push(l); return; }
+    itens.push({ tipo:'a_pagar', lanc:l, prod:p, ent:e || null });
+  });
+  entsConf.forEach(e => { const p = prodMap[e.produto_id]; if(p) itens.push({ tipo:'em_conferencia', lanc:null, prod:p, ent:e }); });
+  if(!itens.length) return `<div style="text-align:center;padding:32px;color:var(--cinza-400)">Nenhum produto a pagar${querConf ? ' ou em conferência' : ''}.</div>`;
+
+  // 3. contratos, atividades, TDRs, todas as entregas dos produtos, documentos, e-mails e nomes
+  const prodIds = [...new Set(itens.map(i => i.prod.id))];
+  const [ctrs, ents, logs, rRes] = await Promise.all([
+    p6Em('contratos', 'id,numero,objeto_pt,tipo,status,valor_total_brl,dt_inicio,dt_fim,fornecedor_id,atividade_id,tdr_id', 'id', itens.map(i => i.prod.contrato_id)),
+    p6Em('contratos_produtos_entregas', P6_ENT_SEL, 'produto_id', prodIds),
+    p6Em('produto_notif_log', 'id,produto_id,entrega_id,evento,total_enviados,falhas,erro,detalhes,enviado_por,criado_em', 'produto_id', prodIds),
+    db.from('resultados').select('id,codigo'),
+  ]);
+  const ctrMap = Object.fromEntries(ctrs.map(c => [c.id, c]));
+  const entIds = ents.map(e => e.id);
+  const [atvs, tdrs, docs, devsR] = await Promise.all([
+    p6Em('atividades', 'id,codigo,nome_pt,resultado_id', 'id', ctrs.map(c => c.atividade_id)),
+    p6Em('tdrs', 'id,numero', 'id', ctrs.map(c => c.tdr_id).concat(lancs.map(l => l.tdr_id))),
+    p6Em('entrega_documentos', 'entrega_id,arquivo_url,arquivo_nome,tipo_documento', 'entrega_id', entIds),
+    verHist && entIds.length ? db.rpc('fn_conf_devolucoes', { p_entregas: entIds }) : { data: [] },
+  ]);
+  const usuIds = ents.flatMap(e => [e.criado_por, e.despachado_por]).concat(logs.map(l => l.enviado_por));
+  const usus = await p6Em('usuarios', 'id,nome_completo', 'id', usuIds);
+  const nomeU = id => (usus.find(u => u.id === id) || {}).nome_completo || '';
+  const atvMap = Object.fromEntries(atvs.map(a => [a.id, a]));
+  const tdrMap = Object.fromEntries(tdrs.map(t => [t.id, t]));
+  const resMap = Object.fromEntries((rRes.data || []).map(r => [r.id, r]));
+  const fornMap = Object.fromEntries(_fornecedores.map(f => [f.id, f]));
+  const entsPorProd = {};
+  ents.slice().sort((a, b) => (a.numero_entrega || 0) - (b.numero_entrega || 0)).forEach(e => { (entsPorProd[e.produto_id] = entsPorProd[e.produto_id] || []).push(e); });
+  const docsPorEnt = {}; docs.forEach(d => { (docsPorEnt[d.entrega_id] = docsPorEnt[d.entrega_id] || []).push(d); });
+  const devsPorEnt = {}; ((devsR && !devsR.error && devsR.data) || []).forEach(d => { (devsPorEnt[d.entrega_id] = devsPorEnt[d.entrega_id] || []).push(d); });
+  const logsPorProd = {}; logs.slice().sort((a, b) => String(a.criado_em).localeCompare(String(b.criado_em))).forEach(l => { (logsPorProd[l.produto_id] = logsPorProd[l.produto_id] || []).push(l); });
+
+  // completa cada item e aplica os filtros
+  let lista = itens.map(it => {
+    const p = it.prod, c = ctrMap[p.contrato_id] || {};
+    const todas = entsPorProd[p.id] || [];
+    // lançamento antigo sem vínculo: a última entrega aprovada do produto
+    const ent = it.ent || todas.filter(e => e.situacao === 'aprovada').slice(-1)[0] || null;
+    const atv = atvMap[c.atividade_id] || null;
+    const lp = logsPorProd[p.id] || [];
+    let un = { st:'na', faltam:[] };
+    if(it.tipo === 'a_pagar'){
+      const ev = ['aprovado','aprovado_parcial','reenvio_unesco'];
+      const daEnt = lp.filter(l => ev.includes(l.evento) && ent && l.entrega_id === ent.id);
+      un = p6Unesco(daEnt.length ? daEnt : lp.filter(l => ev.includes(l.evento) && !l.entrega_id));
+    }
+    const venc = it.tipo === 'a_pagar' ? it.lanc.dt_vencimento : p.dt_vencimento;
+    const desde = it.tipo === 'a_pagar' ? p6Dia(it.lanc.criado_em) : p6Dia(ent?.conferencia_iniciada_em || ent?.despachado_em);
+    const valor = it.tipo === 'a_pagar' ? Number(it.lanc.valor_brl || 0)
+      : Number(ent?.valor_entregue || 0) > 0 ? Number(ent.valor_entregue) : (Number(p.valor_aprovado || 0) > 0 ? Number(p.valor_aprovado) : Number(p.valor_brl || 0));
+    return Object.assign(it, {
+      ent, ctr:c, atv, forn: fornMap[c.fornecedor_id] || null,
+      res: atv ? resMap[atv.resultado_id] || null : null,
+      tdr: tdrMap[c.tdr_id] || (it.lanc && tdrMap[it.lanc.tdr_id]) || null,
+      todas, logs: lp, un, venc, desde, valor, usd: cot > 0 ? valor / cot : null,
+      diasVenc: venc ? p6Dias(venc, hoje) : null, diasDesde: desde ? p6Dias(hoje, desde) : null,
+    });
+  });
+  if(ativFil) lista = lista.filter(i => i.ctr.atividade_id === ativFil);
+  if(fornFil) lista = lista.filter(i => i.ctr.fornecedor_id === fornFil);
+  if(resFil)  lista = lista.filter(i => resNum(i.res?.codigo) === resFil);
+  if(sitFil === 'vencidos') lista = lista.filter(i => i.diasVenc != null && i.diasVenc < 0);
+  if(vIni) lista = lista.filter(i => i.venc && i.venc >= vIni);
+  if(vFim) lista = lista.filter(i => i.venc && i.venc <= vFim);
+  if(unFil) lista = lista.filter(i => i.un.st === unFil);
+  if(!lista.length) return `<div style="text-align:center;padding:32px;color:var(--cinza-400)">Nenhum produto encontrado com os filtros escolhidos.</div>`;
+
+  // ── textos de apoio ──
+  const nomeForn = i => i.forn?.nome || '(fornecedor sem nome visível)';
+  const nomeAtv  = i => i.atv ? `${i.atv.codigo} — ${i.atv.nome_pt || ''}` : '(sem atividade)';
+  const venceTxt = i => i.diasVenc == null ? '' : i.diasVenc < 0 ? `vencido há ${-i.diasVenc} d` : i.diasVenc === 0 ? 'vence hoje' : `em ${i.diasVenc} d`;
+  const semEfeito = (e, dv) => dv.some(d => { const a = d.despacho_anterior; return a && e.despacho_numero && a.numero === e.despacho_numero
+    && (!a.em || !e.despachado_em || new Date(a.em).getTime() === new Date(e.despachado_em).getTime()); });
+  const docsDe = e => (docsPorEnt[e.id] || []).concat(!(docsPorEnt[e.id] || []).length && e.arquivo_url ? [{ arquivo_url:e.arquivo_url, arquivo_nome:e.arquivo_nome }] : []);
+
+  // histórico: eventos em ordem (entrega, devoluções da conferência, avaliação, conferência, lançamento)
+  const historico = i => {
+    const ev = [];
+    i.todas.forEach(e => {
+      const dv = devsPorEnt[e.id] || [];
+      const nd = docsDe(e).length;
+      ev.push([e.dt_entrega || p6Dia(e.criado_em), `Entrega ${e.numero_entrega} registrada`, nomeU(e.criado_por),
+        [e.pct_entregue != null ? `${e.pct_entregue}% entregue` : '', nd ? `${nd} documento(s)` : 'sem documento'].filter(Boolean).join(' · ')]);
+      dv.forEach(d => {
+        const a = d.despacho_anterior;
+        if(a) ev.push([a.data || p6Dia(a.em), `${P6_DEC[a.tipo] || 'Avaliação técnica'} (sem efeito)`, a.por_nome || '', [a.numero, a.texto].filter(Boolean).join(' — ')]);
+        ev.push([p6Dia(d.conferido_em), `Conferência (${d.parte === 'matriz' ? 'Matriz' : 'gênero'}) devolveu à avaliação técnica`, d.conferido_por || '', d.justificativa || '']);
+      });
+      if((e.despacho_numero || !['pendente','em_analise'].includes(e.situacao)) && !semEfeito(e, dv))
+        ev.push([e.despacho_data || p6Dia(e.despachado_em), P6_DEC[e.tipo_decisao] || SIT_ENT[e.situacao] || e.situacao, nomeU(e.despachado_por),
+          [e.despacho_numero ? 'Despacho ' + e.despacho_numero : '', e.despacho_texto].filter(Boolean).join(' — ')]);
+      if(e.situacao === 'em_conferencia') ev.push([p6Dia(e.conferencia_iniciada_em), 'Em conferência da coordenação', '', 'Matriz de Resultados e gênero']);
+      if(i.lanc && e.lancamento_id === i.lanc.id) ev.push([p6Dia(i.lanc.criado_em), 'Enviado ao Financeiro (a pagar)', '', fmtBRL(i.lanc.valor_brl)]);
+    });
+    if(i.lanc && !i.todas.some(e => e.lancamento_id === i.lanc.id)) ev.push([p6Dia(i.lanc.criado_em), 'Lançamento a pagar no Financeiro', '', fmtBRL(i.lanc.valor_brl)]);
+    return ev;
+  };
+  const emails = i => i.logs.map(l => ({
+    l, quando: p6DtHr(l.criado_em), evento: P6_EVT[l.evento] || l.evento, por: nomeU(l.enviado_por),
+    dest: Array.isArray(l.detalhes) ? l.detalhes : null,
+  }));
+
+  // ── corpo ──
+  const N = 9;
+  const det = (rot, html) => html ? `<div><span class="rep-det-lbl">${esc(rot)}</span>${html}</div>` : '';
+  const linhaItem = i => {
+    const p = i.prod, c = i.ctr, e = i.ent;
+    const terceira = agr === 'fornecedor' ? `<td><span class="mono">${esc(i.atv?.codigo || '—')}</span></td>`
+      : agr === 'atividade' ? `<td>${esc(nomeForn(i))}</td>` : `<td><span class="mono">${esc(i.tdr?.numero || '—')}</span></td>`;
+    const dd = e ? docsDe(e) : [];
+    const grade = [
+      det('Objeto do contrato', esc(c.objeto_pt || '—')),
+      det('Contrato', [tipoCont(c.tipo), SIT_CONT[c.status] || esc(c.status || ''), c.valor_total_brl != null ? 'total ' + fmtBRL(c.valor_total_brl) : '',
+        c.dt_inicio || c.dt_fim ? `vigência ${fmtDt(c.dt_inicio)} a ${fmtDt(c.dt_fim)}` : '', i.tdr ? 'TDR ' + esc(i.tdr.numero) : 'sem TDR'].filter(Boolean).join(' · ')),
+      det('Produto', [p.valor_brl != null ? 'contratado ' + fmtBRL(p.valor_brl) : '', Number(p.valor_aprovado || 0) > 0 ? 'aprovado ' + fmtBRL(p.valor_aprovado) + (p.pct_aprovado != null ? ` (${p.pct_aprovado}%)` : '') : '',
+        p.dt_vencimento ? 'prazo ' + fmtDt(p.dt_vencimento) : '', i.res ? 'resultado ' + esc(i.res.codigo) : ''].filter(Boolean).join(' · ')),
+      e ? det('Entrega', [`nº ${e.numero_entrega}`, e.dt_entrega ? fmtDt(e.dt_entrega) : '', nomeU(e.criado_por) ? 'por ' + esc(nomeU(e.criado_por)) : '',
+        e.pct_entregue != null ? `${e.pct_entregue}% entregue` : ''].filter(Boolean).join(' · ')) : det('Entrega', 'sem entrega ligada ao lançamento'),
+      e ? det('Avaliação técnica', [esc(P6_DEC[e.tipo_decisao] || ''), e.despacho_numero ? 'despacho ' + esc(e.despacho_numero) : '', e.despacho_data ? fmtDt(e.despacho_data) : '',
+        nomeU(e.despachado_por) ? 'por ' + esc(nomeU(e.despachado_por)) : ''].filter(Boolean).join(' · ') || '—') : '',
+      e?.nota_tecnica_url ? det('Nota técnica', `<a href="#" data-arquivo="${esc(e.nota_tecnica_url)}">${esc(e.nota_tecnica_nome || 'Nota técnica')}</a>`) : '',
+      dd.length ? det('Documentos da entrega', dd.map(d => `<a href="#" data-arquivo="${esc(d.arquivo_url)}">${esc(d.arquivo_nome || d.tipo_documento || 'arquivo')}</a>`).join(' · ')) : '',
+      i.lanc ? det('Financeiro', [`lançado em ${p6DtHr(i.lanc.criado_em)}`, i.lanc.numero_nf ? (/^\s*nf/i.test(i.lanc.numero_nf) ? '' : 'NF ') + esc(i.lanc.numero_nf) : 'sem NF informada', esc(i.lanc.descricao || '')].filter(Boolean).join(' · '))
+        : det('Conferência', `iniciada em ${e?.conferencia_iniciada_em ? p6DtHr(e.conferencia_iniciada_em) : '—'}; o lançamento a pagar nasce quando a Matriz e o gênero forem conferidos`),
+      i.un.faltam.length && i.un.st !== 'na' ? det('E-mail à UNESCO', 'não recebeu: ' + esc(i.un.faltam.join(', '))) : '',
+    ].filter(Boolean).join('');
+    let extra = '';
+    // histórico e e-mails: uma linha por evento, fora do grupo do produto (podem continuar na página seguinte)
+    const sub = (rot, linhas, vazio) => `<tr class="rep-det"><td colspan="${N}" style="background:transparent"><span class="rep-det-lbl">${esc(rot)}</span>${linhas.length ? '' : esc(vazio)}</td></tr>`
+      + linhas.map(h => `<tr class="rep-det"><td colspan="${N}" style="padding-left:18px;background:transparent">${h}</td></tr>`).join('');
+    if(verHist) extra += sub('Histórico do produto · Contrato ' + (c.numero || '') + ' · Produto #' + (p.numero_produto ?? ''), historico(i).map(x =>
+      `<span class="mono">${x[0] ? fmtDt(x[0]) : '—'}</span> · <b>${esc(x[1])}</b>${x[2] ? ' · ' + esc(x[2]) : ''}${x[3] ? ` — ${esc(x[3])}` : ''}`), 'sem registro');
+    if(verMail) extra += sub('E-mails de envio', emails(i).map(x =>
+      `<span class="mono">${esc(x.quando)}</span> · <b>${esc(x.evento)}</b>${x.por ? ' · por ' + esc(x.por) : ''} · ${x.dest
+        ? x.dest.map(d => `${d.ok ? 'enviado' : '<b style="color:#991B1B">FALHOU</b>'} para ${esc(P6_DEST[d.tipo] || d.tipo || '—')}${d.para ? ' (' + esc(d.para) + ')' : ''}${(d.tentativas || 1) > 1 ? `, ${d.tentativas} tentativas` : ''}${d.ok ? '' : ': ' + esc(d.erro || 'erro desconhecido')}`).join('; ')
+        : `${x.l.total_enviados || 0} enviado(s)${x.l.falhas ? `, ${x.l.falhas} falha(s)` : ''}${x.l.erro ? ' — ' + esc(x.l.erro) : ''} (envio anterior ao registro por destinatário)`}`), 'nenhum e-mail registrado');
+    return `<tbody class="rep-grupo"><tr class="rep-mae">
+        <td class="c-min"><span class="mono">${esc(c.numero || '—')}</span><span class="rep-sub">Produto #${esc(p.numero_produto ?? '—')}</span></td>
+        <td>${esc(p.descricao || '—')}</td>
+        ${terceira}
+        <td>${p6Selo(P6_SIT, i.tipo)}</td>
+        <td class="c-min"><span class="mono">${i.desde ? fmtDt(i.desde) : '—'}</span>${i.diasDesde != null ? `<span class="rep-sub">há ${i.diasDesde} d</span>` : ''}</td>
+        <td class="c-min"><span class="mono">${i.venc ? fmtDt(i.venc) : '—'}</span>${i.venc ? `<span class="rep-sub"${i.diasVenc < 0 ? ' style="color:#991B1B"' : ''}>${venceTxt(i)}</span>` : ''}</td>
+        <td class="mono" style="text-align:right">${fmtBRL(i.valor)}</td>
+        <td class="mono" style="text-align:right">${i.usd != null ? '≈ ' + usd2(i.usd) : '—'}</td>
+        <td>${p6Selo(P6_UN, i.un.st)}</td>
+      </tr><tr class="rep-det"><td colspan="${N}"><div class="rep-det-grade" style="margin-top:0;padding-top:0;border-top:0">${grade}</div></td></tr></tbody>${extra ? `<tbody>${extra}</tbody>` : ''}`;
+  };
+  const soma = l => l.reduce((s, i) => s + i.valor, 0);
+  const tabela = l => `<table class="rep-tbl">
+      <thead><tr><th>Contrato</th><th>Produto</th><th>${agr === 'fornecedor' ? 'Atividade' : agr === 'atividade' ? 'Fornecedor' : 'TDR'}</th><th>Situação</th>
+        <th>Desde</th><th>Vencimento</th><th style="text-align:right">Valor R$</th><th style="text-align:right">US$</th><th>UNESCO</th></tr></thead>
+      ${l.map(linhaItem).join('')}
+      <tfoot><tr><td colspan="6">${l.length} produto(s)</td><td class="mono" style="text-align:right">${fmtBRL(soma(l))}</td>
+        <td class="mono" style="text-align:right">${cot > 0 ? '≈ ' + usd2(soma(l) / cot) : '—'}</td><td></td></tr></tfoot>
+    </table>`;
+  const agrupar = (l, chave, rot) => {
+    const m = new Map();
+    l.forEach(i => { const k = chave(i); if(!m.has(k)) m.set(k, { rot: rot(i), itens: [] }); m.get(k).itens.push(i); });
+    return [...m.values()].sort((a, b) => String(a.rot).localeCompare(String(b.rot), 'pt-BR', { numeric:true }));
+  };
+  const ordem = (a, b) => String(a.venc || '9999').localeCompare(String(b.venc || '9999')) || String(a.ctr.numero).localeCompare(String(b.ctr.numero)) || (a.prod.numero_produto || 0) - (b.prod.numero_produto || 0);
+  lista.sort(ordem);
+  const resumoGrupo = g => `${g.itens.length} produto(s) · ${fmtBRL(soma(g.itens))}`;
+  let secoes;
+  if(agr === 'ambos'){
+    secoes = agrupar(lista, i => i.atv?.id || '-', nomeAtv).map(g => `<div class="rep-secao">
+      <div class="rep-secao-titulo">${esc(g.rot)} <span class="rep-sm">· ${resumoGrupo(g)}</span></div>
+      ${agrupar(g.itens, i => i.ctr.fornecedor_id || '-', nomeForn).map(s => `<h5 class="rep-secao-titulo" style="font-size:11px;margin-top:10px">${esc(s.rot)} <span class="rep-sm">· ${resumoGrupo(s)}</span></h5>${tabela(s.itens)}`).join('')}
+    </div>`).join('');
+  } else {
+    secoes = agrupar(lista, agr === 'atividade' ? (i => i.atv?.id || '-') : (i => i.ctr.fornecedor_id || '-'), agr === 'atividade' ? nomeAtv : nomeForn)
+      .map(g => `<div class="rep-secao"><div class="rep-secao-titulo">${esc(g.rot)} <span class="rep-sm">· ${resumoGrupo(g)}</span></div>${tabela(g.itens)}</div>`).join('');
+  }
+
+  // ── números do topo ──
+  const aPagar = lista.filter(i => i.tipo === 'a_pagar'), emConf = lista.filter(i => i.tipo === 'em_conferencia');
+  const venc = aPagar.filter(i => i.diasVenc != null && i.diasVenc < 0), em30 = aPagar.filter(i => i.diasVenc != null && i.diasVenc >= 0 && i.diasVenc <= 30);
+  const esperas = lista.filter(i => i.diasDesde != null).map(i => i.diasDesde);
+  const unNao = aPagar.filter(i => i.un.st !== 'sim').length;
+  const stats = `<div class="rep-stats rep-stats-4">
+    <div class="rep-stat"><div class="rep-stat-lbl">A pagar no Financeiro</div><div class="rep-stat-val">${fmtBRL(soma(aPagar))}</div>
+      <div class="rep-stat-sub">${aPagar.length} produto(s)${cot > 0 ? ' · ≈ ' + usd2(soma(aPagar) / cot) : ''}</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Em conferência da coordenação</div><div class="rep-stat-val">${fmtBRL(soma(emConf))}</div>
+      <div class="rep-stat-sub">${querConf ? emConf.length + ' produto(s), ainda sem lançamento' : 'não incluídos neste filtro'}</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Vencidos</div><div class="rep-stat-val"${venc.length ? ' style="color:var(--erro)"' : ''}>${venc.length}</div>
+      <div class="rep-stat-sub">${fmtBRL(soma(venc))} · ${em30.length} vencem em 30 dias (${fmtBRL(soma(em30))})</div></div>
+    <div class="rep-stat"><div class="rep-stat-lbl">Aguardando (média)</div><div class="rep-stat-val">${esperas.length ? Math.round(esperas.reduce((s, d) => s + d, 0) / esperas.length) : 0} dias</div>
+      <div class="rep-stat-sub">mais antigo: ${esperas.length ? Math.max(...esperas) : 0} dias · ${unNao} a pagar sem e-mail completo à UNESCO</div></div>
+  </div>`;
+  const filtrosTxt = [vIni || vFim ? `Vencimento: ${vIni ? fmtDt(vIni) : 'início'} a ${vFim ? fmtDt(vFim) : 'sem limite'}` : ''].filter(Boolean).join(' · ');
+
+  // ── dados planos para planilha/CSV ──
+  const abas = [['Produtos', ['Situação','Fornecedor','Atividade','Nome da atividade','Resultado','TDR','Contrato','Objeto do contrato','Tipo de contrato','Situação do contrato',
+      'Valor do contrato (R$)','Produto nº','Descrição do produto','Valor do produto (R$)','Valor aprovado (R$)','% aprovado','Entrega nº','Data da entrega','Registrada por','% entregue',
+      'Decisão técnica','Despacho','Data do despacho','Avaliado por','Nota técnica','Documentos','Desde','Dias aguardando','Vencimento','Dias para vencer','Valor (R$)','US$ estimado',
+      'NF','Descrição do lançamento','E-mail à UNESCO','Caixas da UNESCO sem o e-mail'],
+    lista.map(i => { const e = i.ent || {}, c = i.ctr, p = i.prod; return [P6_SIT[i.tipo][0], i.forn?.nome || '', i.atv?.codigo || '', i.atv?.nome_pt || '', i.res?.codigo || '',
+      i.tdr?.numero || '', c.numero || '', c.objeto_pt || '', TIPO_CONT[c.tipo] || c.tipo || '', SIT_CONT[c.status] || c.status || '', p6Num(c.valor_total_brl),
+      p.numero_produto ?? '', p.descricao || '', p6Num(p.valor_brl), p6Num(p.valor_aprovado), p6Num(p.pct_aprovado), e.numero_entrega ?? '', e.dt_entrega ? fmtDt(e.dt_entrega) : '',
+      nomeU(e.criado_por), p6Num(e.pct_entregue), P6_DEC[e.tipo_decisao] || '', e.despacho_numero || '', e.despacho_data ? fmtDt(e.despacho_data) : '', nomeU(e.despachado_por),
+      e.nota_tecnica_nome || '', (i.ent ? docsDe(i.ent) : []).map(d => d.arquivo_nome || d.tipo_documento || '').join('; '), i.desde ? fmtDt(i.desde) : '', i.diasDesde ?? '',
+      i.venc ? fmtDt(i.venc) : '', i.diasVenc ?? '', p6Num(i.valor), p6Num(i.usd), i.lanc?.numero_nf || '', i.lanc?.descricao || '', P6_UN[i.un.st][0], i.un.faltam.join('; ')]; })]];
+  if(verHist) abas.push(['Histórico', ['Contrato','Produto nº','Data','Evento','Quem','Detalhe'],
+    lista.flatMap(i => historico(i).map(x => [i.ctr.numero || '', i.prod.numero_produto ?? '', x[0] ? fmtDt(x[0]) : '', x[1], x[2], x[3]]))]);
+  if(verMail) abas.push(['E-mails', ['Contrato','Produto nº','Data e hora','Evento','Enviado por','Destinatário','E-mail','Resultado','Tentativas','Erro'],
+    lista.flatMap(i => emails(i).flatMap(x => x.dest
+      ? x.dest.map(d => [i.ctr.numero || '', i.prod.numero_produto ?? '', x.quando, x.evento, x.por, P6_DEST[d.tipo] || d.tipo || '', d.para || '', d.ok ? 'Enviado' : 'Falhou', d.tentativas || 1, d.ok ? '' : (d.erro || '')])
+      : [[i.ctr.numero || '', i.prod.numero_produto ?? '', x.quando, x.evento, x.por, '(sem registro por destinatário)', '', `${x.l.total_enviados || 0} enviado(s), ${x.l.falhas || 0} falha(s)`, '', x.l.erro || '']]))]);
+  _p6 = { abas };
+
+  return `${filtrosTxt ? `<p class="rep-sm" style="margin:0 0 10px">${esc(filtrosTxt)}</p>` : ''}${stats}${secoes}
+  <p style="font-size:10px;color:var(--cinza-500);margin-top:8px">A pagar = lançamento do Financeiro ainda não pago, ligado ao produto pela entrega que o gerou
+  (lançamento antigo sem o vínculo: pelo contrato e nº do produto). "Desde" = data do lançamento (a pagar) ou do início da conferência da coordenação.
+  Em conferência = aprovado na avaliação técnica, aguardando a conferência da Matriz e de gênero; o valor é o previsto e o lançamento só nasce ao concluir.
+  US$ estimado pela cotação de referência mais recente${cot > 0 ? ` (R$ ${cot.toLocaleString('pt-BR',{minimumFractionDigits:4})})` : ' (indisponível)'}; o valor oficial é o câmbio da UNESCO no pagamento.
+  E-mail à UNESCO = as caixas da UNESCO receberam o e-mail de aprovação desta entrega (mesma regra do botão "Reenviar à UNESCO").
+  ${semProduto.length ? `Ficaram de fora ${semProduto.length} lançamento(s) a pagar de contrato sem produto (ex.: indenização de rescisão), somando ${fmtBRL(semProduto.reduce((s, l) => s + Number(l.valor_brl || 0), 0))}.` : ''}
+  Só entra o que o seu perfil tem acesso para ver.</p>`;
 }

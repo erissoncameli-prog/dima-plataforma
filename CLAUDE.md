@@ -1745,6 +1745,14 @@ testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação
   **situação do produto** (`a5ProdEstado`: `pago`; `aprovado`/`entrega_parcial` = a pagar; valor = `valor_aprovado` se houver, senão
   `valor_brl`); "Pago em" = `dt_pagamento` do lançamento pago do mesmo contrato + `numero_produto` (produto antigo sem esse vínculo =
   "sem lançamento ligado"). Fornecedor = contratos não cancelados, por atividade e consolidado no quadro-resumo; saldo = contratado − pago.
+- **P6 "Produtos enviados para pagamento"** (`relP6`, grupos Produtos e Financeiro; 15/12/2026): lançamento `a_pagar` de contrato ligado ao
+  produto pela entrega que o gerou (`contratos_produtos_entregas.lancamento_id`; antigo sem vínculo = contrato + `numero_produto`, como
+  `fn_pat_lancamento_do_produto`) + entregas `em_conferencia` (valor previsto, ainda sem lançamento). Agrupa por fornecedor, atividade ou os dois;
+  "Desde" = criação do lançamento ou início da conferência; US$ ≈ última `cotacoes_usd`; selo "E-mail à UNESCO" pela regra de `unescoRecebeu()`
+  (`P6_UNESCO` = cópia de `NOTIF_UNESCO`). Opcionais: histórico (entregas, devoluções da conferência por `fn_conf_devolucoes`, avaliação, envio ao
+  Financeiro) e e-mails (`produto_notif_log` por destinatário), uma linha por evento fora do grupo do produto (passam de página). Lançamento de
+  contrato sem produto (indenização) fica fora, com aviso. Planilha/CSV pelos dados planos `_p6` (`exportarAbas`, também usada pelo A5).
+  Semente `tests/relatorios/sementes/pagamentos.js` (`P6_AGR`, `P6_SIMPLES`).
 - **T4 "TDRs contratados com saldo"**: saldo = `tdrs.valor_brl` − Σ contratos não cancelados do TDR; "já liberado" = Σ `contrato_encerramentos`
   `economia_contratacao` `ativo` do TDR; "falta liberar" = saldo − liberado (botão Liberar economia do TDR). Negativo = seção "Contrato acima
   do valor do TDR". Aparece em vários grupos pelo campo opcional **`temas:[...]`** de `RELATORIOS` (`temasRel(r)`; visível se a pessoa tem
