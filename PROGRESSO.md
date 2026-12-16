@@ -3,6 +3,14 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
+## Estado atual — 16/12/2026
+
+- **Campo E-mail na tela de Usuários (16/12, pedido do dono depois de corrigir o e-mail da Silvia pelo SQL Editor).** Aba Dados ganhou
+  "E-mail" (super_admin); salvar pede confirmação e chama `fn_usuario_alterar_email`, que troca login (`auth.users` + `auth.identities`) e
+  cadastro juntos. Migração `20261229_usuario_alterar_email` **NÃO aplicada** (MCP do Supabase fora do ar nesta sessão): colar no SQL Editor.
+  Até lá a tela avisa "ainda não está ativa no banco" e não salva nada. Testes locais `supabase/tests/usuarios/rodar.sh` (8 casos) passaram.
+  Silvia: e-mail já corrigido à mão para silviauszacki@gmail.com (16/12).
+
 ## Estado atual — 15/12/2026
 
 - **VGM-2026-021 encerrado como "Não realizado"; reembolso da passagem não segura mais o protocolo (15/12, pedido do dono) — NO AR.**

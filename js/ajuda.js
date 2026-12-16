@@ -1369,6 +1369,11 @@ Object.assign(AJUDA, {
         'Contratos, Financeiro, Fornecedores, Viagens, Beneficiários, Patrimônio e Diagnóstico abrem e fecham também os dados no banco. Nos outros módulos, retirar fecha a página e o menu.',
         'Quem perde ou ganha um módulo é avisado no sino; quem tem prazo é avisado 7 dias antes de vencer.',
       ]},
+      { titulo: 'Corrigir o e-mail (super_admin)', itens: [
+        'Em Usuários, abra a pessoa, troque o E-mail na aba Dados e salve. A plataforma pede confirmação antes.',
+        'O e-mail novo passa a valer para entrar e para os avisos, tudo junto. A senha continua a mesma.',
+        'Se o e-mail já pertence a outra conta, nada é salvo.',
+      ]},
       { titulo: 'Revisão dos acessos', itens: [
         'Os acessos que existiam em 26/11/2026 foram revisados: os de responsáveis de atividade e os do Diagnóstico dos entrevistadores ficaram confirmados; os demais ficaram "em revisão" por 15 dias.',
         'Para revisar: abra a pessoa, desmarque o que não serve, marque "Revisei: confirmar os acessos marcados" e salve. O que não for confirmado no prazo sai sozinho.',

@@ -279,6 +279,8 @@ async function abrirUsuario(id, abaInicial) {
       </div>
       <div class="ad-g2">
         <div class="form-group"><label class="form-label" for="eu-nome">Nome completo</label><input class="form-control" id="eu-nome" type="text" value="${esc(u.nome_completo || '')}"></div>
+        <div class="form-group"><label class="form-label" for="eu-email">E-mail</label><input class="form-control" id="eu-email" type="email" autocomplete="off" spellcheck="false" value="${esc(u.email || '')}" aria-describedby="eu-email-dica">
+          <div class="form-hint" id="eu-email-dica">É com ele que a pessoa entra. A senha não muda.</div></div>
         <div class="form-group"><label class="form-label" for="eu-perfil">Perfil</label>
           <select class="form-control" id="eu-perfil" ${proprio ? 'disabled aria-describedby="eu-perfil-dica"' : ''}>${PERFIS_LIST.map(p => `<option value="${p}" ${u.perfil === p ? 'selected' : ''}>${esc(PERFIS[p])}</option>`).join('')}</select>
           ${proprio ? '<div class="form-hint" id="eu-perfil-dica">Você não pode mudar o seu próprio perfil.</div>' : ''}</div>
@@ -464,12 +466,31 @@ async function salvarUsuario(id) {
   const perfil = document.getElementById('eu-perfil')?.value;
   const tel = document.getElementById('eu-tel')?.value.trim();
   const whats = document.getElementById('eu-whats')?.checked;
+  const u = todosUsuarios.find(x => x.id === id);
+  const email = (document.getElementById('eu-email')?.value ?? u?.email ?? '').trim().toLowerCase();
+  const mudouEmail = !!u && email !== (u.email || '').trim().toLowerCase();
   const senha = document.getElementById('eu-senha')?.value.trim() || '';
   // Tudo validado ANTES de gravar qualquer coisa
   if (!nome) { mostrarAba('dados'); toast('Informe o nome.', 'error'); document.getElementById('eu-nome').focus(); return; }
+  if (mudouEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { mostrarAba('dados'); toast('E-mail inválido.', 'error'); document.getElementById('eu-email').focus(); return; }
   if (senha && senha.length < 8) { mostrarAba('senha'); toast('A senha temporária precisa ter pelo menos 8 caracteres.', 'error'); document.getElementById('eu-senha').focus(); return; }
+  if (mudouEmail) {
+    const ok = await adConfirmar({ titulo: 'Trocar o e-mail?', ok: 'Trocar e-mail',
+      texto: `${u.nome_completo || 'Esta pessoa'} passa a entrar com ${email} (antes: ${u.email || '—'}). A senha continua a mesma e os avisos da plataforma vão para o e-mail novo.` });
+    if (!ok) return;
+  }
   const btn = document.getElementById('mu-salvar'); if (btn) btn.disabled = true;
   try {
+    if (mudouEmail) {
+      const { error: eErr } = await db.rpc('fn_usuario_alterar_email', { p_usuario: id, p_email: email });
+      if (eErr) {
+        mostrarAba('dados');
+        const semFuncao = eErr.code === 'PGRST202' || /Could not find the function/i.test(eErr.message || '');
+        toast(semFuncao ? 'A troca de e-mail ainda não está ativa no banco (falta aplicar a atualização). Nada foi salvo.'
+          : 'O e-mail não foi trocado: ' + (eErr.message || '').replace(/^[A-Z_]+: /, '') + '. Nada foi salvo.', 'error');
+        return;
+      }
+    }
     const dados = { nome_completo: nome, telefone: tel || null, telefone_whatsapp: whats, atualizado_em: new Date().toISOString() };
     if (!proprio) dados.perfil = perfil;
     const { error } = await db.from('usuarios').update(dados).eq('id', id);
@@ -553,6 +574,7 @@ function houveMudanca() {
   const u = usuarioAtual; if (!u) return false;
   if ((document.getElementById('eu-nome')?.value ?? u.nome_completo) !== (u.nome_completo || '')) return true;
   if ((document.getElementById('eu-tel')?.value ?? '') !== (u.telefone || '')) return true;
+  if ((document.getElementById('eu-email')?.value ?? u.email ?? '').trim().toLowerCase() !== (u.email || '').trim().toLowerCase()) return true;
   if (document.getElementById('eu-perfil') && document.getElementById('eu-perfil').value !== u.perfil) return true;
   if (document.getElementById('eu-whats') && document.getElementById('eu-whats').checked !== !!u.telefone_whatsapp) return true;
   if (JSON.stringify(estadoConf()) !== JSON.stringify(confIni)) return true;

@@ -2100,7 +2100,10 @@ testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação
     extras só mostram a guia no menu; os dados seguem o perfil (a tela diz isso em cada módulo, `MODULOS_LISTA[].dados`).
   - "Deve trocar a senha": ao definir senha temporária (criação ou reset por outra pessoa) o hash fica em
     `usuario_senha_temporaria` (sem policy/grant); a própria pessoa só desmarca a flag se a senha mudou (`SENHA_NAO_TROCADA`).
-  - `usuarios.email` só muda por super_admin (`fn_protege_campos_usuario`, que agora roda em INSERT e UPDATE).
+  - `usuarios.email` só muda por super_admin (`fn_protege_campos_usuario`, que agora roda em INSERT e UPDATE). **Corrigir e-mail** =
+    campo E-mail na aba Dados de Usuários → `fn_usuario_alterar_email(usuario, email)` (migração `20261229_usuario_alterar_email`,
+    super_admin ativo; muda numa transação `auth.users.email`, `auth.identities` do provedor e-mail e `usuarios.email`; recusa e-mail de outra
+    conta, `EMAIL_EM_USO`; testes `supabase/tests/usuarios/rodar.sh`). Nunca mudar só `usuarios.email`: o login continuaria no antigo.
   - `usuario_permissoes` tem `fn_trg_audit` (trilha no `audit_log`).
 - **Dados do sistema** (`configuracoes.html`, super_admin): editor (Identidade · Fotos e vídeos · Logos) + **prévia da tela de
   entrada**, que é cópia do `index.html` e fica igual nos dois temas (cores fixas do `#preview-frame` em `css/administracao.css`).
