@@ -93,11 +93,13 @@
     el = document.createElement('div'); el.id = 'pp-qr'; el.className = 'pp-qr'
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'pp-qr-tit')
     el.innerHTML = `<button type="button" class="pp-qr-x" id="pp-qr-x" aria-label="Fechar">${ic('x')}</button>
-      <span class="pp-qr-sobre">Lista de presença</span><h2 id="pp-qr-tit"></h2>
-      <p>Aponte a câmera do celular para o QR Code e assine a lista</p>
-      <div class="pp-qr-cartao"><img id="pp-qr-img" alt="QR Code da lista de presença"></div>
-      <div class="pp-qr-cont"><b id="pp-qr-n">0</b><span>presenças registradas</span></div>
-      <div class="pp-qr-url" id="pp-qr-url"></div>`
+      <div class="qrp-meio">
+        <span class="pp-qr-sobre">Lista de presença</span><h2 id="pp-qr-tit"></h2>
+        <p>Aponte a câmera do celular para o QR Code e assine a lista</p>
+        <div class="pp-qr-cartao"><img id="pp-qr-img" alt="QR Code da lista de presença"></div>
+        <div class="pp-qr-cont"><b id="pp-qr-n">0</b><span>presenças registradas</span></div>
+        <div class="pp-qr-url" id="pp-qr-url"></div>
+      </div>`
     document.body.appendChild(el)
     el.querySelector('#pp-qr-x').addEventListener('click', fecharQR)
     return el
@@ -117,7 +119,9 @@
     el.classList.add('aberto')
     el.querySelector('#pp-qr-x').focus()
     if (!data.lista.aberta) toast('Atenção: a lista não está aberta agora. Reabra pela lista para aceitar assinaturas.', 'warning')
-    try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen() } catch (e) {}
+    // logos e cubos dos ODS/KM (js/qr-projecao.js) depois da tela cheia, para medir o espaço certo
+    let cheia; try { cheia = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen() } catch (e) {}
+    Promise.resolve(cheia).catch(() => {}).then(() => { if (el.classList.contains('aberto') && g.QrProjecao) g.QrProjecao.abrir(el) })
     clearInterval(Q.timer)
     Q.timer = setInterval(async () => {
       const { data: n } = await db.rpc('fn_presenca_contagem', { p_lista: listaId })
@@ -128,6 +132,7 @@
   }
   async function fecharQR () {
     clearInterval(Q.timer); Q.timer = null
+    if (g.QrProjecao) g.QrProjecao.fechar()
     const el = document.getElementById('pp-qr'); if (el) el.classList.remove('aberto')
     try { if (document.fullscreenElement) await document.exitFullscreen() } catch (e) {}
     if (Q.origem && Q.origem.focus) Q.origem.focus()

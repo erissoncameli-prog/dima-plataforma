@@ -196,16 +196,17 @@ html[data-tema="escuro"] .pu-pilha :is(.d2, .d4) { color: #FFFFFF; } html[data-t
 .pu-qr { position: fixed; inset: 0; z-index: 3000; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; text-align: center;
   color: #fff; background: radial-gradient(120% 90% at 50% 0%, #1D5A3C 0%, #10261A 55%, #0A1710 100%); }
 .pu-qr.aberto { display: flex; }
+.pu-qr .qrp-topo { --qrp-x: 130px; }
 .pu-qr h2 { font-size: clamp(22px, 3.6vw, 40px); font-weight: 700; letter-spacing: -.025em; margin: 0; }
-.pu-qr p { opacity: .82; margin: 4px 0 18px; font-size: clamp(14px, 1.7vw, 18px); }
+.pu-qr p { opacity: .82; margin: 4px 0 14px; font-size: clamp(14px, 1.7vw, 18px); }
 .pu-qr-cartao { background: #fff; padding: 16px; border-radius: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
-.pu-qr img { display: block; width: min(56vh, 78vw); height: auto; image-rendering: pixelated; }
-.pu-qr-cont { margin-top: 20px; display: flex; align-items: baseline; gap: 10px; font-size: clamp(16px, 2.2vw, 22px); opacity: .9; }
+.pu-qr-cartao img { display: block; width: var(--qrp-qr, min(56vh, 78vw)); height: auto; image-rendering: pixelated; }
+.pu-qr-cont { margin-top: 14px; display: flex; align-items: baseline; gap: 10px; font-size: clamp(16px, 2.2vw, 22px); opacity: .9; }
 .pu-qr-cont b { font-size: clamp(36px, 5.4vw, 60px); font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; opacity: 1; }
 .pu-qr-cont b.pulo { animation: pu-pulo var(--dur-3, 320ms) cubic-bezier(.22, 1, .36, 1); }
 @keyframes pu-pulo { 40% { transform: scale(1.18); color: #7CCBA0; } }
 .pu-qr .url { font-family: var(--font-mono); font-size: 12px; opacity: .55; margin-top: 10px; word-break: break-all; max-width: 90vw; }
-.pu-qr-bts { position: absolute; top: 16px; right: 16px; display: flex; gap: 8px; }
+.pu-qr-bts { position: absolute; top: 16px; right: 16px; z-index: 2; display: flex; gap: 8px; }
 .pu-qr-bts button { display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.18); color: #fff; border-radius: 10px; padding: 8px 14px; cursor: pointer; font: 600 13px var(--font-sans); }
 .pu-qr-bts button:hover { background: rgba(255,255,255,.2); }
 .pu-qr-bts button:focus-visible { outline: 2px solid #7CCBA0; outline-offset: 2px; }

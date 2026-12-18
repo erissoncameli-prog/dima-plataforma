@@ -654,9 +654,12 @@ function pIc(n) { return '<svg class="pu-ic" viewBox="0 0 24 24" aria-hidden="tr
     document.getElementById('pu-qr-tit').textContent = c.titulo
     document.getElementById('pu-qr-url').textContent = url
     document.getElementById('pu-qr-n').textContent = S.ultimoN = c.n_respostas
-    document.getElementById('pu-qr').classList.add('aberto')
+    const el = document.getElementById('pu-qr')
+    el.classList.add('aberto')
     document.getElementById('pu-qr-fechar').focus()
-    try { document.documentElement.requestFullscreen?.() } catch (e) {}
+    // logos e cubos dos ODS/KM (js/qr-projecao.js) depois da tela cheia, para medir o espaço certo
+    let cheia; try { cheia = document.documentElement.requestFullscreen?.() } catch (e) {}
+    Promise.resolve(cheia).catch(() => {}).then(() => { if (el.classList.contains('aberto') && window.QrProjecao) QrProjecao.abrir(el) })
     clearInterval(S.timer)
     S.timer = setInterval(async () => {
       const { data } = await db.rpc('fn_pulso_contagem', { p_ciclo: c.id })
@@ -668,6 +671,7 @@ function pIc(n) { return '<svg class="pu-ic" viewBox="0 0 24 24" aria-hidden="tr
   }
   async function fecharQR() {
     clearInterval(S.timer); S.timer = null
+    if (window.QrProjecao) QrProjecao.fechar()
     document.getElementById('pu-qr').classList.remove('aberto')
     try { if (document.fullscreenElement) await document.exitFullscreen() } catch (e) {}
     await carregarLista(true)

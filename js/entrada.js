@@ -100,13 +100,8 @@
     $('en-logo-proj').innerHTML = pj; $('en-logo-proj').hidden = !pj
     pintarParceiros()
   }
-  // Tamanho de cada parceiro no rodapé (base 24 px), pedido pela coordenação em 11/10/2026: ONU e UNESCO +50%,
-  // Fundo Brasil-ONU +125%, Consórcio (ou qualquer um marcado "grande") 2,5x. Busca pelo nome (alt) do cadastro.
-  const ESCALA_PARC = [[/fundo brasil/i, 2.25], [/unesco/i, 1.5], [/^onu\b|na[cç][oõ]es unidas/i, 1.5]]
-  function escalaParceiro(l) {
-    const r = ESCALA_PARC.find(([re]) => re.test(l.alt || ''))
-    return r ? r[1] : l.tamanho === 'grande' ? 2.5 : 1
-  }
+  // Tamanho de cada parceiro: DimaLogos.escalaParceiro (regra única, também no QR projetado). Base 24 px.
+  const escalaParceiro = l => DimaLogos.escalaParceiro(l)
   function pintarParceiros() {
     const ls = LOGOS.parceiros || []
     const escuro = temaAtual() === 'escuro', todosEscuros = ls.length && ls.every(l => l.url_escuro)

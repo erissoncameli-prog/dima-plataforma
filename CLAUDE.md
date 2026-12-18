@@ -958,6 +958,13 @@ Migrações `20261006_pulso_equipe*.sql` (a `_c_perguntas` torna as perguntas pe
   (tipo, tema, texto, opções, ordem, obrigatória/índice/invertida, restaurar padrão), QR em tela cheia com contador,
   resultado por tipo, expectativa (`pulso_espelho_v2`, só escalas), comentário → "Criar tarefa"
   (`tarefas.html?nova=1&titulo=&desc=`).
+- **QR projetado (Pulso e Presença, 17/12/2026)**: peça comum `js/qr-projecao.js` (`QrProjecao.abrir(el)`/`fechar()`) + `css/qr-projecao.css`
+  (prefixo `qrp-`; a janela ganha a classe `qrp` e o conteúdo fica em `.qrp-meio`). Cabeçalho = logos do topo à esquerda e a do projeto à
+  direita (versão de fundo escuro); rodapé = parceiros numa faixa clara única (`DimaLogos.escalaParceiro`, a mesma da tela de entrada).
+  O QR fica do maior tamanho que cabe entre os dois (`--qrp-qr`, `ajustarQR`). **Cubos 3D dos ODS e metas KM do projeto** (os que têm
+  indicador: `matriz_itens.ods/metas_km`) flutuam devagar nas laterais, girando, em ordem aleatória (troca um a cada 18 s); antes de cada
+  trecho o caminho é medido contra título, QR, contador, logos e botões — **nunca passam por cima**. Reduzir movimento = parados; ≤ 760 px = sem cubos.
+  Texto novo dentro do QR vai em `.qrp-meio` (entra sozinho na medição).
 - **Resposta**: `pages/pulso-responder.html?c=<token>` — **pública** (exceção ao padrão `#app`, sem `carregarUsuario()`),
   desenha as perguntas que `fn_publico_pulso_ciclo` devolve. Com sessão ⇒ perfil do cadastro; sem ⇒ entra (login na
   página, sai sozinho ao enviar) ou **convidado**. Grupo de perfil decidido no banco (`fn_pulso_grupo_atual`).
@@ -2208,7 +2215,7 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
 - **Sem a versão do fundo** a logo vai sobre uma **placa** (clara no fundo escuro, verde no claro). **Nunca pintar logo por
   filtro CSS** (`brightness(0) invert(1)`): apaga as cores das logos coloridas (ONU, Fundo, Consórcio).
 - Onde cada grupo vai: topo das telas/app/Pulso/instalação = topo (escuro); tela de entrada = os três (escuro); portal público =
-  topo no cabeçalho (escuro), topo + parceiros no rodapé (claro); todo relatório A4 (FolhaA4, ver "Relatórios A4 — PADRÃO ÚNICO") = topo à esquerda + projeto à
+  topo no cabeçalho (escuro), topo + parceiros no rodapé (claro); QR projetado do Pulso e da Presença = topo + projeto em cima (escuro), parceiros numa faixa clara embaixo; todo relatório A4 (FolhaA4, ver "Relatórios A4 — PADRÃO ÚNICO") = topo à esquerda + projeto à
   direita no cabeçalho, parceiros centralizados no rodapé (claro), marca-d'água = projeto; e-mails = projeto no cabeçalho + parceiros na faixa.
 - `js/logos.js` não depende do `config.js` (entrada e portal têm cliente próprio) e entra **antes do `layout.js`** em toda
   página. O app do Diagnóstico usa `DimaLogos.usarReserva()` com as cópias de `pwa/logos/` (1º uso sem rede) e o service
@@ -2469,6 +2476,7 @@ Plano em `docs/usuarios/plano-acessos.md` (migrações `20261126_acessos_a/_b/_c
   (`fn_presenca_convidados` = criador + participantes ativos com e-mail), só reuniões iniciadas há 10 min–6 h. A Edge Function gera o
   **link pessoal** (`?c=`; só o SHA-256 em `presenca_convites`, por `fn_presenca_convite_emitir`, service_role) e não manda a quem já assinou.
 - **QR** (`?l=<presenca_listas.token>`): tela cheia com contador (`fn_presenca_contagem`), botão "Projetar QR da presença" na ficha.
+  Logos e cubos dos ODS/KM pela peça comum `js/qr-projecao.js` (ver Pulso da Equipe).
   O token só sai para quem gere. Página pública lê `fn_publico_presenca_lista` e grava por `fn_publico_presenca_assinar` (anon).
 - **Uma assinatura por pessoa**: índices únicos `(lista_id, lower(email))` e `(lista_id, usuario_id)`. Usuário (link pessoal ou logado)
   assina com o e-mail do cadastro; e-mail digitado de usuário ativo conta como dele. Convidado = e-mail autodeclarado (sem código).

@@ -16,8 +16,9 @@
 <link href="../css/global.css?v=1a1fe8be5b" rel="stylesheet">
 <!-- design system da mesa (tokens + tema, escopo body.dgm) + componentes do Pulso -->
 <link href="../css/diagnostico-mesa.css?v=8f2242e3b9" rel="stylesheet">
-<link href="../css/pulso.css?v=2a1c566824" rel="stylesheet">
+<link href="../css/pulso.css?v=cad9894789" rel="stylesheet">
 <link href="../css/kpi-graficos.css?v=82609bfdfb" rel="stylesheet">
+<link href="../css/qr-projecao.css?v=5ea34760ef" rel="stylesheet">
 </head>
 <body class="dgm">
 <div id="app"></div>
@@ -26,25 +27,28 @@
   <div class="pu-qr-bts">
     <button type="button" onclick="PU.fecharQR()" id="pu-qr-fechar"><svg class="pu-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>Fechar</button>
   </div>
-  <h2 id="pu-qr-tit"></h2>
-  <p>Aponte a câmera do celular · anônimo · cerca de 3 minutos</p>
-  <div class="pu-qr-cartao"><img id="pu-qr-img" alt="QR Code do questionário"></div>
-  <div class="pu-qr-cont" aria-live="polite"><b id="pu-qr-n">0</b><span>respostas recebidas</span></div>
-  <div class="url" id="pu-qr-url"></div>
+  <div class="qrp-meio">
+    <h2 id="pu-qr-tit"></h2>
+    <p>Aponte a câmera do celular · anônimo · cerca de 3 minutos</p>
+    <div class="pu-qr-cartao"><img id="pu-qr-img" alt="QR Code do questionário"></div>
+    <div class="pu-qr-cont" aria-live="polite"><b id="pu-qr-n">0</b><span>respostas recebidas</span></div>
+    <div class="url" id="pu-qr-url"></div>
+  </div>
 </div>
 <div class="modal-overlay pu-ov" id="pu-modal" role="dialog" aria-modal="true"><div class="modal"><div id="pu-modal-c"></div></div></div>
 <script src="../js/vendor/supabase-js-2.120.0.js"></script>
 <script src="../js/config.js?v=b393006df5"></script>
 <script src="../js/autoria.js?v=9be35febd9"></script>
-<script src="../js/logos.js?v=7fadcdd164"></script>
+<script src="../js/logos.js?v=0e5355c883"></script>
 <script src="../js/layout.js?v=bdabb768d2"></script>
 <script defer src="../js/guia-app.js?v=e4272d7506"></script>
 <script defer src="../js/guias-plataforma.js?v=ec14cb7f30"></script>
 <script src="../js/diag-tema.js?v=d6cdde20bf"></script>
 <script src="../js/kpi-graficos.js?v=54009eba42"></script>
 <script src="../js/qrcode-generator.js?v=18ae399f81"></script>
+<script src="../js/qr-projecao.js?v=1889ed8cdd"></script>
 <script src="../js/pulso-perguntas.js?v=3c14f8a263"></script>
 <script src="../js/pulso-exportar.js?v=ad267616c7"></script>
-<script src="../js/pulso.js?v=2feb6ca0b5"></script>
+<script src="../js/pulso.js?v=72a33b0016"></script>
 </body>
 </html>

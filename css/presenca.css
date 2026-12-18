@@ -94,17 +94,18 @@ html[data-tema="escuro"] :is(.tk,.tk-overlay){ --pp-ok:#4CC389; --pp-ok-bg:rgba(
 .pp-qr{position:fixed;inset:0;z-index:3000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:24px;text-align:center;
   background:radial-gradient(120% 120% at 50% 0%,#24704A 0%,#16382A 55%,#0B1A12 100%);color:#fff;font-family:'DM Sans',system-ui,sans-serif}
 .pp-qr.aberto{display:flex}
+.pp-qr .qrp-topo{--qrp-x:84px}
 .pp-qr-sobre{font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;opacity:.75}
 .pp-qr h2{font-size:clamp(22px,3.4vw,40px);font-weight:700;letter-spacing:-.025em;margin:4px 0 0;max-width:90vw}
-.pp-qr p{opacity:.82;margin:4px 0 18px;font-size:clamp(14px,1.7vw,18px)}
+.pp-qr p{opacity:.82;margin:4px 0 14px;font-size:clamp(14px,1.7vw,18px)}
 .pp-qr-cartao{background:#fff;padding:16px;border-radius:22px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
-.pp-qr img{display:block;width:min(56vh,78vw);height:auto;image-rendering:pixelated}
-.pp-qr-cont{margin-top:20px;display:flex;align-items:baseline;gap:10px;font-size:clamp(16px,2.2vw,22px);opacity:.9}
+.pp-qr-cartao img{display:block;width:var(--qrp-qr,min(56vh,78vw));height:auto;image-rendering:pixelated}
+.pp-qr-cont{margin-top:14px;display:flex;align-items:baseline;gap:10px;font-size:clamp(16px,2.2vw,22px);opacity:.9}
 .pp-qr-cont b{font-size:clamp(36px,5.4vw,60px);font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .pp-qr-cont b.pulo{animation:pp-pulo .32s cubic-bezier(.22,1,.36,1)}
 @keyframes pp-pulo{50%{transform:scale(1.18)}}
 .pp-qr-url{font-family:'DM Mono',ui-monospace,monospace;font-size:12px;opacity:.5;margin-top:10px;word-break:break-all;max-width:90vw}
-.pp-qr-x{position:absolute;top:18px;right:18px;width:46px;height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:#fff;display:grid;place-items:center;cursor:pointer}
+.pp-qr-x{position:absolute;top:18px;right:18px;z-index:2;width:46px;height:46px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.25);color:#fff;display:grid;place-items:center;cursor:pointer}
 .pp-qr-x svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2}
 .pp-qr-x:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media (prefers-reduced-motion: reduce){.pp-qr-cont b.pulo{animation:none}}

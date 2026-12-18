@@ -109,6 +109,15 @@
   }
   const lista = (ls, fundo, o) => (ls || []).map(l => img(l, fundo, o)).filter(Boolean)
 
+  // Tamanho de cada parceiro numa fileira (multiplica a altura base), pedido pela coordenação em 11/10/2026:
+  // ONU e UNESCO +50%, Fundo Brasil-ONU +125%, Consórcio (ou qualquer um marcado "grande") 2,5x. Pelo nome (alt).
+  // Usado na tela de entrada e no QR projetado (Pulso e Presença).
+  const ESCALA_PARC = [[/fundo brasil/i, 2.25], [/unesco/i, 1.5], [/^onu\b|na[cç][oõ]es unidas/i, 1.5]]
+  function escalaParceiro(l) {
+    const r = ESCALA_PARC.find(([re]) => re.test((l && l.alt) || ''))
+    return r ? r[1] : l && l.tamanho === 'grande' ? 2.5 : 1
+  }
+
   // Contraste: fração dos pixels visíveis da logo que se destacam do fundo (razão ≥ 2:1).
   // Devolve null se a imagem não pôde ser lida (CORS); a tela só avisa, não bloqueia.
   function lum(r, gg, b) {
@@ -160,5 +169,5 @@
     })
   }
 
-  g.DimaLogos = { carregar, agora, img, lista, url, escolher, contraste, normalizar, pintar, usarReserva, get RESERVA() { return RESERVA }, PLACA }
+  g.DimaLogos = { carregar, agora, img, lista, escalaParceiro, url, escolher, contraste, normalizar, pintar, usarReserva, get RESERVA() { return RESERVA }, PLACA }
 })(window)

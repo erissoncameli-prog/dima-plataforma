@@ -1,0 +1,64 @@
+/* QR projetado (Pulso da Equipe e Lista de presença) — peça comum, prefixo qrp-.
+   Sempre escuro (é para projetar). Logos de Dados do sistema: topo + projeto em cima (versão de fundo escuro),
+   parceiros embaixo numa faixa clara única (versão de fundo claro). Cubos dos ODS e metas KM do projeto
+   flutuam nas laterais, atrás do conteúdo, e nunca passam por cima do QR (js/qr-projecao.js mede e desvia). */
+
+.qrp { justify-content: space-between !important; padding: 0 !important; gap: 0 !important; overflow: hidden; }
+.qrp > .qrp-topo, .qrp > .qrp-meio, .qrp > .qrp-parc { position: relative; z-index: 1; }
+
+/* cabeçalho: Governo do Acre e SEMA à esquerda, programa à direita; o botão Fechar fica no canto (absoluto) */
+.qrp-topo { width: 100%; display: flex; align-items: center; gap: clamp(14px, 2vw, 28px);
+  padding: clamp(12px, 2.2vh, 22px) var(--qrp-x, 130px) 0 clamp(16px, 2.4vw, 32px); }
+.qrp-inst { display: flex; align-items: center; gap: clamp(14px, 2vw, 26px); min-width: 0; }
+.qrp-proj { margin-left: auto; display: flex; align-items: center; min-width: 0; }
+.qrp-topo img { max-width: 34vw; }
+
+/* miolo: o que já existia (título, QR, contador, endereço) */
+.qrp-meio { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; padding: 8px 24px; text-align: center; }
+/* entrelinha justa: o espaço vai para o QR (que js/qr-projecao.js ajusta ao que sobra) */
+.qrp-meio h2 { line-height: 1.15; }
+.qrp-meio [class$="-qr-cont"] { line-height: 1.05; }
+.qrp-meio [class$="-qr-cont"] b { font-size: clamp(32px, 6.4vh, 58px); }
+
+/* rodapé: parceiros nas cores originais sobre uma faixa clara única (nunca uma placa por logo) */
+.qrp-parc { display: flex; justify-content: center; padding: 0 24px clamp(12px, 2.2vh, 22px); }
+.qrp-parc[hidden] { display: none; }
+.qrp-faixa { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px clamp(18px, 3vw, 44px);
+  background: rgba(244, 239, 230, .94); border-radius: 14px; padding: clamp(8px, 1.4vh, 14px) clamp(18px, 2.6vw, 34px); max-width: 100%; }
+.qrp-faixa.sem-faixa { background: none; }
+
+/* cubos dos ODS e metas KM: camada atrás do conteúdo, sem clique */
+.qrp-cubos { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.qrp-pos { position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); perspective: 700px;
+  opacity: 0; transition: opacity 1.4s ease; will-change: transform; }
+.qrp-pos.on { opacity: .92; }
+.qrp-cubo { position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
+  transform: rotate3d(var(--ax), var(--ay), var(--az), var(--a0, 20deg));
+  animation: qrp-gira var(--d, 32s) linear infinite; animation-direction: var(--dir, normal); animation-delay: var(--atraso, 0s); }
+@keyframes qrp-gira {
+  from { transform: rotate3d(var(--ax), var(--ay), var(--az), 0deg); }
+  to { transform: rotate3d(var(--ax), var(--ay), var(--az), 360deg); }
+}
+.qrp-f { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: var(--c);
+  border-radius: 6%; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.qrp-f img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.qrp-f b { position: absolute; left: 8%; top: 4%; color: #fff; font: 700 calc(var(--s) * .36) / 1 'DM Sans', system-ui, sans-serif; }
+.qrp-f img + b { display: none; }
+.qrp-f.f1 { transform: translateZ(calc(var(--s) / 2)); }
+.qrp-f.f2 { transform: rotateY(90deg) translateZ(calc(var(--s) / 2)); filter: brightness(.88); }
+.qrp-f.f3 { transform: rotateY(180deg) translateZ(calc(var(--s) / 2)); }
+.qrp-f.f4 { transform: rotateY(-90deg) translateZ(calc(var(--s) / 2)); filter: brightness(.88); }
+.qrp-f.f5 { transform: rotateX(90deg) translateZ(calc(var(--s) / 2)); filter: brightness(1.12); }
+.qrp-f.f6 { transform: rotateX(-90deg) translateZ(calc(var(--s) / 2)); filter: brightness(.72); }
+
+@media (prefers-reduced-motion: reduce) {
+  .qrp-cubo { animation: none; }
+  .qrp-pos { transition: none; }
+}
+/* tela estreita (celular, janela pequena): sem cubos, logos menores */
+@media (max-width: 760px) {
+  .qrp-cubos { display: none; }
+  .qrp-topo { --qrp-x: 64px !important; }
+  .qrp-topo img { max-width: 28vw; }
+}
