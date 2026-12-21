@@ -500,6 +500,12 @@ body.dgm .pr-ov .pr-ad-pitens { list-style: none; margin: 0; padding: 0; display
 body.dgm .pr-ov .pr-ad-pitem { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px solid var(--lin); }
 body.dgm .pr-ov .pr-ad-pitem-cab { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--txt); line-height: 1.45; }
 body.dgm .pr-ov .pr-ad-pitem-cab .pr-pill { flex-shrink: 0; }
+/* Reentrega: pontos da devolução anterior, justificativa conferida e o que mudou (entrega_pareceres.devolucao) */
+body.dgm .pr-ov .pr-ad-dev { gap: 4px; }
+body.dgm .pr-ov .pr-ad-just { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+body.dgm .pr-ov .pr-ad-just > li { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--lin); }
+body.dgm .pr-ov .pr-ad-mud { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; }
+body.dgm .pr-ov .pr-ad-mud .pr-ic { margin-top: 2px; flex-shrink: 0; }
 body.dgm .pr-ov .pr-ad-trecho { margin: 2px 0 0; padding: 0 0 0 12px; font-size: 12px; line-height: 1.5; color: var(--txt-2); font-style: italic; overflow-wrap: break-word; }
 body.dgm .pr-ov .pr-ad-trecho small { display: block; font-style: normal; color: var(--txt-3); font-size: 11.5px; }
 body.dgm .pr-ov .pr-ad-aval { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: 12px; }

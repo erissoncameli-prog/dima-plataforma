@@ -22,6 +22,11 @@ var Aderencia = (function () {
   var FORMATOS = ['pdf', 'docx', 'xlsx', 'csv', 'kml', 'kmz', 'shp', 'zip', 'jpg', 'png']
   var VER = { atende: ['Atende', 'pr-p-ok', 'check'], parcial: ['Atende em parte', 'pr-p-al', 'parcial'], nao_atende: ['Não atende', 'pr-p-er', 'x'],
     nao_encontrado: ['Não encontrado', 'pr-p-er', 'busca'], humano: ['Precisa de uma pessoa', 'pr-p-in', 'pessoas'] }
+  // Reentrega: cada ponto da devolução anterior conferido no arquivo novo (entrega_pareceres.devolucao)
+  var DEV = { corrigido: ['Corrigido', 'pr-p-ok', 'check'], parcial: ['Corrigido em parte', 'pr-p-al', 'parcial'], nao_corrigido: ['Não corrigido', 'pr-p-er', 'x'],
+    humano: ['Precisa de uma pessoa', 'pr-p-in', 'pessoas'] }
+  var JUS = { sim: ['Confere', 'pr-p-ok', 'check'], em_parte: ['Confere em parte', 'pr-p-al', 'parcial'], nao: ['Não confere', 'pr-p-er', 'x'],
+    nao_verificavel: ['Não dá para conferir nos arquivos', 'pr-p-ne', 'busca'] }
   var OBJ = { dentro: ['Corresponde a este produto', 'ok'], fora: ['Não parece ser este produto', 'er'], duvida: ['Dúvida se é este produto', 'al'] }
   var NAO_PRINCIPAL = ['Nota Fiscal', 'Comprovante de Pagamento', 'Contrato / Aditivo', 'Planilha de Geolocalização']
   var ORIGEM = { ia: 'proposta da IA (TDR e contrato)', modelo_tdr: 'quadro de produtos do TDR', manual: 'feita à mão', calibracao: 'proposta da IA (teste com o histórico)' }
@@ -30,6 +35,7 @@ var Aderencia = (function () {
   var reg = { produto: null, ficha: null, aoMudar: null, pend: 0, just: '' }
   var fx = null      // janela da ficha
   var par = null     // quadro do parecer
+  var parTimer = null // leitura automática na fila: a tela se atualiza sozinha até ela terminar
 
   function erroTxt(e) { return String((e && (e.message || e.erro)) || e || 'Erro.').replace(/^[A-Z_]+:\s*/, '') }
   function ic(n) { return prIc(n, 'p') }
@@ -451,34 +457,47 @@ var Aderencia = (function () {
   function pedirParecer(entregaId) { chamar({ acao: 'parecer', entrega_id: entregaId }).catch(function () {}) }
 
   // ── 3. Parecer de aderência ────────────────────────────────────────────────
-  async function blocoParecer(el, entregaId, produtoId) {
+  async function blocoParecer(el, entregaId, produtoId, silencioso) {
     if (!el) return
+    clearTimeout(parTimer)
     par = { el: el, entrega: entregaId, produto: produtoId, d: null, gerando: false, discordando: null }
     el.className = 'pr-conf-bloco pr-ad-par'
-    el.innerHTML = '<div class="pr-conf-cab">' + ic('busca') + '<b>Leitura da entrega</b></div><p class="pr-conf-txt"><span class="pr-spin pr-spin-p"></span> Carregando…</p>'
+    if (!silencioso) el.innerHTML = '<div class="pr-conf-cab">' + ic('busca') + '<b>Leitura da entrega</b></div><p class="pr-conf-txt"><span class="pr-spin pr-spin-p"></span> Carregando…</p>'
     var r = await db.rpc('fn_parecer_entrega', { p_entrega: entregaId })
     if (r.error || !r.data) { el.hidden = true; return }
     par.d = r.data; el.hidden = false; desenharParecer()
+    // leitura pedida pela rotina do banco (entrega recém-enviada ou arquivo novo): olha de novo a cada 15 s, por até 15 min
+    var fila = r.data.leitura_fila
+    if (fila && Date.now() - Date.parse(fila.criado_em) < 15 * 60000) {
+      var alvo = par
+      parTimer = setTimeout(function () { if (par === alvo && !par.gerando && el.isConnected) blocoParecer(el, entregaId, produtoId, true) }, 15000)
+    }
   }
   function contar(itens) { var c = {}; itens.forEach(function (i) { c[i.veredito] = (c[i.veredito] || 0) + 1 }); return c }
   function desenharParecer() {
     var d = par.d, p = d.permissoes || {}, pr = d.parecer, h = '<div class="pr-conf-cab">' + ic('busca') + '<b>Leitura da entrega</b><span class="pr-conf-motivo">contrato e TDR × arquivos entregues</span>'
     if (pr && pr.situacao === 'concluido') {
       var c = contar(pr.itens || [])
-      h += '<span class="pr-ad-cont">' + Object.keys(VER).filter(function (k) { return c[k] }).map(function (k) { return '<span class="pr-pill ' + VER[k][1] + '">' + ic(VER[k][2]) + c[k] + ' ' + VER[k][0].toLowerCase() + '</span>' }).join('') + pilulaMatriz(pr.matriz) + '</span>'
+      h += '<span class="pr-ad-cont">' + pilulaDevolucao(pr.devolucao) + Object.keys(VER).filter(function (k) { return c[k] }).map(function (k) { return '<span class="pr-pill ' + VER[k][1] + '">' + ic(VER[k][2]) + c[k] + ' ' + VER[k][0].toLowerCase() + '</span>' }).join('') + pilulaMatriz(pr.matriz) + '</span>'
     }
     h += '</div>'
+    var fila = d.leitura_fila
+    if (!par.gerando && fila) h += '<p class="pr-conf-txt pr-ad-esp"><span class="pr-spin pr-spin-p"></span> '
+      + (fila.situacao === 'processando' ? 'A IA está lendo os arquivos desta entrega' : 'A leitura desta entrega está na fila e começa em até dois minutos')
+      + (pr ? '; a leitura abaixo é a anterior' : '') + '. Esta janela se atualiza sozinha.</p>'
+    else if (!par.gerando && pr && pr.em_dia === false) h += '<p class="pr-cf-aviso">' + ic('alerta') + '<span>Os arquivos desta entrega mudaram depois desta leitura. Uma nova leitura é pedida sozinha em até dois minutos; até lá, confira os arquivos novos.</span></p>'
     if (par.gerando) h += '<p class="pr-conf-txt pr-ad-esp"><span class="pr-spin pr-spin-p"></span> A IA está lendo os arquivos e comparando com a ficha do produto e com a contribuição à Matriz. Isso leva até três minutos; deixe esta janela aberta.</p>'
     else if (!pr) {
       if (!d.ficha_vigente && !d.tem_matriz) h += '<p class="pr-conf-txt">Este produto não tem ficha confirmada nem contribuição à Matriz declarada, então a IA não tem com o que comparar. ' + (p.refazer_parecer ? 'Monte a ficha (botão “Ficha” no topo desta janela) e depois peça a leitura.' : '') + '</p>'
       else if (!d.ficha_vigente) h += '<p class="pr-conf-txt">Este produto não tem ficha confirmada: a leitura confere só o objeto e o número declarado à Matriz de Resultados.</p>'
-      else h += '<p class="pr-conf-txt">A leitura desta entrega ainda não foi feita.</p>'
+      else if (!fila) h += '<p class="pr-conf-txt">A leitura desta entrega ainda não foi feita. Ela é pedida sozinha poucos minutos depois do envio; se não aparecer, use “Ler a entrega agora”.</p>'
     } else if (pr.situacao === 'erro') h += '<p class="pr-cf-aviso er">' + ic('alerta') + '<span>A leitura não terminou: ' + esc(pr.erro || 'erro') + '</span></p>'
     else {
       if (pr.calibracao) h += '<p class="pr-conf-motivo">Parecer do teste com o histórico, feito com a ficha proposta pela IA (ainda não confirmada).</p>'
       var o = pr.objeto || {}, ob = OBJ[o.veredito]
       if (ob) h += '<div class="pr-ad-obj n-' + ob[1] + '">' + ic(ob[1] === 'ok' ? 'check' : 'alerta') + '<div class="min0"><b>' + ob[0] + '.</b> ' + esc(o.motivo || '') + htmlTrecho(o) + '</div></div>'
       if (pr.resumo) h += '<p class="pr-conf-txt">' + esc(pr.resumo) + '</p>'
+      h += htmlDevolucao(pr.devolucao)
       if (!pr.ficha && !(pr.itens || []).length) h += '<p class="pr-conf-motivo">Sem ficha confirmada: esta leitura conferiu só o objeto e a contribuição à Matriz.</p>'
     }
     var verif = pr && pr.verificacoes || []
@@ -495,16 +514,61 @@ var Aderencia = (function () {
     if (tri && ((tri.avisos || []).length || tri.justificativa)) h += '<details class="pr-ad-hist"><summary>' + ae.titulo + ' (' + ([ae.ativos ? ae.ativos : '', ae.resolvidos ? ae.resolvidos + ' resolvido' + (ae.resolvidos === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') || '0') + ')</summary>' + ae.html
       + (tri.justificativa ? '<p class="pr-conf-txt"><b>Justificativa de ' + esc(tri.por || 'quem enviou') + ':</b> ' + esc(tri.justificativa) + '</p>' : '') + '</details>'
     var ac = ''
-    if (!par.gerando) {
+    if (!par.gerando && !fila) {
       var podeLer = d.ficha_vigente || d.tem_matriz
       if (podeLer && p.gerar_parecer && (!pr || pr.calibracao)) ac += '<button type="button" class="btn btn-sm btn-primary" onclick="Aderencia.gerar(false)">' + ic('ia') + 'Ler a entrega agora</button>'
       else if (pr && p.refazer_parecer && podeLer) ac += '<button type="button" class="btn btn-sm btn-secondary" onclick="Aderencia.gerar(true)">' + ic('ia') + 'Ler de novo</button>'
-      if (pr && pr.situacao === 'concluido' && document.getElementById('f-despacho')) ac += '<button type="button" class="btn btn-sm btn-secondary" onclick="Aderencia.usarNoDespacho()">' + ic('despacho') + 'Usar no despacho de devolução</button>'
+      if (pr && pr.situacao === 'concluido' && document.getElementById('f-despacho')) {
+        ac += '<button type="button" class="btn btn-sm btn-secondary" onclick="Aderencia.usarNoDespacho()">' + ic('despacho') + 'Usar no despacho de devolução</button>'
+        if (linhasRessalvas(pr).length) ac += '<button type="button" class="btn btn-sm btn-secondary" onclick="Aderencia.usarComoRessalvas()">' + ic('despacho') + 'Usar como ressalvas da aprovação</button>'
+      }
     }
     if (pr && pr.situacao === 'concluido') ac += '<span class="pr-conf-motivo pr-ad-meta">' + fmtData(String(pr.criado_em).slice(0, 10)) + (pr.ficha ? ' · ficha v' + pr.ficha.versao : '') + (pr.custo_usd != null ? ' · US$ ' + Number(pr.custo_usd).toFixed(2) : '') + '</span>'
     if (ac) h += '<div class="pr-ad-acoes">' + ac + '</div>'
     h += '<p class="pr-conf-motivo">A leitura só recomenda: quem decide é quem avalia. Trecho “conferido” = achado no arquivo; a IA pode errar.</p>'
     par.el.innerHTML = h
+  }
+  // ── Reentrega: pontos da devolução anterior, justificativa conferida e o que mudou ──
+  function pilulaDevolucao(dv) {
+    var ps = dv && dv.pontos || []
+    if (!ps.length) return ''
+    var ok = ps.filter(function (p) { return p.situacao === 'corrigido' }).length
+    return '<span class="pr-pill ' + (ok === ps.length ? 'pr-p-ok' : 'pr-p-al') + '">' + ic('despacho') + 'Devolução: ' + ok + ' de ' + ps.length + ' corrigido' + (ps.length === 1 ? '' : 's') + '</span>'
+  }
+  function htmlDevolucao(dv) {
+    if (!dv) return ''
+    var ps = dv.pontos || [], js = dv.justificativa || []
+    var h = '<div class="pr-ad-bloco pr-ad-dev"><h4>Pontos da devolução da entrega ' + esc(String(dv.entrega_anterior || ''))
+      + (dv.despacho_numero ? ' · ' + esc(dv.despacho_numero) : '') + (dv.devolvida_em ? ' · ' + fmtData(String(dv.devolvida_em).slice(0, 10)) : '') + '</h4>'
+    if (!ps.length) h += '<p class="pr-conf-motivo">A leitura não separou os pontos do despacho de devolução; leia o despacho no histórico do produto.</p>'
+    else h += '<ol class="pr-ad-pitens">' + ps.map(function (p) {
+      var v = DEV[p.situacao] || DEV.humano
+      return '<li class="pr-ad-pitem"><div class="pr-ad-pitem-cab"><span class="pr-pill ' + v[1] + '">' + ic(v[2]) + v[0] + '</span><span class="min0"><b>' + esc(p.ponto) + '</b></span></div>'
+        + (p.motivo ? '<p class="pr-conf-txt">' + esc(p.motivo) + '</p>' : '') + htmlTrecho(p) + '</li>'
+    }).join('') + '</ol>'
+    if (js.length) h += '<h4>Justificativa de quem enviou, conferida nos arquivos</h4><ul class="pr-ad-just">' + js.map(function (j) {
+      var v = JUS[j.confere] || JUS.nao_verificavel
+      return '<li><div class="pr-ad-pitem-cab"><span class="pr-pill ' + v[1] + '">' + ic(v[2]) + v[0] + '</span><span class="min0">' + esc(j.afirmacao) + '</span></div>'
+        + (j.motivo ? '<p class="pr-conf-motivo">' + esc(j.motivo) + '</p>' : '') + htmlTrecho(j) + '</li>'
+    }).join('') + '</ul>'
+    return h + htmlMudancas(dv.mudancas) + '</div>'
+  }
+  function htmlMudancas(m) {
+    if (!m) return ''
+    var t = []
+    var pags = function (a) {
+      var arqs = {}; a.forEach(function (x) { arqs[x.arquivo] = 1 })
+      var varios = Object.keys(arqs).length > 1
+      return a.slice(0, 15).map(function (x) { return (varios ? x.arquivo + ' ' : '') + 'p. ' + x.pagina }).join(', ') + (a.length > 15 ? ' e mais ' + (a.length - 15) : '')
+    }
+    if (m.semelhanca != null) t.push('o arquivo é ' + Math.round(m.semelhanca * 100) + '% parecido com o da entrega anterior')
+    if (m.comparado) {
+      if ((m.novas || []).length) t.push('texto novo em ' + pags(m.novas))
+      if ((m.alteradas || []).length) t.push('texto alterado em ' + pags(m.alteradas))
+      if (m.retiradas) t.push(m.retiradas + ' página(s) da versão anterior não aparecem mais')
+      if (!(m.novas || []).length && !(m.alteradas || []).length) t.push('nenhuma página com texto diferente')
+    }
+    return t.length ? '<p class="pr-conf-motivo pr-ad-mud">' + ic('busca') + '<span>O que mudou: ' + esc(t.join('; ')) + '.</span></p>' : ''
   }
   // Contribuição à Matriz conferida nos arquivos (entrega_pareceres.matriz); o texto de cada resultado é de MatrizEnt.htmlEvidencia
   function pilulaMatriz(m) {
@@ -575,6 +639,9 @@ var Aderencia = (function () {
     if (ob.veredito === 'fora') linhas.push('A entrega não corresponde ao objeto deste produto' + (ob.motivo ? ': ' + ob.motivo : '.'))
     else if (ob.veredito === 'duvida') linhas.push('Não ficou claro se a entrega corresponde ao objeto deste produto' + (ob.motivo ? ': ' + ob.motivo : '.'))
     ;(pr.verificacoes || []).filter(function (v) { return v.nivel === 'forte' }).forEach(function (v) { linhas.push(v.msg) })
+    ;(pr.devolucao && pr.devolucao.pontos || []).filter(function (p) { return p.situacao === 'nao_corrigido' || p.situacao === 'parcial' }).forEach(function (p) {
+      linhas.push('Ponto da devolução anterior ' + (p.situacao === 'parcial' ? 'corrigido só em parte' : 'ainda não corrigido') + ': ' + p.ponto + (p.motivo ? ' (' + p.motivo + ')' : '.'))
+    })
     ;(pr.itens || []).filter(function (it) { return it.veredito === 'nao_atende' || it.veredito === 'nao_encontrado' || it.veredito === 'parcial' }).forEach(function (it) {
       linhas.push(it.texto + ' — ' + (VER[it.veredito] || VER.humano)[0].toLowerCase() + (it.motivo ? ': ' + it.motivo : '.'))
     })
@@ -587,6 +654,28 @@ var Aderencia = (function () {
     td.value = td.value.trim() ? td.value.trim() + '\n\n' + txt : txt
     td.scrollIntoView({ block: 'center', behavior: 'smooth' }); td.focus()
     toast('Texto colocado no despacho. Revise e escolha “Devolução” para enviar.', 'info', 6000)
+  }
+
+  // Aprovar com ressalvas: o que ficou em parte (pontos da devolução e itens da ficha) vira ressalva para o próximo produto
+  function linhasRessalvas(pr) {
+    var l = []
+    ;(pr.devolucao && pr.devolucao.pontos || []).filter(function (p) { return p.situacao === 'parcial' || p.situacao === 'nao_corrigido' }).forEach(function (p) {
+      l.push(p.ponto + (p.motivo ? ' (' + p.motivo + ')' : ''))
+    })
+    ;(pr.itens || []).filter(function (it) { return it.obrigatorio !== false && (it.veredito === 'parcial' || it.veredito === 'nao_atende' || it.veredito === 'nao_encontrado') }).forEach(function (it) {
+      if (!l.some(function (x) { return x.indexOf(it.texto) === 0 })) l.push(it.texto + (it.motivo ? ' (' + it.motivo + ')' : ''))
+    })
+    return l
+  }
+  function usarComoRessalvas() {
+    var linhas = linhasRessalvas(par.d.parecer)
+    if (!linhas.length) { toast('A leitura não apontou nada em parte.', 'info'); return }
+    var txt = 'Aprovo o produto com as ressalvas abaixo, que deverão ser atendidas no próximo produto:\n'
+      + linhas.map(function (l, i) { return String.fromCharCode(97 + (i % 26)) + ') ' + l }).join('\n')
+    var td = document.getElementById('f-despacho'); if (!td) return
+    td.value = td.value.trim() ? td.value.trim() + '\n\n' + txt : txt
+    td.scrollIntoView({ block: 'center', behavior: 'smooth' }); td.focus()
+    toast('Ressalvas colocadas no despacho. Revise o texto antes de decidir.', 'info', 6000)
   }
 
   // ── 4. Histórico do produto: a leitura e os avisos de CADA entrega, só leitura ──
@@ -609,6 +698,7 @@ var Aderencia = (function () {
       if (pr.calibracao) corpo += '<p class="pr-conf-motivo">Parecer do teste com o histórico, feito com a ficha proposta pela IA (ainda não confirmada).</p>'
       if (ob) corpo += '<div class="pr-ad-obj n-' + ob[1] + '">' + ic(ob[1] === 'ok' ? 'check' : 'alerta') + '<div class="min0"><b>' + ob[0] + '.</b> ' + esc(o.motivo || '') + htmlTrecho(o) + '</div></div>'
       if (pr.resumo) corpo += '<p class="pr-conf-txt">' + esc(pr.resumo) + '</p>'
+      corpo += htmlDevolucao(pr.devolucao)
       if ((pr.verificacoes || []).length) corpo += '<div class="pr-ad-bloco"><h4>Conferências automáticas</h4>' + pr.verificacoes.map(htmlAviso).join('') + '</div>'
       if ((pr.itens || []).length) corpo += '<ol class="pr-ad-pitens">' + (pr.itens || []).map(function (it) { return htmlItemParecer(it, avs[it.item_id], {}) }).join('') + '</ol>'
       corpo += htmlMatrizParecer(pr.matriz)
@@ -619,6 +709,7 @@ var Aderencia = (function () {
       var nDisc = (d.avaliacoes || []).filter(function (a) { return !a.concorda }).length
       h += '<details class="pr-ad-hent"><summary><span class="pr-ad-hent-tit">' + ic('busca') + 'Leitura da entrega</span>'
         + (ob ? '<span class="pr-pill pr-p-' + ob[1] + '">' + ob[0] + '</span>' : '')
+        + pilulaDevolucao(pr.devolucao)
         + Object.keys(VER).filter(function (k) { return c[k] }).map(function (k) { return '<span class="pr-pill ' + VER[k][1] + '">' + c[k] + ' ' + VER[k][0].toLowerCase() + '</span>' }).join('')
         + pilulaMatriz(pr.matriz)
         + (nDisc ? '<span class="pr-pill pr-p-al">avaliador discordou de ' + nDisc + '</span>' : '')
@@ -650,7 +741,7 @@ var Aderencia = (function () {
     edAnexoDesc: function (t, v) { var x = fx.ed.anexos.find(function (y) { return y.tipo === t }); if (x) x.descricao = v },
     iniciarRegistro: iniciarRegistro, analisar: analisar, htmlDoc: htmlDoc, renderResumo: renderResumo, validar: validar, registrar: registrar,
     justificar: function (v) { reg.just = v }, pedirParecer: pedirParecer,
-    blocoParecer: blocoParecer, gerar: gerar, discordar: discordar, avaliar: avaliar, usarNoDespacho: usarNoDespacho,
+    blocoParecer: blocoParecer, gerar: gerar, discordar: discordar, avaliar: avaliar, usarNoDespacho: usarNoDespacho, usarComoRessalvas: usarComoRessalvas,
     historico: historico, pdfjs: pdfjs, jszip: jszip,
     _reg: function () { return reg },
   }

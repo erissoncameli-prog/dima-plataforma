@@ -3,6 +3,16 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
+## Estado atual — 21/12/2026
+
+- **Leitura da entrega sozinha e conferência da reentrega (15/12, pedido do dono pelo Produto 2 do Italo, 4500571726) — NO AR.** A IA lê
+  toda entrega em avaliação sem ninguém abrir a tela (cron `aderencia-leituras`, cada minuto) e lê de novo quando o arquivo muda; numa
+  reentrega confere cada ponto do despacho de devolução e a justificativa do consultor. Consultor/fornecedor não vê. Migrações aplicadas
+  (a 1ª no banco como `20261219_aderencia_reentrega`, no repositório `20261226_…`; `_b_cron` com o mesmo nome), `aderencia-produto` **v7**,
+  teste 80 ok (transação desfeita). Caso real: Produto 2 entrega 2 lido em 15/12 (US$ 0,21): ponto 4 (ofícios/despachos) não corrigido,
+  os outros 4 parciais. Leram sozinhas também 4500571658 P4 (entregas 1 e 2), 4500563113 P5, 4500571699 P4 e 4500577589 P1.
+  Nota técnica e despacho de aprovação com ressalvas do P2 foram gerados como .docx para o dono (não gravados no sistema).
+
 ## Estado atual — 16/12/2026
 
 - **Campo E-mail na tela de Usuários (16/12, pedido do dono depois de corrigir o e-mail da Silvia pelo SQL Editor).** Aba Dados ganhou

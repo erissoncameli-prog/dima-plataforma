@@ -1510,6 +1510,20 @@ testes `supabase/tests/tdr/70_leitura.sql` (10 passos, produção em transação
     `aderencia-produto` `{acao:'calibrar'}` chamada pelo banco com a chave pública (como os "drenar"); fichas `origem='calibracao'` (propostas que o responsável
     pode confirmar) e pareceres `calibracao=true`. Auditor: `fn_auditoria_aderencia()` (agente 12 do `auditor-ia`, domínio produtos, título "Aderência: …").
     Regra nova da leitura entra na função SQL ou na Edge Function, nunca só na tela.
+  - **Leitura sozinha e reentrega** (migrações `20261226_aderencia_reentrega` + `_b_cron`, pedido do dono 15/12/2026 pelo 4500571726 P2; testes
+    `supabase/tests/produtos/80_aderencia_reentrega.sql`, produção em transação desfeita): **a leitura não depende mais de alguém abrir a tela**.
+    Cron `aderencia-leituras` (cada minuto, só com pendência) roda `fn_aderencia_rotina()`, que põe na mesma fila (`calibracao=false`,
+    `opcoes {auto, chave}`) toda entrega `em_analise` com ficha confirmada ou contribuição à Matriz, arquivos há > 90 s e **sem parecer em dia**;
+    até 3 tentativas por chave, 10 min de espera depois de erro; item preso em `processando` > 5 min vira erro. **Parecer em dia** =
+    `fn_parecer_em_dia`: `entrega_pareceres.arquivos_chave` = `fn_entrega_arquivos_chave(entrega)` (md5 dos endereços dos arquivos); arquivo
+    trocado ⇒ a leitura fica "desatualizada" na tela e a rotina lê de novo (o parecer antigo fica no histórico). Pedido da tela assume o item da
+    fila (não lê duas vezes). **Reentrega** (entrega anterior do mesmo produto devolvida): a IA confere cada ponto do despacho de devolução
+    (`devolucao.pontos`: corrigido | parcial | nao_corrigido | humano) e cada afirmação da justificativa do fornecedor (`devolucao.justificativa`:
+    sim | em_parte | nao | nao_verificavel), com trecho conferido (sem trecho achado: corrigido/parcial ⇒ humano, sim/em_parte ⇒ nao_verificavel),
+    e mede o que mudou em relação à versão devolvida (`devolucao.mudancas`, `paginas_assinatura` = MinHash por página). Tela: "Pontos da
+    devolução" (`htmlDevolucao`), aviso "na fila/lendo" com atualização a cada 15 s (`leitura_fila` de `fn_parecer_entrega`) e botão **"Usar
+    como ressalvas da aprovação"** (`usarComoRessalvas`). **Fornecedor nunca vê** (mesma regra do parecer). Auditor: "Aderência: entrega em
+    avaliação sem parecer" = médio depois de 1 h.
 - **Contribuição à Matriz pela atividade do contrato** (migração `20261206_matriz_entrega_atividade`, pedido do dono 29/11/2026; testes
   `supabase/tests/produtos/50_matriz_atividade.sql` (10 passos, produção em transação desfeita) e `tests/produtos-conferencia/conferir.js`):
   a lista de indicadores do registro da entrega, do editor do super_admin e da conferência da coordenação = **`fn_matriz_indicadores_contrato(contrato)`**
