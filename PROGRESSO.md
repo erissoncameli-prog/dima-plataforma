@@ -5,7 +5,8 @@
 
 ## Estado atual — 22/12/2026
 
-- **Logos no carimbo das fotos de campo (pedido do dono)**: Governo do Acre, SEMA e projeto na faixa do pé da foto, em branco translúcido. App **2.5.6**, service worker 47.
+- **Logos no carimbo das fotos de campo (pedido do dono)**: Governo do Acre, SEMA e projeto na faixa do pé da foto, em branco translúcido. App **2.5.7**, service worker 48.
+  O carimbo é gravado ao tirar a foto; com sinal fraco, 2 s e usa a cópia da logo do app.
   Vale para fotos novas; as já enviadas seguem com o carimbo antigo (está gravado na imagem).
 - **Mapa do Diagnóstico cinza ao dar zoom — corrigido** (mesa e app de campo): satélite agora do Google, com foto até o nível 21 (pedido do dono: aproximar mais); reserva Esri até o 17. Service worker 45.
 - **Diagnóstico: balão no ponto do mapa da Equipe de campo (pedido do dono).** Clicar no ponto mostra resumo da entrevista e fotos (ampliam), com

@@ -331,6 +331,17 @@ function png1x1() {
     let vis = 0, cor = 0, max = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 20) { vis++; max = Math.max(max, d[i + 3]); if (Math.min(d[i], d[i + 1], d[i + 2]) < 240) cor++ }
     return { vis, cor, max } }))
   if (lg.length !== 3 || lg.some(l => !l.vis || l.cor || l.max > 210)) falhar('carimbo sem as três logos em branco translúcido: ' + JSON.stringify(lg))
+  // sinal fraco: logo cadastrada que não termina de baixar → cópia do app, em ~2 s
+  await context.route('**/plataforma-assets/logos/travada.png*', () => {})
+  const fraco = await page.evaluate(async () => {
+    const antes = localStorage.getItem('dima_logos_v1'), R = DimaLogos.RESERVA
+    const presa = { ...R.projeto, url_escuro: 'https://x.supabase.co/storage/v1/object/public/plataforma-assets/logos/travada.png' }
+    localStorage.setItem('dima_logos_v1', JSON.stringify({ topo: R.topo.map(l => ({ ...l, url_escuro: presa.url_escuro })), projeto: presa, parceiros: [] }))
+    const t = Date.now(), n = (await DiagFoto._relerLogos()).length
+    antes == null ? localStorage.removeItem('dima_logos_v1') : localStorage.setItem('dima_logos_v1', antes)
+    return { n, ms: Date.now() - t }
+  })
+  if (fraco.n !== 3 || fraco.ms < 1500 || fraco.ms > 5000) falhar('logos com sinal fraco: ' + JSON.stringify(fraco))
   ok('foto com carimbo e EXIF guardada como bytes (' + Math.round(guardada.bytes / 1024) + ' KB, GPS da foto)')
 
   // revisão: pendências avisam, não travam

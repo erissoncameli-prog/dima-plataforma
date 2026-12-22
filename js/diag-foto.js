@@ -67,9 +67,14 @@ const DiagFoto = (function () {
   // A que não carregar cai na cópia do app (sem sinal); sem nenhuma, a foto sai só com o texto.
   // "?carimbo=1" separa do cache comum: lá a imagem está guardada sem CORS e travaria o canvas.
   let _logos = null
+  // Sinal fraco: desiste em 2 s e usa a cópia do app — a foto nunca nasce sem as logos por causa da rede.
   async function carregarImagem(src) {
+    const ab = new AbortController(), t = setTimeout(() => ab.abort(), 2000)
+    try { return await baixarImagem(src, ab.signal) } finally { clearTimeout(t) }
+  }
+  async function baixarImagem(src, signal) {
     const u = new URL(DimaLogos.url(src)); u.searchParams.set('carimbo', '1')
-    const r = await fetch(u.href, { mode: 'cors', credentials: 'omit' })
+    const r = await fetch(u.href, { mode: 'cors', credentials: 'omit', signal })
     if (!r.ok) throw new Error('logo ' + r.status)
     const obj = URL.createObjectURL(await r.blob())
     try {
@@ -114,13 +119,13 @@ const DiagFoto = (function () {
       return null
     })).then(v => v.filter(Boolean))
   }
-  // logo que veio da reserva é tentada de novo na próxima foto; nunca segura a foto por mais de 4 s
+  // logo que veio da reserva é tentada de novo na próxima foto; nunca segura a foto por mais de 6 s
   function prepararLogos() {
     if (!_logos) {
       const p = _logos = lerLogos().catch(() => [])
       p.then(v => { if (_logos === p && (!v.length || v.some(x => x.reserva))) _logos = null })
     }
-    return Promise.race([_logos, new Promise(r => setTimeout(() => r([]), 4000))])
+    return Promise.race([_logos, new Promise(r => setTimeout(() => r([]), 6000))])
   }
   function larguraLogos(logos, h) {
     return logos.reduce((s, l) => s + l.prop * l.fator * h, 0) + (logos.length - 1) * h * 0.45
@@ -296,5 +301,5 @@ const DiagFoto = (function () {
     return { bytes, mime: 'image/jpeg', largura: dim[0], altura: dim[1], tamanho: bytes.byteLength }
   }
 
-  return { processar, prepararLogos, lerGps, aquecerGps, linhasCarimbo, montarExif, comExif, TETO }
+  return { processar, prepararLogos, _relerLogos() { _logos = null; return prepararLogos() }, lerGps, aquecerGps, linhasCarimbo, montarExif, comExif, TETO }
 })()
