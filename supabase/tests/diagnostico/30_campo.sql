@@ -348,6 +348,24 @@ do $$ begin
     then raise exception 'FALHOU C14 ROPA'; end if;
 end $$;
 
+-- ── C14b (diag_29): quem gere vê todas as casas no app sem designação; entrevistador sem designação não vê ──
+do $$
+declare n int; m int; c jsonb;
+begin
+  if exists (select 1 from public.diag_designacoes where entrevistador_id = '00000000-0000-0000-0000-0000000000c0' and ativo)
+    then raise exception 'FALHOU C14b preparo: coordenação já designada'; end if;
+  perform public.t_como('00000000-0000-0000-0000-0000000000c0');
+  c := public.fn_diag_campo_casas('00000000-0000-0000-0000-0000000000c0');
+  m := jsonb_array_length(public.fn_diag_campo_casas_mesa(null));
+  if m = 0 or jsonb_array_length(c) <> m then raise exception 'FALHOU C14b app % × mesa %', jsonb_array_length(c), m; end if;
+  if exists (select 1 from jsonb_array_elements(c) x where not (x->>'propria')::boolean
+              and (x->'numero' <> 'null'::jsonb or x->'uuid_cliente' <> 'null'::jsonb))
+    then raise exception 'FALHOU C14b dado demais'; end if;
+  -- a sessão de quem gere não abre a lista em nome de outra pessoa sem designação
+  n := jsonb_array_length(public.fn_diag_campo_casas('00000000-0000-0000-0000-0000000000ff'));
+  if n <> 0 then raise exception 'FALHOU C14b outra pessoa vê %', n; end if;
+end $$;
+
 -- ── C15 acesso de entrevistador (diag_27): separado de "ver dados"; só super_admin concede; segregação ──
 insert into public.usuarios (id, nome_completo, email, perfil, ativo) values
  ('00000000-0000-0000-0000-0000000000e8','Tec só dados','t8@x','tecnico',true),

@@ -5,6 +5,8 @@
 
 ## Estado atual — 22/12/2026
 
+- **Mapa do app de campo vazio para quem gere — corrigido** (migração `20261222_diag_29_mapa_app_gestor`, aplicada): super_admin/coordenação veem
+  todas as casas no app sem precisar de designação. Só banco; aparece depois de Sincronizar.
 - **Logos no carimbo das fotos de campo (pedido do dono)**: Governo do Acre, SEMA e projeto na faixa do pé da foto, em branco translúcido. App **2.5.7**, service worker 48.
   O carimbo é gravado ao tirar a foto; com sinal fraco, 2 s e usa a cópia da logo do app.
   Vale para fotos novas; as já enviadas seguem com o carimbo antigo (está gravado na imagem).

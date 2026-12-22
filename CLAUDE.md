@@ -931,7 +931,8 @@ Plano e decisões em `docs/diagnostico/plano-regioes-campo.md` (migrações `202
 - **Mapa das casas** (migração `20261123_diag_26_mapa_casas`; muda a regra antiga "mesa só vê quadrícula"): ponto = posição do INÍCIO
   da entrevista (já gravada). App: tela "Mapa da minha área" (`js/diag-mapa.js` — mapa leve próprio, SVG sem internet + satélite Google
   com sinal) com você, os setores e as casas dos setores em que a pessoa está designada (`fn_diag_campo_casas` no pacote): das dos
-  colegas só ponto, data e recusa, nunca número/código/nome. Aviso "possível casa já visitada" a < 30 m (só aviso). Mesa: modo
+  colegas só ponto, data e recusa, nunca número/código/nome. **Quem gere** (`fn_diag_pode_gerir`) recebe
+  todas as casas no app, mesmo sem designação (`20261222_diag_29`; antes o mapa vinha vazio). Aviso "possível casa já visitada" a < 30 m (só aviso). Mesa: modo
   **Casas** (padrão, cor por entrevistador, abre a ficha; `fn_diag_campo_casas_mesa` em `diag_campo_painel`, só gerir) e **Quadrículas**.
   **Clicar no ponto abre o balão** (22/12/2026, `dgcTocarCasa`/`dgcBalao*` em `js/diagnostico-campo.js`): entrevistado, moradores, avisos, áudios sem
   transcrição, **fotos** (URL assinada, ampliam em `#dgc-foto-ov`), respostas de `DGC_RESUMO` e "Abrir ficha completa". Lê as tabelas da Validação com a sessão
