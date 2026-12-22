@@ -502,6 +502,12 @@ function semear() {
   await tocar(await indice('CAMP-03'))
   await balao.locator('text=não aceitou participar').waitFor({ timeout: 5000 })
   if (await balao.locator('h5').count()) falhar('campo: recusa com seção de fotos')
+  // zoom máximo: a Esri só tem imagem até o nível 17 nas APAs (18+ = quadro cinza); o 17 é ampliado
+  await page.keyboard.press('Escape')
+  for (let i = 0; i < 8; i++) await page.click('#dgc-mapa-casas [data-z="1"]')
+  await page.waitForTimeout(200)
+  const sat = await page.evaluate(() => ({ z: dgc.mapa.zoom, t: [...document.querySelectorAll('#dgc-mapa-casas .dmapa-tiles img')].map(i => +/tile\/(\d+)\//.exec(i.src)[1]) }))
+  if (sat.z !== 19 || !sat.t.length || sat.t.some(z => z !== 17)) falhar('campo: satélite no zoom máximo ' + JSON.stringify(sat))
   // celular: o balão fica abaixo do mapa, sem passar da tela
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(300)

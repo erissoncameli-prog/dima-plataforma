@@ -21,7 +21,9 @@
 //   opcoes.focavel       = pontos entram no Tab; Enter/Espaço = toque
 //   opcoes.estatico = prévia sem gestos (a página rola por cima; toque → aoTocar(null))
 ;(function (raiz) {
-  const T = 256, ZMIN = 3, ZMAX = 19, ZTILE = 18
+  // ZTILE = último nível com imagem da Esri na área das APAs: no 18 e 19 ela responde 200 com um quadro
+  // cinza ("Map data not yet available"), sem erro. Acima dele a imagem do 17 é ampliada.
+  const T = 256, ZMIN = 3, ZMAX = 19, ZTILE = 17
   const URL_SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/'
   const NS = 'http://www.w3.org/2000/svg'
 

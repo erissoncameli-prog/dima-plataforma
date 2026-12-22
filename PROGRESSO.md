@@ -5,6 +5,7 @@
 
 ## Estado atual — 22/12/2026
 
+- **Mapa do Diagnóstico cinza ao dar zoom — corrigido** (mesa e app de campo): satélite só até o nível 17 da Esri, ampliado dali em diante. Service worker 44.
 - **Diagnóstico: balão no ponto do mapa da Equipe de campo (pedido do dono).** Clicar no ponto mostra resumo da entrevista e fotos (ampliam), com
   "Abrir ficha completa". Só tela (`js/diagnostico-campo.js`, `js/diag-mapa.js`; service worker 43), sem mudança no banco. **Teste da mesa corrigido**
   (faltava liberar o módulo Diagnóstico à coordenadora de teste, e a parte do ROPA usava classes antigas): passa inteiro, claro e escuro.
