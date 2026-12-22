@@ -921,6 +921,9 @@ Plano e decisões em `docs/diagnostico/plano-regioes-campo.md` (migrações `202
 - **Regra geométrica em dois lugares** (sem PostGIS): `fn_diag_geo_*`/`fn_diag_area_*` e `js/diag-area.js`; mudou num ⇒ muda no outro
   e passa em `supabase/tests/diagnostico/area_cruzada.js` (5 setores reais). Testes do fluxo: `30_campo.sql`; navegador: `app_fluxo.js`
   (seção área designada) e `mesa_validacao.js` (Equipe de campo).
+- **Comunidade "Outra" não fura a área** (22/12/2026, app 2.5.4; caso V42E-01/02): ficha com `comunidade_nova` não passa pela regra de campo e some do
+  mapa e da meta. `DiagCampo.apaDaOutra` barra o começo quando o ponto cai num setor ou o nome digitado é o de uma APA com setores (treino livre) e
+  oferece "Usar <APA>". Ligar ficha antiga à APA = `comunidade_id` + `fn_diag_campo_registrar` com o ponto da 0.7 como início (modelo: `20261222_diag_28`).
 - **Trajeto não sai do aparelho**: `js/diag-campo.js` usa `watchPosition` só com o app aberto e à vista (alerta e vibração ao sair);
   ao servidor vão início/fim da ficha e o ponto do pedido (4 casas). Pacote offline do app = `diag_campo_pacote` (cache `campo_pacote`).
 - **Mapa das casas** (migração `20261123_diag_26_mapa_casas`; muda a regra antiga "mesa só vê quadrícula"): ponto = posição do INÍCIO

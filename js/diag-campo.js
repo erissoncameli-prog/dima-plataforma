@@ -12,7 +12,7 @@
 //   · mapa da área (diag_26): casas já entrevistadas do setor — as próprias
 //     com número, as dos colegas só ponto/data/recusa — mais as fichas deste
 //     aparelho ainda não contadas; aviso de casa já visitada a < 30 m.
-// Fora da área NÃO começa; sem GPS começa com justificativa (a ficha vai
+// Fora da área NÃO começa, nem pela comunidade "Outra" (apaDaOutra); sem GPS começa com justificativa (a ficha vai
 // marcada para a mesa). O servidor reclassifica tudo no envio.
 //
 // Depende de: DiagArea, DiagMapa, dCacheGet/dConfigGet/dConfigSet, dFichasDoUsuario,
@@ -182,6 +182,28 @@
     return r
   }
 
+  // Comunidade "Outra" (21/12/2026: duas fichas da APA feitas assim escaparam da
+  // regra de área e do mapa). Se o ponto cai num setor, ou o nome digitado é o de
+  // uma comunidade com setores, devolve { comunidade_id, nome, setor }; senão null.
+  const normNome = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  async function apaDaOutra(nome, esperarGps) {
+    const pk = await pacote()
+    if (!pk.setores.length) return null
+    const coms = (await dCacheGet('comunidades')) || []
+    const p = posicao(120000) || (esperarGps ? await lerAgora(8000) : null)
+    const s = p && p.precisao <= PREC_RUIM ? DiagArea.setorDoPonto(pk.setores, p.lat, p.lon) : null
+    const digitado = ' ' + normNome(nome) + ' '
+    const com = coms.find(c => s ? c.id === s.comunidade_id
+      : pk.setores.some(x => x.comunidade_id === c.id) && normNome(c.nome) && digitado.includes(' ' + normNome(c.nome) + ' '))
+    return com ? { comunidade_id: com.id, municipio_ibge: com.municipio_ibge, nome: com.nome, setor: s } : null
+  }
+  function htmlOutra(a) {
+    return '<div class="area-caixa area-erro" role="status"><b>' + (a.setor ? 'Você está dentro da ' : 'Esta comunidade já está na lista: ') + esc(a.nome) + '</b>' +
+      '<p>' + (a.setor ? 'Este ponto é do <b>' + esc(nomeSetor(a.setor)) + '</b>. ' : '') +
+      'Não use "Outra" aqui: a entrevista ficaria fora do mapa e da meta do setor.</p></div>' +
+      '<button type="button" class="btn btn-sec btn-bloco" data-area-usar-apa>Usar ' + esc(a.nome) + '</button>'
+  }
+
   function txtPos(p) {
     if (!p) return erroGps === 'negado' ? 'Localização bloqueada neste aparelho — libere nas configurações do celular.' : 'Procurando sinal de GPS…'
     return 'GPS: precisão de ' + Math.round(p.precisao) + ' m'
@@ -344,7 +366,7 @@
             r.perto && r.perto.casa.lat + ',' + r.perto.casa.lon].join('|')
   }
 
-  const api = { ligar, desligar, posicao, lerAgora, aoMudar, pacote, avaliar, htmlNova, conferirNova, numeroPara,
+  const api = { ligar, desligar, posicao, lerAgora, aoMudar, pacote, avaliar, apaDaOutra, htmlOutra, htmlNova, conferirNova, numeroPara,
                 situacaoFicha, htmlInicio, guardarPedido, enviarPedidos, nomeSetor, txtPos, chaveNova,
                 casas, perto, txtCasa, PERTO_M }
   raiz.DiagCampo = api

@@ -3,6 +3,15 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
+## Estado atual — 22/12/2026
+
+- **Diagnóstico: 5 entrevistas de 21/12 e só 3 no mapa (pedido do dono) — RESOLVIDO.** As fichas V42E-01 e 02 foram feitas antes da designação,
+  com a comunidade "Outra", e ficaram sem setor. Migração `20261222_diag_28_vincula_fichas_apa` **aplicada** (ensaio desfeito antes): SF2, nº 4 e 5,
+  mapa com 5 casas. App **2.5.4** (service worker 42): "Outra" dentro de uma APA com setores não começa e oferece a APA da lista.
+  `tests/diagnostico/rodar_app.sh`: app de campo passou inteiro (a simulação do Supabase apontava para o CDN antigo, corrigida). **Falta**:
+  o teste da mesa (`mesa_validacao.js`) para no início, em `#dgm-escolha` (desatualizado, a mesa não foi alterada); recusar o pedido de
+  autorização pendente da Shirley; conferir no aparelho dela a ficha 03, que nunca chegou.
+
 ## Estado atual — 21/12/2026
 
 - **Leitura da entrega sozinha e conferência da reentrega (15/12, pedido do dono pelo Produto 2 do Italo, 4500571726) — NO AR.** A IA lê

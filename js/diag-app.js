@@ -9,7 +9,7 @@
 // Sessão própria (storageKey 'dima-diag-session'), separada da mesa, e sem
 // carregarUsuario() — ver comentário em pages/diagnostico-app.html.
 
-const DIAG_APP_VERSAO = '2.5.3'
+const DIAG_APP_VERSAO = '2.5.4'
 const DIAG_PIN_TAMANHO = 4
 const DIAG_PIN_TENTATIVAS = 5
 
@@ -430,6 +430,10 @@ async function continuarNova() {
   if (!q) { erro.textContent = 'Questionário não disponível neste aparelho. Sincronize.'; erro.hidden = false; return }
   // área designada (setores da APA): no treino só mostra, não trava nem numera
   let campo = {}
+  if (!treino && com === '_nova') {
+    const a = await DiagCampo.apaDaOutra(outra, true)
+    if (a) { mostrarApaDaOutra(a); erro.textContent = 'Escolha ' + a.nome + ' na lista de comunidades.'; erro.hidden = false; return }
+  }
   if (!treino && com !== '_nova') {
     const r = await DiagCampo.avaliar(App.usuario.id, com)
     const c = DiagCampo.conferirNova(r, document.getElementById('nova-area'))
@@ -1080,12 +1084,40 @@ function marcarMapaSeguir() {
   document.getElementById('btn-mapa-eu').setAttribute('aria-pressed', String(!!App.mapaSeguir))
 }
 
+// "Outra" dentro de uma APA com setores: não começa; oferece a APA da lista
+function mostrarApaDaOutra(a) {
+  const el = document.getElementById('nova-area')
+  const chave = 'outra|' + a.comunidade_id + '|' + (a.setor ? a.setor.id : '')
+  if (chave !== App.areaChave) { el.innerHTML = DiagCampo.htmlOutra(a); App.areaChave = chave }
+  App.areaNova = null
+  App.apaOutra = a
+  el.hidden = false
+  document.getElementById('btn-nova-continuar').disabled = true
+}
+async function usarApaDaOutra() {
+  const a = App.apaOutra
+  if (!a) return
+  document.getElementById('nova-municipio').value = String(a.municipio_ibge)
+  await preencherComunidades()
+  document.getElementById('nova-comunidade').value = a.comunidade_id
+  document.getElementById('nova-com-outra').value = ''
+  document.getElementById('nova-erro').hidden = true
+  await mudouComunidade()
+}
+
 async function atualizarAreaNova(forcar) {
   const el = document.getElementById('nova-area')
   const com = document.getElementById('nova-comunidade').value
   const limpar = () => { el.hidden = true; el.innerHTML = ''; App.areaChave = null; App.areaNova = null
                          document.getElementById('btn-nova-continuar').disabled = false }
-  if (!com || com === '_nova') { limpar(); return }
+  if (!com) { limpar(); return }
+  if (com === '_nova') {
+    const a = App.treinoAtivo ? null : await DiagCampo.apaDaOutra(document.getElementById('nova-com-outra').value)
+    if (document.getElementById('nova-comunidade').value !== '_nova') return   // trocou enquanto conferia
+    if (!a) { limpar(); return }
+    mostrarApaDaOutra(a)
+    return
+  }
   const r = await DiagCampo.avaliar(App.usuario.id, com)
   if (!r.aplica) { limpar(); return }
   if (App.treinoAtivo) r.treino = true
@@ -1341,10 +1373,12 @@ function ligarEventos() {
   }))
   document.getElementById('nova-municipio').addEventListener('change', preencherComunidades)
   document.getElementById('nova-comunidade').addEventListener('change', mudouComunidade)
+  document.getElementById('nova-com-outra').addEventListener('input', () => atualizarAreaNova())
   document.getElementById('nova-localidade').addEventListener('change', mudouLocalidade)
   document.getElementById('btn-nova-continuar').addEventListener('click', continuarNova)
   document.getElementById('nova-area').addEventListener('click', ev => {
     if (ev.target.closest('[data-area-pedir]')) abrirPedidoArea()
+    else if (ev.target.closest('[data-area-usar-apa]')) usarApaDaOutra()
     else if (ev.target.closest('[data-area-mapa]')) abrirMapaArea('t-nova')
   })
   document.getElementById('ini-areas').addEventListener('click', ev => { if (ev.target.closest('[data-area-mapa]')) abrirMapaArea('t-inicio') })
