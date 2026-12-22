@@ -5,11 +5,15 @@
 
 ## Estado atual — 22/12/2026
 
+- **Diagnóstico: balão no ponto do mapa da Equipe de campo (pedido do dono).** Clicar no ponto mostra resumo da entrevista e fotos (ampliam), com
+  "Abrir ficha completa". Só tela (`js/diagnostico-campo.js`, `js/diag-mapa.js`; service worker 43), sem mudança no banco. **Teste da mesa corrigido**
+  (faltava liberar o módulo Diagnóstico à coordenadora de teste, e a parte do ROPA usava classes antigas): passa inteiro, claro e escuro.
+  `rodar_app.sh` ganhou `SO_APP=1` e portas por variável, para rodar app e mesa em paralelo.
 - **Diagnóstico: 5 entrevistas de 21/12 e só 3 no mapa (pedido do dono) — RESOLVIDO.** As fichas V42E-01 e 02 foram feitas antes da designação,
   com a comunidade "Outra", e ficaram sem setor. Migração `20261222_diag_28_vincula_fichas_apa` **aplicada** (ensaio desfeito antes): SF2, nº 4 e 5,
   mapa com 5 casas. App **2.5.4** (service worker 42): "Outra" dentro de uma APA com setores não começa e oferece a APA da lista.
   `tests/diagnostico/rodar_app.sh`: app de campo passou inteiro (a simulação do Supabase apontava para o CDN antigo, corrigida). **Falta**:
-  o teste da mesa (`mesa_validacao.js`) para no início, em `#dgm-escolha` (desatualizado, a mesa não foi alterada); recusar o pedido de
+  recusar o pedido de
   autorização pendente da Shirley; conferir no aparelho dela a ficha 03, que nunca chegou.
 
 ## Estado atual — 21/12/2026

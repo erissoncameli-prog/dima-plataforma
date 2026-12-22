@@ -5,14 +5,14 @@
 #   leitura do questionário, sugestões) vão para um Postgres 16 LOCAL com as
 #   migrations reais (mesmo stub de supabase/tests/diagnostico).
 # Nada aqui toca o Supabase de produção.
-#   uso: tests/diagnostico/rodar_app.sh
+#   uso: tests/diagnostico/rodar_app.sh   (SO_APP=1 só o app · SO_MESA=1 só a mesa)
 # Requer: Postgres 16 (initdb/pg_ctl), python3, node e o pacote "playwright"
 # (NODE_PATH apontando para um node_modules com ele) + Chromium em /opt/pw-browsers.
 set -euo pipefail
 RAIZ="$(cd "$(dirname "$0")/../.." && pwd)"
 BIN="${PG_BIN:-/usr/lib/postgresql/16/bin}"
 TMP="$(mktemp -d)"; chmod 755 "$TMP"; chown postgres "$TMP"
-PORTA_PG=54331; PORTA_HTTP=5511
+PORTA_PG="${PORTA_PG:-54331}"; PORTA_HTTP="${PORTA_HTTP:-5511}"   # portas próprias = dá para rodar em paralelo
 cleanup() {
   [ -n "${HTTP_PID:-}" ] && kill "$HTTP_PID" 2>/dev/null || true
   su postgres -c "$BIN/pg_ctl -D $TMP/data -m immediate stop" >/dev/null 2>&1 || true
@@ -56,4 +56,4 @@ SQL
 (cd "$RAIZ" && python3 -m http.server "$PORTA_HTTP" --bind 127.0.0.1 >/dev/null 2>&1) & HTTP_PID=$!
 sleep 1
 [ -n "${SO_MESA:-}" ] || BASE="http://127.0.0.1:$PORTA_HTTP" node "$RAIZ/tests/diagnostico/app_fluxo.js"
-BASE="http://127.0.0.1:$PORTA_HTTP" node "$RAIZ/tests/diagnostico/mesa_validacao.js"
+[ -n "${SO_APP:-}" ] || BASE="http://127.0.0.1:$PORTA_HTTP" node "$RAIZ/tests/diagnostico/mesa_validacao.js"

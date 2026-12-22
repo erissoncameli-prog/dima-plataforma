@@ -134,6 +134,8 @@ function semear() {
   // o celular registrou 2 fotos, só 1 chegou (a outra ficou no aparelho)
   psql("update public.diag_fichas set fotos_registradas = 2 where codigo = 'DSA-XAP-261002-MESA-01'")
   psql("insert into public.usuarios values ('" + COORD + "','Coord','co@x','coordenacao',true) on conflict do nothing")
+  // acesso por módulo liberado: sem a linha, a página manda para sem-acesso.html
+  psql("insert into public.usuario_permissoes (usuario_id, modulo, valido_de) values ('" + COORD + "','diagnostico', now()-interval '1 day') on conflict do nothing")
   // consultor externo precisa da permissão do módulo
   psql("insert into public.usuarios values ('" + CONS + "','Consultora','ce@x','consultor_externo',true) on conflict do nothing")
   psql("insert into public.usuario_permissoes (usuario_id, modulo, valido_de) values ('" + CONS + "','diagnostico', now()-interval '1 day') on conflict do nothing")
@@ -149,6 +151,7 @@ function semear() {
   if (process.env.DEBUG) page.on('console', m => console.log('[console]', m.text()))
   page.on('dialog', d => d.accept())
   await context.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'text/javascript', body: STUB }))
+  await context.route('**/js/vendor/supabase-js-*', r => r.fulfill({ contentType: 'text/javascript', body: STUB }))
   // fontes do Google etc.: vazio (a rota do CDN acima fica fora deste filtro)
   await context.route(u => !u.href.startsWith(BASE) && !u.href.startsWith('https://cdn.jsdelivr.net/'), r => r.fulfill({ body: '' }))
   await page.exposeFunction('__pgQuery', pgQuery)
@@ -440,18 +443,76 @@ function semear() {
     designacao_id: desig[0].id, gps_ini_lat: lat, gps_ini_lon: -67.8102, gps_ini_precisao_m: 8, gps_fim_lat: lat, gps_fim_lon: -67.8102, gps_fim_precisao_m: 8 }, extra || {})) +
     '$a$::jsonb, $b$[]$b$::jsonb, $c$[]$c$::jsonb)', TEC)
   enviarCampo('bbbb2222-0000-0000-0000-000000000001', 'DSA-XAP-261115-CAMP-01', -9.9731)
+  enviarCampo('bbbb2222-0000-0000-0000-000000000003', 'DSA-XAP-261115-CAMP-03', -9.9712, { aceitou_participar: false })
+  // CAMP-01 com o que o balão mostra: nome, respostas, moradores e fotos
+  {
+    const pasta = 'bbbb2222-0000-0000-0000-000000000001/', idF = "(select id from public.diag_fichas where codigo = 'DSA-XAP-261115-CAMP-01')"
+    psql(`update public.diag_fichas set respostas = '{"sexo_genero":"mulher","idade":44,"agua_fonte":"outro","agua_fonte_outro":"cacimba","energia_fonte":"_nr"}', fotos_registradas = 3 where id = ${idF};
+      insert into public.diag_fichas_identificacao (ficha_id, entrevistado_nome) values (${idF}, 'Ana do Ramal') on conflict (ficha_id) do update set entrevistado_nome = excluded.entrevistado_nome;
+      insert into public.diag_moradores (ficha_id, ordem, idade, sexo_genero) values (${idF}, 1, 44, 'mulher'), (${idF}, 2, 12, 'homem');` +
+      ['moradia', 'agua'].map((t, i) => { const id = 'f0000000-0000-0000-0000-00000000fc0' + i, arq = pasta + id + '.jpg'
+        return `insert into storage.objects (bucket_id, name, owner) values ('diagnostico-fotos', '${arq}', '${TEC}');
+          insert into public.diag_fotos (ficha_id, uuid_cliente, tema, arquivo_url, tirada_em, criado_por) values (${idF}, '${id}', '${t}', 'https://x.supabase.co/storage/v1/object/public/diagnostico-fotos/${arq}', now() + interval '${i} minutes', '${TEC}');` }).join(''))
+  }
   enviarCampo('bbbb2222-0000-0000-0000-000000000002', 'DSA-XAP-261115-CAMP-02', -9.9900, { justificativa_campo: 'ramal fechado pela cheia' })
   psql(`select public.diag_area_pedir('{"uuid_cliente":"bbbb2222-0000-0000-0000-0000000000a1","lat":-9.9731,"lon":-67.8102,"motivo":"Cobrir a área do colega","quantidade":2}')`, TEC)
   await page.click('#dg-campo >> text=Atualizar')
   await page.locator('#dg-campo .dg-tab', { hasText: 'CAMP-02' }).waitFor({ timeout: 10000 })
   if (/CAMP-01/.test(await page.textContent('#dg-campo'))) falhar('campo: ficha dentro da área entrou na lista de problemas')
   // modo Casas (diag_26): um ponto por entrevista, clicar mostra quem/quando e abre a ficha
-  await page.waitForFunction(() => document.querySelectorAll('#dg-campo .dmapa-pt').length >= 2, null, { timeout: 10000 })
+  await page.waitForFunction(() => document.querySelectorAll('#dg-campo .dmapa-pt').length >= 3, null, { timeout: 10000 })
     .catch(async () => falhar('campo: mapa das casas sem os pontos: ' + await page.innerHTML('#dgc-mapa-casas')))
-  const ptc = await page.evaluate(() => { const r = document.querySelector('#dg-campo .dmapa-pt').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
-  await page.mouse.click(ptc[0], ptc[1])
-  await page.locator('#dgc-casa-info button', { hasText: 'Abrir ficha' }).waitFor({ timeout: 5000 })
+  const tocar = async i => {
+    await page.waitForTimeout(350)                  // menos que isso conta como toque duplo (zoom)
+    const p = await page.evaluate(i => { const r = document.querySelector('#dg-campo .dmapa-pt[data-i="' + i + '"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] }, i)
+    await page.mouse.click(p[0], p[1])
+  }
+  const indice = cod => page.evaluate(cod => dgc.camadas.pontos.findIndex(p => p.codigo.endsWith(cod)), cod)
+  const balao = page.locator('#dgc-balao')
+  await tocar(await indice('CAMP-01'))
+  await balao.locator('h5', { hasText: 'Fotos (2)' }).waitFor({ timeout: 5000 })
+  const bt = await balao.innerText()
+  for (const re of [/Entrevista nº 1/, /Aguardando/, /Ana do Ramal · Mulher · 44 anos/, /Moradores\s+2/, /setor TM1 · dentro da área/, /chegaram 2/, /Água\s+Outr[ao]: cacimba/, /Energia\s+Não respondeu/])
+    if (!re.test(bt)) falhar('campo: balão sem ' + re + ': ' + bt)
+  await page.waitForFunction(() => document.querySelectorAll('#dgc-balao .dgc-b-fotos img[src^="data:"]').length === 2)
+  const dentro = () => page.evaluate(() => { const a = document.getElementById('dgc-balao').getBoundingClientRect(), b = document.getElementById('dgc-mapa-casas').getBoundingClientRect()
+    return a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom })
+  if (!(await dentro())) falhar('campo: balão fora do mapa')
+  if (await page.evaluate(() => { const a = document.getElementById('dgc-balao').getBoundingClientRect(), p = document.querySelector('.dmapa-pt.sel').getBoundingClientRect(), x = p.x + p.width / 2, y = p.y + p.height / 2
+    return x > a.left && x < a.right && y > a.top && y < a.bottom })) falhar('campo: balão cobre o ponto')
+  await page.locator('#dgc-mapa-casas').scrollIntoViewIfNeeded()
   await foto('mesa_campo_casas')
+  await balao.locator('.dgc-b-fotos button').first().click()
+  await page.locator('#dgc-foto-ov img[src^="data:"]').waitFor()
+  await page.keyboard.press('ArrowRight')
+  await page.locator('#dgc-foto-ov figcaption', { hasText: '2 de 2' }).waitFor()
+  await foto('mesa_campo_foto')
+  await page.keyboard.press('Escape')
+  if (!(await balao.isVisible())) falhar('campo: Esc da foto fechou também o balão')
+  await page.keyboard.press('Escape')
+  if (await balao.isVisible()) falhar('campo: Esc não fechou o balão')
+  // teclado: o foco voltou ao ponto; Enter abre de novo
+  if (!(await page.evaluate(() => document.activeElement.classList.contains('dmapa-pt')))) falhar('campo: foco não voltou ao ponto')
+  await page.keyboard.press('Enter')
+  await balao.locator('h5').first().waitFor()
+  await tocar(await indice('CAMP-02'))
+  await balao.locator('text=Nenhuma foto nesta entrevista').waitFor({ timeout: 5000 })
+  if (/Ana do Ramal/.test(await balao.innerText())) falhar('campo: balão misturou duas fichas')
+  await page.keyboard.press('Escape')              // o balão pode estar sobre o ponto vizinho
+  await tocar(await indice('CAMP-03'))
+  await balao.locator('text=não aceitou participar').waitFor({ timeout: 5000 })
+  if (await balao.locator('h5').count()) falhar('campo: recusa com seção de fotos')
+  // celular: o balão fica abaixo do mapa, sem passar da tela
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForTimeout(300)
+  await page.evaluate(() => dgcTocarCasa(dgc.camadas.pontos.find(p => p.codigo.endsWith('CAMP-01'))))
+  await balao.locator('h5').first().waitFor()
+  await page.waitForTimeout(500)
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.getElementById('dgc-balao').getBoundingClientRect().top < document.getElementById('dgc-mapa-casas').getBoundingClientRect().bottom)) falhar('campo: balão no celular fora do lugar')
+  await foto('mesa_campo_celular')
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await page.evaluate(() => dgcBalaoFechar())
+  ok('balão do ponto: resumo, fotos assinadas e ampliadas, recusa, Esc/Enter/foco e celular')
   await page.click('.dgc-modo >> text=Quadrículas')
   await page.locator('#dg-campo .dgc-cel').first().waitFor({ timeout: 5000 })
   if (/-9[.,]973/.test(await page.innerHTML('#dg-campo .dgc-mapa'))) falhar('campo: quadrículas com a posição da casa')
@@ -486,20 +547,21 @@ function semear() {
 
   // ── Privacidade · ROPA (pages/ropa.html): leitura + conferência no banco ──
   usuarioLogado = COORD
+  psql("insert into public.usuario_permissoes (usuario_id, modulo, valido_de) values ('" + COORD + "','ropa', now()-interval '1 day') on conflict do nothing")
   await page.goto(BASE + '/pages/ropa.html')
-  await page.locator('.rp-card[data-codigo="TRAT-001"]').waitFor({ timeout: 15000 })
+  await page.locator('.ad-trat[data-codigo="TRAT-001"]').waitFor({ timeout: 15000 })
   const nTab = +psql("select cardinality(tabelas) from public.lgpd_tratamentos where codigo = 'TRAT-001'")
-  if (await page.locator('.rp-card[data-codigo="TRAT-001"] .rp-tb.ok').count() !== nTab) falhar('ROPA: tabelas do TRAT-001 não conferidas')
+  if (await page.locator('.ad-trat[data-codigo="TRAT-001"] .tb-ok').count() !== nTab) falhar('ROPA: tabelas do TRAT-001 não conferidas')
   const pendTxt = await page.textContent('#rp-pendencias')
   if (!/base legal a definir/.test(pendTxt) || !/RIPD ainda em rascunho/.test(pendTxt)) falhar('ROPA: pendências não derivadas do registro')
-  if (!/2 anos/.test(await page.textContent('.rp-card[data-codigo="TRAT-001"]'))) falhar('ROPA: prazo de retenção')
+  if (!/2 anos/.test(await page.textContent('.ad-trat[data-codigo="TRAT-001"]'))) falhar('ROPA: prazo de retenção')
   const navCfg = await page.locator('#nav-children-configuracoes a').allTextContents()
   if (navCfg.length !== 1 || !/ROPA/.test(navCfg[0])) falhar('ROPA: coordenação deveria ver só "Privacidade (ROPA)" em Configurações: ' + navCfg.join(' / '))
   await foto('mesa_ropa')
   // tabela declarada que some do banco vira pendência
   psql("update public.lgpd_tratamentos set tabelas = tabelas || array['diag_tabela_renomeada'] where codigo = 'TRAT-001'")
   await page.reload()
-  await page.locator('.rp-tb.falta', { hasText: 'diag_tabela_renomeada' }).waitFor({ timeout: 15000 })
+  await page.locator('.tb-falta', { hasText: 'diag_tabela_renomeada' }).waitFor({ timeout: 15000 })
   if (!/não existe no banco: diag_tabela_renomeada/.test(await page.textContent('#rp-pendencias'))) falhar('ROPA: tabela ausente não entrou nas pendências')
   psql("update public.lgpd_tratamentos set tabelas = array_remove(tabelas, 'diag_tabela_renomeada') where codigo = 'TRAT-001'")
   // técnico não entra (a tela manda para o painel; o banco também nega)

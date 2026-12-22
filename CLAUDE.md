@@ -931,6 +931,9 @@ Plano e decisões em `docs/diagnostico/plano-regioes-campo.md` (migrações `202
   com sinal) com você, os setores e as casas dos setores em que a pessoa está designada (`fn_diag_campo_casas` no pacote): das dos
   colegas só ponto, data e recusa, nunca número/código/nome. Aviso "possível casa já visitada" a < 30 m (só aviso). Mesa: modo
   **Casas** (padrão, cor por entrevistador, abre a ficha; `fn_diag_campo_casas_mesa` em `diag_campo_painel`, só gerir) e **Quadrículas**.
+  **Clicar no ponto abre o balão** (22/12/2026, `dgcTocarCasa`/`dgcBalao*` em `js/diagnostico-campo.js`): entrevistado, moradores, avisos, áudios sem
+  transcrição, **fotos** (URL assinada, ampliam em `#dgc-foto-ov`), respostas de `DGC_RESUMO` e "Abrir ficha completa". Lê as tabelas da Validação com a sessão
+  de quem gere (sem função nova no banco). Ao lado do ponto (o mapa anda se não couber); mapa < 400 px = abaixo dele. `DiagMapa`: `posicao`, `mover`, `aoDesenhar`, `focavel`.
   Consultor externo nunca vê ponto; treino fora; o ponto some com a retenção. As duas funções sem EXECUTE para cliente.
 
 ### Pulso da Equipe — questionário de engajamento por QR (⚠️ ler antes de mexer em `pulso_*`)

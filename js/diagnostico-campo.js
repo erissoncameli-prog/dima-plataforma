@@ -8,13 +8,13 @@
 //   · setores da APA com meta sugerida, quanto já foi designado e feito;
 //   · mapa dos setores em dois modos: CASAS (diag_26: ponto de início de cada
 //     entrevista e recusa, cor por entrevistador, sobre o satélite —
-//     js/diag-mapa.js) e QUADRÍCULAS de dispersão;
+//     js/diag-mapa.js; clicar abre o balão com resumo e fotos) e QUADRÍCULAS de dispersão;
 //   · designação por entrevistador (meta, prazo), pedidos de autorização e
 //     fichas com problema de campo (abrem na Validação).
 // Regra de área (dentro/fora, quadrícula) em js/diag-area.js — igual ao banco.
 // ═══════════════════════════════════════════════════════════════════════
 
-const dgc = { dados: null, com: '', entrevistadores: null, setorSel: '', modoMapa: 'casas', filtroEnt: '', mapa: null }
+const dgc = { dados: null, com: '', entrevistadores: null, setorSel: '', modoMapa: 'casas', filtroEnt: '', mapa: null, camadas: null, balao: null, fotos: [], fotoI: 0 }
 // cor por entrevistador (Okabe-Ito); recusa = ponto vazado na mesma cor
 const DGC_CORES = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#D55E00', '#56B4E9', '#000000', '#F0E442']
 
@@ -57,6 +57,7 @@ function dgcDesenhar() {
   const designadas = ativas.filter(x => x.tipo === 'designacao').reduce((t, x) => t + x.meta, 0)
 
   if (dgc.mapa) { dgc.mapa.destruir(); dgc.mapa = null }
+  dgc.balao = null
   const casasApa = (d.casas || []).filter(c => {
     const s = d.setores.find(x => x.id === c.setor_id)
     return s ? s.comunidade_id === dgc.com : dgcComDaFicha(c)
@@ -109,8 +110,9 @@ function dgcCasasHtml(casas) {
       </select></label>
       <label class="dgc-sat"><input type="checkbox" ${dgcSatelite() ? 'checked' : ''} onchange="dgcSateliteDefinir(this.checked)"> Satélite</label>
     </div>
-    <div id="dgc-mapa-casas" class="dgc-mapa-casas"></div>
-    <p class="dgc-info" id="dgc-casa-info" aria-live="polite">${n.length ? 'Clique num ponto para ver a entrevista.' : 'Nenhuma entrevista com posição nesta APA ainda.'}</p>
+    <div class="dgc-mapa-wrap"><div id="dgc-mapa-casas" class="dgc-mapa-casas"></div>
+      <div id="dgc-balao" class="dgc-balao" role="dialog" aria-label="Resumo da entrevista" hidden></div></div>
+    <p class="dgc-info" id="dgc-casa-info" aria-live="polite">${n.length ? 'Clique num ponto para ver o resumo da entrevista e as fotos.' : 'Nenhuma entrevista com posição nesta APA ainda.'}</p>
     <p class="dgc-leg"><b>Setores:</b> ${dgcSetores().map((s, i) => `<span class="dgc-ent"><i class="lg-setor" style="--c:${DiagMapa.corSetor(i)}"></i>${esc('Setor ' + (s.numero || s.codigo) + ' · ' + s.nome)}</span>`).join('')}</p>
     <p class="dgc-leg"><b>Entrevistas:</b> ${ents.map(e => `<span class="dgc-ent"><i style="background:${dgcCorEnt(e.id)}"></i>${esc(e.nome)}</span>`).join('')}
       <span class="dgc-ent"><i class="vazado"></i>recusa</span></p>
@@ -125,27 +127,207 @@ function dgcMontarCasas(setores, casas) {
   const el = document.getElementById('dgc-mapa-casas')
   if (!el || typeof DiagMapa === 'undefined') return
   const lista = casas.filter(c => !dgc.filtroEnt || c.entrevistador_id === dgc.filtroEnt)
-  dgc.mapa = DiagMapa.criar(el, { rotulo: 'Pontos das entrevistas nos setores da APA', satelite: dgcSatelite(), aoTocar: dgcTocarCasa })
-  dgc.mapa.dados({
+  dgc.mapa = DiagMapa.criar(el, { rotulo: 'Pontos das entrevistas nos setores da APA', satelite: dgcSatelite(), aoTocar: dgcTocarCasa,
+    focavel: true, aoDesenhar: dgcBalaoPosicionar })
+  dgc.camadas = {
     poligonos: setores.map((s, i) => ({ geojson: s.geojson, classe: dgc.setorSel === s.id ? 'sel' : '', cor: DiagMapa.corSetor(i),
       rotulo: 'Setor ' + (s.numero || s.codigo) + ' · ' + s.nome, rotuloCurto: 'Setor ' + (s.numero || s.codigo), centro: DiagMapa.centro(s.geojson) })),
     pontos: lista.map(c => Object.assign({}, c, { classe: 'col' + (c.recusa ? ' rec' : ''), cor: dgcCorEnt(c.entrevistador_id),
       rotulo: (c.recusa ? 'Recusa' : 'Entrevista' + (c.numero ? ' nº ' + c.numero : '')) + ' · ' + c.entrevistador + ' · ' + dgcData(c.data) })),
-  })
+  }
+  dgc.mapa.dados(dgc.camadas)
   // enquadra setores E pontos: entrevista fora da área não pode ficar fora do mapa
   const caixa = DiagMapa.bboxDe(setores.map(s => s.bbox).concat(lista.map(c => [c.lon, c.lat, c.lon, c.lat])))
   if (caixa) dgc.mapa.ajustar(caixa)
 }
-function dgcTocarCasa(c) {
-  const el = document.getElementById('dgc-casa-info')
-  if (!el) return
-  if (!c) { el.textContent = 'Clique num ponto para ver a entrevista.'; return }
-  const sit = { dentro: 'dentro da área', borda: 'na divisa', impreciso: 'GPS impreciso', sem_gps: 'sem GPS', fora: 'fora da área', sem_designacao: 'sem designação' }[c.situacao] || c.situacao || ''
-  el.innerHTML = `<b>${esc(c.recusa ? 'Recusa' : 'Entrevista' + (c.numero ? ' nº ' + c.numero : ''))}</b> · ${esc(c.entrevistador)} · ${esc(dgcData(c.data))}` +
-    (c.setor_codigo ? ' · setor ' + esc(c.setor_codigo) : '') + (sit ? ' · ' + esc(sit) : '') +
-    (c.precisao_m != null ? ' · precisão de ' + Math.round(c.precisao_m) + ' m' : '') +
-    ` · <button type="button" class="btn btn-secondary btn-sm" onclick="dgcAbrirFicha('${esc(c.ficha_id)}')">Abrir ficha ${esc(c.codigo || '')}</button>`
+// ── Balão da entrevista: resumo e fotos ao clicar no ponto ─────────────
+// Lê com a sessão de quem gere (mesmas tabelas da Validação; o RLS decide).
+// Fotos só por URL assinada. Em tela estreita o balão fica abaixo do mapa.
+const DGC_SIT = { dentro: 'dentro da área', borda: 'na divisa', impreciso: 'GPS impreciso', sem_gps: 'sem GPS', fora: 'fora da área', sem_designacao: 'sem designação' }
+// perguntas do resumo: chave no questionário → rótulo curto (só sai a que existe na versão e foi respondida)
+const DGC_RESUMO = [['tempo_comunidade', 'Tempo na comunidade'], ['moradia_situacao', 'Moradia'], ['energia_fonte', 'Energia'], ['agua_fonte', 'Água'],
+  ['renda_faixa', 'Renda da família'], ['producao_atividades', 'Produção'], ['terra_situacao', 'Terra'], ['prioridade_1', '1ª prioridade']]
+const DGC_FOTO_TEMA = { moradia: 'Moradia', agua: 'Água', esgoto: 'Esgoto', lixo: 'Lixo', producao: 'Produção', acesso: 'Acesso', ambiental: 'Ambiental', outro: 'Outra' }
+const DGC_IC_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>'
+
+function dgcMarcarPonto(id) {
+  if (!dgc.mapa || !dgc.camadas) return
+  dgc.camadas.pontos.forEach(p => { p.classe = p.classe.replace(' sel', '') + (p.ficha_id === id ? ' sel' : '') })
+  dgc.mapa.dados(dgc.camadas)
 }
+function dgcTocarCasa(c) {
+  if (!c) { dgcBalaoFechar(); return }
+  const el = document.getElementById('dgc-balao')
+  if (!el) return
+  dgc.balao = c
+  dgcMarcarPonto(c.ficha_id)
+  document.getElementById('dgc-casa-info').hidden = true
+  el.innerHTML = dgcBalaoHtml(c, '<p class="dgc-nota" role="status">Carregando o resumo…</p>')
+  el.hidden = false
+  el.scrollTop = 0
+  dgcBalaoAbrirEspaco()
+  dgcBalaoPosicionar()
+  el.querySelector('.dgc-b-x').focus({ preventScroll: true })
+  if (getComputedStyle(el).position === 'static') el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  dgcBalaoCarregar(c)
+}
+function dgcBalaoFechar() {
+  const el = document.getElementById('dgc-balao'), c = dgc.balao
+  dgc.balao = null; dgc.fotos = []
+  if (!el || !c) return
+  const tinhaFoco = el.contains(document.activeElement)
+  el.hidden = true; el.innerHTML = ''
+  document.getElementById('dgc-casa-info').hidden = false
+  dgcMarcarPonto(null)
+  if (tinhaFoco) {
+    const p = document.querySelector('#dgc-mapa-casas [data-i="' + dgc.camadas.pontos.findIndex(x => x.ficha_id === c.ficha_id) + '"]')
+    if (p) p.focus({ preventScroll: true })
+  }
+}
+// mapa estreito: se o balão não cabe de nenhum lado, anda com o mapa para não cobrir o ponto
+function dgcBalaoAbrirEspaco() {
+  const el = document.getElementById('dgc-balao'), c = dgc.balao
+  if (getComputedStyle(el).position === 'static') return
+  const w = el.parentNode.clientWidth, lb = el.offsetWidth, x = dgc.mapa.posicao(c.lat, c.lon)[0]
+  const maxDir = w - 26 - lb, minEsq = 26 + lb      // ponto até maxDir: balão à direita; de minEsq em diante: à esquerda
+  if (x <= maxDir || x >= minEsq) return
+  dgc.mapa.mover(x - maxDir < minEsq - x ? maxDir - x : minEsq - x, 0)
+}
+// ao lado do ponto, dentro do mapa; acompanha arrastar e zoom
+function dgcBalaoPosicionar() {
+  const el = document.getElementById('dgc-balao'), c = dgc.balao
+  if (!el || el.hidden || !c || !dgc.mapa) return
+  if (getComputedStyle(el).position === 'static') return
+  const w = el.parentNode.clientWidth, h = el.parentNode.clientHeight, lb = el.offsetWidth, ab = el.offsetHeight
+  const [x, y] = dgc.mapa.posicao(c.lat, c.lon)
+  const direita = x + 18 + lb <= w - 8 || x < w / 2
+  el.style.left = Math.max(8, Math.min(w - lb - 8, direita ? x + 18 : x - 18 - lb)) + 'px'
+  el.style.top = Math.max(8, Math.min(h - ab - 8, y - ab / 2)) + 'px'
+}
+function dgcBalaoHtml(c, corpo, f) {
+  const st = (f && f.status) || c.status
+  return `<header><div><h4>${esc(c.recusa ? 'Recusa' : 'Entrevista' + (c.numero ? ' nº ' + c.numero : ''))}
+      <span class="dgv-st dgv-st-${esc(st)}">${esc(DGV_CURTO[st] || st)}</span></h4><span class="dgv-cod">${esc(c.codigo || '')}</span></div>
+      <button type="button" class="dgc-b-x" onclick="dgcBalaoFechar()" aria-label="Fechar o resumo">${DGC_IC_X}</button></header>
+    <div class="dgc-b-corpo">
+      <dl>${dgcBalaoLinha('Entrevistador(a)', c.entrevistador)}
+        ${dgcBalaoLinha('Data', dgcData(c.data) + (f && f.finalizada_em ? ', terminou às ' + new Date(f.finalizada_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Rio_Branco' }) : ''))}
+        ${dgcBalaoLinha('Local', [c.setor_codigo ? 'setor ' + c.setor_codigo : '', DGC_SIT[c.situacao] || c.situacao, c.precisao_m != null ? 'precisão de ' + Math.round(c.precisao_m) + ' m' : ''].filter(Boolean).join(' · '))}</dl>
+      ${corpo}
+    </div>
+    <footer><button type="button" class="btn btn-primary btn-sm" onclick="dgcAbrirFicha('${esc(c.ficha_id)}')">Abrir ficha completa</button></footer>`
+}
+function dgcBalaoLinha(r, v) { return v ? `<dt>${esc(r)}</dt><dd>${esc(v)}</dd>` : '' }
+
+async function dgcBalaoCarregar(c) {
+  const id = c.ficha_id
+  let corpo, f = null, fotos = []
+  try {
+    const [fic, ident, mor, fts, aud] = await Promise.all([
+      db.from('diag_fichas').select('id,status,questionario_id,respostas,alertas,aceitou_participar,finalizada_em,comunidade_nova,localidade_id,localidade_nova,fotos_autorizadas,fotos_registradas').eq('id', id).single(),
+      db.from('diag_fichas_identificacao').select('entrevistado_nome').eq('ficha_id', id).maybeSingle(),
+      db.from('diag_moradores').select('id').eq('ficha_id', id),
+      db.from('diag_fotos').select('id,tema,legenda,arquivo_url,tirada_em').eq('ficha_id', id).order('tirada_em'),
+      db.from('diag_audios').select('pergunta_chave').eq('ficha_id', id),
+    ])
+    const erro = [fic, ident, mor, fts, aud].find(r => r.error)
+    if (erro) throw erro.error
+    f = fic.data
+    if (!f) throw new Error('ficha não encontrada')
+    fotos = fts.data || []
+    const [q, loc] = await Promise.all([
+      dgValQuestionario(f.questionario_id),
+      f.localidade_id ? db.from('diag_localidades').select('nome').eq('id', f.localidade_id).maybeSingle() : Promise.resolve({ data: null }),
+    ])
+    corpo = dgcBalaoResumo(f, q, ident.data, (mor.data || []).length, fotos, aud.data || [], f.localidade_nova || (loc.data || {}).nome)
+  } catch (e) {
+    corpo = '<p class="dgc-erro" role="alert">Não foi possível carregar o resumo: ' + esc(dgcErro(e)) + '</p>'
+  }
+  const el = document.getElementById('dgc-balao')
+  if (!el || dgc.balao !== c) return            // fechou ou clicou em outro ponto
+  dgc.fotos = fotos
+  const foco = el.contains(document.activeElement)
+  el.innerHTML = dgcBalaoHtml(c, corpo, f)
+  if (foco) el.querySelector('.dgc-b-x').focus({ preventScroll: true })
+  dgcBalaoPosicionar()
+  el.querySelectorAll('.dgc-b-fotos img').forEach(img => {
+    img.onerror = () => { img.closest('button').innerHTML = '<span>Foto não carregou</span>' }
+  })
+  assinarImagens(el)
+}
+function dgcBalaoResumo(f, q, ident, nMoradores, fotos, audios, localidade) {
+  if (!f.aceitou_participar) return '<p class="dgc-nota">A família não aceitou participar. Só local, data e entrevistador foram registrados.</p>'
+  const resp = f.respostas || {}
+  const porChave = q ? DiagRegras.porChave(q.estrutura) : {}
+  const val = k => porChave[k] && resp[k] != null && resp[k] !== '' && !(Array.isArray(resp[k]) && !resp[k].length) ? dgValValor(porChave[k], resp).txt : ''
+  const idade = resp.idade != null && resp.idade !== '_nr' ? resp.idade + ' anos' : ''
+  const quem = [ident && ident.entrevistado_nome, val('sexo_genero'), idade].filter(Boolean).join(' · ')
+  const semTexto = audios.filter(a => { const v = resp[a.pergunta_chave]; return typeof v !== 'string' || !v.trim() || v === '_nr' }).length
+  const respostas = DGC_RESUMO.map(([k, r]) => dgcBalaoLinha(r, val(k))).join('')
+  const nAvisos = (f.alertas || []).length
+  const pend = [nAvisos ? nAvisos + (nAvisos === 1 ? ' aviso' : ' avisos') + ' da revisão' : '',
+    semTexto ? semTexto + (semTexto === 1 ? ' áudio' : ' áudios') + ' sem transcrição' : ''].filter(Boolean).join(' · ')
+  return `<dl>${dgcBalaoLinha('Entrevistado(a)', quem)}
+      ${dgcBalaoLinha('Localidade', localidade)}
+      ${dgcBalaoLinha('Moradores', nMoradores ? String(nMoradores) : '')}</dl>
+    ${pend ? `<p class="dgc-b-pend">${esc(pend)}</p>` : ''}
+    <h5>Fotos${fotos.length ? ' (' + fotos.length + ')' : ''}</h5>${dgcBalaoFotos(f, fotos)}
+    ${respostas ? '<h5>Respostas principais</h5><dl>' + respostas + '</dl>' : ''}`
+}
+function dgcBalaoFotos(f, fotos) {
+  const faltam = (f.fotos_registradas || 0) - fotos.length
+  const nota = f.fotos_autorizadas === false ? 'A família não autorizou fotos.'
+    : faltam > 0 ? `O entrevistador registrou ${f.fotos_registradas}; ${fotos.length ? 'chegaram ' + fotos.length : 'nenhuma chegou'} até agora.`
+    : fotos.length ? '' : 'Nenhuma foto nesta entrevista.'
+  return (fotos.length ? '<div class="dgc-b-fotos">' + fotos.map((ft, i) =>
+      `<button type="button" onclick="dgcFotoAbrir(${i})" aria-label="Ampliar foto ${i + 1}: ${esc(dgcFotoTexto(ft))}"><img data-arquivo-src="${esc(ft.arquivo_url)}" alt=""></button>`).join('') + '</div>' : '') +
+    (nota ? `<p class="dgc-nota">${esc(nota)}</p>` : '')
+}
+function dgcFotoTexto(ft) { return (DGC_FOTO_TEMA[ft.tema] || ft.tema) + (ft.legenda ? ' · ' + ft.legenda : '') }
+
+// foto ampliada (setas trocam, Esc fecha só a foto)
+async function dgcFotoAbrir(i) {
+  const n = dgc.fotos.length
+  if (!n) return
+  i = (i + n) % n
+  let ov = document.getElementById('dgc-foto-ov')
+  if (!ov) {
+    ov = document.createElement('div'); ov.id = 'dgc-foto-ov'; ov.className = 'dgv-ov dgc-foto-ov'
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Foto da entrevista')
+    ov.addEventListener('click', ev => { if (ev.target === ov || ev.target.tagName === 'FIGURE') dgcFotoFechar() })
+    document.body.appendChild(ov)
+  }
+  const nova = ov.hidden || !ov.innerHTML
+  dgc.fotoI = i
+  const ft = dgc.fotos[i]
+  ov.innerHTML = `<figure><img alt="${esc(dgcFotoTexto(ft))}"><figcaption>${esc(dgcFotoTexto(ft))}${n > 1 ? ' · ' + (i + 1) + ' de ' + n : ''}</figcaption></figure>
+    <div class="dgc-foto-bts">${n > 1 ? `<button type="button" class="btn btn-secondary" data-f="ant" onclick="dgcFotoAbrir(${i - 1})">Anterior</button>
+      <button type="button" class="btn btn-secondary" data-f="prox" onclick="dgcFotoAbrir(${i + 1})">Próxima</button>` : ''}
+      <button type="button" class="btn btn-primary" data-f="x" onclick="dgcFotoFechar()">Fechar</button></div>`
+  ov.hidden = false
+  ov.querySelector(nova ? '[data-f="x"]' : '[data-f="prox"]').focus()
+  const u = await urlAssinada(ft.arquivo_url)
+  if (dgc.fotoI === i && !ov.hidden && u) ov.querySelector('img').src = u
+}
+function dgcFotoFechar() {
+  const ov = document.getElementById('dgc-foto-ov'); if (!ov) return
+  ov.hidden = true; ov.innerHTML = ''
+  const b = document.querySelectorAll('#dgc-balao .dgc-b-fotos button')[dgc.fotoI]; if (b) b.focus({ preventScroll: true })
+}
+document.addEventListener('keydown', ev => {
+  const fo = document.getElementById('dgc-foto-ov')
+  if (fo && !fo.hidden) {
+    if (ev.key === 'Escape') dgcFotoFechar()
+    else if (ev.key === 'ArrowLeft') dgcFotoAbrir(dgc.fotoI - 1)
+    else if (ev.key === 'ArrowRight') dgcFotoAbrir(dgc.fotoI + 1)
+    else if (ev.key === 'Tab') {
+      const bs = [...fo.querySelectorAll('button')], k = bs.indexOf(document.activeElement)
+      ev.preventDefault(); bs[(k + (ev.shiftKey ? -1 : 1) + bs.length) % bs.length].focus()
+    }
+    return
+  }
+  if (ev.key === 'Escape' && dgc.balao && ![...document.querySelectorAll('.dgv-ov')].some(o => !o.hidden)) dgcBalaoFechar()
+})
 
 // ── Mapa em SVG (sem biblioteca: abre igual em qualquer rede) ──────────
 function dgcMapa(setores) {
@@ -236,7 +418,7 @@ function dgcAtencao(lista) {
 
 async function dgcAbrirFicha(id) {
   dgTrocarAba('validacao')
-  await dgValCarregar()
+  await dgValCarregar(!dgVal.fichas.some(f => f.id === id))   // ficha que chegou depois da lista carregada
   dgValAbrir(id)
 }
 

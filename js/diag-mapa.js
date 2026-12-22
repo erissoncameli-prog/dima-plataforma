@@ -15,6 +15,10 @@
 //             eu: { lat, lon, precisao } | null })
 //   m.ajustar(bbox [oeste, sul, leste, norte])  ·  m.centrar(lat, lon, zMin)
 //   m.satelite(bool)  ·  m.destruir()
+//   m.posicao(lat, lon) → [x, y] em pixels dentro do mapa (para ancorar balão)
+//   m.mover(dx, dy) → desloca o mapa em pixels
+//   opcoes.aoDesenhar()  = chamado a cada redesenho (o balão acompanha o ponto)
+//   opcoes.focavel       = pontos entram no Tab; Enter/Espaço = toque
 //   opcoes.estatico = prévia sem gestos (a página rola por cima; toque → aoTocar(null))
 ;(function (raiz) {
   const T = 256, ZMIN = 3, ZMAX = 19, ZTILE = 18
@@ -88,6 +92,7 @@
     function el_(nome, at) { const e = document.createElementNS(NS, nome); for (const k in at) e.setAttribute(k, at[k]); return e }
 
     function desenharSvg() {
+      const foco = opcoes.focavel && svg.contains(document.activeElement) ? document.activeElement.getAttribute('data-i') : null
       svg.setAttribute('viewBox', '0 0 ' + st.w + ' ' + st.h)
       svg.setAttribute('width', st.w); svg.setAttribute('height', st.h)
       while (svg.firstChild) svg.removeChild(svg.firstChild)
@@ -110,13 +115,18 @@
         t.textContent = pg.rotuloCurto || pg.rotulo
         svg.appendChild(t)
       }
-      for (const pt of st.d.pontos) {
+      for (const [i, pt] of st.d.pontos.entries()) {
         const p = tela(pt.lat, pt.lon)
         if (p[0] < -20 || p[1] < -20 || p[0] > st.w + 20 || p[1] > st.h + 20) continue
         const c = el_('circle', { cx: p[0].toFixed(1), cy: p[1].toFixed(1), r: pt.r || 7, class: 'dmapa-pt ' + (pt.classe || '') })
         if (pt.cor) c.style.setProperty('--dmapa-cor', pt.cor)
         if (pt.rotulo) { const t = el_('title', {}); t.textContent = pt.rotulo; c.appendChild(t) }
+        if (opcoes.focavel) {
+          c.setAttribute('data-i', i); c.setAttribute('tabindex', '0'); c.setAttribute('role', 'button')
+          c.setAttribute('aria-label', pt.rotulo || 'Ponto')
+        }
         svg.appendChild(c)
+        if (foco === String(i)) c.focus({ preventScroll: true })   // o redesenho recria o ponto
       }
       const eu = st.d.eu
       if (eu) {
@@ -132,7 +142,7 @@
     function desenhar() {
       if (!st.vivo) return
       cancelAnimationFrame(st.quadro)
-      st.quadro = requestAnimationFrame(() => { medir(); desenharTiles(); desenharSvg() })
+      st.quadro = requestAnimationFrame(() => { medir(); desenharTiles(); desenharSvg(); if (opcoes.aoDesenhar) opcoes.aoDesenhar() })
     }
 
     function zoomEm(nz, px, py) {
@@ -240,6 +250,16 @@
       opcoes.aoTocar(melhor)
     }
 
+    if (opcoes.focavel) {
+      svg.setAttribute('role', 'group')      // "img" esconderia os pontos do leitor de tela
+      svg.addEventListener('keydown', ev => {
+        const i = ev.target.getAttribute && ev.target.getAttribute('data-i')
+        if (i == null || (ev.key !== 'Enter' && ev.key !== ' ')) return
+        ev.preventDefault()
+        if (opcoes.aoTocar) opcoes.aoTocar(st.d.pontos[+i])
+      })
+    }
+
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => desenhar()) : null
     if (ro) ro.observe(el)
     const naRede = () => desenhar()
@@ -249,6 +269,8 @@
       dados(d) { st.d = Object.assign({ poligonos: [], pontos: [], eu: null }, d); desenhar() },
       eu(p) { st.d.eu = p; desenhar() },
       ajustar, centrar, aVista,
+      posicao: tela,
+      mover(dx, dy) { st.cx -= dx; st.cy -= dy; desenhar() },   // desloca o desenho em pixels
       satelite(on) { st.sat = !!on; desenhar() },
       get zoom() { return st.z },
       destruir() {
