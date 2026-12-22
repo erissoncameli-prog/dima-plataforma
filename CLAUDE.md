@@ -932,7 +932,7 @@ Plano e decisões em `docs/diagnostico/plano-regioes-campo.md` (migrações `202
   da entrevista (já gravada). App: tela "Mapa da minha área" (`js/diag-mapa.js` — mapa leve próprio, SVG sem internet + satélite Google
   com sinal) com você, os setores e as casas dos setores em que a pessoa está designada (`fn_diag_campo_casas` no pacote): das dos
   colegas só ponto, data e recusa, nunca número/código/nome. **Quem gere** (`fn_diag_pode_gerir`) recebe
-  todas as casas no app, mesmo sem designação (`20261222_diag_29`; antes o mapa vinha vazio). **Tocar no ponto abre o resumo com fotos** (app 2.6.0,
+  todas as casas no app, mesmo sem designação (`20261222_diag_29`; antes o mapa vinha vazio). **Tocar no ponto abre o resumo com fotos** (app 2.6.0; **recusa = ponto vermelho com × branco**, contorno = de quem é,
   `20261222_diag_30`: `ficha_id` só para quem gere; `abrirCasa` em `js/diag-app.js`): quem gere = todas; entrevistador = só as próprias já enviadas. Lido na
   hora (precisa de internet e sessão), nunca guardado no aparelho e apagado da tela ao fechar. Conteúdo do resumo = peça única `js/diag-resumo.js`
   (`DiagResumo`), da mesa e do app: pergunta nova no resumo entra lá. Aviso "possível casa já visitada" a < 30 m (só aviso). Mesa: modo

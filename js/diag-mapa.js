@@ -138,6 +138,8 @@
           c.setAttribute('aria-label', pt.rotulo || 'Ponto')
         }
         svg.appendChild(c)
+        if (/(^| )rec( |$)/.test(pt.classe || '')) svg.appendChild(el_('path', { class: 'dmapa-x',      // recusa: × branco, para não depender só da cor
+          d: 'M' + (p[0] - 2.5).toFixed(1) + ' ' + (p[1] - 2.5).toFixed(1) + 'l5 5m0-5l-5 5' }))
         if (foco === String(i)) c.focus({ preventScroll: true })   // o redesenho recria o ponto
       }
       const eu = st.d.eu

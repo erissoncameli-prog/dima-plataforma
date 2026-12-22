@@ -769,6 +769,8 @@ print(json.dumps({'fmt': im.format, 'w': im.width, 'h': im.height, 'artist': ex.
   const cores = await page.evaluate(() => [...document.querySelectorAll('#mapa-area .dmapa-pol')].map(p => getComputedStyle(p).stroke))
   if (!cores.length || cores.some(c => !c || c === 'none') || !/\(sua área\)/.test(await page.textContent('#mapa-setores')))
     falhar('setores sem cor própria ou sem legenda: ' + JSON.stringify(cores))
+  const recs = await page.evaluate(() => [...document.querySelectorAll('#mapa-area .dmapa-pt')].map(c => [c.classList.contains('rec'), getComputedStyle(c).fill]))
+  if (!recs.some(x => x[0]) || recs.some(x => x[0] !== (x[1] === 'rgb(211, 18, 27)')) || await page.locator('#mapa-area .dmapa-x').count() !== recs.filter(x => x[0]).length) falhar('recusa deveria ser o único ponto vermelho, com ×: ' + JSON.stringify(recs))
   if (!/1 entrevista\(s\) sua\(s\).*1 recusa/.test(await page.textContent('#mapa-resumo'))) falhar('resumo do mapa: ' + await page.textContent('#mapa-resumo'))
   await page.locator('#mapa-perto', { hasText: 'Possível casa já visitada' }).waitFor({ timeout: 10000 })
   const alvo = await page.evaluate(() => { const r = document.querySelector('#mapa-area .dmapa-pt.prop:not(.rec)').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })

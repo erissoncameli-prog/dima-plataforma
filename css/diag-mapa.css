@@ -1,11 +1,11 @@
 /* ── DIMA · Diagnóstico — mapa leve (js/diag-mapa.js), app de campo e mesa ──
    O mapa é fixo nos dois temas (como o Mapa Interativo): fundo claro sem
    satélite, contornos claros sobre a imagem. Cores Okabe-Ito; a identidade de
-   cada ponto também vem do preenchimento (cheio × vazado) e do traço, nunca só
+   cada ponto também vem do traço e do × branco da recusa (vermelha), nunca só
    da cor. */
 .dmapa {
   --dm-fundo: #E8EDE9; --dm-pol: #1D5A3C; --dm-pol-meu: #F5C518; --dm-pol-outro: #FFFFFF;
-  --dm-eu: #1F6FEB; --dm-prop: #009E73; --dm-col: #E69F00; --dm-borda-pt: #FFFFFF; --dm-txt: #0E1A13;
+  --dm-eu: #1F6FEB; --dm-prop: #009E73; --dm-col: #E69F00; --dm-rec: #D3121B; --dm-borda-pt: #FFFFFF; --dm-txt: #0E1A13;
   position: relative; overflow: hidden; background: var(--dm-fundo); touch-action: none;
   user-select: none; -webkit-user-select: none; border-radius: 14px; min-height: 260px;
 }
@@ -28,8 +28,10 @@
 .dmapa-pt { fill: var(--dmapa-cor, var(--dm-col)); stroke: var(--dm-borda-pt); stroke-width: 2; }
 .dmapa-pt.prop { fill: var(--dm-prop); stroke: #0E1A13; stroke-width: 2.5; }
 .dmapa-pt.col { fill: var(--dmapa-cor, var(--dm-col)); }
-.dmapa-pt.rec { fill: #FFFFFF; stroke: var(--dmapa-cor, var(--dm-col)); stroke-width: 3; }
-.dmapa-pt.prop.rec { stroke: var(--dm-prop); }
+/* recusa: sempre vermelha com × branco; o contorno diz de quem é (própria = escuro; mesa = cor do entrevistador) */
+.dmapa-pt.rec { fill: var(--dm-rec); stroke: var(--dmapa-cor, var(--dm-borda-pt)); stroke-width: 2.5; }
+.dmapa-pt.prop.rec { stroke: #0E1A13; }
+.dmapa-x { stroke: #FFFFFF; stroke-width: 2; stroke-linecap: round; fill: none; pointer-events: none; }
 .dmapa-pt.pend { stroke-dasharray: 3 2; }
 .dmapa-pt.sel { stroke: #0E1A13; stroke-width: 4; }
 .dmapa-pt[tabindex] { cursor: pointer; }
@@ -53,5 +55,5 @@
 .lg-eu { background: #1F6FEB; }
 .lg-prop { background: #009E73; border-color: #0E1A13; }
 .lg-col { background: #E69F00; }
-.lg-rec { background: #FFFFFF; border-color: #E69F00; }
+.lg-rec { background: #D3121B; }
 .lg-pend { background: #009E73; border: 2px dashed #0E1A13; }

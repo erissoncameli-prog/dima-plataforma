@@ -15,7 +15,7 @@
 // ═══════════════════════════════════════════════════════════════════════
 
 const dgc = { dados: null, com: '', entrevistadores: null, setorSel: '', modoMapa: 'casas', filtroEnt: '', mapa: null, camadas: null, balao: null, fotos: [], fotoI: 0 }
-// cor por entrevistador (Okabe-Ito); recusa = ponto vazado na mesma cor
+// cor por entrevistador (Okabe-Ito); recusa = ponto vermelho com ×, contorno nessa cor
 const DGC_CORES = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#D55E00', '#56B4E9', '#000000', '#F0E442']
 
 function dgcErro(e) { return String((e && (e.message || e)) || 'erro').replace(/^diag:[a-z_]+:\s*/, '') }
@@ -115,7 +115,7 @@ function dgcCasasHtml(casas) {
     <p class="dgc-info" id="dgc-casa-info" aria-live="polite">${n.length ? 'Clique num ponto para ver o resumo da entrevista e as fotos.' : 'Nenhuma entrevista com posição nesta APA ainda.'}</p>
     <p class="dgc-leg"><b>Setores:</b> ${dgcSetores().map((s, i) => `<span class="dgc-ent"><i class="lg-setor" style="--c:${DiagMapa.corSetor(i)}"></i>${esc('Setor ' + (s.numero || s.codigo) + ' · ' + s.nome)}</span>`).join('')}</p>
     <p class="dgc-leg"><b>Entrevistas:</b> ${ents.map(e => `<span class="dgc-ent"><i style="background:${dgcCorEnt(e.id)}"></i>${esc(e.nome)}</span>`).join('')}
-      <span class="dgc-ent"><i class="vazado"></i>recusa</span></p>
+      <span class="dgc-ent"><i class="recusa"></i>recusa (contorno na cor do entrevistador)</span></p>
     <p class="dgc-leg">O ponto é onde a entrevista começou (GPS do celular, precisão de alguns metros). Só a coordenação vê estes pontos; o consultor não vê.</p>`
 }
 function dgcSatelite() { try { return localStorage.getItem('diag_mapa_sat') !== '0' } catch (e) { return true } }
