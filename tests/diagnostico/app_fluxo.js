@@ -326,6 +326,9 @@ function png1x1() {
   if (!guardada.bytes || guardada.blob) falhar('foto deveria ficar guardada como bytes, não Blob: ' + JSON.stringify(guardada))
   if (guardada.bytes > 350 * 1024) falhar('foto acima do teto de 350 KB: ' + guardada.bytes)
   if (guardada.origem !== 'foto' || Math.abs(guardada.lat - -9.973102) > 1e-6) falhar('GPS da foto: ' + JSON.stringify(guardada))
+  // carimbo com as três logos (Governo, SEMA, projeto): a faixa muda em relação à mesma foto sem elas
+  const lg = await page.evaluate(async () => (await DiagFoto.prepararLogos()).map(l => l.im.naturalWidth))
+  if (lg.length !== 3 || lg.some(w => !w)) falhar('carimbo sem as três logos: ' + JSON.stringify(lg))
   ok('foto com carimbo e EXIF guardada como bytes (' + Math.round(guardada.bytes / 1024) + ' KB, GPS da foto)')
 
   // revisão: pendências avisam, não travam

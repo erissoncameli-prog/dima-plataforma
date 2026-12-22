@@ -73,7 +73,7 @@ const DIAG_GUIA = {
         { titulo: 'Escolaridade', icone: 'casa',
           texto: 'Escolha a etapa **mais alta que a pessoa frequentou**, completa ou incompleta.' },
       ] },
-    { slug: 'fotos', titulo: 'Fotos', icone: 'camera', versao: 2,
+    { slug: 'fotos', titulo: 'Fotos', icone: 'camera', versao: 3,
       resumo: 'Autorização, o que fotografar e o carimbo',
       passos: [
         { titulo: 'Primeiro, a autorização', icone: 'camera',
@@ -84,7 +84,7 @@ const DIAG_GUIA = {
                   '**Nunca fotografe pessoas**, nem de costas',
                   'Só com a autorização da família'] },
         { titulo: 'O carimbo', icone: 'camera',
-          texto: 'Cada foto recebe código da ficha, data, hora, GPS e seu nome. Não precisa anotar nada à parte.' },
+          texto: 'Cada foto recebe código da ficha, data, hora, GPS, seu nome e as logos do Governo do Acre, da SEMA e do projeto. Não precisa anotar nada à parte.' },
       ] },
     { slug: 'revisar', titulo: 'Revisar e enviar', icone: 'enviar', versao: 1,
       resumo: 'Pendências agrupadas e fila de envio',

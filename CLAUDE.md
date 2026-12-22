@@ -784,7 +784,8 @@ Plano completo em `docs/diagnostico/plano.md`; inventário do questionário em
   consultor externo NÃO lê. Fotos (`diag_fotos`, bucket privado
   `diagnostico-fotos`, caminho `<uuid_cliente da ficha>/<uuid_foto>.jpg`) seguem
   a mesma regra. Nunca mover esses campos para `diag_fichas`.
-- **Foto de campo** (`js/diag-foto.js`): carimbo visível + EXIF (GPS, data/hora
+- **Foto de campo** (`js/diag-foto.js`): carimbo visível **com as logos do Governo, da SEMA e do projeto** (22/12/2026; topo + projeto de Dados do
+  sistema na versão de fundo escuro, lidas com `?carimbo=1` por causa do CORS no cache; reserva `pwa/logos/`; só fotos novas, a antiga não é refeita) + EXIF (GPS, data/hora
   -05:00, Artist), 1280 px, JPEG ≤ 350 KB, bucket ≤ 1 MB. **Guardar como bytes
   (ArrayBuffer), nunca Blob** — Blob no IndexedDB volta vazio no iPhone (fotos
   chegaram com 0 byte). `diag_fotos.lat/lon/gps_precisao_m/gps_origem` e

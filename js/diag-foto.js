@@ -2,7 +2,8 @@
 //
 // Decisão de 26/09/2026 (migração 20260926_diag_13_fotos_carimbo.sql):
 //   · CARIMBO visível no pé da foto: código da ficha · tema, data/hora do
-//     Acre, GPS (com precisão) e entrevistador(a);
+//     Acre, GPS (com precisão) e entrevistador(a), com as logos do Governo do
+//     Acre, da SEMA e do projeto (22/12/2026; de Dados do sistema, reserva em pwa/logos/);
 //   · EXIF no arquivo: GPS, data/hora da captura (com fuso), Artist
 //     (entrevistador), ImageDescription (código · tema), Software;
 //   · lado maior 1280 px, JPEG 0,72; teto de 350 KB (reduz qualidade e depois
@@ -61,7 +62,60 @@ const DiagFoto = (function () {
             'Entrevistador(a): ' + (m.entrevistador || '—')]
   }
 
-  function desenhar(img, lado, linhas) {
+  // ── logos do carimbo ──────────────────────────────────────────────────
+  // Versão de fundo escuro das logos de Dados do sistema (topo + projeto), por DimaLogos.
+  // A que não carregar cai na cópia do app (sem sinal); sem nenhuma, a foto sai só com o texto.
+  // "?carimbo=1" separa do cache comum: lá a imagem está guardada sem CORS e travaria o canvas.
+  let _logos = null
+  async function carregarImagem(src) {
+    const u = new URL(DimaLogos.url(src)); u.searchParams.set('carimbo', '1')
+    const r = await fetch(u.href, { mode: 'cors', credentials: 'omit' })
+    if (!r.ok) throw new Error('logo ' + r.status)
+    const obj = URL.createObjectURL(await r.blob())
+    try {
+      const im = new Image(); im.src = obj; await im.decode()
+      if (!im.naturalWidth) throw new Error('logo vazia')
+      return im
+    } finally { setTimeout(() => URL.revokeObjectURL(obj), 60000) }
+  }
+  function lerLogos() {
+    if (typeof DimaLogos === 'undefined') return Promise.resolve([])
+    const L = DimaLogos.agora(), R = DimaLogos.RESERVA
+    const vagas = L.topo.map((l, i) => [l, R.topo[i]]).concat([[L.projeto, R.projeto]])
+    return Promise.all(vagas.map(async ([l, reserva]) => {
+      for (const x of [l, reserva]) {
+        const e = x && DimaLogos.escolher(x, 'escuro')
+        if (!e || !e.src) continue
+        try {
+          const im = await carregarImagem(e.src), prop = im.naturalWidth / im.naturalHeight
+          // logo comprida (SEMA) fica mais baixa, para as três pesarem parecido
+          return { im, prop, placa: e.placa, fator: prop > 3.5 ? 0.55 : 1, reserva: x !== l }
+        } catch (err) { /* tenta a reserva */ }
+      }
+      return null
+    })).then(v => v.filter(Boolean))
+  }
+  // logo que veio da reserva é tentada de novo na próxima foto; nunca segura a foto por mais de 4 s
+  function prepararLogos() {
+    if (!_logos) {
+      const p = _logos = lerLogos().catch(() => [])
+      p.then(v => { if (_logos === p && (!v.length || v.some(x => x.reserva))) _logos = null })
+    }
+    return Promise.race([_logos, new Promise(r => setTimeout(() => r([]), 4000))])
+  }
+  function larguraLogos(logos, h) {
+    return logos.reduce((s, l) => s + l.prop * l.fator * h, 0) + (logos.length - 1) * h * 0.45
+  }
+  function desenharLogos(g, logos, x, y, h) {
+    for (const l of logos) {
+      const lh = l.fator * h, lw = l.prop * lh, ly = y + (h - lh) / 2
+      if (l.placa) { g.fillStyle = l.placa; g.fillRect(x - h * 0.08, ly - h * 0.08, lw + h * 0.16, lh + h * 0.16) }
+      g.drawImage(l.im, x, ly, lw, lh)
+      x += lw + h * 0.45
+    }
+  }
+
+  function desenhar(img, lado, linhas, logos) {
     const esc = Math.min(1, lado / Math.max(img.width, img.height))
     const c = document.createElement('canvas')
     c.width = Math.max(1, Math.round(img.width * esc)); c.height = Math.max(1, Math.round(img.height * esc))
@@ -75,21 +129,46 @@ const DiagFoto = (function () {
       g.font = fonte(fs)
       if (Math.max(...linhas.map(t => g.measureText(t).width)) <= c.width - 2 * pad0) break
     }
+    // foto deitada: letra até 28% menor para as logos caberem ao lado do texto (a faixa cobre menos a foto)
+    if (logos && logos.length && c.width > c.height) {
+      for (let s = fs; s >= Math.max(12, fs * 0.72); s--) {
+        g.font = fonte(s)
+        const alt = Math.round(s * 1.3) * 1.75
+        if (Math.max(...linhas.map(t => g.measureText(t).width)) + larguraLogos(logos, alt) + 4 * Math.round(s * 0.6) <= c.width) { fs = s; break }
+      }
+      g.font = fonte(fs)
+    }
     const pad = Math.round(fs * 0.6), lh = Math.round(fs * 1.3)
-    const h = pad * 2 + lh * linhas.length
-    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, c.height - h, c.width, h)
+    // logos: à direita do texto se couberem num tamanho legível; senão, numa faixa própria acima dele
+    const largTexto = Math.max(...linhas.map(t => g.measureText(t).width))
+    let aoLado = false, hl = 0, faixa = 0
+    if (logos && logos.length) {
+      const sobra = c.width - largTexto - 4 * pad
+      hl = Math.min(lh * 2.6, lh * 2.6 * sobra / larguraLogos(logos, lh * 2.6))
+      aoLado = hl >= lh * 1.7
+      if (!aoLado) { hl = Math.min(lh * 2.2, lh * 2.2 * (c.width - 2 * pad) / larguraLogos(logos, lh * 2.2)); faixa = hl + pad }
+    }
+    const h = Math.round(pad * 2 + lh * linhas.length + faixa)
+    g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, c.height - h, c.width, h)
     g.textBaseline = 'top'; g.fillStyle = '#fff'; g.font = fonte(fs)
     g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 2
-    linhas.forEach((t, i) => g.fillText(t, pad, c.height - h + pad + i * lh))
-    // marca só se couber ao lado da 1ª linha
-    const marca = 'SEMA/AC · Diagnóstico Socioambiental'
+    linhas.forEach((t, i) => g.fillText(t, pad, c.height - h + pad + faixa + i * lh))
+    const comLogos = !!hl
+    if (comLogos) {
+      const lg = larguraLogos(logos, hl)
+      if (aoLado) desenharLogos(g, logos, c.width - pad - lg, c.height - h + pad, hl)
+      else desenharLogos(g, logos, pad, c.height - h + pad, hl)
+    }
+    // marca só se couber (embaixo das logos ao lado do texto, ou ao lado da 1ª linha)
+    const marca = (comLogos ? '' : 'SEMA/AC · ') + 'Diagnóstico Socioambiental'
+    const linhaMarca = aoLado ? linhas.length - 1 : 0
     g.font = '700 ' + Math.round(fs * 0.8) + 'px system-ui, sans-serif'
     const wm = g.measureText(marca).width
     g.font = fonte(fs)
-    if (g.measureText(linhas[0]).width + wm + 3 * pad < c.width) {
+    if (g.measureText(linhas[linhaMarca]).width + wm + 3 * pad < c.width) {
       g.font = '700 ' + Math.round(fs * 0.8) + 'px system-ui, sans-serif'
       g.fillStyle = 'rgba(255,255,255,.9)'
-      g.fillText(marca, c.width - pad - wm, c.height - h + pad)
+      g.fillText(marca, c.width - pad - wm, c.height - h + pad + faixa + linhaMarca * lh)
     }
     g.shadowBlur = 0
     return c
@@ -186,10 +265,10 @@ const DiagFoto = (function () {
   // meta: { codigo, tema (rótulo), entrevistador, gps, gpsOrigem, quando, appVersao }
   async function processar(arquivo, meta) {
     const img = await createImageBitmap(arquivo)
-    const linhas = linhasCarimbo(meta)
+    const linhas = linhasCarimbo(meta), logos = await prepararLogos()
     let bytes = null, dim = null
     for (const [lado, q] of TENTATIVAS) {
-      const c = desenhar(img, lado, linhas)
+      const c = desenhar(img, lado, linhas, logos)
       bytes = await canvasParaBytes(c, q)
       dim = [c.width, c.height]
       if (bytes.byteLength <= TETO) break
@@ -199,5 +278,5 @@ const DiagFoto = (function () {
     return { bytes, mime: 'image/jpeg', largura: dim[0], altura: dim[1], tamanho: bytes.byteLength }
   }
 
-  return { processar, lerGps, aquecerGps, linhasCarimbo, montarExif, comExif, TETO }
+  return { processar, prepararLogos, lerGps, aquecerGps, linhasCarimbo, montarExif, comExif, TETO }
 })()

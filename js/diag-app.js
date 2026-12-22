@@ -9,7 +9,7 @@
 // Sessão própria (storageKey 'dima-diag-session'), separada da mesa, e sem
 // carregarUsuario() — ver comentário em pages/diagnostico-app.html.
 
-const DIAG_APP_VERSAO = '2.5.4'
+const DIAG_APP_VERSAO = '2.5.5'
 const DIAG_PIN_TAMANHO = 4
 const DIAG_PIN_TENTATIVAS = 5
 
@@ -565,7 +565,7 @@ function desenharBloco(destacar) {
   document.getElementById('ficha-prog').style.width = Math.round(100 * (App.bloco + 1) / bs.length) + '%'
   const corpo = document.getElementById('ficha-corpo')
   corpo.innerHTML = DiagForm.renderBloco(App.bloco, destacar)
-  if (b.id === '_fotos') DiagFoto.aquecerGps()   // GPS esquenta enquanto a pessoa enquadra
+  if (b.id === '_fotos') { DiagFoto.aquecerGps(); DiagFoto.prepararLogos() }   // GPS esquenta enquanto a pessoa enquadra
   corpo.querySelectorAll('.foto img').forEach((img, i) => { if (App.fotos[i] && App.fotos[i]._url) img.src = App.fotos[i]._url })
   // botões ficam no FIM do bloco (depois da última pergunta), não fixos
   document.getElementById('fim-bloco-txt').textContent = 'Fim do bloco ' + (App.bloco + 1) + ' de ' + bs.length + ' · ' + b.titulo

@@ -440,7 +440,7 @@ document.documentElement.dataset.tema=t;})()</script>
       { url: '/pwa/logos/consorcio-amazonia.png', alt: 'Consórcio Amazônia Legal', tamanho: 'grande' }],
   })
   DimaLogos.pintar(DimaLogos.agora())
-  if (typeof db !== 'undefined' && db) DimaLogos.carregar(db).then(L => DimaLogos.pintar(L))
+  if (typeof db !== 'undefined' && db) DimaLogos.carregar(db).then(L => { DimaLogos.pintar(L); if (typeof DiagFoto !== 'undefined') DiagFoto.prepararLogos() })   // guarda as do carimbo para usar sem sinal
 </script>
 <script src="../js/pin-baralho.js"></script>
 <script src="../js/qrcode-generator.js"></script>
