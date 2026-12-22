@@ -3,7 +3,7 @@
 // Decisão de 26/09/2026 (migração 20260926_diag_13_fotos_carimbo.sql):
 //   · CARIMBO visível no pé da foto: código da ficha · tema, data/hora do
 //     Acre, GPS (com precisão) e entrevistador(a), com as logos do Governo do
-//     Acre, da SEMA e do projeto (22/12/2026; de Dados do sistema, reserva em pwa/logos/);
+//     Acre, da SEMA e do projeto em branco translúcido (22/12/2026; de Dados do sistema, reserva em pwa/logos/);
 //   · EXIF no arquivo: GPS, data/hora da captura (com fuso), Artist
 //     (entrevistador), ImageDescription (código · tema), Software;
 //   · lado maior 1280 px, JPEG 0,72; teto de 350 KB (reduz qualidade e depois
@@ -78,6 +78,25 @@ const DiagFoto = (function () {
       return im
     } finally { setTimeout(() => URL.revokeObjectURL(obj), 60000) }
   }
+  // Marca-d'água: a logo inteira em branco translúcido (pedido do dono, 22/12/2026; só neste carimbo).
+  // O tom de cada cor vira opacidade, senão o brasão seria uma mancha branca. `clara` = logo de fundo
+  // claro (tinta escura): o escuro é que vira branco.
+  const OPACIDADE = 0.8
+  function emBranco(im, clara) {
+    const c = document.createElement('canvas')
+    const esc = Math.min(1, 640 / im.naturalWidth)
+    c.width = Math.max(1, Math.round(im.naturalWidth * esc)); c.height = Math.max(1, Math.round(im.naturalHeight * esc))
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height)
+    const px = g.getImageData(0, 0, c.width, c.height), d = px.data
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255
+      const t = clara ? 1 - lum : lum
+      d[i] = d[i + 1] = d[i + 2] = 255
+      d[i + 3] = Math.round(d[i + 3] * Math.min(1, 0.15 + t) * OPACIDADE)
+    }
+    g.putImageData(px, 0, 0)
+    return c
+  }
   function lerLogos() {
     if (typeof DimaLogos === 'undefined') return Promise.resolve([])
     const L = DimaLogos.agora(), R = DimaLogos.RESERVA
@@ -89,7 +108,7 @@ const DiagFoto = (function () {
         try {
           const im = await carregarImagem(e.src), prop = im.naturalWidth / im.naturalHeight
           // logo comprida (SEMA) fica mais baixa, para as três pesarem parecido
-          return { im, prop, placa: e.placa, fator: prop > 3.5 ? 0.55 : 1, reserva: x !== l }
+          return { im: emBranco(im, !!e.placa), prop, fator: prop > 3.5 ? 0.55 : 1, reserva: x !== l }
         } catch (err) { /* tenta a reserva */ }
       }
       return null
@@ -109,7 +128,6 @@ const DiagFoto = (function () {
   function desenharLogos(g, logos, x, y, h) {
     for (const l of logos) {
       const lh = l.fator * h, lw = l.prop * lh, ly = y + (h - lh) / 2
-      if (l.placa) { g.fillStyle = l.placa; g.fillRect(x - h * 0.08, ly - h * 0.08, lw + h * 0.16, lh + h * 0.16) }
       g.drawImage(l.im, x, ly, lw, lh)
       x += lw + h * 0.45
     }
