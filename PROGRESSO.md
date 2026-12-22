@@ -5,6 +5,9 @@
 
 ## Estado atual — 22/12/2026
 
+- **Mapa do app ainda vazio para o dono — causa: sessão encerrada.** O Sair do computador derrubava também o celular e o app abria pelo PIN sem avisar.
+  Agora sair vale só para o aparelho, o app avisa e oferece Entrar (app **2.6.2**, service worker 51); corrigido também o login que pedia a senha duas vezes.
+  **Falta**: o dono entrar uma vez com e-mail e senha no app.
 - **Recusa em vermelho no mapa (pedido do dono)**, no app e na mesa: ponto vermelho com × branco. App **2.6.1**, service worker 50.
 - **Resumo da entrevista com fotos no mapa do app (pedido do dono)**: app **2.6.0**, service worker 49, migração `20261222_diag_30_resumo_no_app` aplicada.
   Quem gere abre qualquer ponto; entrevistador, só as próprias. Precisa de internet; nada fica no aparelho. Falta conferir num celular de verdade.

@@ -292,7 +292,7 @@
         mostrarErro(erro, t(msg)); $('en-liberar').hidden = msg !== 'erro_desat'; if (msg === 'erro_cred') senha.select(); return
       }
       const { data: usuario } = await db.from('usuarios').select('idioma_pref,deve_trocar_senha,ativo,bloqueado_inatividade_em').eq('id', data.user.id).single()
-      if (!usuario?.ativo || usuario.bloqueado_inatividade_em) { await db.auth.signOut(); mostrarErro(erro, t('erro_desat')); $('en-liberar').hidden = false; return }
+      if (!usuario?.ativo || usuario.bloqueado_inatividade_em) { await db.auth.signOut({ scope: 'local' }); mostrarErro(erro, t('erro_desat')); $('en-liberar').hidden = false; return }
       if (usuario.idioma_pref) ls.gravar('dima_idioma', usuario.idioma_pref)
       // espera o SDK gravar a sessão antes de navegar (senão a próxima página pode não achar a sessão)
       const { data: { session } } = await db.auth.getSession()
@@ -300,6 +300,9 @@
         const { data: { subscription } } = db.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN' && s) { subscription.unsubscribe(); res() } })
         setTimeout(res, 3000)
       })
+      // entrada nova zera o relógio de inatividade: com o horário antigo, carregarUsuario() derrubava a sessão
+      // recém-aberta e a pessoa precisava entrar duas vezes
+      ls.gravar('dima_ultima_atividade', String(Date.now()))
       saindo = true; irDestino(usuario.deve_trocar_senha)
     } catch (err) {
       mostrarErro(erro, textoFalha(err))

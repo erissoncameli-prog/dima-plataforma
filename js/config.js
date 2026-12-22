@@ -190,7 +190,7 @@ async function carregarUsuario() {
   // ── Verificar inatividade persistida (cobre fechamento de aba/browser) ──
   const ultimaAtiv = localStorage.getItem('dima_ultima_atividade');
   if (ultimaAtiv && Date.now() - parseInt(ultimaAtiv, 10) > 30 * 60 * 1000) {
-    await db.auth.signOut();
+    await db.auth.signOut({ scope: 'local' });
     localStorage.removeItem('dima_ultima_atividade');
     localStorage.removeItem('dima_idioma');
     return null; // cada página redireciona para login automaticamente
@@ -221,7 +221,7 @@ async function carregarUsuario() {
 
   // Conta desativada ou suspensa por inatividade: a sessão aberta não vale mais
   if (usuario && (!usuario.ativo || usuario.bloqueado_inatividade_em)) {
-    await db.auth.signOut();
+    await db.auth.signOut({ scope: 'local' });
     return null;
   }
 
@@ -253,8 +253,10 @@ async function carregarUsuario() {
   return usuario;
 }
 
+// scope 'local': sair aqui encerra só ESTE aparelho. O padrão do Supabase ('global') derrubava também o
+// app de campo no celular e os outros computadores da pessoa.
 async function sair() {
-  await db.auth.signOut();
+  await db.auth.signOut({ scope: 'local' });
   try { sessionStorage.removeItem('dima_menu_previa'); sessionStorage.removeItem(VINC_CHAVE); } catch (e) {}
   localStorage.removeItem('dima_idioma');
   localStorage.removeItem('dima_ultima_atividade');

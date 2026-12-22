@@ -33,12 +33,14 @@ async function dSyncTemConexao() {
 
 async function dSyncGarantirSessao() {
   try {
-    const { data } = await diagDb.auth.getSession()
+    // falha de rede ao renovar não é sessão encerrada: não mandar a pessoa entrar de novo por sinal fraco
+    const rede = e => !!e && (e.name === 'AuthRetryableFetchError' || e.status === 0 || e.status >= 500)
+    const { data, error: erroSessao } = await diagDb.auth.getSession()
     const sessao = data && data.session
-    if (!sessao) return 'sem_sessao'
+    if (!sessao) return rede(erroSessao) ? 'sem_conexao' : 'sem_sessao'
     if (Date.now() > (sessao.expires_at || 0) * 1000 - 5 * 60 * 1000) {
       const { error } = await diagDb.auth.refreshSession()
-      if (error) return 'sem_sessao'
+      if (error) return rede(error) ? 'sem_conexao' : 'sem_sessao'
     }
     return 'ok'
   } catch (e) { return 'sem_sessao' }
@@ -345,7 +347,8 @@ async function dSyncRodar(usuarioId, aoProgredir) {
   const res = { situacao: 'ok', enviadas: 0, recusadas: 0, restantes: 0 }
   try {
     if (!diagDb || !(await dSyncTemConexao())) { res.situacao = 'sem_conexao'; return res }
-    if ((await dSyncGarantirSessao()) !== 'ok') { res.situacao = 'sem_sessao'; return res }
+    const sessao = await dSyncGarantirSessao()
+    if (sessao !== 'ok') { res.situacao = sessao; return res }
 
     // pedidos de autorização feitos sem internet
     if (typeof DiagCampo !== 'undefined') {

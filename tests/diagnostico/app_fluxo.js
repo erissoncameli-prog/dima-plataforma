@@ -875,6 +875,21 @@ print(json.dumps({'fmt': im.format, 'w': im.width, 'h': im.height, 'artist': ex.
   await clicar('#btn-config'); await page.locator('#t-config').waitFor({ state: 'visible' })
   ok('mapa: quem gere abre o resumo com foto da entrevista do colega; entrevistador, só da própria')
 
+  // sessão encerrada em outro aparelho: o PIN abre, mas o app avisa no início e no mapa, e deixa entrar de novo
+  await clicar('#t-config [data-voltar]'); await page.locator('#t-inicio').waitFor({ state: 'visible' })
+  await page.evaluate(() => localStorage.removeItem('stub-sessao'))
+  await page.evaluate(() => sincronizar(true))
+  await page.locator('#ini-avisos [data-entrar]').waitFor({ state: 'visible', timeout: 8000 })
+  await page.evaluate(() => abrirMapaArea('t-inicio'))
+  await page.locator('#mapa-sessao [data-entrar]').waitFor({ state: 'visible', timeout: 8000 })
+  await foto('sem_sessao_mapa')
+  await clicar('#mapa-sessao [data-entrar]'); await page.locator('#t-login').waitFor({ state: 'visible' })
+  await page.fill('#login-email', 'coord@x'); await page.fill('#login-senha', 'senha'); await page.evaluate(() => window.__marcarSessao()); await clicar('#btn-login')
+  await page.locator('#t-inicio').waitFor({ state: 'visible' })
+  await page.waitForFunction(() => !document.querySelector('#ini-avisos [data-entrar]'), null, { timeout: 8000 })
+  await clicar('#btn-config'); await page.locator('#t-config').waitFor({ state: 'visible' })
+  ok('sessão encerrada: aviso no início e no mapa, com botão para entrar; some depois de entrar')
+
   // família não autoriza fotos: a ficha segue, o bloco de fotos fica sem câmera
   await clicar('#t-config [data-voltar]'); await page.locator('#t-inicio').waitFor({ state: 'visible' })
   await clicar('#btn-nova')

@@ -868,6 +868,9 @@ Plano completo em `docs/diagnostico/plano.md`; inventário do questionário em
 - **Guia de treinamento** do app: motor do SIGUC (`js/guia-app.js`/`css/guia-app.css`,
   cópia sem alteração) + conteúdo em `js/diag-guia.js`. Progresso só no aparelho,
   sem registro no banco. Texto mudou ⇒ incrementar `versao` do guia.
+- **Sair = só este aparelho** (22/12/2026): todo `signOut` leva `{ scope: 'local' }` — o padrão do Supabase é global e o Sair da mesa derrubava o app do
+  celular em silêncio (mapa vazio). O PIN abre sem sessão: `App.semSessao` mostra "Entre de novo para atualizar" no início e no mapa. Entrada grava
+  `dima_ultima_atividade` ao logar (sem isso o 1º login depois de 30 min parado caía e era preciso entrar duas vezes).
 - PIN do app = **baralho do SIGUC** (`js/pin-baralho.js`/`css/pin-baralho.css`,
   cópia sem alteração — não editar aqui, copiar de novo do SIGUC). Logos do
   app em `pwa/logos/` (no `SHELL` do service worker).

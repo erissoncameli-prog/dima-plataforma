@@ -9,7 +9,7 @@
 // Sessão própria (storageKey 'dima-diag-session'), separada da mesa, e sem
 // carregarUsuario() — ver comentário em pages/diagnostico-app.html.
 
-const DIAG_APP_VERSAO = '2.6.1'
+const DIAG_APP_VERSAO = '2.6.2'
 const DIAG_PIN_TAMANHO = 4
 const DIAG_PIN_TENTATIVAS = 5
 
@@ -154,13 +154,14 @@ async function entrar(ev) {
     const { data: treina } = pode ? { data: false } : await diagDb.rpc('fn_diag_pode_treinar')
     const pendentes = (await dFichasNaoEnviadas(uid)).length
     if (!pode && !treina && !pendentes) {
-      await diagDb.auth.signOut()
+      await diagDb.auth.signOut({ scope: 'local' })
       throw new Error('Seu usuário não é entrevistador do Diagnóstico. Para entrevistar, peça ao super_admin o acesso "Diagnóstico — entrevistador (app de campo)".' +
         (u.perfil === 'coordenacao' ? ' Para só testar e treinar, o acesso é "Diagnóstico — modo treino". A gestão das fichas fica na página Diagnóstico da plataforma.' : ''))
     }
     if (!pode && treina) await dConfigSet('pode_treinar_' + uid, true)
     const { data: perm } = await diagDb.from('usuario_permissoes').select('valido_ate,ativo')
       .eq('usuario_id', uid).eq('modulo', 'diagnostico_entrevistador').maybeSingle()
+    App.semSessao = false
     App.usuario = { id: u.id, nome_completo: u.nome_completo, perfil: u.perfil,
                     acesso_ate: perm && perm.ativo ? perm.valido_ate : null, so_treino: !pode && !!treina }
     await dConfigSet('usuario_atual', App.usuario)
@@ -273,6 +274,10 @@ async function irInicio() {
   sincronizar(true)
 }
 
+function htmlSemSessao(texto) {
+  return '<div class="faixa faixa-aviso" role="alert"><b>Entre de novo para atualizar.</b> ' + esc(texto) +
+    ' As fichas guardadas continuam salvas.<button type="button" class="btn btn-prim btn-bloco" style="margin-top:12px" data-entrar>Entrar com e-mail e senha</button></div>'
+}
 async function desenharInicio() {
   await carregarTreino()
   const u = App.usuario
@@ -293,7 +298,7 @@ async function desenharInicio() {
   document.getElementById('c-fila').textContent = cont.fila
   document.getElementById('c-enviada').textContent = cont.enviada
 
-  let avisos = ''
+  let avisos = App.semSessao ? htmlSemSessao('Este celular não está recebendo nem enviando dados.') : ''
   if (App.soTreino) avisos += '<div class="faixa faixa-treino-info">Seu perfil (' + esc(ROTULO_PERFIL[u.perfil] || u.perfil) + ') usa o app só em <b>modo treino</b>: as entrevistas saem com código TRE-, não contam nos números e a coordenação apaga depois.</div>'
   else if (App.treinoAtivo) avisos += '<div class="faixa faixa-treino-info">Modo treino ligado: as entrevistas novas saem com código TRE-, usam a versão mais nova do questionário (mesmo em rascunho) e não contam nos números. Desligue em ⚙ Configurações.</div>'
   else if (!q) avisos += '<div class="faixa faixa-aviso">Nenhum questionário publicado neste aparelho. Conecte à internet e sincronize. Se continuar assim, a coordenação ainda não publicou a versão do questionário.</div>'
@@ -354,6 +359,9 @@ async function sincronizar(silencioso) {
   btn.disabled = true; btn.innerHTML = ic('sync') + 'Sincronizando…'
   try {
     const r = await dSyncRodar(App.usuario.id, p => { btn.innerHTML = ic('sync') + 'Enviando ' + p.atual + ' de ' + p.total + '…' })
+    // o PIN abre o app sem sessão: sem este aviso a pessoa vê dados antigos (ou o mapa vazio) sem saber por quê
+    if (r.situacao === 'sem_sessao') App.semSessao = true
+    else if (r.situacao === 'ok') App.semSessao = false
     // conta como atividade (a entrada é suspensa após 15 dias sem uso da mesa ou do app) — sem rede, só não registra
     if (r.situacao === 'ok' && diagDb) diagDb.rpc('fn_registrar_acesso', { p_origem: 'app' }).then(() => {}, () => {})
     if (r.situacao === 'sem_conexao') { if (!silencioso) aviso('Sem sinal. As fichas ficam guardadas e vão depois.', 'aviso') }
@@ -1037,6 +1045,7 @@ async function desenharMapaArea(enquadrar) {
   document.getElementById('mapa-setores').innerHTML = d.legenda
   _mapa.dados({ poligonos: d.poligonos, pontos: d.pontos, eu: DiagCampo.posicao(120000) })
   document.getElementById('mapa-resumo').textContent = d.resumo
+  document.getElementById('mapa-sessao').innerHTML = App.semSessao ? htmlSemSessao('O mapa mostra só o que já estava neste celular; as entrevistas novas não aparecem.') : ''
   if (d.gere) document.getElementById('mapa-quem').textContent = 'Toque num ponto para ver o resumo da entrevista e as fotos (precisa de internet).'
   if (enquadrar && d.caixa) _mapa.ajustar(d.caixa)
   await atualizarMapaEu()
@@ -1435,7 +1444,7 @@ async function mudarModoTreino(ev) {
 async function sairDoAparelho() {
   const naoEnv = (await dFichasNaoEnviadas(App.usuario.id)).length
   if (naoEnv && !confirm('Há ' + naoEnv + ' ficha(s) não enviada(s). Elas continuam guardadas neste aparelho e serão enviadas quando você entrar de novo. Sair mesmo assim?')) return
-  try { if (diagDb) await diagDb.auth.signOut() } catch (e) { /* offline: segue */ }
+  try { if (diagDb) await diagDb.auth.signOut({ scope: 'local' }) } catch (e) { /* offline: segue */ }
   await dConfigSet('usuario_atual', null)
   App.usuario = null
   mostrar('t-login')
@@ -1444,6 +1453,7 @@ async function sairDoAparelho() {
 // ── Eventos ────────────────────────────────────────────────────────────
 function ligarEventos() {
   document.getElementById('form-login').addEventListener('submit', entrar)
+  document.addEventListener('click', ev => { if (ev.target.closest('[data-entrar]')) mostrar('t-login') })
   document.getElementById('teclado').addEventListener('click', ev => { const b = ev.target.closest('button[data-d]'); if (b) teclaPin(b.dataset.d) })
   document.getElementById('btn-pin-login').addEventListener('click', () => mostrar('t-login'))
   document.getElementById('btn-nova').addEventListener('click', abrirNova)

@@ -75,7 +75,7 @@ function prIc(n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true
         '<button class="btn" id="pr-ir">Começar ' + prIc('seta') + '</button>' +
         '<button class="lnk" id="pr-sair">Não sou eu — sair desta conta</button>')
       document.getElementById('pr-ir').onclick = () => { S.passo = 0; telaPergunta() }
-      document.getElementById('pr-sair').onclick = async () => { await db.auth.signOut(); await carregar() }
+      document.getElementById('pr-sair').onclick = async () => { await db.auth.signOut({ scope: 'local' }); await carregar() }
       return
     }
     cartao(
@@ -219,7 +219,7 @@ function prIc(n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true
       return
     }
     // login feito só para responder: não deixar a sessão aberta no aparelho
-    if (S.loginAqui) { try { await db.auth.signOut() } catch (e) {} }
+    if (S.loginAqui) { try { await db.auth.signOut({ scope: 'local' }) } catch (e) {} }
     telaFim(false)
   }
 
