@@ -5,6 +5,8 @@
 
 ## Estado atual — 22/12/2026
 
+- **Resumo da entrevista com fotos no mapa do app (pedido do dono)**: app **2.6.0**, service worker 49, migração `20261222_diag_30_resumo_no_app` aplicada.
+  Quem gere abre qualquer ponto; entrevistador, só as próprias. Precisa de internet; nada fica no aparelho. Falta conferir num celular de verdade.
 - **Mapa do app de campo vazio para quem gere — corrigido** (migração `20261222_diag_29_mapa_app_gestor`, aplicada): super_admin/coordenação veem
   todas as casas no app sem precisar de designação. Só banco; aparece depois de Sincronizar.
 - **Logos no carimbo das fotos de campo (pedido do dono)**: Governo do Acre, SEMA e projeto na faixa do pé da foto, em branco translúcido. App **2.5.7**, service worker 48.

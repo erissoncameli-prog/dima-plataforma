@@ -606,6 +606,26 @@ html[data-tema="escuro"] .guia-nota { background: var(--sup-2); color: var(--ale
 .pn-mapa h3 { margin: 0 0 var(--s2); font-size: var(--t-perg); }
 .pn-mapa-caixa { height: 220px; margin-bottom: var(--s2); }
 
+/* resumo da entrevista ao tocar no ponto (js/diag-resumo.js) */
+.ov-casa h3:focus { outline: none; }
+.ov-casa .ov-casa-cod { font-size: var(--t-leg); color: var(--txt-2); }
+.ov-casa h5 { margin: var(--s4) 0 var(--s2); font-size: 14px; font-weight: 700; color: var(--txt-2); }
+.ov-casa dl { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 6px 12px; margin: 0; font-size: 15px; }
+.ov-casa dl + dl { margin-top: 6px; }
+.ov-casa dt { color: var(--txt-2); font-size: 14px; }
+.ov-casa dd { margin: 0; overflow-wrap: break-word; }
+.ov-casa .dgc-nota { color: var(--txt-2); }
+.ov-casa .dgc-b-pend { margin: var(--s3) 0 0; color: var(--aviso); font-weight: 600; }
+.ov-casa .dgc-b-fotos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
+.ov-casa .dgc-b-fotos button { padding: 0; border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; aspect-ratio: 1; background: var(--sup); color: var(--txt-2); font: inherit; font-size: 12px; }
+.ov-casa .dgc-b-fotos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ov-casa [data-fechar] { position: sticky; bottom: 0; margin-top: var(--s4); }
+.ov-foto { z-index: 61; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s4) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); background: rgba(6, 14, 10, .92); }
+.ov-foto figure { margin: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--s2); }
+.ov-foto img { max-width: 100%; max-height: calc(100vh - 170px); max-height: calc(100dvh - 170px); min-height: 0; object-fit: contain; border-radius: 10px; }
+.ov-foto figcaption { color: #fff; font-size: 14px; text-align: center; }
+.ov-foto-bts { display: flex; gap: var(--s2); }
+
 /* ── Tela inicial (22/11/2026): topo e rodapé fixos, só o meio rola ──────
    Faixa de logos respeita a ilha/entalhe da câmera (env safe-area, com
    viewport-fit=cover) no iOS e no Android; rodapé respeita a barra de gestos. */

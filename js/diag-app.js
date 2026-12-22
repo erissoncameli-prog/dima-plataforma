@@ -9,7 +9,7 @@
 // Sessão própria (storageKey 'dima-diag-session'), separada da mesa, e sem
 // carregarUsuario() — ver comentário em pages/diagnostico-app.html.
 
-const DIAG_APP_VERSAO = '2.5.7'
+const DIAG_APP_VERSAO = '2.6.0'
 const DIAG_PIN_TAMANHO = 4
 const DIAG_PIN_TENTATIVAS = 5
 
@@ -1013,12 +1013,13 @@ async function dadosMapaArea() {
   const porId = {}; pk.setores.forEach(s => { porId[s.id] = s })
   const meus = new Set(pk.designacoes.filter(d => porId[d.setor_id]).map(d => d.setor_id))
   const coms = new Set([...meus].map(id => porId[id].comunidade_id))
-  const setores = pk.setores.filter(s => meus.size ? coms.has(s.comunidade_id) : true)
+  const gere = (pk.casas || []).some(c => c.ficha_id)      // só quem gere recebe o id da ficha (diag_30): vê todas as áreas
+  const setores = pk.setores.filter(s => meus.size && !gere ? coms.has(s.comunidade_id) : true)
   const poligonos = setores.map((s, i) => ({ geojson: s.geojson, classe: meus.has(s.id) ? 'meu' : (meus.size ? 'outro' : ''),
     cor: DiagMapa.corSetor(i), rotulo: DiagCampo.nomeSetor(s), rotuloCurto: 'Setor ' + (s.numero || s.codigo), centro: DiagMapa.centro(s.geojson) }))
   const legenda = setores.map((s, i) =>
     '<span><i class="lg-setor" style="--c:' + DiagMapa.corSetor(i) + '"></i>' + esc(DiagCampo.nomeSetor(s)) + (meus.has(s.id) ? ' <b>(sua área)</b>' : '') + '</span>').join('')
-  const casas = (await DiagCampo.casas(uid)).filter(c => !meus.size || meus.has(c.setor_id))
+  const casas = (await DiagCampo.casas(uid)).filter(c => gere || !meus.size || meus.has(c.setor_id))
   const pontos = casas.map(c => Object.assign({}, c, {
     classe: (c.propria ? 'prop' : 'col') + (c.recusa ? ' rec' : '') + (c.propria && c.estado && c.estado !== 'enviada' ? ' pend' : ''),
     rotulo: DiagCampo.txtCasa(c) }))
@@ -1028,7 +1029,7 @@ async function dadosMapaArea() {
       n(c => !c.propria && !c.recusa) + ' de colegas, ' + n(c => c.recusa) + ' recusa(s).'
     : 'Ainda não há entrevista com posição nesta área.'
   const caixa = DiagMapa.bboxDe(setores.filter(s => !meus.size || meus.has(s.id)).map(s => s.bbox))
-  return { setores, poligonos, pontos, casas, legenda, resumo, caixa }
+  return { setores, poligonos, pontos, casas, legenda, resumo, caixa, gere }
 }
 async function desenharMapaArea(enquadrar) {
   const d = await dadosMapaArea()
@@ -1036,6 +1037,7 @@ async function desenharMapaArea(enquadrar) {
   document.getElementById('mapa-setores').innerHTML = d.legenda
   _mapa.dados({ poligonos: d.poligonos, pontos: d.pontos, eu: DiagCampo.posicao(120000) })
   document.getElementById('mapa-resumo').textContent = d.resumo
+  if (d.gere) document.getElementById('mapa-quem').textContent = 'Toque num ponto para ver o resumo da entrevista e as fotos (precisa de internet).'
   if (enquadrar && d.caixa) _mapa.ajustar(d.caixa)
   await atualizarMapaEu()
 }
@@ -1079,6 +1081,80 @@ function tocarCasa(pt) {
   if (!pt) { el.textContent = 'Toque num ponto para ver o que foi feito ali.'; return }
   const p = DiagCampo.posicao(120000)
   el.textContent = DiagCampo.txtCasa(pt) + (p ? ' · a ' + Math.round(DiagMapa.distancia(p.lat, p.lon, pt.lat, pt.lon)) + ' m de você' : '')
+  if (pt.ficha_id || (pt.propria && pt.uuid_cliente && !pt.local && (!pt.estado || pt.estado === 'enviada'))) abrirCasa(pt)
+}
+
+// ── Resumo da entrevista com fotos (js/diag-resumo.js) ───────────────────
+// Só com internet e sessão: é lido na hora e apagado da tela ao fechar.
+async function abrirCasa(pt) {
+  const corpo = document.getElementById('ov-casa-corpo')
+  App.casa = pt; App.casaFotos = []
+  document.getElementById('ov-casa-tit').textContent = pt.recusa ? 'Recusa' : 'Entrevista' + (pt.numero ? ' nº ' + pt.numero : '')
+  corpo.innerHTML = '<p class="dgc-nota" role="status">Carregando o resumo…</p>'
+  abrirOv('ov-casa')
+  document.getElementById('ov-casa-tit').focus({ preventScroll: true })
+  let html, r = null
+  try {
+    if (!diagDb || !(await dSyncTemConexao())) html = '<p class="dgc-nota">Sem internet. O resumo e as fotos não ficam guardados no celular; tente de novo com sinal.</p>'
+    else if ((await dSyncGarantirSessao()) !== 'ok') html = '<p class="dgc-nota">Sua sessão acabou. Volte ao início, toque em Sincronizar e entre com e-mail e senha.</p>'
+    else {
+      r = await DiagResumo.buscar(diagDb, pt.ficha_id ? { id: pt.ficha_id } : { uuid_cliente: pt.uuid_cliente }, questionarioDaFicha)
+      const [cmp, ent] = await Promise.all([
+        diagDb.from('diag_fichas_campo').select('numero_designado,situacao').eq('ficha_id', r.f.id).maybeSingle(),
+        diagDb.from('usuarios').select('nome_completo').eq('id', r.f.entrevistador_id).maybeSingle(),
+      ])
+      const c = cmp.data || {}, setor = ((await DiagCampo.pacote()).setores || []).find(s => s.id === pt.setor_id)
+      if (App.casa !== pt) return
+      if (!pt.recusa && c.numero_designado) document.getElementById('ov-casa-tit').textContent = 'Entrevista nº ' + c.numero_designado
+      html = '<p class="ov-casa-cod">' + esc(r.f.codigo || '') + ' · ' + esc(DiagResumo.SITUACAO[r.f.status] || r.f.status) + '</p><dl>' +
+        DiagResumo.linha('Entrevistador(a)', ent.data && ent.data.nome_completo) +
+        DiagResumo.linha('Data', DiagResumo.data(r.f.dt_entrevista) + (r.f.finalizada_em ? ', terminou às ' + DiagResumo.hora(r.f.finalizada_em) : '')) +
+        DiagResumo.linha('Local', [setor ? DiagCampo.nomeSetor(setor) : '', DiagResumo.LOCAL[c.situacao]].filter(Boolean).join(' · ')) + '</dl>' + DiagResumo.html(r)
+    }
+  } catch (e) {
+    console.warn('[diag-app] resumo da entrevista:', e)
+    html = '<p class="dgc-nota" role="alert">Não foi possível carregar o resumo agora. Tente de novo.</p>'
+  }
+  if (App.casa !== pt) return                    // fechou ou tocou em outro ponto
+  corpo.innerHTML = html
+  App.casaFotos = r ? r.fotos : []
+  corpo.querySelectorAll('[data-foto] img').forEach(async (img, i) => {
+    const falhou = () => { const b = img.closest('button'); if (b) b.innerHTML = '<span>Foto não carregou</span>' }
+    img.onerror = falhou
+    const u = await fotoAssinada(App.casaFotos[i])
+    if (u) img.src = u; else falhou()
+  })
+}
+async function questionarioDaFicha(id) {
+  const guardado = ((await dCacheGet('questionarios')) || {})[id]
+  if (guardado) return guardado
+  const { data } = await diagDb.from('diag_questionarios').select('id,estrutura').eq('id', id).maybeSingle()
+  return data
+}
+// endereço temporário (1 h) com a sessão do app — o db do config.js é outra sessão
+async function fotoAssinada(ft) {
+  const ref = ft && parseStorageUrl(ft.arquivo_url)
+  if (!ref) return null
+  if (!ft._url) {
+    const { data } = await diagDb.storage.from(ref.bucket).createSignedUrl(ref.path, 3600)
+    ft._url = data && data.signedUrl
+  }
+  return ft._url
+}
+async function abrirFotoCasa(i) {
+  const n = App.casaFotos.length
+  if (!n) return
+  i = (i + n) % n
+  App.casaFotoI = i
+  const ft = App.casaFotos[i], img = document.getElementById('ov-foto-img'), nova = document.getElementById('ov-foto').hidden
+  const txt = DiagResumo.fotoTexto(ft)
+  img.removeAttribute('src'); img.alt = txt
+  document.getElementById('ov-foto-txt').textContent = txt + (n > 1 ? ' · ' + (i + 1) + ' de ' + n : '')
+  document.getElementById('btn-foto-ant').hidden = document.getElementById('btn-foto-prox').hidden = n < 2
+  abrirOv('ov-foto')
+  if (nova) document.getElementById('btn-foto-fechar').focus()
+  const u = await fotoAssinada(ft)
+  if (u && App.casaFotos[App.casaFotoI] === ft) img.src = u
 }
 function marcarMapaSeguir() {
   document.getElementById('btn-mapa-eu').setAttribute('aria-pressed', String(!!App.mapaSeguir))
@@ -1235,7 +1311,15 @@ function marcarTemaConfig() {
 }
 
 function abrirOv(id) { document.getElementById(id).hidden = false }
-function fecharOv(el) { el.closest('.ov').hidden = true }
+function fecharOv(el) {
+  const ov = el.closest('.ov')
+  ov.hidden = true
+  if (ov.id === 'ov-casa') { App.casa = null; App.casaFotos = []; document.getElementById('ov-casa-corpo').innerHTML = '' }   // nada da família fica na tela
+  if (ov.id === 'ov-foto') {
+    document.getElementById('ov-foto-img').removeAttribute('src')
+    const b = document.querySelector('#ov-casa-corpo [data-foto="' + App.casaFotoI + '"]'); if (b) b.focus({ preventScroll: true })
+  }
+}
 
 // QR com o endereço da página de instalação (gerado no aparelho, sem internet)
 function abrirQRInstalacao() {
@@ -1424,6 +1508,16 @@ function ligarEventos() {
   document.getElementById('btn-cfg-limpar-treino').addEventListener('click', limparTreinoLocal)
   document.getElementById('btn-update-agora').addEventListener('click', () => location.reload())
   document.getElementById('btn-update-depois').addEventListener('click', () => { document.getElementById('banner-update').hidden = true })
+  document.getElementById('ov-casa-corpo').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-foto]'); if (b) abrirFotoCasa(Number(b.dataset.foto))
+  })
+  document.getElementById('btn-foto-ant').addEventListener('click', () => abrirFotoCasa(App.casaFotoI - 1))
+  document.getElementById('btn-foto-prox').addEventListener('click', () => abrirFotoCasa(App.casaFotoI + 1))
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape') return
+    const ov = ['ov-foto', 'ov-casa'].map(id => document.getElementById(id)).find(o => !o.hidden)
+    if (ov) fecharOv(ov)
+  })
   document.querySelectorAll('.ov').forEach(ov => ov.addEventListener('click', ev => {
     if (ev.target === ov || ev.target.closest('[data-fechar]')) fecharOv(ev.target)
   }))

@@ -102,7 +102,7 @@ window.supabase = { createClient: function () {
     },
     from: function (t) { return new Q(t) },
     rpc: function (n, a) { return window.__pgRpc(n, a || {}) },
-    storage: { from: function (b) { return { upload: function (p, corpo) {
+    storage: { from: function (b) { return { createSignedUrl: function (p) { return window.__assinar(b, p).then(function (u) { return { data: { signedUrl: u } } }) }, upload: function (p, corpo) {
       // o app manda ArrayBuffer (bytes); Blob também é aceito aqui, para testar o legado
       var ler = corpo instanceof Blob ? corpo.arrayBuffer() : Promise.resolve(corpo)
       return ler.then(function (ab) {
@@ -140,6 +140,8 @@ function png1x1() {
   await page.exposeFunction('__pgSelect', q => online ? pgSelect(q) : { data: null, error: { message: 'Failed to fetch' } })
   await page.exposeFunction('__pgRpc', (n, a) => online ? pgRpc(n, a) : { data: null, error: { message: 'Failed to fetch' } })
   await page.exposeFunction('__pgUpload', (b, p, b64) => online ? pgUpload(b, p, b64) : { error: { message: 'Failed to fetch' } })
+  // endereço assinado = os bytes que o "Storage" recebeu
+  await page.exposeFunction('__assinar', (b, p) => 'data:image/jpeg;base64,' + fs.readFileSync(require('node:path').join(DIR_FOTOS, p)).toString('base64'))
   await page.exposeFunction('__login', (email, senha) => {
     const uid = { 'tec@x': UID_TEC, 'coord@x': '00000000-0000-0000-0000-0000000000c1', 'coord2@x': '00000000-0000-0000-0000-0000000000c2' }[email]
     if (!uid || senha !== 'senha') return { data: {}, error: { message: 'Invalid login credentials' } }
@@ -774,6 +776,22 @@ print(json.dumps({'fmt': im.format, 'w': im.width, 'h': im.height, 'artist': ex.
   await page.waitForFunction(() => /Sua (entrevista|recusa)/.test(document.getElementById('mapa-info').textContent), null, { timeout: 5000 })
     .catch(async () => falhar('toque no ponto: ' + await page.textContent('#mapa-info')))
   await foto('area_mapa')
+  // resumo (diag_30): a própria enviada abre; a do colega e a que está só no aparelho, não; sem sinal, avisa
+  const ovCasa = page.locator('#ov-casa')
+  if (await ovCasa.isVisible()) { await clicar('#ov-casa [data-fechar]') }
+  await page.evaluate(() => tocarCasa({ propria: false, lat: -9.98, lon: -67.98, data: '2026-12-21' }))
+  if (await ovCasa.isVisible()) falhar('resumo abriu para entrevista de colega')
+  await page.evaluate(() => { const c = App.mapaCasas.find(c => c.propria && !c.local && !c.recusa); if (c) tocarCasa(c); else throw new Error('sem casa própria do servidor') })
+  await ovCasa.locator('text=A família não autorizou fotos').waitFor({ timeout: 8000 })
+  if (!/Entrevista nº 1/.test(await ovCasa.innerText()) || !/Técnica de Campo/.test(await ovCasa.innerText())) falhar('resumo próprio: ' + await ovCasa.innerText())
+  await clicar('#ov-casa [data-fechar]')
+  if (await ovCasa.isVisible() || await page.innerHTML('#ov-casa-corpo')) falhar('resumo não foi apagado ao fechar')
+  online = false
+  await page.evaluate(() => tocarCasa(App.mapaCasas.find(c => c.propria && !c.local && !c.recusa)))
+  await ovCasa.locator('.dgc-nota', { hasNotText: 'Carregando' }).waitFor({ timeout: 15000 })
+  if (!/Sem internet|Não foi possível/.test(await ovCasa.innerText())) falhar('resumo sem sinal: ' + await ovCasa.innerText())
+  online = true
+  await page.keyboard.press('Escape')
   await clicar('#btn-mapa-voltar')
   await page.locator('#t-nova').waitFor({ state: 'visible' })
   ok('mapa da área: setor, você, casas (entrevista e recusa), aviso de casa já visitada e toque no ponto')
@@ -830,6 +848,30 @@ print(json.dumps({'fmt': im.format, 'w': im.width, 'h': im.height, 'artist': ex.
   await clicar('#btn-config'); await page.locator('#t-config').waitFor({ state: 'visible' })
   if (!(await page.isDisabled('#config-treino')) || !(await page.isChecked('#config-treino'))) falhar('coordenação conseguiu desligar o treino')
   ok('coordenação: sem "modo treino" não entra; com ele, entra só em treino (TRE-)')
+
+  // quem gere, sem designação: vê a casa do colega no mapa e abre o resumo com foto (diag_29/30)
+  psql("update public.diag_fichas set fotos_autorizadas = true, fotos_registradas = 1 where comunidade_id = '33333333-3333-3333-3333-333333333333' and aceitou_participar")
+  psql("update public.diag_fotos set ficha_id = (select id from public.diag_fichas where comunidade_id = '33333333-3333-3333-3333-333333333333' and aceitou_participar limit 1)")
+  await page.evaluate(() => abrirMapaArea('t-inicio'))
+  await page.locator('#t-mapa').waitFor({ state: 'visible' })
+  await page.locator('#mapa-area .dmapa-pt.col:not(.rec)').first().waitFor({ timeout: 10000 })
+  if (!/Toque num ponto para ver o resumo/.test(await page.textContent('#mapa-quem'))) falhar('texto do mapa para quem gere')
+  const pc = await page.evaluate(() => { const r = document.querySelector('#mapa-area .dmapa-pt.col:not(.rec)').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
+  await page.mouse.click(pc[0], pc[1])
+  await page.locator('#ov-casa h5', { hasText: 'Fotos (1)' }).waitFor({ timeout: 8000 })
+  await page.waitForFunction(() => { const i = document.querySelector('#ov-casa [data-foto] img'); return i && i.naturalWidth > 0 }, null, { timeout: 8000 })
+  if (!/Técnica de Campo/.test(await page.innerText('#ov-casa'))) falhar('resumo para quem gere sem entrevistador')
+  if (await page.evaluate(() => { const c = document.querySelector('.ov-casa'); return c.scrollWidth > c.clientWidth })) falhar('resumo passa da largura')
+  await foto('mapa_resumo')
+  await clicar('#ov-casa [data-foto]')
+  await page.waitForFunction(() => document.getElementById('ov-foto-img').naturalWidth > 0, null, { timeout: 8000 })
+  await foto('mapa_resumo_foto')
+  await page.keyboard.press('Escape')
+  if (await page.isVisible('#ov-foto') || !(await page.isVisible('#ov-casa'))) falhar('Esc da foto fechou o resumo junto')
+  await clicar('#ov-casa [data-fechar]')
+  await clicar('#btn-mapa-voltar'); await page.locator('#t-inicio').waitFor({ state: 'visible' })
+  await clicar('#btn-config'); await page.locator('#t-config').waitFor({ state: 'visible' })
+  ok('mapa: quem gere abre o resumo com foto da entrevista do colega; entrevistador, só da própria')
 
   // família não autoriza fotos: a ficha segue, o bloco de fotos fica sem câmera
   await clicar('#t-config [data-voltar]'); await page.locator('#t-inicio').waitFor({ state: 'visible' })

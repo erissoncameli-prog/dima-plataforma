@@ -361,6 +361,7 @@ begin
   if exists (select 1 from jsonb_array_elements(c) x where not (x->>'propria')::boolean
               and (x->'numero' <> 'null'::jsonb or x->'uuid_cliente' <> 'null'::jsonb))
     then raise exception 'FALHOU C14b dado demais'; end if;
+  if exists (select 1 from jsonb_array_elements(c) x where x->>'ficha_id' is null) then raise exception 'FALHOU C14b gestor sem ficha_id'; end if;
   -- a sessão de quem gere não abre a lista em nome de outra pessoa sem designação
   n := jsonb_array_length(public.fn_diag_campo_casas('00000000-0000-0000-0000-0000000000ff'));
   if n <> 0 then raise exception 'FALHOU C14b outra pessoa vê %', n; end if;

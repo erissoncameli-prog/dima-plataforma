@@ -170,17 +170,7 @@ function dgValFechar() {
   const ov = document.getElementById('dgv-ov'); if (ov) { ov.hidden = true; ov.innerHTML = '' }
 }
 
-function dgValValor(p, resp) {
-  const v = resp[p.chave]
-  const outro = resp[p.chave + '_outro']
-  const rot = x => { const o = (p.opcoes || []).find(o => o.v === x); return o ? o.r : x }
-  if (v === '_nr') return { txt: 'Não respondeu', nr: true }
-  if (p.tipo === 'unica') return { txt: rot(v) + (v === 'outro' && outro ? ': ' + outro : '') }
-  if (p.tipo === 'multipla') return { txt: (v || []).map(x => rot(x) + (x === 'outro' && outro ? ': ' + outro : '')).join(' · ') }
-  if (p.tipo === 'data') return { txt: dgValData(v) }
-  if (p.tipo === 'decimal' || p.tipo === 'inteiro') return { txt: String(v).replace('.', ',') + (p.unidade ? ' ' + p.unidade : '') }
-  return { txt: String(v) }
-}
+const dgValValor = (p, resp) => DiagResumo.valor(p, resp)   // js/diag-resumo.js
 
 function dgValDesenharFicha(f, q, resp, moradores, nomes, ident, fotos, hist, audios) {
   const est = q ? q.estrutura : { blocos: [] }

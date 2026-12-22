@@ -143,11 +143,7 @@ function dgcMontarCasas(setores, casas) {
 // ── Balão da entrevista: resumo e fotos ao clicar no ponto ─────────────
 // Lê com a sessão de quem gere (mesmas tabelas da Validação; o RLS decide).
 // Fotos só por URL assinada. Em tela estreita o balão fica abaixo do mapa.
-const DGC_SIT = { dentro: 'dentro da área', borda: 'na divisa', impreciso: 'GPS impreciso', sem_gps: 'sem GPS', fora: 'fora da área', sem_designacao: 'sem designação' }
-// perguntas do resumo: chave no questionário → rótulo curto (só sai a que existe na versão e foi respondida)
-const DGC_RESUMO = [['tempo_comunidade', 'Tempo na comunidade'], ['moradia_situacao', 'Moradia'], ['energia_fonte', 'Energia'], ['agua_fonte', 'Água'],
-  ['renda_faixa', 'Renda da família'], ['producao_atividades', 'Produção'], ['terra_situacao', 'Terra'], ['prioridade_1', '1ª prioridade']]
-const DGC_FOTO_TEMA = { moradia: 'Moradia', agua: 'Água', esgoto: 'Esgoto', lixo: 'Lixo', producao: 'Produção', acesso: 'Acesso', ambiental: 'Ambiental', outro: 'Outra' }
+// Conteúdo do resumo: js/diag-resumo.js (o mesmo do app de campo).
 const DGC_IC_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>'
 
 function dgcMarcarPonto(id) {
@@ -210,36 +206,21 @@ function dgcBalaoHtml(c, corpo, f) {
       <span class="dgv-st dgv-st-${esc(st)}">${esc(DGV_CURTO[st] || st)}</span></h4><span class="dgv-cod">${esc(c.codigo || '')}</span></div>
       <button type="button" class="dgc-b-x" onclick="dgcBalaoFechar()" aria-label="Fechar o resumo">${DGC_IC_X}</button></header>
     <div class="dgc-b-corpo">
-      <dl>${dgcBalaoLinha('Entrevistador(a)', c.entrevistador)}
-        ${dgcBalaoLinha('Data', dgcData(c.data) + (f && f.finalizada_em ? ', terminou às ' + new Date(f.finalizada_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Rio_Branco' }) : ''))}
-        ${dgcBalaoLinha('Local', [c.setor_codigo ? 'setor ' + c.setor_codigo : '', DGC_SIT[c.situacao] || c.situacao, c.precisao_m != null ? 'precisão de ' + Math.round(c.precisao_m) + ' m' : ''].filter(Boolean).join(' · '))}</dl>
+      <dl>${DiagResumo.linha('Entrevistador(a)', c.entrevistador)}
+        ${DiagResumo.linha('Data', dgcData(c.data) + (f && f.finalizada_em ? ', terminou às ' + DiagResumo.hora(f.finalizada_em) : ''))}
+        ${DiagResumo.linha('Local', [c.setor_codigo ? 'setor ' + c.setor_codigo : '', DiagResumo.LOCAL[c.situacao] || c.situacao, c.precisao_m != null ? 'precisão de ' + Math.round(c.precisao_m) + ' m' : ''].filter(Boolean).join(' · '))}</dl>
       ${corpo}
     </div>
     <footer><button type="button" class="btn btn-primary btn-sm" onclick="dgcAbrirFicha('${esc(c.ficha_id)}')">Abrir ficha completa</button></footer>`
 }
-function dgcBalaoLinha(r, v) { return v ? `<dt>${esc(r)}</dt><dd>${esc(v)}</dd>` : '' }
 
 async function dgcBalaoCarregar(c) {
   const id = c.ficha_id
   let corpo, f = null, fotos = []
   try {
-    const [fic, ident, mor, fts, aud] = await Promise.all([
-      db.from('diag_fichas').select('id,status,questionario_id,respostas,alertas,aceitou_participar,finalizada_em,comunidade_nova,localidade_id,localidade_nova,fotos_autorizadas,fotos_registradas').eq('id', id).single(),
-      db.from('diag_fichas_identificacao').select('entrevistado_nome').eq('ficha_id', id).maybeSingle(),
-      db.from('diag_moradores').select('id').eq('ficha_id', id),
-      db.from('diag_fotos').select('id,tema,legenda,arquivo_url,tirada_em').eq('ficha_id', id).order('tirada_em'),
-      db.from('diag_audios').select('pergunta_chave').eq('ficha_id', id),
-    ])
-    const erro = [fic, ident, mor, fts, aud].find(r => r.error)
-    if (erro) throw erro.error
-    f = fic.data
-    if (!f) throw new Error('ficha não encontrada')
-    fotos = fts.data || []
-    const [q, loc] = await Promise.all([
-      dgValQuestionario(f.questionario_id),
-      f.localidade_id ? db.from('diag_localidades').select('nome').eq('id', f.localidade_id).maybeSingle() : Promise.resolve({ data: null }),
-    ])
-    corpo = dgcBalaoResumo(f, q, ident.data, (mor.data || []).length, fotos, aud.data || [], f.localidade_nova || (loc.data || {}).nome)
+    const r = await DiagResumo.buscar(db, { id }, dgValQuestionario)
+    f = r.f; fotos = r.fotos
+    corpo = DiagResumo.html(r)
   } catch (e) {
     corpo = '<p class="dgc-erro" role="alert">Não foi possível carregar o resumo: ' + esc(dgcErro(e)) + '</p>'
   }
@@ -250,40 +231,12 @@ async function dgcBalaoCarregar(c) {
   el.innerHTML = dgcBalaoHtml(c, corpo, f)
   if (foco) el.querySelector('.dgc-b-x').focus({ preventScroll: true })
   dgcBalaoPosicionar()
+  el.querySelectorAll('[data-foto]').forEach(b => { b.onclick = () => dgcFotoAbrir(Number(b.dataset.foto)) })
   el.querySelectorAll('.dgc-b-fotos img').forEach(img => {
     img.onerror = () => { img.closest('button').innerHTML = '<span>Foto não carregou</span>' }
   })
   assinarImagens(el)
 }
-function dgcBalaoResumo(f, q, ident, nMoradores, fotos, audios, localidade) {
-  if (!f.aceitou_participar) return '<p class="dgc-nota">A família não aceitou participar. Só local, data e entrevistador foram registrados.</p>'
-  const resp = f.respostas || {}
-  const porChave = q ? DiagRegras.porChave(q.estrutura) : {}
-  const val = k => porChave[k] && resp[k] != null && resp[k] !== '' && !(Array.isArray(resp[k]) && !resp[k].length) ? dgValValor(porChave[k], resp).txt : ''
-  const idade = resp.idade != null && resp.idade !== '_nr' ? resp.idade + ' anos' : ''
-  const quem = [ident && ident.entrevistado_nome, val('sexo_genero'), idade].filter(Boolean).join(' · ')
-  const semTexto = audios.filter(a => { const v = resp[a.pergunta_chave]; return typeof v !== 'string' || !v.trim() || v === '_nr' }).length
-  const respostas = DGC_RESUMO.map(([k, r]) => dgcBalaoLinha(r, val(k))).join('')
-  const nAvisos = (f.alertas || []).length
-  const pend = [nAvisos ? nAvisos + (nAvisos === 1 ? ' aviso' : ' avisos') + ' da revisão' : '',
-    semTexto ? semTexto + (semTexto === 1 ? ' áudio' : ' áudios') + ' sem transcrição' : ''].filter(Boolean).join(' · ')
-  return `<dl>${dgcBalaoLinha('Entrevistado(a)', quem)}
-      ${dgcBalaoLinha('Localidade', localidade)}
-      ${dgcBalaoLinha('Moradores', nMoradores ? String(nMoradores) : '')}</dl>
-    ${pend ? `<p class="dgc-b-pend">${esc(pend)}</p>` : ''}
-    <h5>Fotos${fotos.length ? ' (' + fotos.length + ')' : ''}</h5>${dgcBalaoFotos(f, fotos)}
-    ${respostas ? '<h5>Respostas principais</h5><dl>' + respostas + '</dl>' : ''}`
-}
-function dgcBalaoFotos(f, fotos) {
-  const faltam = (f.fotos_registradas || 0) - fotos.length
-  const nota = f.fotos_autorizadas === false ? 'A família não autorizou fotos.'
-    : faltam > 0 ? `O entrevistador registrou ${f.fotos_registradas}; ${fotos.length ? 'chegaram ' + fotos.length : 'nenhuma chegou'} até agora.`
-    : fotos.length ? '' : 'Nenhuma foto nesta entrevista.'
-  return (fotos.length ? '<div class="dgc-b-fotos">' + fotos.map((ft, i) =>
-      `<button type="button" onclick="dgcFotoAbrir(${i})" aria-label="Ampliar foto ${i + 1}: ${esc(dgcFotoTexto(ft))}"><img data-arquivo-src="${esc(ft.arquivo_url)}" alt=""></button>`).join('') + '</div>' : '') +
-    (nota ? `<p class="dgc-nota">${esc(nota)}</p>` : '')
-}
-function dgcFotoTexto(ft) { return (DGC_FOTO_TEMA[ft.tema] || ft.tema) + (ft.legenda ? ' · ' + ft.legenda : '') }
 
 // foto ampliada (setas trocam, Esc fecha só a foto)
 async function dgcFotoAbrir(i) {
@@ -300,7 +253,7 @@ async function dgcFotoAbrir(i) {
   const nova = ov.hidden || !ov.innerHTML
   dgc.fotoI = i
   const ft = dgc.fotos[i]
-  ov.innerHTML = `<figure><img alt="${esc(dgcFotoTexto(ft))}"><figcaption>${esc(dgcFotoTexto(ft))}${n > 1 ? ' · ' + (i + 1) + ' de ' + n : ''}</figcaption></figure>
+  ov.innerHTML = `<figure><img alt="${esc(DiagResumo.fotoTexto(ft))}"><figcaption>${esc(DiagResumo.fotoTexto(ft))}${n > 1 ? ' · ' + (i + 1) + ' de ' + n : ''}</figcaption></figure>
     <div class="dgc-foto-bts">${n > 1 ? `<button type="button" class="btn btn-secondary" data-f="ant" onclick="dgcFotoAbrir(${i - 1})">Anterior</button>
       <button type="button" class="btn btn-secondary" data-f="prox" onclick="dgcFotoAbrir(${i + 1})">Próxima</button>` : ''}
       <button type="button" class="btn btn-primary" data-f="x" onclick="dgcFotoFechar()">Fechar</button></div>`
