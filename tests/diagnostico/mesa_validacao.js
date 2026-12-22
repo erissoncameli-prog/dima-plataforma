@@ -502,12 +502,20 @@ function semear() {
   await tocar(await indice('CAMP-03'))
   await balao.locator('text=não aceitou participar').waitFor({ timeout: 5000 })
   if (await balao.locator('h5').count()) falhar('campo: recusa com seção de fotos')
-  // zoom máximo: a Esri só tem imagem até o nível 17 nas APAs (18+ = quadro cinza); o 17 é ampliado
+  // zoom máximo 21 com foto do Google; Google fora do ar → Esri só até o nível 17 (18+ = quadro cinza).
+  // reserva primeiro: depois de carregadas, as fotos do Google ficariam na memória do navegador
   await page.keyboard.press('Escape')
-  for (let i = 0; i < 8; i++) await page.click('#dgc-mapa-casas [data-z="1"]')
-  await page.waitForTimeout(200)
-  const sat = await page.evaluate(() => ({ z: dgc.mapa.zoom, t: [...document.querySelectorAll('#dgc-mapa-casas .dmapa-tiles img')].map(i => +/tile\/(\d+)\//.exec(i.src)[1]) }))
-  if (sat.z !== 19 || !sat.t.length || sat.t.some(z => z !== 17)) falhar('campo: satélite no zoom máximo ' + JSON.stringify(sat))
+  const jpg = { contentType: 'image/png', body: Buffer.from(PNG.split(',')[1], 'base64') }
+  await context.route('https://server.arcgisonline.com/**', r => r.fulfill(jpg))
+  for (const [nome, re, nivel] of [['reserva', /^https:\/\/server\.arcgisonline\.com\/.*\/tile\/(\d+)\//, 17], ['google', /^https:\/\/mt\d\.google\.com\/.*&z=(\d+)$/, 21]]) {
+    await context.route(/^https:\/\/mt\d\.google\.com\//, r => nome === 'google' ? r.fulfill(jpg) : r.abort())
+    await page.evaluate(() => dgcDesenhar())
+    await page.waitForTimeout(500)
+    for (let i = 0; i < 10; i++) await page.click('#dgc-mapa-casas [data-z="1"]')
+    await page.waitForTimeout(500)
+    const sat = await page.evaluate(() => ({ z: dgc.mapa.zoom, cred: document.querySelector('#dgc-mapa-casas .dmapa-cred').textContent, t: [...document.querySelectorAll('#dgc-mapa-casas .dmapa-tiles img')].map(i => i.src) }))
+    if (sat.z !== 21 || !sat.t.length || !(nome === 'google' ? /Google/ : /Esri/).test(sat.cred) || sat.t.some(u => +(re.exec(u) || [])[1] !== nivel)) falhar('campo: satélite (' + nome + ') no zoom máximo ' + JSON.stringify(sat))
+  }
   // celular: o balão fica abaixo do mapa, sem passar da tela
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(300)

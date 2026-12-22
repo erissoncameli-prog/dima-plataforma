@@ -2,8 +2,8 @@
 //
 // Mapa sem biblioteca externa, para abrir sem internet no app de campo:
 // desenha em SVG os setores, os pontos das casas e a posição atual, numa
-// projeção Web Mercator. Com sinal, põe por baixo o satélite (Esri World
-// Imagery); sem sinal, ou se a imagem falhar, fica só o desenho.
+// projeção Web Mercator. Com sinal, põe por baixo o satélite (Google;
+// reserva: Esri World Imagery); sem sinal, ou se a imagem falhar, fica só o desenho.
 //
 // Arrastar move; pinça, roda do mouse, duplo toque e os botões + e − mudam o
 // zoom. Toque num ponto chama opcoes.aoTocar(ponto).
@@ -21,10 +21,15 @@
 //   opcoes.focavel       = pontos entram no Tab; Enter/Espaço = toque
 //   opcoes.estatico = prévia sem gestos (a página rola por cima; toque → aoTocar(null))
 ;(function (raiz) {
-  // ZTILE = último nível com imagem da Esri na área das APAs: no 18 e 19 ela responde 200 com um quadro
-  // cinza ("Map data not yet available"), sem erro. Acima dele a imagem do 17 é ampliada.
-  const T = 256, ZMIN = 3, ZMAX = 19, ZTILE = 17
-  const URL_SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/'
+  // Satélite: Google (foto própria até o nível 21 nas APAs; mesmo endereço do Mapa Interativo) e, se ele
+  // não responder, Esri. zmax = último nível com imagem de verdade na área das APAs; acima dele a imagem é
+  // ampliada. Na Esri é 17: no 18+ ela responde 200 com um quadro cinza ("Map data not yet available").
+  const T = 256, ZMIN = 3, ZMAX = 21
+  const FONTES = [
+    { zmax: 21, cred: 'Imagem: Google', url: (z, x, y) => 'https://mt' + (x + y) % 4 + '.google.com/vt/lyrs=s&x=' + x + '&y=' + y + '&z=' + z },
+    { zmax: 17, cred: 'Imagem: Esri, Maxar, Earthstar Geographics',
+      url: (z, x, y) => 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/' + z + '/' + y + '/' + x },
+  ]
   const NS = 'http://www.w3.org/2000/svg'
 
   function mundo(lat, lon, z) {
@@ -56,10 +61,10 @@
       '<svg class="dmapa-svg" xmlns="' + NS + '" role="img" aria-label="' + (opcoes.rotulo || 'Mapa') + '"></svg>' +
       '<div class="dmapa-ctl"><button type="button" data-z="1" aria-label="Aproximar">+</button>' +
       '<button type="button" data-z="-1" aria-label="Afastar">−</button></div>' +
-      '<div class="dmapa-cred" hidden>Imagem: Esri, Maxar, Earthstar Geographics</div>'
+      '<div class="dmapa-cred" hidden></div>'
     const tilesEl = el.querySelector('.dmapa-tiles'), svg = el.querySelector('.dmapa-svg'), cred = el.querySelector('.dmapa-cred')
     const st = { z: 14, cx: 0, cy: 0, w: 0, h: 0, d: { poligonos: [], pontos: [], eu: null },
-                 sat: opcoes.satelite !== false, tiles: new Map(), quadro: 0, vivo: true }
+                 sat: opcoes.satelite !== false, fonte: 0, falhas: 0, tiles: new Map(), quadro: 0, vivo: true }
 
     function medir() { const r = el.getBoundingClientRect(); st.w = Math.max(1, r.width); st.h = Math.max(1, r.height) }
     function tela(lat, lon) { const p = mundo(lat, lon, st.z); return [p[0] - st.cx + st.w / 2, p[1] - st.cy + st.h / 2] }
@@ -67,7 +72,7 @@
     function desenharTiles() {
       const on = st.sat && navigator.onLine !== false
       if (!on) { cred.hidden = true; tilesEl.innerHTML = ''; st.tiles.clear(); return }
-      const zt = Math.min(st.z, ZTILE), esc = Math.pow(2, st.z - zt), lado = T * esc
+      const fonte = FONTES[st.fonte], zt = Math.min(st.z, fonte.zmax), esc = Math.pow(2, st.z - zt), lado = T * esc
       const x0 = st.cx - st.w / 2, y0 = st.cy - st.h / 2
       const n = Math.pow(2, zt)
       const i0 = Math.floor(x0 / lado), i1 = Math.floor((x0 + st.w) / lado)
@@ -80,9 +85,14 @@
         if (!img) {
           img = document.createElement('img')
           img.alt = ''; img.decoding = 'async'; img.draggable = false
-          img.onerror = () => { img.style.visibility = 'hidden' }
-          img.onload = () => { cred.hidden = false }     // crédito só com imagem de verdade
-          img.src = URL_SAT + k
+          img.onerror = () => {
+            img.style.visibility = 'hidden'
+            // com rede e 3 quadros seguidos sem imagem: passa para a fonte reserva
+            if (FONTES[st.fonte] !== fonte || navigator.onLine === false || ++st.falhas < 3 || !FONTES[st.fonte + 1]) return
+            st.fonte++; st.falhas = 0; tilesEl.innerHTML = ''; st.tiles.clear(); cred.hidden = true; desenhar()
+          }
+          img.onload = () => { if (FONTES[st.fonte] !== fonte) return; st.falhas = 0; cred.textContent = fonte.cred; cred.hidden = false }   // crédito só com imagem de verdade
+          img.src = fonte.url(zt, xi, j)
           st.tiles.set(k, img); tilesEl.appendChild(img)
         }
         img.style.width = img.style.height = lado + 'px'

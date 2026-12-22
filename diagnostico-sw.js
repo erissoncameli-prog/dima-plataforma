@@ -6,7 +6,7 @@
 //
 // Ao mudar QUALQUER arquivo do shell abaixo, incremente VERSAO — é o que faz
 // o aparelho baixar a versão nova.
-const VERSAO = 44
+const VERSAO = 45
 const CACHE = 'dima-diag-v' + VERSAO
 const CACHE_LOGOS = 'dima-diag-logos'  // fora da troca de versão
 const SHELL = [
@@ -88,7 +88,7 @@ self.addEventListener('fetch', ev => {
     return
   }
   // satélite do mapa da área: sempre rede, sem guardar (sem sinal, o mapa fica só com o desenho)
-  if (url.hostname === 'server.arcgisonline.com') return
+  if (url.hostname === 'server.arcgisonline.com' || /^mt\d\.google\.com$/.test(url.hostname)) return
   if (ev.request.method !== 'GET') return
   // shell: cache primeiro (abre sem sinal), atualiza em segundo plano.
   // Busca só no cache DESTE app — nunca em caches de outras páginas.

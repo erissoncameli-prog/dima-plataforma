@@ -927,14 +927,15 @@ Plano e decisões em `docs/diagnostico/plano-regioes-campo.md` (migrações `202
 - **Trajeto não sai do aparelho**: `js/diag-campo.js` usa `watchPosition` só com o app aberto e à vista (alerta e vibração ao sair);
   ao servidor vão início/fim da ficha e o ponto do pedido (4 casas). Pacote offline do app = `diag_campo_pacote` (cache `campo_pacote`).
 - **Mapa das casas** (migração `20261123_diag_26_mapa_casas`; muda a regra antiga "mesa só vê quadrícula"): ponto = posição do INÍCIO
-  da entrevista (já gravada). App: tela "Mapa da minha área" (`js/diag-mapa.js` — mapa leve próprio, SVG sem internet + satélite Esri
+  da entrevista (já gravada). App: tela "Mapa da minha área" (`js/diag-mapa.js` — mapa leve próprio, SVG sem internet + satélite Google
   com sinal) com você, os setores e as casas dos setores em que a pessoa está designada (`fn_diag_campo_casas` no pacote): das dos
   colegas só ponto, data e recusa, nunca número/código/nome. Aviso "possível casa já visitada" a < 30 m (só aviso). Mesa: modo
   **Casas** (padrão, cor por entrevistador, abre a ficha; `fn_diag_campo_casas_mesa` em `diag_campo_painel`, só gerir) e **Quadrículas**.
   **Clicar no ponto abre o balão** (22/12/2026, `dgcTocarCasa`/`dgcBalao*` em `js/diagnostico-campo.js`): entrevistado, moradores, avisos, áudios sem
   transcrição, **fotos** (URL assinada, ampliam em `#dgc-foto-ov`), respostas de `DGC_RESUMO` e "Abrir ficha completa". Lê as tabelas da Validação com a sessão
   de quem gere (sem função nova no banco). Ao lado do ponto (o mapa anda se não couber); mapa < 400 px = abaixo dele. `DiagMapa`: `posicao`, `mover`, `aoDesenhar`, `focavel`.
-  Satélite pedido só até o nível 17 (`ZTILE`; 18+ a Esri devolve quadro cinza com resposta 200 nas APAs) e ampliado até o zoom 19.
+  Satélite = **Google** até o nível 21 (`FONTES` em `js/diag-mapa.js`); 3 quadros seguidos com erro ⇒ reserva **Esri**, só até o 17 e ampliada (18+ ela devolve
+  quadro cinza com resposta 200 nas APAs).
   Consultor externo nunca vê ponto; treino fora; o ponto some com a retenção. As duas funções sem EXECUTE para cliente.
 
 ### Pulso da Equipe — questionário de engajamento por QR (⚠️ ler antes de mexer em `pulso_*`)

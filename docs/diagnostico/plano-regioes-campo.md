@@ -79,7 +79,7 @@ mesa precisa ver onde cada entrevista foi feita.
   Recusa = ponto vazado. A menos de 30 m de uma casa já entrevistada aparece "Possível casa já visitada
   aqui" (no mapa e na Nova entrevista) — só aviso, não trava.
 - **Mapa leve próprio** (`js/diag-mapa.js`, sem biblioteca): desenho em SVG que funciona sem internet;
-  com sinal, o satélite Esri por baixo (não é guardado — levar o satélite para usar sem sinal é a
+  com sinal, o satélite (Google; reserva Esri) por baixo (não é guardado — levar o satélite para usar sem sinal é a
   próxima etapa).
 - **Mesa** — modo **Casas** (padrão): um ponto por entrevista, cor por entrevistador, recusa vazada,
   filtro por entrevistador, clique mostra número, data, setor, situação e precisão e abre a ficha
