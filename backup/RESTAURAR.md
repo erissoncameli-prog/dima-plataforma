@@ -1,7 +1,7 @@
 # Backup do banco DIMA — como subir na sua máquina
 
 Backup do projeto Supabase **Projeto-SEMA-UNESCO** (`wfymnmlinonvdqfucjya`),
-PostgreSQL 17, região `sa-east-1`. Gerado em **02/12/2026**.
+PostgreSQL 17, região `sa-east-1`. Gerado em **23/12/2026**.
 
 > **Nome do banco**: o database chama-se `postgres` (padrão do Supabase — o que
 > identifica o projeto é o host, não o nome do banco). No restore local ele é
@@ -11,14 +11,14 @@ PostgreSQL 17, região `sa-east-1`. Gerado em **02/12/2026**.
 
 | Arquivo | Conteúdo | Tamanho | No Git? |
 |---|---|---|---|
-| `01_schema.sql` | Estrutura completa: 14 enums, 203 tabelas, 494 FKs, 112 UNIQUE, 303 CHECK, 491 índices, 19 sequences, 684 funções, 28 views, 232 triggers, 2 rules, 300 policies de RLS, grants, 82 comentários | 1,8 MB | ✅ sim |
-| `02_dados.sql` | Dados — 18.398 linhas em 200 tabelas (TDRs, contratos, produtos, financeiro, razão orçamentário, viagens, tarefas, patrimônio, diagnóstico, pulso, API, auditoria) | 20 MB | ❌ **não** |
+| `01_schema.sql` | Estrutura completa: 14 enums, 221 tabelas, 538 FKs, 121 UNIQUE, 338 CHECK, 538 índices, 22 sequences, 797 funções, 30 views, 262 triggers, 2 rules, 304 policies de RLS, grants, 106 comentários | 2,0 MB | ✅ sim |
+| `02_dados.sql` | Dados — 24.855 linhas em 218 tabelas (TDRs, contratos, produtos, financeiro, razão orçamentário, viagens, tarefas, patrimônio, diagnóstico, pulso, presença, conferências, API, auditoria) | 27 MB | ❌ **não** |
 | `03_geodados.sql` | `apa_demarcacoes` + `apa_demarcacoes_publico` (11 camadas GeoJSON cada) + `car_dados_locais` (53.594 imóveis) | 44 MB | ❌ **não** |
 | `restaurar.sh` | Restaura em 3 passos e confere o resultado | — | ✅ |
 | `docker-compose.yml` | Postgres 17 local na porta 5433 | — | ✅ |
 | `dump_completo.sh` | Backup oficial com `pg_dump` (para a rotina) | — | ✅ |
 
-**Total: 72.014 linhas, 203 tabelas.**
+**Total: 78.471 linhas, 221 tabelas.**
 
 > ⚠️ **Os dois arquivos de dados não vão para o repositório, de propósito.**
 > Contêm CPF, passaporte, dados bancários, e-mails e hash de senha temporária
@@ -76,12 +76,12 @@ O script recria o banco `dima_local`, roda os três arquivos na ordem certa e
 imprime a conferência. Leva cerca de um minuto. No fim deve aparecer:
 
 ```
-tabelas:  203
-views:    28
-funcoes:  684
-policies: 300
-triggers: 232
-linhas:   72014
+tabelas:  221
+views:    30
+funcoes:  797
+policies: 304
+triggers: 262
+linhas:   78471
 ```
 
 Se algum número divergir, algo falhou — rode de novo sem `-q` para ver o erro.
@@ -124,21 +124,21 @@ valores que o `supabase start` imprime. **Não commite essa alteração.**
 O restore foi executado num PostgreSQL limpo antes da entrega:
 
 - **0 erros** nos três arquivos.
-- Objetos idênticos à produção: 203 tabelas, 28 views, 684 funções, 300
-  policies, 232 triggers, 491 índices, 14 enums, 494 FKs, 19 sequences.
+- Objetos idênticos à produção: 221 tabelas, 30 views, 797 funções, 304
+  policies, 262 triggers, 538 índices, 14 enums, 538 FKs, 22 sequences.
 - Assinatura de colunas (MD5 de tabela + colunas em ordem):
-  `399064ac8ff29f1eb698ba6bee0ec110`.
-- Contagem de todas as 203 tabelas, por hash: `aae23771d5e58ec89771267077bfd478`
-  — **sem nenhum desvio** (72.014 linhas de cada lado).
+  `5f857ea877553fa950f116458421284a`.
+- Contagem de todas as 221 tabelas, por hash: `d47cf2f131d383ceb1ce2e698b7c3005`
+  — **sem nenhum desvio** (78.471 linhas de cada lado).
 - Views de negócio com **o mesmo resultado** da produção:
-  `vw_saldo_atividade` (`aedf8c54835bacab4873897d939e40de`),
-  `vw_dashboard_kpis` (`28/1659500.00/1701339.92/6`),
-  `vw_acervo_obras` (`203/105/97`),
-  `vw_orcamento_atividade` (`c75fe098f76c453a47b3ca326f358aef`),
-  `vw_matriz_progresso` (`83fd215117150dff25b83781f18ad88c`).
+  `vw_saldo_atividade` (`b72202bea322f33b92fe8e64541e1bd2`),
+  `vw_dashboard_kpis` (`20/894475.00/1970648.14/4`),
+  `vw_acervo_obras` (`209/146/130`),
+  `vw_orcamento_atividade` (`a1be0f2971191fcd2afe7b0e29b02829`),
+  `vw_matriz_progresso` (`c569b3832891d22c8ecda1a74efeda60`).
 - Sequences conferidas uma a uma: as de coluna IDENTITY continuam de onde
-  pararam (`api_acessos` max 44 → próximo 45; `contrato_coberturas` max 8 →
-  próximo 9; `audit_log` max 8587 → próximo 8588).
+  pararam (`api_acessos` max 125 → próximo 126; `contrato_coberturas` max 8 →
+  próximo 10; `audit_log` max 10044 → próximo 10045).
 
 ---
 
@@ -169,13 +169,14 @@ Itens inacessíveis pela API, que só vêm num `pg_dump` de verdade
   orçamentário, lançamento financeiro, notificações, numeração, auditoria,
   tarefas) reescreveriam os dados durante o restore e o banco local sairia
   diferente da produção. O arquivo volta o modo para `origin` no fim.
-- **`SET check_function_bodies = off`** e funções em duas etapas: 671 antes das
-  tabelas (algumas tabelas têm DEFAULT de coluna que chama função) e 13 depois
-  (a assinatura delas usa o tipo-linha de uma tabela).
+- **`SET check_function_bodies = off`** e funções em três etapas: 779 antes das
+  tabelas (algumas tabelas têm DEFAULT de coluna que chama função), 17 depois
+  das tabelas (a assinatura usa o tipo-linha de uma tabela) e 1 depois das views
+  (`fn_tdr_variacao_cambial`, cuja assinatura usa o tipo-linha de uma view).
 - **`SET search_path = public, extensions`** antes das tabelas: no Supabase as
   extensões ficam no schema `extensions`, e sem isso os DEFAULT
   `uuid_generate_v4()` e `crypt()` não resolvem.
-- **Views em ordem topológica** — 28 views em 3 níveis de dependência.
+- **Views em ordem topológica** — 30 views em 3 níveis de dependência.
 - **Colunas `GENERATED ... STORED`** (6, entre elas `contratos.saldo_brl`,
   `riscos.pontuacao`, `repositorio_links.busca_tsv`,
   `diag_questionarios.hash_sha256`) não aparecem nos `INSERT` — o Postgres as

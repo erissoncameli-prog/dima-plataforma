@@ -2,7 +2,7 @@
 -- DIMA · Plataforma de Gestão UNESCO — DUMP DE ESTRUTURA (schema public)
 -- Projeto 218BRA2001 · SEMA/AC · Fundo Brasil-ONU
 -- Supabase: Projeto-SEMA-UNESCO (wfymnmlinonvdqfucjya) · PostgreSQL 17
--- Gerado em 02/12/2026 a partir dos catálogos do banco de produção.
+-- Gerado em 23/12/2026 a partir dos catálogos do banco de produção.
 --
 -- Ordem: papéis → stubs auth/storage → extensões → enums → sequences →
 --        funções (1/2) → tabelas → constraints → índices → funções (2/2)
@@ -189,10 +189,11 @@ CREATE TYPE public.tipo_risco AS ENUM ('contextual', 'programa', 'governanca', '
 CREATE TYPE public.tipo_tdr AS ENUM ('PF', 'PJ');
 
 -- ===== SEQUENCES =====
--- As sequences de coluna GENERATED ALWAYS AS IDENTITY (api_acessos.id,
--- contrato_coberturas.seq, tarefa_email_varreduras.id) NAO entram aqui:
--- o Postgres as cria junto com a tabela. Cria-las antes faria a identidade
--- usar uma sequence paralela comecando em 1, e o proximo insert colidiria.
+-- As de coluna GENERATED ALWAYS AS IDENTITY nao entram: o Postgres as cria
+-- junto com a tabela. Cria-las antes faria a identidade usar uma sequence
+-- paralela comecando em 1, e o proximo insert colidiria.
+CREATE SEQUENCE IF NOT EXISTS public.acesso_disjuntor_acionamentos_id_seq AS bigint INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START 1;
+CREATE SEQUENCE IF NOT EXISTS public.acesso_pedidos_origem_id_seq AS bigint INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START 1;
 CREATE SEQUENCE IF NOT EXISTS public.audit_log_id_seq AS bigint INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START 1;
 CREATE SEQUENCE IF NOT EXISTS public.auditoria_registros_numero_seq AS integer INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START 1;
 CREATE SEQUENCE IF NOT EXISTS public.diag_exportacoes_id_seq AS bigint INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START 1;
@@ -201,6 +202,7 @@ CREATE SEQUENCE IF NOT EXISTS public.diag_fichas_historico_id_seq AS bigint INCR
 CREATE SEQUENCE IF NOT EXISTS public.fornecedores_codigo_interno_seq AS integer INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START 1;
 CREATE SEQUENCE IF NOT EXISTS public.pat_baixas_numero_seq AS bigint INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START 1;
 CREATE SEQUENCE IF NOT EXISTS public.pat_bens_numero_seq AS bigint INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START 1;
+CREATE SEQUENCE IF NOT EXISTS public.pat_devolucoes_numero_seq AS bigint INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START 1;
 CREATE SEQUENCE IF NOT EXISTS public.pat_inventarios_numero_seq AS bigint INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START 1;
 CREATE SEQUENCE IF NOT EXISTS public.pat_ocorrencias_numero_seq AS bigint INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START 1;
 CREATE SEQUENCE IF NOT EXISTS public.pat_termos_numero_seq AS bigint INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START 1;
@@ -210,13 +212,14 @@ CREATE SEQUENCE IF NOT EXISTS public.usuario_senhas_historico_id_seq AS bigint I
 CREATE SEQUENCE IF NOT EXISTS public.viagem_devolucoes_seq AS bigint INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START 1;
 CREATE SEQUENCE IF NOT EXISTS public.viagem_protocolo_seq AS bigint INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START 1;
 
--- As extensões ficam no schema "extensions" (padrão do Supabase); sem isto
--- os DEFAULT uuid_generate_v4() e crypt() não resolvem na criação das tabelas.
+-- As extensoes ficam no schema "extensions" (padrao do Supabase); sem isto
+-- os DEFAULT uuid_generate_v4() e crypt() nao resolvem na criacao das tabelas.
 SET search_path = public, extensions;
--- ===== FUNCOES (1/2 - antes das tabelas) =====
--- check_function_bodies = off permite criá-las antes das tabelas que
--- consultam. Vêm primeiro porque algumas tabelas têm DEFAULT de coluna
--- que chama função.
+
+-- ===== FUNCOES (1/3 - antes das tabelas) =====
+-- check_function_bodies = off permite cria-las antes das tabelas que
+-- consultam. Vem primeiro porque algumas tabelas tem DEFAULT de coluna
+-- que chama funcao.
 CREATE OR REPLACE FUNCTION public.apagar_tdr(p_tdr_id uuid)
  RETURNS void
  LANGUAGE plpgsql
@@ -1358,6 +1361,29 @@ end;
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_acesso_disjuntor_acionar(p_motivo text, p_contagem integer, p_limite integer)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  -- um registro e um aviso por hora, mesmo com muitos pedidos ao mesmo tempo
+  perform pg_advisory_xact_lock(hashtextextended('dima_acesso_disjuntor', 0));
+  if exists (select 1 from public.acesso_disjuntor_acionamentos where criado_em > now() - interval '1 hour') then
+    return;
+  end if;
+  insert into public.acesso_disjuntor_acionamentos (motivo, contagem, limite) values (p_motivo, p_contagem, p_limite);
+  perform public.fn_acesso_avisar_admins('acesso_bloqueio',
+    'Recuperação de senha: disjuntor ligado',
+    'Na última hora, ' || case when p_motivo = 'links' then p_contagem || ' links de acesso foram emitidos'
+                               else p_contagem || ' pedidos de nova senha foram aceitos' end
+      || ' (limite ' || p_limite || '). Até a contagem baixar, ninguém recebe o link de nova senha. '
+      || 'Pode ser ataque vindo de muitos endereços; o limite por origem continua valendo. Veja a Auditoria.',
+    'auditoria.html');
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_acesso_liberar_inatividade(p_usuario uuid)
  RETURNS void
  LANGUAGE plpgsql
@@ -1391,6 +1417,88 @@ begin
   end if;
 end;
 $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_acesso_origem_gravar(p_hash text, p_fonte text, p_acao text, p_recusado boolean)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  update public.acesso_pedidos_origem
+     set origem_hash = p_hash, fonte = p_fonte, acao = p_acao, recusado = p_recusado, criado_em = now()
+   where id = (select id from public.acesso_pedidos_origem
+                where criado_em < now() - interval '30 days'
+                order by criado_em limit 1 for update skip locked);
+  if not found then
+    insert into public.acesso_pedidos_origem (origem_hash, fonte, acao, recusado) values (p_hash, p_fonte, p_acao, p_recusado);
+  end if;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_acesso_origem_registrar(p_origem_hash text, p_fonte text, p_acao text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_hash  text := case when coalesce(p_origem_hash, '') ~ '^[0-9a-f]{64}$' then p_origem_hash end;
+  v_fonte text;
+  v_acao  text := case when p_acao = 'retorno' then 'retorno' else 'senha' end;
+  v_lim   int;
+  v_disj  int;
+  v_n     int;
+  v_aceitos   int;
+  v_recusados int;
+begin
+  v_fonte := case when v_hash is null then 'nenhuma' when p_fonte = 'cf' then 'cf' else 'xff' end;
+  select coalesce(pedidos_origem_hora, 10), coalesce(disjuntor_hora, 300) into v_lim, v_disj from public.acesso_regras;
+  v_lim := coalesce(v_lim, 10); v_disj := coalesce(v_disj, 300);
+
+  -- uma conferência por origem de cada vez: o 11º pedido simultâneo espera o 10º gravar
+  perform pg_advisory_xact_lock(hashtextextended('dima_acesso_origem:' || coalesce(v_hash, '-'), 0));
+
+  perform public.fn_acesso_origem_retencao();
+
+  -- disjuntor geral: muitos pedidos aceitos na última hora (de muitas origens)
+  select count(*) into v_n from public.acesso_pedidos_origem where not recusado and criado_em > now() - interval '1 hour';
+  if v_n >= v_disj then
+    perform public.fn_acesso_disjuntor_acionar('pedidos', v_n, v_disj);
+    return jsonb_build_object('ok', false, 'motivo', 'disjuntor');
+  end if;
+
+  -- limite por origem (sem origem conhecida, só o disjuntor)
+  if v_hash is not null then
+    select count(*) filter (where not recusado), count(*) filter (where recusado)
+      into v_aceitos, v_recusados
+      from public.acesso_pedidos_origem where origem_hash = v_hash and criado_em > now() - interval '1 hour';
+    if v_aceitos >= v_lim then
+      -- só a 1ª recusa da hora é gravada: a origem insistente não enche a tabela
+      if v_recusados = 0 then perform public.fn_acesso_origem_gravar(v_hash, v_fonte, v_acao, true); end if;
+      return jsonb_build_object('ok', false, 'motivo', 'origem');
+    end if;
+  end if;
+
+  perform public.fn_acesso_origem_gravar(v_hash, v_fonte, v_acao, false);
+  return jsonb_build_object('ok', true);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_acesso_origem_retencao()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare n int;
+begin
+  update public.acesso_pedidos_origem set origem_hash = null
+   where origem_hash is not null and criado_em < now() - interval '24 hours';
+  get diagnostics n = row_count;
+  return n;
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.fn_acesso_pedir(p_modulo text, p_justificativa text DEFAULT NULL::text)
@@ -1550,6 +1658,41 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_aderencia_rotina()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare n integer;
+begin
+  -- leitura que parou no meio (limite de processamento da função) vira erro e pode ser tentada de novo
+  update aderencia_calibracao_fila set situacao = 'erro', processado_em = now(),
+         resultado = jsonb_build_object('erro', 'a leitura parou no meio (limite de processamento da função)')
+   where situacao = 'processando' and iniciado_em < now() - interval '5 minutes';
+  insert into aderencia_calibracao_fila (tipo, alvo_id, produto_id, calibracao, solicitado_por, opcoes)
+  select 'parecer', e.id, e.produto_id, false, null, jsonb_build_object('auto', true, 'chave', ch.chave)
+    from contratos_produtos_entregas e
+    cross join lateral (select public.fn_entrega_arquivos_chave(e.id) chave) ch
+   where e.situacao = 'em_analise' and ch.chave is not null
+     and (exists (select 1 from produto_fichas f where f.produto_id = e.produto_id and f.situacao = 'confirmada')
+          or exists (select 1 from produto_matriz_contribuicao m where m.produto_id = e.id and m.status <> 'cancelado'))
+     -- arquivos parados há 90 s (a entrega e os documentos são gravados um a um pela tela)
+     and greatest(e.criado_em, coalesce((select max(d.inserido_em) from entrega_documentos d where d.entrega_id = e.id), e.criado_em))
+         < now() - interval '90 seconds'
+     and not exists (select 1 from entrega_pareceres p where p.entrega_id = e.id and p.ativo and not p.calibracao
+                      and p.situacao = 'concluido' and public.fn_parecer_em_dia(p.id))
+     and not exists (select 1 from aderencia_calibracao_fila q where q.alvo_id = e.id and q.tipo = 'parecer' and not q.calibracao
+                      and q.situacao in ('pendente', 'processando'))
+     and not exists (select 1 from aderencia_calibracao_fila q where q.alvo_id = e.id and q.tipo = 'parecer' and not q.calibracao
+                      and q.situacao = 'erro' and q.processado_em > now() - interval '10 minutes')
+     and (select count(*) from aderencia_calibracao_fila q where q.alvo_id = e.id and q.tipo = 'parecer' and not q.calibracao
+           and q.opcoes->>'chave' = ch.chave) < 3;
+  select count(*) into n from aderencia_calibracao_fila where situacao = 'pendente' and not calibracao;
+  return least(n, 3);
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_aderencia_tarefa(p_id uuid)
  RETURNS jsonb
  LANGUAGE sql
@@ -1558,7 +1701,10 @@ CREATE OR REPLACE FUNCTION public.fn_aderencia_tarefa(p_id uuid)
 AS $function$
   select jsonb_build_object('situacao', f.situacao, 'tipo', f.tipo, 'resultado', f.resultado, 'criado_em', f.criado_em, 'processado_em', f.processado_em)
     from aderencia_calibracao_fila f
-   where f.id = p_id and f.solicitado_por = auth.uid() and auth.uid() is not null
+   where f.id = p_id and auth.uid() is not null
+     and (f.solicitado_por = auth.uid()
+          or (f.tipo = 'parecer' and not f.calibracao and coalesce((public.fn_aderencia_permissoes(
+                (select e.contrato_id from contratos_produtos_entregas e where e.id = f.alvo_id))->>'gerar_parecer')::boolean, false)))
 $function$
 ;
 
@@ -2402,6 +2548,38 @@ AS $function$
    where l.finalidade = 'negado' and l.criado_em > now() - interval '30 days' and not u.ativo
    group by u.id, u.nome_completo
   union all
+  -- disjuntor da recuperação de senha disparou (C21): ninguém recebeu link enquanto esteve ligado
+  select 'alto', 'Acessos: recuperação de senha travada pelo disjuntor',
+         'Nos últimos 7 dias o disjuntor geral dos pedidos de nova senha disparou ' || count(*) || ' vez(es) (última em '
+           || to_char(max(criado_em) at time zone 'America/Rio_Branco', 'DD/MM/YYYY HH24:MI') || ', '
+           || max(contagem) || ' na hora, limite ' || max(limite) || '). Enquanto ligado, ninguém recebeu o link de nova senha.',
+         'Se não houve motivo real (muita gente pedindo ao mesmo tempo), trate como ataque vindo de muitos endereços. '
+           || 'Se o uso real cresceu, aumente acesso_regras.disjuntor_hora por migração.',
+         'acesso_regras', null::uuid, 'Disjuntor da recuperação de senha'
+    from acesso_disjuntor_acionamentos where criado_em > now() - interval '7 days'
+  having count(*) > 0
+  union all
+  -- origens que passaram do limite por hora (só a 1ª recusa de cada hora fica gravada)
+  select 'medio', 'Acessos: pedidos de nova senha acima do limite por origem',
+         count(*) || ' vez(es) nos últimos 7 dias um mesmo endereço passou de '
+           || (select pedidos_origem_hora from acesso_regras) || ' pedidos de nova senha/voltar a entrar em uma hora '
+           || '(última em ' || to_char(max(criado_em) at time zone 'America/Rio_Branco', 'DD/MM/YYYY HH24:MI')
+           || '). Os pedidos a mais foram recusados sem aviso a quem pediu.',
+         'Muitas vezes seguidas indicam tentativa de travar contas ou descobrir e-mails; nada a fazer se for pontual. '
+           || 'O endereço não é guardado (só um resumo, apagado em 24 horas).',
+         'acesso_pedidos_origem', null::uuid, 'Pedidos por origem'
+    from acesso_pedidos_origem where recusado and criado_em > now() - interval '7 days'
+  having count(*) > 0
+  union all
+  -- origem lida do x-forwarded-for (forjável) em vez do cf-connecting-ip
+  select 'info', 'Acessos: origem dos pedidos de senha sem o cabeçalho da Cloudflare',
+         count(*) || ' pedido(s) nos últimos 7 dias tiveram a origem lida do x-forwarded-for, que quem pede pode forjar '
+           || '(o cf-connecting-ip não veio). O limite por origem fica mais fraco; o disjuntor geral continua valendo.',
+         'Confira se o Supabase ainda manda o cabeçalho cf-connecting-ip às Edge Functions e ajuste _shared/origem.ts.',
+         'acesso_pedidos_origem', null::uuid, 'Pedidos por origem'
+    from acesso_pedidos_origem where fonte <> 'cf' and criado_em > now() - interval '7 days'
+  having count(*) > 0
+  union all
   select 'baixo', 'Acessos: e-mail não enviado',
          count(*) || ' aviso(s) de acesso por e-mail falharam 5 vezes (último erro: ' || coalesce(max(erro), '—') || ').',
          'Confira a senha de app do Gmail (GMAIL_APP_PASSWORD) da Edge Function acesso-emails.',
@@ -2562,15 +2740,21 @@ AS $function$
   where t.n_fortes > 0 and t.criado_em > now() - interval '90 days'
   group by u.id, u.nome_completo having count(*) >= 3
   union all
-  select 'baixo', 'Aderência: entrega em avaliação sem parecer',
-    format('A entrega %s do Produto %s (contrato %s) está em avaliação há %s dias, com ficha confirmada, mas sem parecer de aderência (a leitura pode ter falhado).',
-      e.numero_entrega, cp.numero_produto, c.numero, (current_date - e.criado_em::date)),
-    'Abrir a entrega e pedir o parecer de novo.',
+  select 'medio', 'Aderência: entrega em avaliação sem parecer',
+    case when p.id is null
+      then format('A entrega %s do Produto %s (contrato %s) está em avaliação há %s, com ficha confirmada, mas sem leitura concluída (a leitura automática pode ter falhado três vezes).',
+        e.numero_entrega, cp.numero_produto, c.numero, to_char(now() - e.criado_em, 'FMDD "dia(s)" FMHH24 "h"'))
+      else format('A leitura da entrega %s do Produto %s (contrato %s) é de arquivos que mudaram depois dela, e a nova leitura não terminou.',
+        e.numero_entrega, cp.numero_produto, c.numero) end,
+    'Abrir a entrega em Produtos e usar "Ler de novo"; se der erro, conferir se o arquivo abre e tem texto.',
     'contratos_produtos_entregas', e.id, 'Contrato ' || c.numero || ' · Produto ' || cp.numero_produto
   from contratos_produtos_entregas e join contratos_produtos cp on cp.id = e.produto_id join contratos c on c.id = cp.contrato_id
-  where e.situacao = 'em_analise' and e.criado_em < now() - interval '2 days'
-    and exists (select 1 from produto_fichas f where f.produto_id = cp.id and f.situacao = 'confirmada')
-    and not exists (select 1 from entrega_pareceres p where p.entrega_id = e.id and p.ativo and not p.calibracao and p.situacao = 'concluido')
+  left join entrega_pareceres p on p.entrega_id = e.id and p.ativo and not p.calibracao and p.situacao = 'concluido'
+  where e.situacao = 'em_analise'
+    and greatest(e.criado_em, coalesce((select max(d.inserido_em) from entrega_documentos d where d.entrega_id = e.id), e.criado_em)) < now() - interval '1 hour'
+    and (exists (select 1 from produto_fichas f where f.produto_id = cp.id and f.situacao = 'confirmada')
+         or exists (select 1 from produto_matriz_contribuicao m where m.produto_id = e.id and m.status <> 'cancelado'))
+    and (p.id is null or not public.fn_parecer_em_dia(p.id))
   union all
   select 'info', 'Aderência: fichas propostas aguardando confirmação',
     format('%s ficha(s) proposta(s) pela IA aguardam confirmação há mais de 15 dias.', count(*)),
@@ -3130,6 +3314,41 @@ begin
          'contratos'::text, r.contrato_id, ('Contrato ' || r.numero)::text
     from public.vw_contrato_rescisoes r
    where abs(r.diferenca_brl) > 0.01;
+
+  return query
+  with v as (
+    select x.*, sum(least(x.variacao_usd - coalesce(x.ajuste_usd, 0), 0)) over (partition by x.atividade_id) as neg_atividade
+      from public.vw_tdr_variacao_cambial x
+     where x.situacao = 'fechado' and abs(x.variacao_usd) >= 1
+       and x.ajuste_usd is distinct from x.variacao_usd
+  )
+  select (case when s.saldo_livre_usd + v.neg_atividade < 0 then 'medio' else 'info' end)::text,
+         ('Orçamento: variação cambial do TDR ' || v.tdr_numero || ' fora do saldo')::text,
+         (coalesce('Lançado no saldo: US$ ' || v.ajuste_usd || '; valor de hoje: US$ ' || v.variacao_usd || '. ', '')
+           || 'O TDR reservou US$ ' || v.compromisso_usd || '; foram pagos US$ ' || round(v.pago_usd, 2)
+           || ' e liberados US$ ' || round(v.liberado_usd, 2) || '. '
+           || case when v.variacao_usd < 0
+                   then 'O projeto gastou US$ ' || abs(v.variacao_usd) || ' a mais do que o TDR reservou, e o saldo livre da atividade '
+                        || v.atividade_codigo || ' ainda conta esse dinheiro como disponível.'
+                   else 'Sobram US$ ' || v.variacao_usd || ' presos no TDR, que o saldo livre da atividade '
+                        || v.atividade_codigo || ' ainda não mostra.' end
+           || case when v.n_sem_cambio_unesco > 0
+                   then ' ' || v.n_sem_cambio_unesco || ' pagamento(s) sem o câmbio da UNESCO: a conta é aproximada.' else '' end)::text,
+         (case when v.n_sem_cambio_unesco > 0
+               then 'Registrar no Financeiro o câmbio da UNESCO que falta: a variação entra sozinha no saldo quando o último for gravado.'
+               else 'A regra automática não lançou este TDR. Conferir no relatório Or5; o super_admin pode rodar a regularização (fn_tdr_ajuste_cambial_regularizar).' end)::text,
+         'tdrs'::text, v.tdr_id, ('TDR ' || v.tdr_numero)::text
+    from v join public.vw_saldo_atividade s on s.id = v.atividade_id;
+
+  return query
+  select 'baixo'::text,
+         ('Orçamento: pagamento sem câmbio da UNESCO no contrato ' || c.numero)::text,
+         ('Pagamento de R$ ' || ef.valor_brl || coalesce(' em ' || to_char(ef.dt_pagamento, 'DD/MM/YYYY'), '')
+           || ' sem o câmbio da UNESCO; o US$ usado é o estimado (US$ ' || coalesce(ef.valor_usd::text, '—') || ').')::text,
+         'Registrar no Financeiro o câmbio da UNESCO desse pagamento (comprovante da UNESCO).'::text,
+         'execucao_financeira'::text, ef.id, ('Contrato ' || c.numero)::text
+    from public.execucao_financeira ef join public.contratos c on c.id = ef.contrato_id
+   where ef.situacao = 'pago' and ef.valor_usd_unesco is null and ef.valor_brl <> 0;
 end $function$
 ;
 
@@ -3162,7 +3381,7 @@ AS $function$
   union all
   select 'alto', 'Patrimônio: empréstimo vencido',
          'O termo ' || t.numero || ' (empréstimo a ' || u.nome_completo || ') venceu em ' || to_char(t.devolver_ate, 'DD/MM/YYYY') || ' sem devolução registrada.',
-         'Cobre a devolução e registre-a em Patrimônio (Devolver), conferindo condição e local.',
+         'Cobre a devolução e registre-a em Patrimônio (Registrar devolução), conferindo condição e local e assinando com a senha.',
          'pat_termos', t.id, t.numero
     from pat_termos t join usuarios u on u.id = t.responsavel_id
    where t.tipo = 'emprestimo' and t.situacao = 'aceito' and t.devolvido_em is null and t.devolver_ate < current_date
@@ -3221,6 +3440,24 @@ AS $function$
          'pat_bens', b.id, b.numero
     from pat_bens b
    where b.garantia_ate between current_date and current_date + 30 and b.situacao not in ('anulado','baixado','transferido')
+  union all
+  select 'alto', 'Patrimônio: devolução sem termo de devolução assinado',
+         'A devolução do bem ' || b.numero || ' — ' || b.descricao || ' em ' || to_char(e.dt_evento, 'DD/MM/YYYY')
+           || ' foi registrada sem a assinatura com senha de quem recebeu.',
+         'Devolução só pela janela "Registrar devolução", que pede a senha de quem recebe. Apure como o registro foi feito.',
+         'pat_bens', b.id, b.numero
+    from pat_eventos e join pat_bens b on b.id = e.bem_id
+   where e.tipo = 'devolucao' and e.estorno_de is null and e.detalhes->>'devolucao_id' is null
+     and e.registrado_em > (select min(assinado_em) from pat_devolucoes)
+  union all
+  select 'info', 'Patrimônio: devoluções registradas antes da assinatura com senha',
+         count(*) || ' devolução(ões) de bens foram registradas antes de existir o termo de devolução assinado; ficam no histórico como "sem assinatura".',
+         'Nada a fazer: é o registro do jeito antigo.',
+         null::text, null::uuid, null::text
+    from pat_eventos e
+   where e.tipo = 'devolucao' and e.estorno_de is null and e.detalhes->>'devolucao_id' is null
+     and e.registrado_em <= coalesce((select min(assinado_em) from pat_devolucoes), now())
+  having count(*) > 0
 $function$
 ;
 
@@ -3483,17 +3720,18 @@ CREATE OR REPLACE FUNCTION public.fn_car_analises_desativar(p_id uuid, p_motivo 
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_uid uuid := auth.uid();
+declare v_uid uuid := auth.uid(); v_ent uuid;
 begin
-  if v_uid is null or not exists (select 1 from usuarios u where u.id = v_uid and u.ativo and u.perfil in ('super_admin','coordenacao')) then
-    raise exception 'CAR_ANALISE_SEM_PERMISSAO: só a coordenação desativa um registro.' using errcode = '42501';
-  end if;
-  if length(btrim(coalesce(p_motivo, ''))) < 10 then
-    raise exception 'CAR_ANALISE: explique o motivo (10 letras ou mais).';
-  end if;
-  update car_analises set ativo = false, inativado_por = v_uid, inativado_em = now(), motivo_inativa = btrim(p_motivo)
-   where id = p_id and ativo;
-  if not found then raise exception 'CAR_ANALISE: registro não encontrado ou já desativado.'; end if;
+select entrega_id into v_ent from car_analises where id = p_id and ativo;
+if v_ent is null then raise exception 'CAR_ANALISE: registro não encontrado ou já desativado.'; end if;
+if not coalesce((fn_car_pode(v_ent)->>'retirar')::boolean, false) then
+raise exception 'CAR_ANALISE_SEM_PERMISSAO: em avaliação, quem avalia o contrato ou a coordenação retira o imóvel; depois da avaliação, só a coordenação.' using errcode = '42501';
+end if;
+if length(btrim(coalesce(p_motivo, ''))) < 10 then
+raise exception 'CAR_ANALISE: explique o motivo (10 letras ou mais).';
+end if;
+update car_analises set ativo = false, inativado_por = v_uid, inativado_em = now(), motivo_inativa = btrim(p_motivo)
+where id = p_id and ativo;
 end $function$
 ;
 
@@ -3528,45 +3766,64 @@ end $function$
 
 CREATE OR REPLACE FUNCTION public.fn_car_analises_registrar(p_entrega uuid, p_itens jsonb)
  RETURNS jsonb
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+select public.fn_car_analises_registrar(p_entrega, p_itens, null)
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_car_analises_registrar(p_entrega uuid, p_itens jsonb, p_motivo text)
+ RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
 declare
-  v_uid uuid := auth.uid(); e contratos_produtos_entregas%rowtype; it jsonb;
-  v_cod text; v_tipo text; v_res text; v_ins int := 0; v_ign int := 0; v_ct uuid;
+v_uid uuid := auth.uid(); v_p jsonb; it jsonb; v_mot text := nullif(btrim(coalesce(p_motivo, '')), '');
+v_cod text; v_tipo text; v_res text; v_ins int := 0; v_ign int := 0; v_obs text;
 begin
-  select * into e from contratos_produtos_entregas where id = p_entrega;
-  if e.id is null then raise exception 'CAR_ANALISE: entrega não encontrada.'; end if;
-  v_ct := fn_contrato_da_entrega(e.produto_id, e.contrato_id);
-  if v_uid is null or not (
-       exists (select 1 from usuarios u where u.id = v_uid and u.ativo and u.perfil in ('super_admin','coordenacao'))
-         and coalesce(fn_modulo_liberado('produtos'), false)
-       or coalesce(fn_pode_avaliar_contrato(v_ct), false)) then
-    raise exception 'CAR_ANALISE_SEM_PERMISSAO: só a coordenação ou quem avalia o contrato registra os imóveis.' using errcode = '42501';
-  end if;
-  if jsonb_typeof(p_itens) is distinct from 'array' then raise exception 'CAR_ANALISE: lista de imóveis inválida.'; end if;
-  for it in select * from jsonb_array_elements(p_itens) loop
-    v_cod := upper(btrim(coalesce(it->>'cod_imovel', '')));
-    v_tipo := coalesce(nullif(it->>'tipo', ''), 'analise');
-    v_res := nullif(it->>'resultado', '');
-    if v_cod !~ '^[A-Z]{2}-[0-9]{7}-[0-9A-F]{32}$' then
-      raise exception 'CAR_ANALISE: código do CAR inválido (%).', left(v_cod, 60);
-    end if;
-    if v_tipo = 'analise' and v_res is null then v_res := 'analisado'; end if;
-    if exists (select 1 from car_analises where cod_imovel = v_cod and entrega_id = p_entrega and tipo = v_tipo and ativo) then
-      v_ign := v_ign + 1; continue;
-    end if;
-    insert into car_analises (cod_imovel, entrega_id, tipo, resultado, documento, situacao, recorte, area_ha,
-                              app_recompor_ha, rl_recompor_ha, observacao, origem, criado_por)
-    values (v_cod, p_entrega, v_tipo, case when v_tipo = 'analise' then v_res end,
-            nullif(left(btrim(coalesce(it->>'documento', '')), 80), ''), nullif(left(btrim(coalesce(it->>'situacao', '')), 200), ''),
-            nullif(left(btrim(coalesce(it->>'recorte', '')), 120), ''), nullif(it->>'area_ha', '')::numeric,
-            nullif(it->>'app_recompor_ha', '')::numeric, nullif(it->>'rl_recompor_ha', '')::numeric,
-            nullif(left(btrim(coalesce(it->>'observacao', '')), 300), ''), 'tela', v_uid);
-    v_ins := v_ins + 1;
-  end loop;
-  return jsonb_build_object('registrados', v_ins, 'ja_existiam', v_ign) || fn_car_analises_resumo_entrega(p_entrega);
+v_p := fn_car_pode(p_entrega);
+if not coalesce((v_p->>'registrar')::boolean, false) then
+raise exception 'CAR_ANALISE_SEM_PERMISSAO: em avaliação, quem avalia o contrato ou a coordenação registra os imóveis; depois da avaliação, só a coordenação.' using errcode = '42501';
+end if;
+if coalesce((v_p->>'motivo')::boolean, false) and length(coalesce(v_mot, '')) < 10 then
+raise exception 'CAR_ANALISE: a entrega já passou da avaliação — explique por que a lista muda agora (10 letras ou mais).';
+end if;
+if jsonb_typeof(p_itens) is distinct from 'array' or jsonb_array_length(p_itens) = 0 then
+raise exception 'CAR_ANALISE: lista de imóveis vazia ou inválida.';
+end if;
+if jsonb_array_length(p_itens) > 2000 then raise exception 'CAR_ANALISE: no máximo 2.000 imóveis por vez.'; end if;
+for it in select * from jsonb_array_elements(p_itens) loop
+v_cod := upper(btrim(coalesce(it->>'cod_imovel', '')));
+v_tipo := coalesce(nullif(it->>'tipo', ''), 'analise');
+v_res := nullif(it->>'resultado', '');
+if v_cod !~ '^[A-Z]{2}-[0-9]{7}-[0-9A-F]{32}$' then
+raise exception 'CAR_ANALISE: código do CAR inválido (%).', left(v_cod, 60);
+end if;
+if v_tipo not in ('analise','priorizacao','levantamento','acompanhamento','restauracao') then
+raise exception 'CAR_ANALISE: tipo de trabalho inválido (%).', left(v_tipo, 30);
+end if;
+if v_res is not null and v_res not in ('rat','notificacao','cancelamento','analisado') then
+raise exception 'CAR_ANALISE: resultado inválido (%).', left(v_res, 30);
+end if;
+if v_tipo = 'analise' and v_res is null then v_res := 'analisado'; end if;
+if exists (select 1 from car_analises where cod_imovel = v_cod and entrega_id = p_entrega and tipo = v_tipo and ativo) then
+v_ign := v_ign + 1; continue;
+end if;
+v_obs := nullif(left(btrim(coalesce(it->>'observacao', '')), 300), '');
+if v_mot is not null then v_obs := left(concat_ws(' · ', v_obs, 'Incluído depois da avaliação: ' || v_mot), 300); end if;
+insert into car_analises (cod_imovel, entrega_id, tipo, resultado, documento, situacao, recorte, area_ha,
+app_recompor_ha, rl_recompor_ha, observacao, origem, criado_por)
+values (v_cod, p_entrega, v_tipo, case when v_tipo = 'analise' then v_res end,
+nullif(left(btrim(coalesce(it->>'documento', '')), 80), ''), nullif(left(btrim(coalesce(it->>'situacao', '')), 200), ''),
+nullif(left(btrim(coalesce(it->>'recorte', '')), 120), ''), nullif(it->>'area_ha', '')::numeric,
+nullif(it->>'app_recompor_ha', '')::numeric, nullif(it->>'rl_recompor_ha', '')::numeric,
+v_obs, 'tela', v_uid);
+v_ins := v_ins + 1;
+end loop;
+return jsonb_build_object('registrados', v_ins, 'ja_existiam', v_ign) || fn_car_analises_resumo_entrega(p_entrega);
 end $function$
 ;
 
@@ -3576,17 +3833,55 @@ CREATE OR REPLACE FUNCTION public.fn_car_analises_resumo_entrega(p_entrega uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select jsonb_build_object(
-    'imoveis',      count(*),
-    'novos',        count(*) filter (where c.contado),
-    'ja_contados',  count(*) filter (where not c.contado),
-    'rat',          count(*) filter (where ca.resultado = 'rat'),
-    'notificacao',  count(*) filter (where ca.resultado = 'notificacao'),
-    'cancelamento', count(*) filter (where ca.resultado = 'cancelamento'))
-    from public.car_analises ca
-    left join public.vw_car_analises_contagem c on c.id = ca.id
-   where ca.entrega_id = p_entrega and ca.ativo and ca.tipo = 'analise'
+select jsonb_build_object(
+'imoveis', count(*),
+'novos', count(*) filter (where c.contado),
+'ja_contados', count(*) filter (where not coalesce(c.contado, false)),
+'rat', count(*) filter (where ca.resultado = 'rat'),
+'notificacao', count(*) filter (where ca.resultado = 'notificacao'),
+'cancelamento', count(*) filter (where ca.resultado = 'cancelamento'))
+from public.car_analises ca
+left join public.vw_car_analises_contagem c on c.id = ca.id
+where ca.entrega_id = p_entrega and ca.ativo and ca.tipo = 'analise'
 $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_car_contornos_gravar(p_itens jsonb)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_uid uuid := auth.uid(); it jsonb; v_cod text; v_enc boolean; b jsonb; v_n int := 0;
+begin
+if v_uid is null or not (coalesce(fn_conf_pode_ver(v_uid), false)
+or exists (select 1 from atividade_responsaveis ar join usuarios u on u.id = ar.usuario_id
+where ar.usuario_id = v_uid and ar.ativo and u.ativo)) then
+raise exception 'CAR_ANALISE_SEM_PERMISSAO: sem permissão para gravar contornos.' using errcode = '42501';
+end if;
+if jsonb_typeof(p_itens) is distinct from 'array' or jsonb_array_length(p_itens) > 3000 then
+raise exception 'CAR_ANALISE: lista de contornos inválida.';
+end if;
+for it in select * from jsonb_array_elements(p_itens) loop
+v_cod := upper(btrim(coalesce(it->>'cod', '')));
+if v_cod !~ '^[A-Z]{2}-[0-9]{7}-[0-9A-F]{32}$' then continue; end if;
+v_enc := coalesce((it->>'encontrado')::boolean, false);
+b := it->'bbox';
+if v_enc and (jsonb_typeof(b) is distinct from 'array' or jsonb_array_length(b) <> 4
+or (b->>0)::numeric not between -80 and -30 or (b->>2)::numeric not between -80 and -30
+or (b->>1)::numeric not between -35 and 6 or (b->>3)::numeric not between -35 and 6) then continue; end if;
+insert into car_imoveis_contorno (cod_imovel, encontrado, lon_min, lat_min, lon_max, lat_max, area_ha, atualizado_em, atualizado_por)
+values (v_cod, v_enc,
+case when v_enc then (b->>0)::numeric end, case when v_enc then (b->>1)::numeric end,
+case when v_enc then (b->>2)::numeric end, case when v_enc then (b->>3)::numeric end,
+case when v_enc then greatest(nullif(it->>'area_ha', '')::numeric, 0) end, now(), v_uid)
+on conflict (cod_imovel) do update
+set encontrado = excluded.encontrado, lon_min = excluded.lon_min, lat_min = excluded.lat_min, lon_max = excluded.lon_max,
+lat_max = excluded.lat_max, area_ha = excluded.area_ha, atualizado_em = now(), atualizado_por = v_uid;
+v_n := v_n + 1;
+end loop;
+return v_n;
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.fn_car_dados_imovel(p_cod text)
@@ -3611,6 +3906,282 @@ begin
   end if;
   return v;
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_car_entrega_imoveis(p_entrega uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare e contratos_produtos_entregas%rowtype; v_ct uuid; v_p jsonb; v_forn boolean; v_item matriz_itens%rowtype;
+v_im jsonb; v_res jsonb;
+begin
+select * into e from contratos_produtos_entregas where id = p_entrega;
+if e.id is null then raise exception 'CAR_ANALISE: entrega não encontrada.'; end if;
+v_p := fn_car_pode(p_entrega);
+if not coalesce((v_p->>'ver')::boolean, false) then
+raise exception 'CAR_ANALISE_SEM_ACESSO: você não vê este contrato.' using errcode = '42501';
+end if;
+v_forn := coalesce((v_p->>'fornecedor')::boolean, false);
+v_ct := fn_contrato_da_entrega(e.produto_id, e.contrato_id);
+select * into v_item from matriz_itens where calculo = 'car_imoveis_unicos' and ativo order by criado_em limit 1;
+with lista as (
+select ca.*, coalesce(k.canonico, ca.cod_imovel) as canonico
+from car_analises ca left join vw_car_canonico k on k.cod_imovel = ca.cod_imovel
+where ca.entrega_id = p_entrega and ca.ativo
+), cont as (
+select distinct canonico, contado_em from vw_car_analises_contagem where contado
+), outros as (
+select distinct coalesce(k.canonico, ca.cod_imovel) as canonico, ca.entrega_id
+from car_analises ca left join vw_car_canonico k on k.cod_imovel = ca.cod_imovel
+where ca.ativo and ca.tipo = 'analise' and ca.entrega_id <> p_entrega
+)
+select coalesce(jsonb_agg(jsonb_build_object(
+'id', l.id, 'cod', l.cod_imovel, 'canonico', l.canonico, 'tipo', l.tipo, 'resultado', l.resultado,
+'documento', l.documento, 'situacao', l.situacao, 'recorte', l.recorte, 'origem', l.origem, 'criado_em', l.criado_em,
+'observacao', l.observacao,
+'estado', case when l.tipo <> 'analise' then 'nao_conta'
+when e.situacao = 'devolvida' then 'devolvida'
+when c.contado_em = p_entrega then 'contado'
+when c.contado_em is not null then 'ja_contado'
+else 'previsto' end,
+'contado_em', case when c.contado_em is null or c.contado_em = p_entrega then null
+when v_forn then jsonb_build_object('outro', true)
+else fn_car_entrega_rotulo(c.contado_em) end,
+'tambem_em', case when v_forn then '[]'::jsonb
+else coalesce((select jsonb_agg(fn_car_entrega_rotulo(o.entrega_id)) from outros o where o.canonico = l.canonico), '[]'::jsonb) end,
+'n_outras', (select count(*) from outros o where o.canonico = l.canonico),
+'equivalente', l.canonico <> l.cod_imovel
+or exists (select 1 from vw_car_canonico k2 where k2.canonico = l.canonico and k2.cod_imovel <> l.cod_imovel))
+order by l.cod_imovel), '[]'::jsonb)
+into v_im
+from lista l left join cont c on c.canonico = l.canonico;
+select jsonb_build_object(
+'registros', jsonb_array_length(v_im),
+'analisados', count(distinct x->>'canonico') filter (where x->>'tipo' = 'analise'),
+'contam', count(distinct x->>'canonico') filter (where x->>'estado' in ('contado','previsto')),
+'ja_contados', count(distinct x->>'canonico') filter (where x->>'estado' = 'ja_contado'
+and not exists (select 1 from jsonb_array_elements(v_im) y where y->>'canonico' = x->>'canonico' and y->>'estado' in ('contado','previsto'))),
+'outros_tipos', count(*) filter (where x->>'tipo' <> 'analise'),
+'em_outras', count(distinct x->>'canonico') filter (where (x->>'n_outras')::int > 0 and x->>'tipo' = 'analise'))
+into v_res
+from jsonb_array_elements(v_im) x;
+return jsonb_build_object(
+'entrega', jsonb_build_object('id', e.id, 'numero_entrega', e.numero_entrega, 'situacao', e.situacao, 'produto_id', e.produto_id),
+'pode', v_p,
+'indicador', case when v_item.id is null then null else jsonb_build_object('id', v_item.id, 'indicador', v_item.indicador,
+'unidade', v_item.unidade, 'meta', v_item.meta_numerica,
+'confirmado', (select realizado_confirmado from vw_matriz_progresso where id = v_item.id),
+'da_atividade', exists (select 1 from contratos c join atividade_matriz am on am.atividade_id = c.atividade_id
+where c.id = v_ct and am.matriz_item_id = v_item.id)) end,
+'contribuicao', (select jsonb_build_object('valor', m.valor, 'status', m.status, 'observacao', m.observacao)
+from produto_matriz_contribuicao m
+where m.produto_id = p_entrega and m.matriz_item_id = v_item.id and m.status <> 'rejeitado'
+order by (m.status in ('confirmado','pendente')) desc, m.criado_em desc limit 1),
+'resumo', v_res,
+'imoveis', v_im,
+'anteriores', coalesce((select jsonb_agg(jsonb_build_object('entrega_id', e2.id, 'numero_entrega', e2.numero_entrega,
+'situacao', e2.situacao, 'n', (select count(*) from car_analises x where x.entrega_id = e2.id and x.ativo))
+order by e2.numero_entrega)
+from contratos_produtos_entregas e2
+where e2.produto_id = e.produto_id and e2.id <> e.id
+and exists (select 1 from car_analises x where x.entrega_id = e2.id and x.ativo)), '[]'::jsonb),
+'equivalencias', case when v_forn then '[]'::jsonb else coalesce((select jsonb_agg(jsonb_build_object('id', q.id, 'cod_a', q.cod_a,
+'cod_b', q.cod_b, 'decisao', q.decisao, 'sobreposicao_pct', q.sobreposicao_pct, 'motivo', q.motivo,
+'por', u.nome_completo, 'em', q.decidido_em) order by q.decidido_em desc)
+from car_equivalencias q left join usuarios u on u.id = q.decidido_por
+where q.ativo and (q.cod_a in (select cod_imovel from car_analises where entrega_id = p_entrega and ativo)
+or q.cod_b in (select cod_imovel from car_analises where entrega_id = p_entrega and ativo))), '[]'::jsonb) end);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_car_entrega_rotulo(p_entrega uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+select jsonb_build_object('entrega_id', e.id, 'numero_entrega', e.numero_entrega, 'situacao', e.situacao,
+'data', coalesce(e.despacho_data, e.dt_entrega), 'produto_id', cp.id, 'produto', cp.numero_produto,
+'contrato', c.numero)
+from contratos_produtos_entregas e
+join contratos_produtos cp on cp.id = e.produto_id
+join contratos c on c.id = cp.contrato_id
+where e.id = p_entrega
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_car_equivalencia_decidir(p_cod1 text, p_cod2 text, p_decisao text, p_motivo text, p_sobreposicao numeric DEFAULT NULL::numeric, p_area1 numeric DEFAULT NULL::numeric, p_area2 numeric DEFAULT NULL::numeric)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_uid uuid := auth.uid(); v_a text; v_b text; v_c1 text := upper(btrim(coalesce(p_cod1, ''))); v_c2 text := upper(btrim(coalesce(p_cod2, '')));
+v_id uuid;
+begin
+if v_uid is null or not (
+exists (select 1 from usuarios u where u.id = v_uid and u.ativo
+and (u.perfil = 'super_admin' or (u.perfil = 'coordenacao' and coalesce(fn_modulo_liberado('produtos'), false))))
+or exists (select 1 from produto_conferentes c join usuarios u on u.id = c.usuario_id
+where c.usuario_id = v_uid and c.parte = 'matriz' and c.ativo and u.ativo)) then
+raise exception 'CAR_EQUIVALENCIA_SEM_PERMISSAO: só a coordenação ou quem confere a Matriz decide se dois cadastros são o mesmo imóvel.' using errcode = '42501';
+end if;
+if v_c1 !~ '^[A-Z]{2}-[0-9]{7}-[0-9A-F]{32}$' or v_c2 !~ '^[A-Z]{2}-[0-9]{7}-[0-9A-F]{32}$' or v_c1 = v_c2 then
+raise exception 'CAR_EQUIVALENCIA: informe dois códigos do CAR diferentes.';
+end if;
+if p_decisao not in ('mesmo_imovel','distintos') then raise exception 'CAR_EQUIVALENCIA: decisão inválida.'; end if;
+if length(btrim(coalesce(p_motivo, ''))) < 10 then raise exception 'CAR_EQUIVALENCIA: explique a decisão (10 letras ou mais).'; end if;
+if v_c1 < v_c2 then v_a := v_c1; v_b := v_c2; else v_a := v_c2; v_b := v_c1; end if;
+update car_equivalencias set ativo = false, inativado_por = v_uid, inativado_em = now(), motivo_inativa = 'Nova decisão'
+where cod_a = v_a and cod_b = v_b and ativo;
+insert into car_equivalencias (cod_a, cod_b, decisao, sobreposicao_pct, area_a_ha, area_b_ha, motivo, decidido_por)
+values (v_a, v_b, p_decisao, least(greatest(round(p_sobreposicao, 1), 0), 100),
+case when v_a = v_c1 then p_area1 else p_area2 end, case when v_a = v_c1 then p_area2 else p_area1 end,
+btrim(p_motivo), v_uid)
+returning id into v_id;
+return jsonb_build_object('id', v_id, 'cod_a', v_a, 'cod_b', v_b, 'decisao', p_decisao);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_car_imoveis_vizinhos(p_entrega uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_p jsonb;
+begin
+v_p := fn_car_pode(p_entrega);
+if not coalesce((v_p->>'ver')::boolean, false) or coalesce((v_p->>'fornecedor')::boolean, false) then
+raise exception 'CAR_ANALISE_SEM_ACESSO: sem acesso à conferência dos imóveis.' using errcode = '42501';
+end if;
+return coalesce((
+select jsonb_agg(jsonb_build_object('cod', t.cod_imovel, 'deste', t.deste, 'encontrado', g.encontrado,
+'bbox', case when g.encontrado then jsonb_build_array(g.lon_min, g.lat_min, g.lon_max, g.lat_max) end, 'area_ha', g.area_ha))
+from (select ca.cod_imovel, bool_or(ca.entrega_id = p_entrega) as deste
+from car_analises ca where ca.ativo and (ca.tipo = 'analise' or ca.entrega_id = p_entrega)
+group by ca.cod_imovel) t
+left join car_imoveis_contorno g on g.cod_imovel = t.cod_imovel), '[]'::jsonb);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_car_matriz_sincronizar()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+v_item matriz_itens%rowtype; r record; v_c produto_matriz_contribuicao%rowtype;
+v_st text; v_obs text; v_conf uuid; v_n int := 0; v_valor numeric;
+begin
+select * into v_item from matriz_itens where calculo = 'car_imoveis_unicos' and ativo order by criado_em limit 1;
+if v_item.id is null then return 0; end if;
+perform pg_advisory_xact_lock(hashtext('dima_car_matriz'));
+perform set_config('dima.car_matriz', 'sync', true);
+for r in
+with lista as (
+select ca.entrega_id, coalesce(k.canonico, ca.cod_imovel) as canonico
+from car_analises ca left join vw_car_canonico k on k.cod_imovel = ca.cod_imovel
+where ca.ativo and ca.tipo = 'analise'
+), contados as (
+select distinct canonico, entrega_id from vw_car_analises_contagem where contado
+), alvo as (
+select e.id as entrega_id, e.situacao,
+count(distinct l.canonico) as total,
+count(distinct l.canonico) filter (where c.entrega_id = e.id) as contados_aqui,
+count(distinct l.canonico) filter (where c.canonico is null) as livres
+from contratos_produtos_entregas e
+join lista l on l.entrega_id = e.id
+left join contados c on c.canonico = l.canonico
+group by e.id, e.situacao
+), existentes as (
+select distinct m.produto_id as entrega_id from produto_matriz_contribuicao m
+where m.matriz_item_id = v_item.id and m.status in ('pendente','confirmado')
+)
+select coalesce(a.entrega_id, x.entrega_id) as entrega_id, a.situacao, coalesce(a.total, 0) as total,
+case when a.situacao = 'aprovada' then coalesce(a.contados_aqui, 0)
+when a.situacao in ('em_analise','em_conferencia') then coalesce(a.livres, 0)
+else 0 end as valor
+from alvo a full join existentes x on x.entrega_id = a.entrega_id
+loop
+v_st := case when r.valor > 0 and r.situacao = 'aprovada' then 'confirmado'
+when r.valor > 0 then 'pendente' else 'cancelado' end;
+v_obs := case
+when r.total = 0 then 'Sem lista de imóveis do CAR nesta entrega: não conta no indicador, que é calculado pela lista. Registre os imóveis na entrega (Produtos) para contar.'
+when r.situacao = 'aprovada' then format('Calculado pela lista de imóveis do CAR: %s imóvel(is) contado(s) nesta entrega, de %s analisado(s); %s já contado(s) em outra entrega.', r.valor, r.total, r.total - r.valor)
+when r.situacao in ('em_analise','em_conferencia') then format('Previsão pela lista de imóveis do CAR: %s imóvel(is) ainda não contado(s), de %s analisado(s). Conta quando a entrega for aprovada.', r.valor, r.total)
+else 'Entrega devolvida: a lista de imóveis do CAR desta entrega não conta.' end;
+select * into v_c from produto_matriz_contribuicao
+where produto_id = r.entrega_id and matriz_item_id = v_item.id and status <> 'rejeitado'
+order by (status in ('confirmado','pendente')) desc, criado_em desc limit 1;
+if v_st = 'confirmado' then
+select k.conferido_por into v_conf from entrega_conferencias k
+where k.entrega_id = r.entrega_id and k.parte = 'matriz' and k.ativo order by k.conferido_em desc limit 1;
+else v_conf := null; end if;
+if v_c.id is null then
+if v_st = 'cancelado' then continue; end if;
+insert into produto_matriz_contribuicao (produto_id, matriz_item_id, valor, unidade, observacao, status,
+criado_por, confirmado_por, confirmado_em, justificativa_fora)
+values (r.entrega_id, v_item.id, r.valor, v_item.unidade, v_obs, v_st, auth.uid(),
+case when v_st = 'confirmado' then v_conf end, case when v_st = 'confirmado' then now() end,
+'Calculado pela lista de imóveis do CAR registrada na entrega.');
+v_n := v_n + 1;
+else
+v_valor := case when v_st = 'cancelado' then v_c.valor else r.valor end;
+if (v_c.valor, v_c.status, coalesce(v_c.observacao, '')) is distinct from (v_valor, v_st, v_obs) then
+update produto_matriz_contribuicao
+set valor = v_valor, status = v_st, observacao = v_obs,
+confirmado_por = case when v_st = 'confirmado' and v_c.status <> 'confirmado' then coalesce(v_conf, confirmado_por) else confirmado_por end,
+confirmado_em = case when v_st = 'confirmado' and v_c.status <> 'confirmado' then now() else confirmado_em end
+where id = v_c.id;
+v_n := v_n + 1;
+end if;
+end if;
+end loop;
+perform set_config('dima.car_matriz', '', true);
+return v_n;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_car_pode(p_entrega uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_uid uuid := auth.uid(); e contratos_produtos_entregas%rowtype; v_ct uuid;
+v_coord boolean; v_aval boolean; v_forn boolean; v_confm boolean; v_ver boolean; v_reg boolean;
+begin
+select * into e from contratos_produtos_entregas where id = p_entrega;
+if e.id is null or v_uid is null or not exists (select 1 from usuarios where id = v_uid and ativo) then
+return jsonb_build_object('ver', false, 'registrar', false, 'retirar', false, 'decidir', false, 'fornecedor', false, 'motivo', false);
+end if;
+v_ct := fn_contrato_da_entrega(e.produto_id, e.contrato_id);
+v_coord := exists (select 1 from usuarios u where u.id = v_uid and u.ativo
+and (u.perfil = 'super_admin' or (u.perfil = 'coordenacao' and coalesce(fn_modulo_liberado('produtos'), false))));
+v_aval := coalesce(fn_pode_avaliar_contrato(v_ct), false);
+v_forn := coalesce(fn_eh_fornecedor_do_contrato(v_ct), false);
+v_confm := exists (select 1 from produto_conferentes c where c.usuario_id = v_uid and c.parte = 'matriz' and c.ativo);
+v_ver := coalesce(fn_car_ve_contrato(v_ct), false) or coalesce(fn_conf_pode_ver(v_uid), false);
+v_reg := not v_forn and ((e.situacao = 'em_analise' and (v_aval or v_coord))
+or (e.situacao in ('em_conferencia','aprovada') and v_coord));
+return jsonb_build_object('ver', v_ver, 'registrar', v_reg, 'retirar', v_reg,
+'decidir', not v_forn and (v_coord or v_confm), 'fornecedor', v_forn and not v_coord,
+'motivo', e.situacao in ('em_conferencia','aprovada'), 'situacao', e.situacao);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_car_ve_contrato(p_contrato uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+select exists (select 1 from contratos where id = p_contrato)
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION public.fn_cob_cancelar_pedidos(p_contrato uuid, p_motivo text)
@@ -3863,6 +4434,481 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_comunicado_anexo_guarda()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_soma bigint;
+begin
+  if not exists (select 1 from tarefas where id = new.tarefa_id and tipo = 'comunicado') then return new; end if;
+  if not public.fn_comunicado_pode_editar(new.tarefa_id) then raise exception 'comunicado:anexo_travado'; end if;
+  if new.comentario_id is not null or new.checklist_id is not null then raise exception 'comunicado:nao_aceita'; end if;
+  if new.tamanho is null or new.tamanho <= 0 then raise exception 'comunicado:anexo_sem_tamanho'; end if;
+  select coalesce(sum(tamanho), 0) into v_soma from tarefa_anexos where tarefa_id = new.tarefa_id;
+  if v_soma + new.tamanho > 15 * 1024 * 1024 then raise exception 'comunicado:anexos_grandes'; end if;
+  return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_anexo_remocao()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if exists (select 1 from tarefas where id = old.tarefa_id and tipo = 'comunicado')
+     and not public.fn_comunicado_pode_editar(old.tarefa_id) then
+    raise exception 'comunicado:anexo_travado';
+  end if;
+  return old;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_cancelar(p_tarefa uuid, p_motivo text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not public.fn_comunicado_pode_editar(p_tarefa) then raise exception 'comunicado:nao_editavel'; end if;
+  if length(btrim(coalesce(p_motivo, ''))) < 10 then raise exception 'comunicado:motivo_curto'; end if;
+  update tarefa_comunicados set situacao = 'cancelado', enviar_em = null, cancelado_em = now(), cancelado_por = auth.uid(),
+         cancelado_motivo = btrim(p_motivo), atualizado_em = now()
+   where tarefa_id = p_tarefa;
+  insert into tarefa_historico (tarefa_id, autor_id, tipo, motivo) values (p_tarefa, auth.uid(), 'comunicado_cancelado', btrim(p_motivo));
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_ciente(p_tarefa uuid)
+ RETURNS timestamp with time zone
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v timestamptz;
+begin
+  if auth.uid() is null then raise exception 'comunicado:sem_permissao'; end if;
+  update tarefa_comunicado_destinatarios d
+     set ciente_em = coalesce(d.ciente_em, now()), ciente_origem = coalesce(d.ciente_origem, 'plataforma'),
+         lido_em = coalesce(d.lido_em, now()),
+         email_pendente = case when d.email_evento = 'lembrete' then false else d.email_pendente end  -- já ciente: lembrete na fila não sai
+    from tarefa_comunicados c
+   where c.tarefa_id = d.tarefa_id and c.situacao = 'enviado'
+     and d.tarefa_id = p_tarefa and d.usuario_id = auth.uid() and d.ativo
+  returning d.ciente_em into v;
+  if v is null then raise exception 'comunicado:nao_destinatario'; end if;
+  return v;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_dest_do_token(p_token text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v uuid;
+begin
+  if p_token is null or p_token !~ '^[0-9a-f]{64}$' then return null; end if;
+  v := (substr(p_token, 1, 8) || '-' || substr(p_token, 9, 4) || '-' || substr(p_token, 13, 4) || '-' ||
+        substr(p_token, 17, 4) || '-' || substr(p_token, 21, 12))::uuid;
+  if public.fn_comunicado_token(v) is distinct from p_token then return null; end if;
+  return v;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_detalhe(p_tarefa uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_uid uuid := auth.uid(); v_gestor boolean; v_t tarefas; v_c tarefa_comunicados; v_eu tarefa_comunicado_destinatarios; v jsonb;
+begin
+  if v_uid is null then raise exception 'comunicado:sem_acesso'; end if;
+  select * into v_c from tarefa_comunicados where tarefa_id = p_tarefa;
+  if not found then raise exception 'comunicado:sem_acesso'; end if;
+  select * into v_t from tarefas where id = p_tarefa;
+  v_gestor := public.fn_comunicado_pode_enviar();
+  if v_c.situacao = 'enviado' then
+    select * into v_eu from tarefa_comunicado_destinatarios where tarefa_id = p_tarefa and usuario_id = v_uid and ativo;
+  end if;
+  if not v_gestor and v_eu.id is null then raise exception 'comunicado:sem_acesso'; end if;
+  v := jsonb_build_object(
+    'id', v_t.id, 'codigo', v_t.codigo, 'titulo', v_t.titulo, 'mensagem', v_t.descricao,
+    'situacao', v_c.situacao, 'enviar_em', v_c.enviar_em, 'enviado_em', v_c.enviado_em, 'criado_em', v_c.criado_em,
+    'autor', (select nome_completo from usuarios where id = v_t.criado_por),
+    'remetente', (select nome_completo from usuarios where id = coalesce(v_c.enviado_por, v_t.criado_por)),
+    'retifica', (select jsonb_build_object('id', o.id, 'codigo', o.codigo, 'titulo', o.titulo) from tarefas o where o.id = v_c.retifica_id),
+    'retificacoes', (select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'codigo', o.codigo, 'titulo', o.titulo, 'enviado_em', z.enviado_em)
+                       order by z.enviado_em), '[]'::jsonb)
+                       from tarefa_comunicados z join tarefas o on o.id = z.tarefa_id where z.retifica_id = p_tarefa and z.situacao = 'enviado'),
+    'anexos', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'nome', a.arquivo_nome, 'url', a.arquivo_url,
+                       'tamanho', a.tamanho, 'mime', a.mime) order by a.criado_em), '[]'::jsonb)
+                 from tarefa_anexos a where a.tarefa_id = p_tarefa),
+    'eu', case when v_eu.id is null then null else jsonb_build_object('lido_em', v_eu.lido_em, 'ciente_em', v_eu.ciente_em) end,
+    'gestor', v_gestor, 'pode_editar', public.fn_comunicado_pode_editar(p_tarefa),
+    'lembretes', v_c.lembretes, 'ultimo_lembrete_em', v_c.ultimo_lembrete_em,
+    'cancelado_em', v_c.cancelado_em, 'cancelado_motivo', v_c.cancelado_motivo);
+  if v_gestor then
+    v := v || jsonb_build_object(
+      'destinatarios', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'tipo', d.tipo, 'usuario_id', d.usuario_id,
+                 'fornecedor_id', d.fornecedor_id, 'nome', d.nome, 'email', d.email, 'lido_em', d.lido_em, 'ciente_em', d.ciente_em,
+                 'ciente_origem', d.ciente_origem, 'email_enviado_em', d.email_enviado_em, 'email_envios', d.email_envios,
+                 'email_erro', case when d.email_pendente then null else d.email_erro end, 'email_pendente', d.email_pendente)
+                 order by d.ciente_em nulls first, d.nome), '[]'::jsonb)
+           from tarefa_comunicado_destinatarios d where d.tarefa_id = p_tarefa and d.ativo));
+  end if;
+  return v;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_email_marcar(p_dest uuid, p_ok boolean, p_erro text DEFAULT NULL::text)
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  update tarefa_comunicado_destinatarios
+     set email_reservado_ate = null,
+         email_pendente = case when p_ok then false else email_tentativas < 5 end,
+         email_enviado_em = case when p_ok then now() else email_enviado_em end,
+         email_envios = email_envios + case when p_ok then 1 else 0 end,
+         email_erro = case when p_ok then null else left(coalesce(p_erro, 'falha no envio'), 300) end
+   where id = p_dest
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_email_reservar(p_lim integer DEFAULT 15)
+ RETURNS TABLE(dest_id uuid, tarefa_id uuid, nome text, email text, tipo text, evento text, token text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+#variable_conflict use_column
+begin
+  perform public.fn_comunicado_rotina();
+  return query
+  with r as (
+    update tarefa_comunicado_destinatarios d
+       set email_reservado_ate = now() + interval '5 minutes', email_tentativas = d.email_tentativas + 1
+     where d.id in (select x.id from tarefa_comunicado_destinatarios x
+                      join tarefa_comunicados c on c.tarefa_id = x.tarefa_id and c.situacao = 'enviado'
+                     where x.email_pendente and x.ativo and x.email_tentativas < 5
+                       and (x.email_reservado_ate is null or x.email_reservado_ate < now())
+                     order by x.tarefa_id, x.criado_em limit greatest(coalesce(p_lim, 15), 1)
+                     for update of x skip locked)
+    returning d.id, d.tarefa_id, d.nome, d.email, d.tipo, d.email_evento)
+  select r.id, r.tarefa_id, r.nome, r.email, r.tipo, coalesce(r.email_evento, 'comunicado'), public.fn_comunicado_token(r.id) from r;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_enviar(p_tarefa uuid, p_enviar_em timestamp with time zone DEFAULT NULL::timestamp with time zone)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_uid uuid := auth.uid(); v_t tarefas; v_n int; v_soma bigint;
+begin
+  if not public.fn_comunicado_pode_editar(p_tarefa) then raise exception 'comunicado:nao_editavel'; end if;
+  select * into v_t from tarefas where id = p_tarefa;
+  if length(coalesce(v_t.descricao, '')) < 10 then raise exception 'comunicado:mensagem_curta'; end if;
+  select count(*) into v_n from tarefa_comunicado_destinatarios where tarefa_id = p_tarefa and ativo;
+  if v_n = 0 then raise exception 'comunicado:sem_destinatarios'; end if;
+  select coalesce(sum(tamanho), 0) into v_soma from tarefa_anexos where tarefa_id = p_tarefa;
+  if v_soma > 15 * 1024 * 1024 then raise exception 'comunicado:anexos_grandes'; end if;
+  perform set_config('dima.comunicado', 'rpc', true);
+
+  if p_enviar_em is not null and p_enviar_em > now() + interval '2 minutes' then
+    if p_enviar_em > now() + interval '90 days' then raise exception 'comunicado:agendamento_longe'; end if;
+    update tarefa_comunicados set situacao = 'agendado', enviar_em = p_enviar_em, enviado_por = v_uid, atualizado_em = now()
+     where tarefa_id = p_tarefa;
+    insert into tarefa_historico (tarefa_id, autor_id, tipo, para)
+    values (p_tarefa, v_uid, 'comunicado_agendado', to_char(p_enviar_em at time zone 'America/Rio_Branco', 'DD/MM/YYYY HH24:MI'));
+    perform set_config('dima.comunicado', '', true);
+    return jsonb_build_object('situacao', 'agendado', 'enviar_em', p_enviar_em, 'destinatarios', v_n);
+  end if;
+  update tarefa_comunicados set enviar_em = null where tarefa_id = p_tarefa;
+  v_n := public.fn_comunicado_publicar(p_tarefa, v_uid);
+  perform set_config('dima.comunicado', '', true);
+  return jsonb_build_object('situacao', 'enviado', 'destinatarios', v_n);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_lembrar(p_tarefa uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_c tarefa_comunicados; v_n int; v_tipo text; v_titulo text;
+begin
+  if not public.fn_comunicado_pode_enviar() then raise exception 'comunicado:sem_permissao'; end if;
+  select * into v_c from tarefa_comunicados where tarefa_id = p_tarefa for update;
+  if not found or v_c.situacao <> 'enviado' then raise exception 'comunicado:nao_enviado'; end if;
+  if v_c.ultimo_lembrete_em > now() - interval '1 hour' then raise exception 'comunicado:lembrete_recente'; end if;
+  update tarefa_comunicado_destinatarios
+     set email_pendente = email is not null, email_evento = 'lembrete', email_tentativas = 0, email_reservado_ate = null,
+         email_erro = case when email is null then 'sem e-mail' end
+   where tarefa_id = p_tarefa and ativo and ciente_em is null;
+  get diagnostics v_n = row_count;
+  if v_n = 0 then raise exception 'comunicado:todos_cientes'; end if;
+  update tarefa_comunicados set lembretes = lembretes + 1, ultimo_lembrete_em = now(), atualizado_em = now() where tarefa_id = p_tarefa;
+  select titulo into v_titulo from tarefas where id = p_tarefa;
+  v_tipo := case when exists (select 1 from pg_constraint where conname = 'notificacoes_tipo_check'
+                                and pg_get_constraintdef(oid) like '%''comunicado''%') then 'comunicado' else 'tarefa_atribuida' end;
+  insert into notificacoes (usuario_id, tipo, titulo, mensagem, lida, link, entidade_tipo, entidade_id)
+  select d.usuario_id, v_tipo, 'Lembrete: confirme a ciência — ' || v_titulo, 'Abra o comunicado e clique em "Estou ciente".', false,
+         'tarefas.html?comunicado=' || p_tarefa, 'comunicado', p_tarefa
+    from tarefa_comunicado_destinatarios d where d.tarefa_id = p_tarefa and d.ativo and d.ciente_em is null and d.usuario_id is not null;
+  insert into tarefa_historico (tarefa_id, autor_id, tipo, para) values (p_tarefa, auth.uid(), 'comunicado_lembrete', v_n || ' destinatário(s)');
+  return v_n;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_lista()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_uid uuid := auth.uid(); v_gestor boolean; v_rec jsonb; v_ger jsonb;
+begin
+  if v_uid is null then return null; end if;
+  v_gestor := public.fn_comunicado_pode_enviar();
+  select coalesce(jsonb_agg(x order by x->>'enviado_em' desc), '[]'::jsonb) into v_rec from (
+    select jsonb_build_object('id', t.id, 'codigo', t.codigo, 'titulo', t.titulo, 'enviado_em', c.enviado_em,
+             'remetente', r.nome_completo, 'lido_em', d.lido_em, 'ciente_em', d.ciente_em,
+             'n_anexos', (select count(*) from tarefa_anexos a where a.tarefa_id = t.id),
+             'retifica', (select codigo from tarefas o where o.id = c.retifica_id),
+             'retificado', exists (select 1 from tarefa_comunicados z where z.retifica_id = t.id and z.situacao = 'enviado')) x
+      from tarefa_comunicado_destinatarios d
+      join tarefa_comunicados c on c.tarefa_id = d.tarefa_id and c.situacao = 'enviado'
+      join tarefas t on t.id = d.tarefa_id
+      left join usuarios r on r.id = coalesce(c.enviado_por, t.criado_por)
+     where d.usuario_id = v_uid and d.ativo) s;
+  if v_gestor then
+    select coalesce(jsonb_agg(x order by coalesce(x->>'enviado_em', x->>'enviar_em', x->>'criado_em') desc), '[]'::jsonb) into v_ger from (
+      select jsonb_build_object('id', t.id, 'codigo', t.codigo, 'titulo', t.titulo, 'situacao', c.situacao,
+               'enviar_em', c.enviar_em, 'enviado_em', c.enviado_em, 'criado_em', c.criado_em,
+               'autor', a.nome_completo, 'meu', t.criado_por = v_uid,
+               'pode_editar', public.fn_comunicado_pode_editar(t.id),
+               'retifica', (select codigo from tarefas o where o.id = c.retifica_id),
+               'total', count(d.id), 'lidos', count(d.lido_em), 'cientes', count(d.ciente_em),
+               'fila', count(*) filter (where d.email_pendente),
+               'falhas', count(*) filter (where d.email_erro is not null and not d.email_pendente),
+               'lembretes', c.lembretes) x
+        from tarefa_comunicados c
+        join tarefas t on t.id = c.tarefa_id
+        left join usuarios a on a.id = t.criado_por
+        left join tarefa_comunicado_destinatarios d on d.tarefa_id = c.tarefa_id and d.ativo
+       group by t.id, c.tarefa_id, a.nome_completo) s;
+  end if;
+  return jsonb_build_object('pode_enviar', v_gestor, 'recebidos', v_rec, 'gerir', coalesce(v_ger, '[]'::jsonb),
+    'pendentes', (select count(*) from jsonb_array_elements(v_rec) e where e->>'ciente_em' is null));
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_marcar_lido(p_tarefa uuid)
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  update tarefa_comunicado_destinatarios d set lido_em = now()
+    from tarefa_comunicados c
+   where c.tarefa_id = d.tarefa_id and c.situacao = 'enviado'
+     and d.tarefa_id = p_tarefa and d.usuario_id = auth.uid() and d.ativo and d.lido_em is null
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_pode_editar(p_tarefa uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(public.fn_comunicado_pode_enviar() and exists (
+    select 1 from public.tarefa_comunicados c join public.tarefas t on t.id = c.tarefa_id
+     where c.tarefa_id = p_tarefa and c.situacao in ('rascunho', 'agendado')
+       and (t.criado_por = auth.uid() or public.fn_perfil_atual() = 'super_admin')), false)
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_pode_enviar()
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(public.fn_perfil_atual() in ('super_admin', 'coordenacao'), false)
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_publicar(p_tarefa uuid, p_por uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_n int; v_tipo text; v_titulo text; v_msg text; v_cod text;
+begin
+  update tarefa_comunicados set situacao = 'enviado', enviado_em = now(), enviar_em = coalesce(enviar_em, now()),
+         enviado_por = coalesce(p_por, enviado_por), atualizado_em = now()
+   where tarefa_id = p_tarefa and situacao in ('rascunho', 'agendado');
+  if not found then return 0; end if;
+  update tarefa_comunicado_destinatarios d set ativo = false
+    from usuarios u where d.usuario_id = u.id and d.tarefa_id = p_tarefa and d.ativo and not u.ativo;
+  update tarefa_comunicado_destinatarios d set nome = u.nome_completo, email = nullif(btrim(u.email), '')
+    from usuarios u where d.usuario_id = u.id and d.tarefa_id = p_tarefa and d.ativo;
+  update tarefa_comunicado_destinatarios
+     set email_pendente = email is not null, email_evento = 'comunicado', email_tentativas = 0, email_reservado_ate = null,
+         email_erro = case when email is null then 'sem e-mail' end
+   where tarefa_id = p_tarefa and ativo;
+  select count(*) into v_n from tarefa_comunicado_destinatarios where tarefa_id = p_tarefa and ativo;
+
+  select titulo, coalesce(descricao, ''), coalesce(codigo, '') into v_titulo, v_msg, v_cod from tarefas where id = p_tarefa;
+  v_tipo := case when exists (select 1 from pg_constraint where conname = 'notificacoes_tipo_check'
+                                and pg_get_constraintdef(oid) like '%''comunicado''%') then 'comunicado' else 'tarefa_atribuida' end;
+  insert into notificacoes (usuario_id, tipo, titulo, mensagem, lida, link, entidade_tipo, entidade_id)
+  select d.usuario_id, v_tipo, 'Comunicado: ' || v_titulo, left('Confirme a ciência. ' || v_msg, 300), false,
+         'tarefas.html?comunicado=' || p_tarefa, 'comunicado', p_tarefa
+    from tarefa_comunicado_destinatarios d where d.tarefa_id = p_tarefa and d.ativo and d.usuario_id is not null;
+  insert into tarefa_historico (tarefa_id, autor_id, tipo, para) values (p_tarefa, p_por, 'comunicado_enviado', v_n || ' destinatário(s)');
+  return v_n;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_rotina()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare r record; n int := 0;
+begin
+  for r in select c.tarefa_id, c.enviado_por from tarefa_comunicados c
+            where c.situacao = 'agendado' and c.enviar_em <= now() for update skip locked loop
+    perform public.fn_comunicado_publicar(r.tarefa_id, r.enviado_por);
+    n := n + 1;
+  end loop;
+  return n;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_salvar(p_tarefa uuid, p_titulo text, p_mensagem text, p_usuarios uuid[] DEFAULT '{}'::uuid[], p_fornecedores uuid[] DEFAULT '{}'::uuid[], p_retifica uuid DEFAULT NULL::uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_uid uuid := auth.uid(); v_id uuid; u record; f record; v_emails text[]; v_email text;
+begin
+  if v_uid is null or not public.fn_comunicado_pode_enviar() then raise exception 'comunicado:sem_permissao'; end if;
+  p_titulo := btrim(coalesce(p_titulo, ''));
+  p_mensagem := nullif(btrim(coalesce(p_mensagem, '')), '');
+  if length(p_titulo) < 3 then raise exception 'comunicado:titulo_curto'; end if;
+  if length(p_titulo) > 200 then raise exception 'comunicado:titulo_longo'; end if;
+  if length(coalesce(p_mensagem, '')) > 20000 then raise exception 'comunicado:mensagem_longa'; end if;
+  if coalesce(cardinality(p_usuarios), 0) + coalesce(cardinality(p_fornecedores), 0) > 500 then
+    raise exception 'comunicado:destinatarios_demais';
+  end if;
+  perform set_config('dima.comunicado', 'rpc', true);
+
+  if p_tarefa is null then
+    if p_retifica is not null and not exists (select 1 from tarefa_comunicados where tarefa_id = p_retifica and situacao = 'enviado') then
+      raise exception 'comunicado:retifica_invalido';
+    end if;
+    insert into tarefas (titulo, descricao, criado_por, tipo, dados_tipo, prioridade)
+    values (p_titulo, p_mensagem, v_uid, 'comunicado', '{}'::jsonb, 'media') returning id into v_id;
+    insert into tarefa_comunicados (tarefa_id, retifica_id) values (v_id, p_retifica);
+    insert into tarefa_historico (tarefa_id, autor_id, tipo, para) values (v_id, v_uid, 'criacao', p_titulo);
+  else
+    v_id := p_tarefa;
+    if not public.fn_comunicado_pode_editar(v_id) then raise exception 'comunicado:nao_editavel'; end if;
+    update tarefas set titulo = p_titulo, descricao = p_mensagem
+     where id = v_id and (titulo is distinct from p_titulo or descricao is distinct from p_mensagem);
+    update tarefa_comunicados set atualizado_em = now() where tarefa_id = v_id;
+  end if;
+
+  update tarefa_comunicado_destinatarios d set ativo = false
+   where d.tarefa_id = v_id and d.ativo
+     and not coalesce(d.usuario_id = any(coalesce(p_usuarios, '{}')), false)
+     and not coalesce(d.fornecedor_id = any(coalesce(p_fornecedores, '{}')), false);
+
+  for u in select x.id, x.nome_completo, x.email, x.perfil::text as perfil from usuarios x
+            where x.id = any(coalesce(p_usuarios, '{}')) and x.ativo loop
+    insert into tarefa_comunicado_destinatarios (tarefa_id, tipo, usuario_id, nome, email)
+    values (v_id, case when u.perfil = 'consultor_externo' then 'consultor' else 'usuario' end, u.id, u.nome_completo, nullif(btrim(u.email), ''))
+    on conflict (tarefa_id, usuario_id) where usuario_id is not null
+    do update set ativo = true, nome = excluded.nome, email = excluded.email, tipo = excluded.tipo;
+  end loop;
+
+  select array_agg(lower(btrim(email))) into v_emails from tarefa_comunicado_destinatarios
+   where tarefa_id = v_id and ativo and usuario_id is not null and email is not null;
+
+  for f in select x.id, x.nome, x.email from fornecedores x where x.id = any(coalesce(p_fornecedores, '{}')) and x.ativo loop
+    v_email := nullif(btrim(replace(coalesce(f.email, ''), ';', ',')), '');
+    if v_email is null then raise exception 'comunicado:fornecedor_sem_email:%', f.nome; end if;
+    if lower(v_email) = any(coalesce(v_emails, '{}')) then
+      update tarefa_comunicado_destinatarios set ativo = false where tarefa_id = v_id and fornecedor_id = f.id;
+      continue;
+    end if;
+    insert into tarefa_comunicado_destinatarios (tarefa_id, tipo, fornecedor_id, nome, email)
+    values (v_id, 'fornecedor', f.id, f.nome, v_email)
+    on conflict (tarefa_id, fornecedor_id) where fornecedor_id is not null
+    do update set ativo = true, nome = excluded.nome, email = excluded.email;
+  end loop;
+  perform set_config('dima.comunicado', '', true);
+  return v_id;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_sem_filhos()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if exists (select 1 from tarefas where id = new.tarefa_id and tipo = 'comunicado') then
+    raise exception 'comunicado:nao_aceita';
+  end if;
+  return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_token(p_dest uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'extensions'
+AS $function$
+  select replace(p_dest::text, '-', '') ||
+         left(encode(extensions.hmac(p_dest::text, (select chave from public.integracao_chaves where nome = 'comunicado_link'), 'sha256'), 'hex'), 32)
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_comunicado_voltar_rascunho(p_tarefa uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not public.fn_comunicado_pode_editar(p_tarefa) then raise exception 'comunicado:nao_editavel'; end if;
+  update tarefa_comunicados set situacao = 'rascunho', enviar_em = null, atualizado_em = now()
+   where tarefa_id = p_tarefa and situacao = 'agendado';
+  if not found then raise exception 'comunicado:nao_agendado'; end if;
+  insert into tarefa_historico (tarefa_id, autor_id, tipo) values (p_tarefa, auth.uid(), 'comunicado_desagendado');
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_conf_alvos(p_entrega uuid, p_parte text)
  RETURNS uuid[]
  LANGUAGE plpgsql
@@ -3915,197 +4961,204 @@ CREATE OR REPLACE FUNCTION public.fn_conf_concluir(p_entrega uuid, p_parte text,
  SET search_path TO 'public'
 AS $function$
 declare
-  v_uid uuid := auth.uid(); e contratos_produtos_entregas%rowtype; v_bloq text; v_retro boolean;
-  it jsonb; v_c produto_matriz_contribuicao%rowtype; v_item matriz_itens%rowtype;
-  v_valor numeric; v_st text; v_itens jsonb := '[]'; v_novo uuid;
-  v_sem boolean; v_just text; v_conf int; v_pend int;
-  v_marc int; v_pes jsonb; v_m int; v_h int; v_o int; v_n int; v_tot int; v_vals numeric[];
-  v_ra jsonb; v_rb int; v_rp int; v_rd int; v_ram int; v_ri int; v_rn int; v_rtot int; v_vr numeric[]; v_gtot int;
-  v_gen entrega_conferencias%rowtype; v_aprovada boolean := false; v_tarefa uuid; v_id uuid;
+v_uid uuid := auth.uid(); e contratos_produtos_entregas%rowtype; v_bloq text; v_retro boolean;
+it jsonb; v_c produto_matriz_contribuicao%rowtype; v_item matriz_itens%rowtype;
+v_valor numeric; v_st text; v_itens jsonb := '[]'; v_novo uuid;
+v_sem boolean; v_just text; v_conf int; v_pend int;
+v_marc int; v_pes jsonb; v_m int; v_h int; v_o int; v_n int; v_tot int; v_vals numeric[];
+v_ra jsonb; v_rb int; v_rp int; v_rd int; v_ram int; v_ri int; v_rn int; v_rtot int; v_vr numeric[]; v_gtot int;
+v_gen entrega_conferencias%rowtype; v_aprovada boolean := false; v_tarefa uuid; v_id uuid; v_calc int;
 begin
-  if p_parte not in ('matriz','genero') then raise exception 'CONFERENCIA: parte inválida.'; end if;
-  select * into e from contratos_produtos_entregas where id = p_entrega for update;
-  if e.id is null then raise exception 'CONFERENCIA: entrega não encontrada.'; end if;
-  if e.situacao not in ('em_conferencia','aprovada') then
-    raise exception 'CONFERENCIA_FORA: esta entrega não está em conferência (situação %).', e.situacao;
-  end if;
-  v_retro := e.situacao = 'aprovada';
-  v_bloq := fn_conf_bloqueio(p_entrega, p_parte, v_uid);
-  if v_bloq is not null then raise exception 'CONFERENCIA_SEM_PERMISSAO: %', v_bloq using errcode = '42501'; end if;
-  perform set_config('dima.conferencia', 'rpc', true);
-
-  v_just := nullif(btrim(coalesce(p_dados->>'justificativa', '')), '');
-
-  if p_parte = 'matriz' then
-    v_sem := coalesce((p_dados->>'sem_contribuicao')::boolean, false);
-    for it in select * from jsonb_array_elements(coalesce(p_dados->'itens', '[]'::jsonb)) loop
-      v_st := it->>'status';
-      if v_st not in ('confirmado','rejeitado') then
-        raise exception 'CONFERENCIA_MATRIZ: decida cada indicador (confirmar ou rejeitar).';
-      end if;
-      v_valor := nullif(it->>'valor', '')::numeric;
-      if v_st = 'confirmado' and coalesce(v_valor, 0) <= 0 then
-        raise exception 'CONFERENCIA_MATRIZ: informe um valor maior que zero para cada indicador confirmado.';
-      end if;
-      if nullif(it->>'contrib_id', '') is not null then
-        select * into v_c from produto_matriz_contribuicao where id = (it->>'contrib_id')::uuid and produto_id = p_entrega;
-        if v_c.id is null or v_c.status = 'cancelado' then
-          raise exception 'CONFERENCIA_MATRIZ: um dos vínculos não pertence a esta entrega.';
-        end if;
-        update produto_matriz_contribuicao
-           set status = v_st, valor = case when v_st = 'confirmado' then v_valor else valor end,
-               confirmado_por = v_uid, confirmado_em = now()
-         where id = v_c.id;
-        v_itens := v_itens || jsonb_build_object('contrib_id', v_c.id, 'matriz_item_id', v_c.matriz_item_id,
-                     'valor', case when v_st = 'confirmado' then v_valor else v_c.valor end,
-                     'valor_antes', v_c.valor, 'status', v_st, 'status_antes', v_c.status);
-      else
-        if v_st <> 'confirmado' then continue; end if;
-        select * into v_item from matriz_itens where id = nullif(it->>'matriz_item_id', '')::uuid and ativo;
-        if v_item.id is null then raise exception 'CONFERENCIA_MATRIZ: indicador da Matriz inválido.'; end if;
-        insert into produto_matriz_contribuicao (produto_id, matriz_item_id, valor, unidade, observacao, status,
-                                                 criado_por, confirmado_por, confirmado_em, justificativa_fora)
-        values (p_entrega, v_item.id, v_valor, v_item.unidade,
-                'Incluído na conferência da coordenação' || case when v_retro then ' (retroativa)' else '' end,
-                'confirmado', v_uid, v_uid, now(), nullif(btrim(coalesce(it->>'justificativa_fora', '')), ''))
-        returning id into v_novo;
-        v_itens := v_itens || jsonb_build_object('contrib_id', v_novo, 'matriz_item_id', v_item.id, 'valor', v_valor,
-                                                 'status', 'confirmado', 'status_antes', null,
-                                                 'justificativa_fora', nullif(btrim(coalesce(it->>'justificativa_fora', '')), ''));
-      end if;
-    end loop;
-
-    if exists (select 1 from produto_matriz_contribuicao where produto_id = p_entrega and status = 'confirmado'
-                group by matriz_item_id having count(*) > 1) then
-      raise exception 'CONFERENCIA_MATRIZ: o mesmo indicador aparece duas vezes — rejeite um deles.';
-    end if;
-
-    select count(*) filter (where status = 'pendente'), count(*) filter (where status = 'confirmado')
-      into v_pend, v_conf from produto_matriz_contribuicao where produto_id = p_entrega;
-    if v_pend > 0 then
-      raise exception 'CONFERENCIA_MATRIZ: ainda há % indicador(es) sem decisão.', v_pend;
-    end if;
-    if v_sem and v_conf > 0 then
-      raise exception 'CONFERENCIA_MATRIZ: há indicador confirmado — desmarque "não contribui" ou rejeite os indicadores.';
-    end if;
-    if not v_sem and v_conf = 0 then
-      raise exception 'CONFERENCIA_MATRIZ: confirme ao menos um indicador ou marque que o produto não contribui para a Matriz.';
-    end if;
-    if v_sem and length(coalesce(v_just, '')) < 10 then
-      raise exception 'CONFERENCIA_MATRIZ: explique por que o produto não contribui para a Matriz (10 letras ou mais).';
-    end if;
-
-    update entrega_conferencias set ativo = false, inativada_em = now(), motivo_inativa = 'Conferência refeita'
-     where entrega_id = p_entrega and parte = 'matriz' and ativo;
-    insert into entrega_conferencias (entrega_id, parte, decisao, retroativa, conferido_por, sem_contribuicao, itens,
-                                      justificativa, observacao, ia_sugestao, ia_uso)
-    values (p_entrega, 'matriz', 'concluida', v_retro, v_uid, v_sem, v_itens, v_just,
-            nullif(btrim(coalesce(p_dados->>'observacao', '')), ''), p_dados->'ia_sugestao',
-            coalesce(nullif(p_dados->>'ia_uso', ''), 'sem_ia'))
-    returning id into v_id;
-
-    select * into v_gen from entrega_conferencias where entrega_id = p_entrega and parte = 'genero' and ativo and decisao = 'concluida'
-      order by conferido_em desc limit 1;
-    if v_gen.id is not null then
-      v_vals := fn_conf_valores_pessoas(p_entrega);
-      v_vr := fn_conf_valores_pessoas_raca(p_entrega);
-      v_tot := coalesce(v_gen.pessoas_mulheres, 0) + coalesce(v_gen.pessoas_homens, 0) + coalesce(v_gen.pessoas_outro, 0)
-               + coalesce(v_gen.pessoas_nao_informado, 0);
-      v_rtot := fn_conf_total_raca(v_gen);
-      if (array_length(v_vals, 1) > 0 and (v_gen.pessoas_mulheres is null or not (v_tot::numeric = any(v_vals))))
-         or (array_length(v_vr, 1) > 0 and (v_rtot is null or not (v_rtot::numeric = any(v_vr)))) then
-        update entrega_conferencias set ativo = false, inativada_em = now(),
-               motivo_inativa = 'A conferência da Matriz mudou o número de pessoas — confira de novo as pessoas por sexo e por cor ou raça.'
-         where id = v_gen.id;
-        if not v_retro then
-          v_tarefa := fn_conf_criar_tarefa(p_entrega, 'genero');
-          update contratos_produtos_entregas set conf_tarefa_genero = v_tarefa where id = p_entrega;
-        end if;
-      end if;
-    end if;
-  else
-    v_marc := nullif(p_dados->>'marcador', '')::int;
-    if v_marc is null or v_marc not between 0 and 3 then
-      raise exception 'CONFERENCIA_GENERO: escolha o marcador de gênero (0 a 3).';
-    end if;
-    if length(coalesce(v_just, '')) < 10 then
-      raise exception 'CONFERENCIA_GENERO: escreva a justificativa do marcador (10 letras ou mais).';
-    end if;
-    v_pes := p_dados->'pessoas';
-    if v_pes is not null and jsonb_typeof(v_pes) = 'object' then
-      v_m := nullif(v_pes->>'mulheres', '')::int; v_h := nullif(v_pes->>'homens', '')::int;
-      v_o := coalesce(nullif(v_pes->>'outro', '')::int, 0); v_n := coalesce(nullif(v_pes->>'nao_informado', '')::int, 0);
-      if v_m is null or v_h is null or least(v_m, v_h, v_o, v_n) < 0 then
-        raise exception 'CONFERENCIA_GENERO: informe quantas mulheres e quantos homens (0 se ninguém).';
-      end if;
-      v_tot := v_m + v_h + v_o + v_n;
-    end if;
-    v_vals := fn_conf_valores_pessoas(p_entrega);
-    if array_length(v_vals, 1) > 0 then
-      if v_tot is null then
-        raise exception 'CONFERENCIA_GENERO: o produto tem indicador de pessoas na Matriz — informe as pessoas alcançadas por sexo.';
-      end if;
-      if not (v_tot::numeric = any(v_vals)) then
-        raise exception 'CONFERENCIA_GENERO: a soma por sexo (%) não bate com o indicador de pessoas da Matriz (%).',
-          v_tot, array_to_string(v_vals, ', ');
-      end if;
-    end if;
-
-    v_ra := p_dados->'raca';
-    if v_ra is not null and jsonb_typeof(v_ra) = 'object' then
-      v_rb := coalesce(nullif(v_ra->>'branca', '')::int, 0); v_rp := coalesce(nullif(v_ra->>'preta', '')::int, 0);
-      v_rd := coalesce(nullif(v_ra->>'parda', '')::int, 0); v_ram := coalesce(nullif(v_ra->>'amarela', '')::int, 0);
-      v_ri := coalesce(nullif(v_ra->>'indigena', '')::int, 0); v_rn := coalesce(nullif(v_ra->>'nao_informado', '')::int, 0);
-      if least(v_rb, v_rp, v_rd, v_ram, v_ri, v_rn) < 0 then
-        raise exception 'CONFERENCIA_GENERO: as pessoas por cor ou raça não podem ser negativas.';
-      end if;
-      v_rtot := v_rb + v_rp + v_rd + v_ram + v_ri + v_rn;
-    end if;
-    v_vr := fn_conf_valores_pessoas_raca(p_entrega);
-    if array_length(v_vr, 1) > 0 then
-      if v_rtot is null then
-        raise exception 'CONFERENCIA_GENERO: o produto alimenta indicador ligado ao ODS 18 (igualdade étnico-racial) — informe as pessoas alcançadas por cor ou raça.';
-      end if;
-      if not (v_rtot::numeric = any(v_vr)) then
-        raise exception 'CONFERENCIA_GENERO: a soma por cor ou raça (%) não bate com o indicador de pessoas da Matriz (%).',
-          v_rtot, array_to_string(v_vr, ', ');
-      end if;
-    end if;
-    if v_rtot is not null and v_tot is not null and v_rtot <> v_tot then
-      raise exception 'CONFERENCIA_GENERO: a soma por cor ou raça (%) é diferente da soma por sexo (%) — são as mesmas pessoas.', v_rtot, v_tot;
-    end if;
-
-    update entrega_conferencias set ativo = false, inativada_em = now(), motivo_inativa = 'Conferência refeita'
-     where entrega_id = p_entrega and parte = 'genero' and ativo;
-    insert into entrega_conferencias (entrega_id, parte, decisao, retroativa, conferido_por, marcador_genero,
-                                      pessoas_mulheres, pessoas_homens, pessoas_outro, pessoas_nao_informado,
-                                      pessoas_branca, pessoas_preta, pessoas_parda, pessoas_amarela, pessoas_indigena,
-                                      pessoas_raca_nao_informado,
-                                      justificativa, observacao, ia_sugestao, ia_uso)
-    values (p_entrega, 'genero', 'concluida', v_retro, v_uid, v_marc, v_m, v_h,
-            case when v_tot is null then null else v_o end, case when v_tot is null then null else v_n end,
-            v_rb, v_rp, v_rd, v_ram, v_ri, v_rn,
-            v_just, nullif(btrim(coalesce(p_dados->>'observacao', '')), ''), p_dados->'ia_sugestao',
-            coalesce(nullif(p_dados->>'ia_uso', ''), 'sem_ia'))
-    returning id into v_id;
-  end if;
-
-  if not v_retro then
-    perform fn_lic_fechar_tarefa(case p_parte when 'matriz' then e.conf_tarefa_matriz else e.conf_tarefa_genero end,
-                                 'concluida', v_uid, 'Conferência concluída.');
-    if exists (select 1 from entrega_conferencias where entrega_id = p_entrega and parte = 'matriz' and ativo and decisao = 'concluida')
-       and exists (select 1 from entrega_conferencias where entrega_id = p_entrega and parte = 'genero' and ativo and decisao = 'concluida') then
-      perform set_config('dima.conferencia', 'concluir', true);
-      update contratos_produtos_entregas set situacao = 'aprovada', atualizado_em = now() where id = p_entrega;
-      perform set_config('dima.conferencia', 'rpc', true);
-      v_aprovada := true;
-    end if;
-  end if;
-  perform set_config('dima.conferencia', '', true);
-
-  return jsonb_build_object('conferencia_id', v_id, 'parte', p_parte, 'retroativa', v_retro, 'aprovada', v_aprovada,
-    'produto_id', e.produto_id, 'entrega_id', e.id,
-    'evento', case when coalesce(e.tipo_decisao, 'aprovacao_total') = 'aprovacao_parcial' then 'aprovado_parcial' else 'aprovado' end);
+if p_parte not in ('matriz','genero') then raise exception 'CONFERENCIA: parte inválida.'; end if;
+select * into e from contratos_produtos_entregas where id = p_entrega for update;
+if e.id is null then raise exception 'CONFERENCIA: entrega não encontrada.'; end if;
+if e.situacao not in ('em_conferencia','aprovada') then
+raise exception 'CONFERENCIA_FORA: esta entrega não está em conferência (situação %).', e.situacao;
+end if;
+v_retro := e.situacao = 'aprovada';
+v_bloq := fn_conf_bloqueio(p_entrega, p_parte, v_uid);
+if v_bloq is not null then raise exception 'CONFERENCIA_SEM_PERMISSAO: %', v_bloq using errcode = '42501'; end if;
+perform set_config('dima.conferencia', 'rpc', true);
+v_just := nullif(btrim(coalesce(p_dados->>'justificativa', '')), '');
+if p_parte = 'matriz' then
+v_sem := coalesce((p_dados->>'sem_contribuicao')::boolean, false);
+for it in select * from jsonb_array_elements(coalesce(p_dados->'itens', '[]'::jsonb)) loop
+if exists (select 1 from matriz_itens mi where mi.calculo is not null
+and mi.id = coalesce((select pm.matriz_item_id from produto_matriz_contribuicao pm
+where pm.id = nullif(it->>'contrib_id', '')::uuid and pm.produto_id = p_entrega),
+nullif(it->>'matriz_item_id', '')::uuid)) then
+continue;
+end if;
+v_st := it->>'status';
+if v_st not in ('confirmado','rejeitado') then
+raise exception 'CONFERENCIA_MATRIZ: decida cada indicador (confirmar ou rejeitar).';
+end if;
+v_valor := nullif(it->>'valor', '')::numeric;
+if v_st = 'confirmado' and coalesce(v_valor, 0) <= 0 then
+raise exception 'CONFERENCIA_MATRIZ: informe um valor maior que zero para cada indicador confirmado.';
+end if;
+if nullif(it->>'contrib_id', '') is not null then
+select * into v_c from produto_matriz_contribuicao where id = (it->>'contrib_id')::uuid and produto_id = p_entrega;
+if v_c.id is null or v_c.status = 'cancelado' then
+raise exception 'CONFERENCIA_MATRIZ: um dos vínculos não pertence a esta entrega.';
+end if;
+update produto_matriz_contribuicao
+set status = v_st, valor = case when v_st = 'confirmado' then v_valor else valor end,
+confirmado_por = v_uid, confirmado_em = now()
+where id = v_c.id;
+v_itens := v_itens || jsonb_build_object('contrib_id', v_c.id, 'matriz_item_id', v_c.matriz_item_id,
+'valor', case when v_st = 'confirmado' then v_valor else v_c.valor end,
+'valor_antes', v_c.valor, 'status', v_st, 'status_antes', v_c.status);
+else
+if v_st <> 'confirmado' then continue; end if;
+select * into v_item from matriz_itens where id = nullif(it->>'matriz_item_id', '')::uuid and ativo;
+if v_item.id is null then raise exception 'CONFERENCIA_MATRIZ: indicador da Matriz inválido.'; end if;
+insert into produto_matriz_contribuicao (produto_id, matriz_item_id, valor, unidade, observacao, status,
+criado_por, confirmado_por, confirmado_em, justificativa_fora)
+values (p_entrega, v_item.id, v_valor, v_item.unidade,
+'Incluído na conferência da coordenação' || case when v_retro then ' (retroativa)' else '' end,
+'confirmado', v_uid, v_uid, now(), nullif(btrim(coalesce(it->>'justificativa_fora', '')), ''))
+returning id into v_novo;
+v_itens := v_itens || jsonb_build_object('contrib_id', v_novo, 'matriz_item_id', v_item.id, 'valor', v_valor,
+'status', 'confirmado', 'status_antes', null,
+'justificativa_fora', nullif(btrim(coalesce(it->>'justificativa_fora', '')), ''));
+end if;
+end loop;
+if exists (select 1 from produto_matriz_contribuicao where produto_id = p_entrega and status = 'confirmado'
+group by matriz_item_id having count(*) > 1) then
+raise exception 'CONFERENCIA_MATRIZ: o mesmo indicador aparece duas vezes — rejeite um deles.';
+end if;
+select count(*) filter (where m.status = 'pendente' and i.calculo is null),
+count(*) filter (where m.status = 'confirmado' or (m.status = 'pendente' and i.calculo is not null)),
+count(*) filter (where i.calculo is not null and m.status in ('pendente','confirmado') and m.valor > 0)
+into v_pend, v_conf, v_calc
+from produto_matriz_contribuicao m join matriz_itens i on i.id = m.matriz_item_id where m.produto_id = p_entrega;
+if v_sem and v_calc > 0 then
+raise exception 'CONFERENCIA_MATRIZ: a lista de imóveis do CAR desta entrega soma no indicador — se a lista estiver errada, devolva a entrega para corrigir; não marque "não contribui".';
+end if;
+select v_itens || coalesce(jsonb_agg(jsonb_build_object('contrib_id', m.id, 'matriz_item_id', m.matriz_item_id, 'valor', m.valor,
+'status', m.status, 'calculado', true)), '[]'::jsonb)
+into v_itens
+from produto_matriz_contribuicao m join matriz_itens i on i.id = m.matriz_item_id
+where m.produto_id = p_entrega and i.calculo is not null and m.status in ('pendente','confirmado');
+if v_pend > 0 then
+raise exception 'CONFERENCIA_MATRIZ: ainda há % indicador(es) sem decisão.', v_pend;
+end if;
+if v_sem and v_conf > 0 then
+raise exception 'CONFERENCIA_MATRIZ: há indicador confirmado — desmarque "não contribui" ou rejeite os indicadores.';
+end if;
+if not v_sem and v_conf = 0 then
+raise exception 'CONFERENCIA_MATRIZ: confirme ao menos um indicador ou marque que o produto não contribui para a Matriz.';
+end if;
+if v_sem and length(coalesce(v_just, '')) < 10 then
+raise exception 'CONFERENCIA_MATRIZ: explique por que o produto não contribui para a Matriz (10 letras ou mais).';
+end if;
+update entrega_conferencias set ativo = false, inativada_em = now(), motivo_inativa = 'Conferência refeita'
+where entrega_id = p_entrega and parte = 'matriz' and ativo;
+insert into entrega_conferencias (entrega_id, parte, decisao, retroativa, conferido_por, sem_contribuicao, itens,
+justificativa, observacao, ia_sugestao, ia_uso)
+values (p_entrega, 'matriz', 'concluida', v_retro, v_uid, v_sem, v_itens, v_just,
+nullif(btrim(coalesce(p_dados->>'observacao', '')), ''), p_dados->'ia_sugestao',
+coalesce(nullif(p_dados->>'ia_uso', ''), 'sem_ia'))
+returning id into v_id;
+select * into v_gen from entrega_conferencias where entrega_id = p_entrega and parte = 'genero' and ativo and decisao = 'concluida'
+order by conferido_em desc limit 1;
+if v_gen.id is not null then
+v_vals := fn_conf_valores_pessoas(p_entrega);
+v_vr := fn_conf_valores_pessoas_raca(p_entrega);
+v_tot := coalesce(v_gen.pessoas_mulheres, 0) + coalesce(v_gen.pessoas_homens, 0) + coalesce(v_gen.pessoas_outro, 0)
++ coalesce(v_gen.pessoas_nao_informado, 0);
+v_rtot := fn_conf_total_raca(v_gen);
+if (array_length(v_vals, 1) > 0 and (v_gen.pessoas_mulheres is null or not (v_tot::numeric = any(v_vals))))
+or (array_length(v_vr, 1) > 0 and (v_rtot is null or not (v_rtot::numeric = any(v_vr)))) then
+update entrega_conferencias set ativo = false, inativada_em = now(),
+motivo_inativa = 'A conferência da Matriz mudou o número de pessoas — confira de novo as pessoas por sexo e por cor ou raça.'
+where id = v_gen.id;
+if not v_retro then
+v_tarefa := fn_conf_criar_tarefa(p_entrega, 'genero');
+update contratos_produtos_entregas set conf_tarefa_genero = v_tarefa where id = p_entrega;
+end if;
+end if;
+end if;
+else
+v_marc := nullif(p_dados->>'marcador', '')::int;
+if v_marc is null or v_marc not between 0 and 3 then
+raise exception 'CONFERENCIA_GENERO: escolha o marcador de gênero (0 a 3).';
+end if;
+if length(coalesce(v_just, '')) < 10 then
+raise exception 'CONFERENCIA_GENERO: escreva a justificativa do marcador (10 letras ou mais).';
+end if;
+v_pes := p_dados->'pessoas';
+if v_pes is not null and jsonb_typeof(v_pes) = 'object' then
+v_m := nullif(v_pes->>'mulheres', '')::int; v_h := nullif(v_pes->>'homens', '')::int;
+v_o := coalesce(nullif(v_pes->>'outro', '')::int, 0); v_n := coalesce(nullif(v_pes->>'nao_informado', '')::int, 0);
+if v_m is null or v_h is null or least(v_m, v_h, v_o, v_n) < 0 then
+raise exception 'CONFERENCIA_GENERO: informe quantas mulheres e quantos homens (0 se ninguém).';
+end if;
+v_tot := v_m + v_h + v_o + v_n;
+end if;
+v_vals := fn_conf_valores_pessoas(p_entrega);
+if array_length(v_vals, 1) > 0 then
+if v_tot is null then
+raise exception 'CONFERENCIA_GENERO: o produto tem indicador de pessoas na Matriz — informe as pessoas alcançadas por sexo.';
+end if;
+if not (v_tot::numeric = any(v_vals)) then
+raise exception 'CONFERENCIA_GENERO: a soma por sexo (%) não bate com o indicador de pessoas da Matriz (%).',
+v_tot, array_to_string(v_vals, ', ');
+end if;
+end if;
+v_ra := p_dados->'raca';
+if v_ra is not null and jsonb_typeof(v_ra) = 'object' then
+v_rb := coalesce(nullif(v_ra->>'branca', '')::int, 0); v_rp := coalesce(nullif(v_ra->>'preta', '')::int, 0);
+v_rd := coalesce(nullif(v_ra->>'parda', '')::int, 0); v_ram := coalesce(nullif(v_ra->>'amarela', '')::int, 0);
+v_ri := coalesce(nullif(v_ra->>'indigena', '')::int, 0); v_rn := coalesce(nullif(v_ra->>'nao_informado', '')::int, 0);
+if least(v_rb, v_rp, v_rd, v_ram, v_ri, v_rn) < 0 then
+raise exception 'CONFERENCIA_GENERO: as pessoas por cor ou raça não podem ser negativas.';
+end if;
+v_rtot := v_rb + v_rp + v_rd + v_ram + v_ri + v_rn;
+end if;
+v_vr := fn_conf_valores_pessoas_raca(p_entrega);
+if array_length(v_vr, 1) > 0 then
+if v_rtot is null then
+raise exception 'CONFERENCIA_GENERO: o produto alimenta indicador ligado ao ODS 18 (igualdade étnico-racial) — informe as pessoas alcançadas por cor ou raça.';
+end if;
+if not (v_rtot::numeric = any(v_vr)) then
+raise exception 'CONFERENCIA_GENERO: a soma por cor ou raça (%) não bate com o indicador de pessoas da Matriz (%).',
+v_rtot, array_to_string(v_vr, ', ');
+end if;
+end if;
+if v_rtot is not null and v_tot is not null and v_rtot <> v_tot then
+raise exception 'CONFERENCIA_GENERO: a soma por cor ou raça (%) é diferente da soma por sexo (%) — são as mesmas pessoas.', v_rtot, v_tot;
+end if;
+update entrega_conferencias set ativo = false, inativada_em = now(), motivo_inativa = 'Conferência refeita'
+where entrega_id = p_entrega and parte = 'genero' and ativo;
+insert into entrega_conferencias (entrega_id, parte, decisao, retroativa, conferido_por, marcador_genero,
+pessoas_mulheres, pessoas_homens, pessoas_outro, pessoas_nao_informado,
+pessoas_branca, pessoas_preta, pessoas_parda, pessoas_amarela, pessoas_indigena,
+pessoas_raca_nao_informado,
+justificativa, observacao, ia_sugestao, ia_uso)
+values (p_entrega, 'genero', 'concluida', v_retro, v_uid, v_marc, v_m, v_h,
+case when v_tot is null then null else v_o end, case when v_tot is null then null else v_n end,
+v_rb, v_rp, v_rd, v_ram, v_ri, v_rn,
+v_just, nullif(btrim(coalesce(p_dados->>'observacao', '')), ''), p_dados->'ia_sugestao',
+coalesce(nullif(p_dados->>'ia_uso', ''), 'sem_ia'))
+returning id into v_id;
+end if;
+if not v_retro then
+perform fn_lic_fechar_tarefa(case p_parte when 'matriz' then e.conf_tarefa_matriz else e.conf_tarefa_genero end,
+'concluida', v_uid, 'Conferência concluída.');
+if exists (select 1 from entrega_conferencias where entrega_id = p_entrega and parte = 'matriz' and ativo and decisao = 'concluida')
+and exists (select 1 from entrega_conferencias where entrega_id = p_entrega and parte = 'genero' and ativo and decisao = 'concluida') then
+perform set_config('dima.conferencia', 'concluir', true);
+update contratos_produtos_entregas set situacao = 'aprovada', atualizado_em = now() where id = p_entrega;
+perform set_config('dima.conferencia', 'rpc', true);
+v_aprovada := true;
+end if;
+end if;
+perform set_config('dima.conferencia', '', true);
+return jsonb_build_object('conferencia_id', v_id, 'parte', p_parte, 'retroativa', v_retro, 'aprovada', v_aprovada,
+'produto_id', e.produto_id, 'entrega_id', e.id,
+'evento', case when coalesce(e.tipo_decisao, 'aprovacao_total') = 'aprovacao_parcial' then 'aprovado_parcial' else 'aprovado' end);
 end $function$
 ;
 
@@ -4248,14 +5301,14 @@ begin
     'contribuicoes', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'matriz_item_id', m.matriz_item_id, 'valor', m.valor,
                         'status', m.status, 'observacao', m.observacao, 'unidade', coalesce(i.unidade, m.unidade),
                         'indicador', i.indicador, 'resultado', i.resultado, 'produto_codigo', i.produto_codigo,
-                        'ods18', '18' = any(coalesce(i.ods, '{}'::text[])),
+                        'ods18', '18' = any(coalesce(i.ods, '{}'::text[])), 'calculo', i.calculo,
                         'criado_por', u.nome_completo) order by m.criado_em)
                      from produto_matriz_contribuicao m join matriz_itens i on i.id = m.matriz_item_id
                      left join usuarios u on u.id = m.criado_por
                     where m.produto_id = e.id and m.status <> 'cancelado'), '[]'),
     'indicadores', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'resultado', i.resultado, 'produto_codigo', i.produto_codigo,
                         'posicao', i.pos, 'indicador', i.indicador, 'unidade', i.unidade, 'meta', i.meta_numerica,
-                        'ods18', '18' = any(coalesce(i.ods, '{}'::text[])))
+                        'ods18', '18' = any(coalesce(i.ods, '{}'::text[])), 'calculo', i.calculo)
                         order by i.resultado, i.produto_codigo, i.pos)
                      from (select mi.*, row_number() over (partition by mi.produto_codigo order by mi.ordem) pos
                              from matriz_itens mi where mi.ativo) i), '[]'),
@@ -4273,6 +5326,36 @@ begin
     'valores_pessoas_raca', to_jsonb(fn_conf_valores_pessoas_raca(e.id)),
     'bloqueio', jsonb_build_object('matriz', fn_conf_bloqueio(e.id, 'matriz', v_uid), 'genero', fn_conf_bloqueio(e.id, 'genero', v_uid))
   );
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_conf_devolucoes(p_entregas uuid[])
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_uid uuid := auth.uid();
+begin
+  if v_uid is null or p_entregas is null then return '[]'::jsonb; end if;
+  if cardinality(p_entregas) > 100 then raise exception 'CONFERENCIA: entregas demais numa consulta.'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'id', c.id, 'entrega_id', c.entrega_id, 'parte', c.parte, 'justificativa', c.justificativa,
+             'conferido_em', c.conferido_em, 'conferido_por', u.nome_completo, 'despacho_anterior', c.despacho_anterior)
+           order by c.conferido_em)
+      from entrega_conferencias c
+      join contratos_produtos_entregas e on e.id = c.entrega_id
+      join contratos ct on ct.id = fn_contrato_da_entrega(e.produto_id, e.contrato_id)
+      left join usuarios u on u.id = c.conferido_por
+     where c.entrega_id = any(p_entregas) and c.decisao = 'devolvida'
+       and not fn_eh_fornecedor_do_contrato(ct.id)
+       and (fn_conf_pode_ver(v_uid)
+            or coalesce(fn_perfil_atual() = 'super_admin', false)
+            or coalesce(tem_permissao('contratos'), false)
+            or exists (select 1 from atividade_responsaveis ar
+                        where ar.atividade_id = ct.atividade_id and ar.usuario_id = v_uid and ar.ativo))
+  ), '[]'::jsonb);
 end $function$
 ;
 
@@ -4299,8 +5382,9 @@ begin
   perform set_config('dima.conferencia', 'rpc', true);
   update entrega_conferencias set ativo = false, inativada_em = now(), motivo_inativa = 'Devolvida à avaliação técnica'
    where entrega_id = p_entrega and ativo;
-  insert into entrega_conferencias (entrega_id, parte, decisao, conferido_por, ativo, inativada_em, motivo_inativa, justificativa)
-  values (p_entrega, p_parte, 'devolvida', v_uid, false, now(), 'Devolução', btrim(p_motivo));
+  insert into entrega_conferencias (entrega_id, parte, decisao, conferido_por, ativo, inativada_em, motivo_inativa, justificativa,
+                                    despacho_anterior)
+  values (p_entrega, p_parte, 'devolvida', v_uid, false, now(), 'Devolução', btrim(p_motivo), fn_conf_despacho_json(e));
   perform fn_lic_fechar_tarefa(e.conf_tarefa_matriz, 'cancelada', v_uid, 'Devolvida à avaliação técnica (conferência de ' || v_nome || '): ' || btrim(p_motivo));
   perform fn_lic_fechar_tarefa(e.conf_tarefa_genero, 'cancelada', v_uid, 'Devolvida à avaliação técnica (conferência de ' || v_nome || '): ' || btrim(p_motivo));
   perform set_config('dima.conferencia', 'devolver', true);
@@ -4324,7 +5408,8 @@ begin
   loop
     insert into notificacoes (usuario_id, tipo, titulo, mensagem, lida, link, entidade_tipo, entidade_id)
     values (r.uid, 'produto_para_avaliar', 'Conferência devolveu o produto à avaliação — ' || v_ref,
-            'A conferência de ' || v_nome || ' devolveu ' || v_ref || ' à avaliação técnica. Motivo: ' || left(btrim(p_motivo), 300),
+            'A conferência de ' || v_nome || ' devolveu ' || v_ref || ' à avaliação técnica. Abra o produto para ler o motivo inteiro '
+            || 'e decidir: devolver ao fornecedor com esses pontos ou aprovar de novo. Motivo: ' || left(btrim(p_motivo), 300),
             false, 'produtos.html?entrega=' || p_entrega, 'contratos_produtos_entregas', p_entrega);
   end loop;
   return jsonb_build_object('entrega_id', p_entrega, 'situacao', 'em_analise');
@@ -5181,15 +6266,17 @@ AS $function$
       'propria', f.entrevistador_id = p_uid,
       'numero', case when f.entrevistador_id = p_uid and f.aceitou_participar then fc.numero_designado end,
       'uuid_cliente', case when f.entrevistador_id = p_uid then f.uuid_cliente end)
+      || case when p_uid = auth.uid() and fn_diag_pode_gerir() then jsonb_build_object('ficha_id', f.id) else '{}'::jsonb end
       order by f.dt_entrevista, f.finalizada_em), '[]'::jsonb)
   from diag_fichas_campo fc
   join diag_fichas f on f.id = fc.ficha_id
   join diag_fichas_campo_gps g on g.ficha_id = f.id
   where not f.treino and f.status <> 'descartada'
     and coalesce(g.ini_lat, g.fim_lat) is not null
-    and fc.setor_id in (select d.setor_id from diag_designacoes d
-                         where d.entrevistador_id = p_uid and d.ativo
-                           and (d.dt_fim is null or d.dt_fim >= current_date - 15))
+    and ((p_uid = auth.uid() and fn_diag_pode_gerir())
+         or fc.setor_id in (select d.setor_id from diag_designacoes d
+                             where d.entrevistador_id = p_uid and d.ativo
+                               and (d.dt_fim is null or d.dt_fim >= current_date - 15)))
 $function$
 ;
 
@@ -6020,6 +7107,7 @@ AS $function$
     left join atividades a on a.id = t.atividade_id
     left join tarefas tk on tk.id = r.tarefa_contato_id
    where exists (select 1 from usuarios u where u.id = auth.uid() and u.ativo)
+     and not r.anulada
    order by (r.situacao = 'aberta') desc, r.prazo_em nulls last, r.criado_em desc
 $function$
 ;
@@ -6628,6 +7716,19 @@ AS $function$
     select 1 from public.contratos_produtos_entregas e
     where e.id = p_entrega_id and e.situacao = 'aprovada'
   );
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_entrega_arquivos_chave(p_entrega uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select md5(string_agg(u, '|' order by u))
+    from (select e.arquivo_url u from contratos_produtos_entregas e where e.id = p_entrega and coalesce(e.arquivo_url, '') <> ''
+          union
+          select d.arquivo_url from entrega_documentos d where d.entrega_id = p_entrega and coalesce(d.arquivo_url, '') <> '') x
 $function$
 ;
 
@@ -7727,6 +8828,77 @@ AS $function$
 begin new.atualizado_em := now(); return new; end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_lic_abertura_ok(p_abertura date, p_prazo timestamp with time zone)
+ RETURNS void
+ LANGUAGE plpgsql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+begin
+  if p_abertura is not null and p_prazo is not null and p_abertura > (p_prazo at time zone 'America/Rio_Branco')::date then
+    raise exception 'LICITACAO: a data de abertura (%) é depois do encerramento das propostas (%).',
+      to_char(p_abertura, 'DD/MM/YYYY'), to_char(p_prazo at time zone 'America/Rio_Branco', 'DD/MM/YYYY');
+  end if;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_lic_anular(p_usuario uuid, p_rodada uuid, p_motivo text, p_hash text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare r tdr_licitacao_rodadas%rowtype; t tdrs%rowtype; v_motivo text := btrim(coalesce(p_motivo, ''));
+begin
+  if not exists (select 1 from usuarios where id = p_usuario and ativo and perfil = 'super_admin') then
+    raise exception 'LICITACAO: só o super_admin anula uma rodada.';
+  end if;
+  if length(v_motivo) < 20 then raise exception 'LICITACAO: explique por que a rodada foi lançada por engano (mínimo 20 caracteres).'; end if;
+  select * into r from tdr_licitacao_rodadas where id = p_rodada for update;
+  if r.id is null then raise exception 'LICITACAO: rodada não encontrada.'; end if;
+  if r.anulada then raise exception 'LICITACAO: esta rodada já foi anulada.'; end if;
+  if p_hash is distinct from fn_lic_hash(r.id) then
+    raise exception 'DOCUMENTO_ALTERADO: a licitação mudou depois que você abriu. Feche e abra de novo para conferir.';
+  end if;
+  select * into t from tdrs where id = r.tdr_id for update;
+  if exists (select 1 from tdr_licitacao_rodadas x where x.tdr_id = r.tdr_id and x.rodada > r.rodada and not x.anulada) then
+    raise exception 'LICITACAO: só a última rodada do TDR pode ser anulada.';
+  end if;
+  if t.status <> 'em_licitacao' then
+    raise exception 'LICITACAO: só se anula rodada de TDR em licitação (o TDR % está %).', t.numero, t.status;
+  end if;
+  if r.medida is not null then raise exception 'LICITACAO: esta rodada já tem medida registrada — não se anula.'; end if;
+  if exists (select 1 from contratos c where c.tdr_id = t.id and c.status <> 'cancelado') then
+    raise exception 'LICITACAO: o TDR % tem contrato ligado — a rodada não pode ser anulada.', t.numero;
+  end if;
+  if exists (select 1 from tdr_cancelamentos where tdr_id = t.id and status in ('rascunho','em_aprovacao')) then
+    raise exception 'LICITACAO: o TDR % tem pedido de cancelamento em andamento.', t.numero;
+  end if;
+
+  perform set_config('dima.lic_correcao', '1', true);
+  update tdr_licitacao_rodadas set situacao = 'cancelada', anulada = true, anulada_em = now(), anulada_por = p_usuario,
+         anulada_motivo = v_motivo, resultado_em = coalesce(resultado_em, now())
+   where id = r.id;
+  perform set_config('dima.lic_correcao', '', true);
+  perform fn_lic_fechar_tarefa(r.tarefa_resultado_id, 'cancelada', p_usuario, 'Licitação anulada (lançada por engano): ' || v_motivo);
+  perform fn_lic_fechar_tarefa(r.tarefa_medida_id, 'cancelada', p_usuario, 'Licitação anulada (lançada por engano): ' || v_motivo);
+  perform fn_lic_fechar_tarefa(r.tarefa_contato_id, 'cancelada', p_usuario, 'Licitação anulada (lançada por engano): ' || v_motivo);
+
+  perform set_config('dima.licitacao', 'rpc', true);
+  update tdrs set status = 'aprovado', modalidade_licitacao = null, numero_processo = null, dt_licitacao = null, atualizado_em = now()
+   where id = t.id;
+  perform set_config('dima.licitacao', '', true);
+
+  insert into tdr_licitacao_correcoes (rodada_id, tdr_id, tipo, campos, motivo, hash_visto, usuario_id)
+  values (r.id, r.tdr_id, 'anulacao', jsonb_build_object('anulada', jsonb_build_object('antes', fn_lic_estado(r.id) || jsonb_build_object('situacao', r.situacao), 'depois', null)),
+          v_motivo, p_hash, p_usuario);
+  insert into tdr_acoes (tdr_id, usuario_id, acao, status_anterior, status_novo, comentario)
+  values (t.id, p_usuario, 'em_licitacao', 'em_licitacao', 'aprovado',
+          r.rodada || 'ª rodada (' || r.modalidade || ') anulada — lançada por engano: ' || v_motivo);
+  return jsonb_build_object('rodada_id', r.id, 'tdr_status', 'aprovado');
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_lic_avisar_edital(p_rodada uuid, p_motivo text)
  RETURNS integer
  LANGUAGE plpgsql
@@ -7768,6 +8940,12 @@ CREATE OR REPLACE FUNCTION public.fn_lic_classe(p_modalidade text)
  SET search_path TO 'public'
 AS $function$
   select case p_modalidade
+    when 'Contratação direta'                  then 'direta'
+    when 'RFQ (Solicitação de Cotação)'        then 'rfq'
+    when 'RFP (Solicitação de Proposta)'       then 'rfp'
+    when 'Concorrência internacional'          then 'internacional'
+    when 'Seleção de consultor individual'     then 'consultor'
+    when 'Contratação direta por fonte única'  then 'inexigibilidade'
     when 'Pregão Eletrônico'      then 'aberta'
     when 'Concorrência'           then 'aberta'
     when 'Carta-Convite'          then 'convite'
@@ -7788,7 +8966,7 @@ declare
   r tdr_licitacao_rodadas%rowtype; t tdrs%rowtype; v_pessoas uuid[]; v_criador uuid; v_id uuid; v_tit text; v_desc text; v_prazo date;
 begin
   select * into r from tdr_licitacao_rodadas where id = p_rodada for update;
-  if r.id is null or r.situacao <> 'aberta' then return null; end if;
+  if r.id is null or r.situacao <> 'aberta' or r.retroativo then return null; end if;
   if r.tarefa_contato_id is not null then return r.tarefa_contato_id; end if;
   select * into t from tdrs where id = r.tdr_id;
   v_pessoas := fn_lic_resp_atividade(r.id);
@@ -7828,6 +9006,204 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_lic_corrigir(p_usuario uuid, p_rodada uuid, p jsonb, p_motivo text, p_hash text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  r tdr_licitacao_rodadas%rowtype; t tdrs%rowtype;
+  v_motivo text := btrim(coalesce(p_motivo, ''));
+  v_mod text; v_cl text; v_req text; v_just text;
+  v_abert date; v_prazo timestamptz; v_pub jsonb;
+  v_sit text; v_np integer; v_prop uuid[]; v_ids uuid[]; v_n integer; v_nprop integer;
+  v_res_mudou boolean; v_antes jsonb; v_depois jsonb; v_campos jsonb := '{}'::jsonb; k text;
+  v_ultima boolean;
+begin
+  if not exists (select 1 from usuarios where id = p_usuario and ativo and perfil = 'super_admin') then
+    raise exception 'LICITACAO: só o super_admin corrige o registro da licitação.';
+  end if;
+  if length(v_motivo) < 20 then raise exception 'LICITACAO: escreva o motivo da correção (mínimo 20 caracteres).'; end if;
+  select * into r from tdr_licitacao_rodadas where id = p_rodada for update;
+  if r.id is null then raise exception 'LICITACAO: rodada não encontrada.'; end if;
+  if r.anulada then raise exception 'LICITACAO: rodada anulada não se corrige.'; end if;
+  if p_hash is distinct from fn_lic_hash(r.id) then
+    raise exception 'DOCUMENTO_ALTERADO: a licitação mudou depois que você abriu. Feche e abra de novo para conferir.';
+  end if;
+  select * into t from tdrs where id = r.tdr_id for update;
+  v_antes := fn_lic_estado(r.id);
+  p := coalesce(p, '{}'::jsonb);
+
+  v_mod := coalesce(nullif(btrim(p->>'modalidade'), ''), r.modalidade);
+  v_cl := fn_lic_classe(v_mod);
+  if v_mod is distinct from r.modalidade then
+    if not (v_mod = any(fn_lic_nomes_unesco())) then
+      raise exception 'LICITACAO: escolha uma das modalidades da UNESCO.';
+    end if;
+    if v_cl = 'consultor' and t.tipo is distinct from 'PF' then
+      raise exception 'LICITACAO: a seleção de consultor individual é para TDR de pessoa física (o TDR % é PJ).', t.numero;
+    end if;
+  end if;
+  v_just := case when p ? 'justificativa_faixa' then nullif(btrim(p->>'justificativa_faixa'), '') else r.justificativa_faixa end;
+  if v_mod is distinct from r.modalidade and t.tipo is distinct from 'PF' then
+    v_req := fn_lic_faixa(t.valor_usd);
+    if fn_lic_nivel(v_cl) is not null and v_req is not null and fn_lic_nivel(v_cl) < fn_lic_nivel(v_req)
+       and length(coalesce(v_just, '')) < 30 then
+      raise exception 'LICITACAO: pelo valor do TDR (US$ %) a UNESCO pede %. Para usar % escreva a justificativa (mínimo 30 caracteres).',
+        translate(to_char(t.valor_usd, 'FM999,999,990.00'), ',.', '.,'), fn_lic_nome(v_req), v_mod;
+    end if;
+  end if;
+
+  v_abert := case when p ? 'dt_abertura' then nullif(p->>'dt_abertura', '')::date else r.dt_abertura end;
+  v_prazo := case when v_cl = 'inexigibilidade' then null
+                  when p ? 'prazo_em' then nullif(p->>'prazo_em', '')::timestamptz else r.prazo_em end;
+  perform fn_lic_abertura_ok(v_abert, v_prazo);
+  if v_prazo is not null and v_prazo is distinct from r.prazo_em and v_prazo > now() and not r.retroativo then
+    perform fn_lic_prazo_minimo(v_cl, v_abert, v_prazo);
+  end if;
+  v_pub := case when v_cl <> 'internacional' then null
+                when p ? 'publicacoes' then fn_lic_publicacoes(p->'publicacoes') else r.publicacoes end;
+
+  if p ? 'empresas' then
+    perform fn_lic_gravar_empresas(r.id, p->'empresas', p_usuario);
+    v_ids := array(select (x->>'id')::uuid from jsonb_array_elements(p->'empresas') x where nullif(x->>'id', '') is not null);
+    update tdr_licitacao_empresas set ativo = false, atualizado_em = now()
+     where rodada_id = r.id and ativo and not convidada and not (id = any(v_ids));
+  end if;
+  select count(*) into v_n from tdr_licitacao_empresas where rodada_id = r.id and ativo and convidada;
+
+  perform fn_lic_validar(v_mod, jsonb_build_object(
+      'edital_url', case when p ? 'edital_url' then p->>'edital_url' else r.edital_url end,
+      'fundamento', case when p ? 'fundamento' then p->>'fundamento' else r.fundamento end,
+      'fundamento_tipo', case when p ? 'fundamento_tipo' then p->>'fundamento_tipo' else r.fundamento_tipo end,
+      'justificativa', case when p ? 'justificativa' then p->>'justificativa' else r.justificativa end,
+      'publicacoes', coalesce(v_pub, '{}'::jsonb)), v_n, false);
+
+  v_sit := r.situacao; v_np := r.n_propostas;
+  if r.situacao in ('aberta','cancelada') then
+    if (p ? 'situacao' and p->>'situacao' is distinct from r.situacao) or p ? 'n_propostas' or p ? 'propuseram' then
+      raise exception 'LICITACAO: esta rodada não tem resultado para corrigir (use "Registrar resultado").';
+    end if;
+  else
+    v_sit := coalesce(nullif(p->>'situacao', ''), r.situacao);
+    v_np := case when p ? 'n_propostas' then nullif(p->>'n_propostas', '')::integer else r.n_propostas end;
+    v_prop := case when p ? 'propuseram' then array(select x::uuid from jsonb_array_elements_text(p->'propuseram') x)
+                   else array(select id from tdr_licitacao_empresas where rodada_id = r.id and ativo and apresentou_proposta) end;
+    v_res_mudou := v_sit is distinct from r.situacao or v_np is distinct from r.n_propostas or v_mod is distinct from r.modalidade;
+    if v_sit is distinct from r.situacao then
+      if v_sit = 'com_propostas' and r.medida in ('relancada','cancelamento') then
+        raise exception 'LICITACAO: esta rodada já foi % por falta de êxito — o resultado não pode virar "com propostas".',
+          case r.medida when 'relancada' then 'relançada' else 'levada ao cancelamento' end;
+      end if;
+      v_ultima := not exists (select 1 from tdr_licitacao_rodadas x where x.tdr_id = r.tdr_id and x.rodada > r.rodada and not x.anulada);
+      if r.situacao = 'com_propostas' and v_ultima and t.status = 'contratado' then
+        raise exception 'LICITACAO: o TDR % já está contratado — a última rodada fica "com propostas".', t.numero;
+      end if;
+    end if;
+    if v_cl = 'inexigibilidade' and v_sit not in ('com_propostas','sem_proposta') then
+      raise exception 'LICITACAO: na contratação por fonte única o resultado é "proposta recebida" ou "sem proposta".';
+    end if;
+    if v_cl <> 'inexigibilidade' and v_sit not in ('com_propostas','deserta','fracassada') then
+      raise exception 'LICITACAO: resultado inválido.';
+    end if;
+    if exists (select 1 from unnest(v_prop) x where not exists
+                (select 1 from tdr_licitacao_empresas m where m.id = x and m.rodada_id = r.id and m.ativo)) then
+      raise exception 'LICITACAO: empresa marcada que não está na lista desta rodada.';
+    end if;
+    v_nprop := coalesce(array_length(v_prop, 1), 0);
+    if v_sit in ('deserta','sem_proposta') then
+      if v_nprop > 0 then raise exception 'LICITACAO: sem propostas não há empresas a marcar.'; end if;
+      v_np := 0;
+    else
+      if v_cl = 'inexigibilidade' then v_np := 1; end if;
+      if coalesce(v_np, 0) < 1 then raise exception 'LICITACAO: informe quantas propostas foram recebidas.'; end if;
+      if v_nprop > v_np then raise exception 'LICITACAO: há mais empresas marcadas (%) do que propostas (%).', v_nprop, v_np; end if;
+      if v_nprop = 0 then raise exception 'LICITACAO: marque ao menos uma empresa que apresentou proposta.'; end if;
+    end if;
+    if v_res_mudou then
+      if v_sit in ('deserta','fracassada','sem_proposta')
+         and length(btrim(coalesce(case when p ? 'resultado_obs' then p->>'resultado_obs' else r.resultado_obs end, ''))) < 10 then
+        raise exception 'LICITACAO: descreva o que aconteceu na rodada (mínimo 10 caracteres).';
+      end if;
+      if v_sit = 'com_propostas' and v_cl in ('rfp','internacional') and v_np < 3
+         and length(btrim(coalesce(case when p ? 'resultado_obs' then p->>'resultado_obs' else r.resultado_obs end, ''))) < 20 then
+        raise exception 'LICITACAO: a UNESCO exige no mínimo 3 propostas válidas na %. Com % proposta(s), explique por que a rodada segue (mínimo 20 caracteres) ou registre como fracassada.',
+          v_mod, v_np;
+      end if;
+    end if;
+    update tdr_licitacao_empresas set apresentou_proposta = (id = any(v_prop)), atualizado_em = now()
+     where rodada_id = r.id and ativo and apresentou_proposta is distinct from (id = any(v_prop));
+  end if;
+
+  perform set_config('dima.lic_correcao', '1', true);
+  update tdr_licitacao_rodadas set
+    modalidade      = v_mod,
+    numero_processo = case when p ? 'numero_processo' then nullif(btrim(p->>'numero_processo'), '') else numero_processo end,
+    dt_abertura     = v_abert,
+    edital_url      = case when v_cl = 'inexigibilidade' then null when p ? 'edital_url' then nullif(btrim(p->>'edital_url'), '') else edital_url end,
+    fundamento      = case when p ? 'fundamento' then nullif(btrim(p->>'fundamento'), '') else fundamento end,
+    fundamento_tipo = case when v_cl <> 'inexigibilidade' then null when p ? 'fundamento_tipo' then nullif(p->>'fundamento_tipo', '') else fundamento_tipo end,
+    justificativa   = case when p ? 'justificativa' then nullif(btrim(p->>'justificativa'), '') else justificativa end,
+    justificativa_faixa = v_just,
+    publicacoes     = v_pub,
+    prazo_em        = v_prazo,
+    prazo_original  = case when v_prazo is distinct from r.prazo_em
+                            and not exists (select 1 from tdr_licitacao_prorrogacoes where rodada_id = r.id)
+                           then v_prazo else prazo_original end,
+    aviso_2d_em     = case when v_prazo is distinct from r.prazo_em then null else aviso_2d_em end,
+    situacao        = v_sit,
+    n_propostas     = v_np,
+    resultado_obs   = case when p ? 'resultado_obs' then nullif(btrim(p->>'resultado_obs'), '') else resultado_obs end
+  where id = r.id;
+
+  v_depois := fn_lic_estado(r.id);
+  for k in select jsonb_object_keys(v_antes) loop
+    if v_antes->k is distinct from v_depois->k then
+      v_campos := v_campos || jsonb_build_object(k, jsonb_build_object('antes', v_antes->k, 'depois', v_depois->k));
+    end if;
+  end loop;
+  if v_campos = '{}'::jsonb then
+    perform set_config('dima.lic_correcao', '', true);
+    raise exception 'LICITACAO: nada mudou — confira os campos antes de salvar a correção.';
+  end if;
+  update tdr_licitacao_rodadas set corrigida_em = now(), corrigida_por = p_usuario, n_correcoes = n_correcoes + 1 where id = r.id;
+  perform set_config('dima.lic_correcao', '', true);
+
+  if r.situacao = 'aberta' and v_prazo is distinct from r.prazo_em and v_prazo is not null and v_prazo > now()
+     and r.tarefa_resultado_id is not null then
+    perform fn_lic_fechar_tarefa(r.tarefa_resultado_id, 'cancelada', p_usuario,
+      'Prazo corrigido para ' || to_char(v_prazo at time zone 'America/Rio_Branco', 'DD/MM/YYYY HH24:MI') || ': ' || v_motivo);
+    update tdr_licitacao_rodadas set tarefa_resultado_id = null where id = r.id;
+  end if;
+  if v_sit is distinct from r.situacao then
+    if v_sit = 'com_propostas' then
+      perform fn_lic_fechar_tarefa(r.tarefa_medida_id, 'cancelada', p_usuario, 'Resultado corrigido para "com propostas": ' || v_motivo);
+    elsif r.situacao = 'com_propostas' and r.medida is null and t.status = 'em_licitacao' then
+      perform fn_lic_criar_tarefa(r.id, 'medida', current_date + 10);
+    end if;
+  end if;
+
+  if t.status in ('em_licitacao','contratado')
+     and not exists (select 1 from tdr_licitacao_rodadas x where x.tdr_id = r.tdr_id and x.rodada > r.rodada and not x.anulada) then
+    perform set_config('dima.licitacao', 'rpc', true);
+    update tdrs set modalidade_licitacao = v_mod,
+           numero_processo = (select numero_processo from tdr_licitacao_rodadas where id = r.id),
+           dt_licitacao = v_abert, atualizado_em = now()
+     where id = t.id;
+    perform set_config('dima.licitacao', '', true);
+  end if;
+
+  insert into tdr_licitacao_correcoes (rodada_id, tdr_id, tipo, campos, motivo, hash_visto, usuario_id)
+  values (r.id, r.tdr_id, 'correcao', v_campos, v_motivo, p_hash, p_usuario);
+  insert into tdr_acoes (tdr_id, usuario_id, acao, status_anterior, status_novo, comentario)
+  values (r.tdr_id, p_usuario, 'em_licitacao', t.status::text, t.status::text,
+          'Correção do registro da ' || r.rodada || 'ª rodada ('
+          || (select string_agg(fn_lic_rotulo_campo(x), ', ') from jsonb_object_keys(v_campos) x) || '): ' || v_motivo);
+  return jsonb_build_object('rodada_id', r.id, 'campos', (select jsonb_agg(x) from jsonb_object_keys(v_campos) x));
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_lic_criar_tarefa(p_rodada uuid, p_tipo text, p_prazo date)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -7852,7 +9228,7 @@ begin
   if coalesce(array_length(v_pessoas, 1), 0) = 0 then v_pessoas := array[v_criador]; end if;
 
   if p_tipo = 'resultado' then
-    v_tit := case when v_cl in ('dispensa','inexigibilidade')
+    v_tit := case when v_cl in ('dispensa','inexigibilidade','direta')
                   then 'Registrar resultado da contratação direta do TDR ' || t.numero
                   else 'Registrar resultado da licitação do TDR ' || t.numero end;
     v_desc := r.rodada || 'ª rodada · ' || r.modalidade || coalesce(' · processo ' || r.numero_processo, '')
@@ -7862,7 +9238,7 @@ begin
       || E'\n\nAbra o TDR ' || t.numero || ' e use "Registrar resultado": informe se houve propostas, quantas e de quais empresas (sem valores). '
       || 'A tarefa é concluída sozinha quando o resultado for registrado.';
   else
-    v_res := case r.situacao when 'deserta' then case when v_cl in ('dispensa','cotacao') then 'sem cotações' else 'deserta' end
+    v_res := case r.situacao when 'deserta' then case when v_cl in ('dispensa','cotacao','direta','rfq') then 'sem cotações' else 'deserta' end
                              when 'fracassada' then 'fracassada' else 'sem proposta' end;
     v_tit := 'Licitação ' || v_res || ': definir medida para o TDR ' || t.numero;
     v_desc := r.rodada || 'ª rodada · ' || r.modalidade || ' terminou ' || v_res || '.'
@@ -7913,7 +9289,9 @@ CREATE OR REPLACE FUNCTION public.fn_lic_editar(p_rodada uuid, p jsonb)
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare r tdr_licitacao_rodadas%rowtype; v_cl text; v_uid uuid := auth.uid(); v_n integer; v_prazo timestamptz;
+declare
+  r tdr_licitacao_rodadas%rowtype; v_cl text; v_uid uuid := auth.uid(); v_n integer; v_prazo timestamptz; v_pub jsonb;
+  v_abert date; v_prazo_fim timestamptz;
 begin
   select * into r from tdr_licitacao_rodadas where id = p_rodada for update;
   if r.id is null then raise exception 'LICITACAO: rodada não encontrada.'; end if;
@@ -7922,27 +9300,35 @@ begin
   v_cl := fn_lic_classe(r.modalidade);
   v_n := case when p ? 'empresas' then jsonb_array_length(coalesce(p->'empresas', '[]'::jsonb))
               else (select count(*) from tdr_licitacao_empresas where rodada_id = r.id and convidada and ativo) end;
+  v_pub := case when v_cl = 'internacional' and p ? 'publicacoes' then fn_lic_publicacoes(p->'publicacoes')
+                else r.publicacoes end;
   perform fn_lic_validar(r.modalidade, p || jsonb_build_object(
       'edital_url', coalesce(nullif(p->>'edital_url', ''), r.edital_url),
       'fundamento', coalesce(p->>'fundamento', r.fundamento),
       'fundamento_tipo', coalesce(p->>'fundamento_tipo', r.fundamento_tipo),
-      'justificativa', coalesce(p->>'justificativa', r.justificativa)), v_n, false);
+      'justificativa', coalesce(p->>'justificativa', r.justificativa),
+      'publicacoes', coalesce(v_pub, '{}'::jsonb)), v_n, false);
   v_prazo := nullif(p->>'prazo_em', '')::timestamptz;
   if v_prazo is not null and r.prazo_em is not null and v_prazo is distinct from r.prazo_em then
     raise exception 'LICITACAO: para mudar o prazo use "Prorrogar prazo" (fica no histórico).';
   end if;
-  if v_prazo is not null and r.prazo_em is null and v_prazo <= now() then
-    raise exception 'LICITACAO: o prazo para propostas precisa ser uma data futura.';
+  v_abert := case when p ? 'dt_abertura' then nullif(p->>'dt_abertura', '')::date else r.dt_abertura end;
+  v_prazo_fim := coalesce(r.prazo_em, case when v_cl <> 'inexigibilidade' then v_prazo end);
+  perform fn_lic_abertura_ok(v_abert, v_prazo_fim);
+  if v_prazo is not null and r.prazo_em is null and v_prazo > now() and not r.retroativo then
+    perform fn_lic_prazo_minimo(v_cl, v_abert, v_prazo);
   end if;
   update tdr_licitacao_rodadas set
     numero_processo = case when p ? 'numero_processo' then nullif(btrim(p->>'numero_processo'), '') else numero_processo end,
-    dt_abertura     = case when p ? 'dt_abertura' then nullif(p->>'dt_abertura', '')::date else dt_abertura end,
+    dt_abertura     = v_abert,
     edital_url      = case when v_cl = 'inexigibilidade' then null when p ? 'edital_url' then nullif(btrim(p->>'edital_url'), '') else edital_url end,
     fundamento      = case when p ? 'fundamento' and v_cl in ('dispensa','inexigibilidade') then nullif(btrim(p->>'fundamento'), '') else fundamento end,
     fundamento_tipo = case when p ? 'fundamento_tipo' and v_cl = 'inexigibilidade' then p->>'fundamento_tipo' else fundamento_tipo end,
     justificativa   = case when p ? 'justificativa' and v_cl = 'inexigibilidade' then nullif(btrim(p->>'justificativa'), '') else justificativa end,
+    publicacoes     = v_pub,
     prazo_em        = case when r.prazo_em is null and v_cl <> 'inexigibilidade' then coalesce(v_prazo, prazo_em) else prazo_em end,
-    prazo_original  = case when r.prazo_em is null and v_cl <> 'inexigibilidade' then coalesce(v_prazo, prazo_original) else prazo_original end
+    prazo_original  = case when r.prazo_em is null and v_cl <> 'inexigibilidade' then coalesce(v_prazo, prazo_original) else prazo_original end,
+    retroativo      = retroativo or (r.prazo_em is null and v_prazo is not null and v_prazo <= now())
   where id = r.id;
   if p ? 'empresas' then perform fn_lic_gravar_empresas(r.id, p->'empresas', v_uid); end if;
   perform set_config('dima.licitacao', 'rpc', true);
@@ -7962,6 +9348,7 @@ AS $function$
 declare
   v_uid uuid := auth.uid(); t tdrs%rowtype; v_mod text := btrim(coalesce(p->>'modalidade', ''));
   v_cl text; v_prazo timestamptz; v_rod integer; v_id uuid; v_n integer; v_tar uuid;
+  v_req text; v_just text; v_sug text; v_abert date; v_retro boolean;
 begin
   if not fn_lic_pode(p_tdr) then
     raise exception 'LICITACAO: só coordenação, super_admin ou o responsável/substituto da atividade operam a licitação.';
@@ -7974,31 +9361,55 @@ begin
   if exists (select 1 from tdr_cancelamentos where tdr_id = t.id and status in ('rascunho','em_aprovacao')) then
     raise exception 'LICITACAO: o TDR % tem pedido de cancelamento em andamento.', t.numero;
   end if;
+  if not (v_mod = any(fn_lic_nomes_unesco())) then
+    raise exception 'LICITACAO: escolha uma das modalidades da UNESCO (contratação direta, RFQ, RFP, concorrência internacional, consultor individual ou fonte única).';
+  end if;
   v_cl := fn_lic_classe(v_mod);
+  if v_cl = 'consultor' and t.tipo is distinct from 'PF' then
+    raise exception 'LICITACAO: a seleção de consultor individual é para TDR de pessoa física (o TDR % é PJ).', t.numero;
+  end if;
+
+  v_req := fn_lic_faixa(t.valor_usd);
+  v_sug := case when t.tipo = 'PF' then fn_lic_nome('consultor') else fn_lic_nome(v_req) end;
+  if t.tipo is distinct from 'PF' and fn_lic_nivel(v_cl) is not null and v_req is not null
+     and fn_lic_nivel(v_cl) < fn_lic_nivel(v_req) then
+    v_just := nullif(btrim(coalesce(p->>'justificativa_faixa', '')), '');
+    if length(coalesce(v_just, '')) < 30 then
+      raise exception 'LICITACAO: pelo valor do TDR (US$ %) a UNESCO pede %. Para usar % escreva a justificativa (mínimo 30 caracteres).',
+        translate(to_char(t.valor_usd, 'FM999,999,990.00'), ',.', '.,'), fn_lic_nome(v_req), v_mod;
+    end if;
+  end if;
+
   v_n := jsonb_array_length(coalesce(p->'empresas', '[]'::jsonb));
   perform fn_lic_validar(v_mod, p, v_n, true);
   v_prazo := case when v_cl = 'inexigibilidade' then null else nullif(p->>'prazo_em', '')::timestamptz end;
-  if v_prazo is not null and v_prazo <= now() then
-    raise exception 'LICITACAO: o prazo para propostas precisa ser uma data futura.';
+  v_abert := nullif(p->>'dt_abertura', '')::date;
+  perform fn_lic_abertura_ok(v_abert, v_prazo);
+  v_retro := (v_prazo is not null and v_prazo <= now())
+          or (v_prazo is null and coalesce(p->>'retroativo', '') in ('true','1'));
+  if not v_retro then
+    perform fn_lic_prazo_minimo(v_cl, v_abert, v_prazo);
   end if;
 
   select coalesce(max(rodada), 0) + 1 into v_rod from tdr_licitacao_rodadas where tdr_id = t.id;
   v_rod := greatest(v_rod, coalesce((select max(rodada) + 1 from tdr_licitacoes where tdr_id = t.id), 1));
   insert into tdr_licitacao_rodadas (tdr_id, rodada, modalidade, fundamento_tipo, fundamento, justificativa, numero_processo,
-         dt_abertura, edital_url, prazo_original, prazo_em, aberta_por)
+         dt_abertura, edital_url, prazo_original, prazo_em, aberta_por, faixa_sugerida, justificativa_faixa, publicacoes, retroativo)
   values (t.id, v_rod, v_mod,
           case when v_cl = 'inexigibilidade' then p->>'fundamento_tipo' end,
-          case when v_cl in ('dispensa','inexigibilidade') then nullif(btrim(p->>'fundamento'), '') end,
+          case when v_cl = 'inexigibilidade' then nullif(btrim(p->>'fundamento'), '') end,
           case when v_cl = 'inexigibilidade' then nullif(btrim(p->>'justificativa'), '') end,
-          nullif(btrim(p->>'numero_processo'), ''), nullif(p->>'dt_abertura', '')::date,
+          nullif(btrim(p->>'numero_processo'), ''), v_abert,
           case when v_cl = 'inexigibilidade' then null else nullif(btrim(p->>'edital_url'), '') end,
-          v_prazo, v_prazo, v_uid)
+          v_prazo, v_prazo, v_uid, v_sug, v_just,
+          case when v_cl = 'internacional' then fn_lic_publicacoes(p->'publicacoes') end,
+          v_retro)
   returning id into v_id;
   perform fn_lic_gravar_empresas(v_id, p->'empresas', v_uid);
 
   perform set_config('dima.licitacao', 'rpc', true);
   update tdrs set status = 'em_licitacao', modalidade_licitacao = v_mod,
-         numero_processo = nullif(btrim(p->>'numero_processo'), ''), dt_licitacao = nullif(p->>'dt_abertura', '')::date,
+         numero_processo = nullif(btrim(p->>'numero_processo'), ''), dt_licitacao = v_abert,
          atualizado_em = now()
    where id = t.id;
   perform set_config('dima.licitacao', '', true);
@@ -8006,13 +9417,48 @@ begin
   values (t.id, v_uid, 'em_licitacao', 'aprovado', 'em_licitacao',
           v_rod || 'ª rodada · ' || v_mod || coalesce(' · processo ' || nullif(btrim(p->>'numero_processo'), ''), '')
           || coalesce(' · propostas até ' || to_char(v_prazo at time zone 'America/Rio_Branco', 'DD/MM/YYYY HH24:MI'), '')
-          || ' · ' || v_n || ' empresa(s) na lista curta');
+          || ' · ' || v_n || ' empresa(s) na lista curta'
+          || coalesce(' · abaixo da faixa de valor (a UNESCO pede ' || fn_lic_nome(v_req) || '): ' || v_just, '')
+          || case when v_retro then ' · registro de licitação já encerrada' else '' end);
 
-  if v_prazo is null then
+  if v_prazo is null and not v_retro then
     v_tar := fn_lic_criar_tarefa(v_id, 'resultado', current_date + 15);
   end if;
-  return jsonb_build_object('rodada_id', v_id, 'rodada', v_rod, 'tarefa_id', v_tar);
+  return jsonb_build_object('rodada_id', v_id, 'rodada', v_rod, 'tarefa_id', v_tar, 'retroativo', v_retro);
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_lic_estado(p_rodada uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_build_object(
+    'modalidade', r.modalidade, 'numero_processo', r.numero_processo, 'dt_abertura', r.dt_abertura,
+    'edital_url', r.edital_url, 'publicacoes', r.publicacoes, 'fundamento', r.fundamento,
+    'fundamento_tipo', r.fundamento_tipo, 'justificativa', r.justificativa, 'justificativa_faixa', r.justificativa_faixa,
+    'prazo_em', r.prazo_em, 'situacao', r.situacao, 'n_propostas', r.n_propostas, 'resultado_obs', r.resultado_obs,
+    'empresas', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'empresa', e.empresa, 'contato', e.contato,
+                  'telefone', e.telefone, 'email', e.email, 'convidada', e.convidada, 'proposta', e.apresentou_proposta)
+                  order by e.criado_em, e.id)
+                from tdr_licitacao_empresas e where e.rodada_id = r.id and e.ativo), '[]'::jsonb))
+  from tdr_licitacao_rodadas r where r.id = p_rodada
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_lic_faixa(p_valor_usd numeric)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select case when p_valor_usd is null or p_valor_usd <= 0 then null
+              when p_valor_usd <= 5000      then 'direta'
+              when p_valor_usd <  50000     then 'rfq'
+              when p_valor_usd <  150000    then 'rfp'
+              else 'internacional' end
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION public.fn_lic_fechar_tarefa(p_tarefa uuid, p_status text, p_autor uuid, p_texto text)
@@ -8075,6 +9521,56 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_lic_hash(p_rodada uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select encode(extensions.digest(convert_to((public.fn_lic_estado(r.id) || jsonb_build_object(
+           'id', r.id, 'anulada', r.anulada, 'medida', r.medida, 'n_correcoes', r.n_correcoes))::text, 'UTF8'), 'sha256'), 'hex')
+    from public.tdr_licitacao_rodadas r
+   where r.id = p_rodada and (auth.uid() is null or public.fn_tdr_pode_ver(r.tdr_id))
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_lic_nivel(p_classe text)
+ RETURNS integer
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select case p_classe when 'direta' then 1 when 'rfq' then 2 when 'rfp' then 3 when 'internacional' then 4 end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_lic_nome(p_classe text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select case p_classe
+    when 'direta' then 'Contratação direta'
+    when 'rfq' then 'RFQ (Solicitação de Cotação)'
+    when 'rfp' then 'RFP (Solicitação de Proposta)'
+    when 'internacional' then 'Concorrência internacional'
+    when 'consultor' then 'Seleção de consultor individual'
+    when 'inexigibilidade' then 'Contratação direta por fonte única' end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_lic_nomes_unesco()
+ RETURNS text[]
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select array['Contratação direta','RFQ (Solicitação de Cotação)','RFP (Solicitação de Proposta)',
+               'Concorrência internacional','Seleção de consultor individual','Contratação direta por fonte única']
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_lic_notificar_edital(p_rodada uuid)
  RETURNS integer
  LANGUAGE plpgsql
@@ -8089,6 +9585,31 @@ begin
     raise exception 'LICITACAO: só coordenação, super_admin ou o responsável/substituto da atividade notificam o edital.';
   end if;
   return fn_lic_avisar_edital(p_rodada, 'lembrete');
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_lic_orientacao(p_tdr uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+declare t tdrs%rowtype; v_sug text; v_frac jsonb;
+begin
+  select * into t from tdrs where id = p_tdr;
+  if t.id is null then return null; end if;
+  v_sug := case when t.tipo = 'PF' then 'consultor' else fn_lic_faixa(t.valor_usd) end;
+  select jsonb_build_object('outros_usd', coalesce(sum(x.valor_usd), 0),
+                            'tdrs', coalesce(jsonb_agg(x.numero order by x.numero), '[]'::jsonb))
+    into v_frac
+    from tdrs x
+   where x.atividade_id = t.atividade_id and x.id <> t.id and x.status <> 'cancelado'
+     and exists (select 1 from tdr_licitacao_rodadas r where r.tdr_id = x.id
+                  and fn_lic_classe(r.modalidade) in ('direta','dispensa') and r.criado_em > now() - interval '365 days');
+  return jsonb_build_object('tipo', t.tipo, 'valor_usd', t.valor_usd,
+    'faixa', fn_lic_faixa(t.valor_usd), 'faixa_nome', fn_lic_nome(fn_lic_faixa(t.valor_usd)),
+    'sugerida', fn_lic_nome(v_sug), 'confere_faixa', t.tipo is distinct from 'PF',
+    'fracionamento', v_frac);
 end $function$
 ;
 
@@ -8123,6 +9644,24 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_lic_prazo_minimo(p_classe text, p_abertura date, p_prazo timestamp with time zone)
+ RETURNS void
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_min integer := case p_classe when 'rfp' then 30 when 'internacional' then 45 end;
+  v_base date := coalesce(p_abertura, (now() at time zone 'America/Rio_Branco')::date);
+begin
+  if v_min is null or p_prazo is null then return; end if;
+  if (p_prazo at time zone 'America/Rio_Branco')::date - v_base < v_min then
+    raise exception 'LICITACAO: na % o prazo para propostas é de no mínimo % dias corridos a partir da abertura (%): informe % ou depois.',
+      fn_lic_nome(p_classe), v_min, to_char(v_base, 'DD/MM/YYYY'), to_char(v_base + v_min, 'DD/MM/YYYY');
+  end if;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_lic_prorrogar(p_rodada uuid, p_prazo timestamp with time zone, p_motivo text, p_aviso_url text DEFAULT NULL::text)
  RETURNS void
  LANGUAGE plpgsql
@@ -8135,30 +9674,45 @@ begin
   if r.id is null then raise exception 'LICITACAO: rodada não encontrada.'; end if;
   if not fn_lic_pode(r.tdr_id) then raise exception 'LICITACAO: sem permissão para esta licitação.'; end if;
   if r.situacao <> 'aberta' then raise exception 'LICITACAO: a rodada já tem resultado — não se prorroga.'; end if;
-  if fn_lic_classe(r.modalidade) = 'inexigibilidade' then raise exception 'LICITACAO: inexigibilidade não tem prazo de propostas.'; end if;
-  if p_prazo is null or p_prazo <= now() then raise exception 'LICITACAO: o novo prazo precisa ser uma data futura.'; end if;
+  if fn_lic_classe(r.modalidade) = 'inexigibilidade' then raise exception 'LICITACAO: contratação por fonte única não tem prazo de propostas.'; end if;
+  if p_prazo is null then raise exception 'LICITACAO: informe o novo prazo.'; end if;
   if r.prazo_em is not null and p_prazo <= r.prazo_em then
     raise exception 'LICITACAO: o novo prazo precisa ser depois do prazo atual.';
   end if;
+  perform fn_lic_abertura_ok(r.dt_abertura, p_prazo);
   if length(btrim(coalesce(p_motivo, ''))) < 10 then raise exception 'LICITACAO: informe o motivo da prorrogação (mínimo 10 caracteres).'; end if;
   if nullif(btrim(p_aviso_url), '') is not null and p_aviso_url !~* '^https?://' then
     raise exception 'LICITACAO: o link do aviso deve começar com http:// ou https://.';
   end if;
   insert into tdr_licitacao_prorrogacoes (rodada_id, prazo_anterior, prazo_novo, motivo, aviso_url, registrado_por)
   values (r.id, r.prazo_em, p_prazo, btrim(p_motivo), nullif(btrim(p_aviso_url), ''), v_uid);
-  if r.tarefa_resultado_id is not null and r.prazo_em is not null then
+  if r.tarefa_resultado_id is not null and r.prazo_em is not null and p_prazo > now() then
     perform fn_lic_fechar_tarefa(r.tarefa_resultado_id, 'cancelada', v_uid,
       'Prazo prorrogado para ' || to_char(p_prazo at time zone 'America/Rio_Branco', 'DD/MM/YYYY HH24:MI') || ': ' || btrim(p_motivo));
   end if;
   update tdr_licitacao_rodadas set prazo_em = p_prazo, prazo_original = coalesce(prazo_original, p_prazo), aviso_2d_em = null,
-         tarefa_resultado_id = case when r.prazo_em is not null then null else tarefa_resultado_id end
+         tarefa_resultado_id = case when r.prazo_em is not null and p_prazo > now() then null else tarefa_resultado_id end
    where id = r.id;
   select * into t from tdrs where id = r.tdr_id;
   insert into tdr_acoes (tdr_id, usuario_id, acao, status_anterior, status_novo, comentario)
   values (r.tdr_id, v_uid, 'em_licitacao', t.status::text, t.status::text,
           'Prazo da ' || r.rodada || 'ª rodada ' || coalesce('de ' || to_char(r.prazo_em at time zone 'America/Rio_Branco', 'DD/MM/YYYY HH24:MI') || ' ', '')
-          || 'para ' || to_char(p_prazo at time zone 'America/Rio_Branco', 'DD/MM/YYYY HH24:MI') || ': ' || btrim(p_motivo));
+          || 'para ' || to_char(p_prazo at time zone 'America/Rio_Branco', 'DD/MM/YYYY HH24:MI') || ': ' || btrim(p_motivo)
+          || case when p_prazo <= now() then ' (registro de prorrogação já ocorrida)' else '' end);
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_lic_publicacoes(p jsonb)
+ RETURNS jsonb
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select nullif(jsonb_strip_nulls(jsonb_build_object(
+           'jornal', nullif(btrim(p->>'jornal'), ''),
+           'undb',   nullif(btrim(p->>'undb'), ''),
+           'ungm',   nullif(btrim(p->>'ungm'), ''))), '{}'::jsonb)
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION public.fn_lic_relancar(p_rodada uuid, p_motivo text)
@@ -8234,7 +9788,7 @@ begin
       to_char(r.prazo_em at time zone 'America/Rio_Branco', 'DD/MM/YYYY HH24:MI');
   end if;
   if v_cl = 'inexigibilidade' and p_situacao not in ('com_propostas','sem_proposta') then
-    raise exception 'LICITACAO: na inexigibilidade o resultado é "proposta recebida" ou "sem proposta".';
+    raise exception 'LICITACAO: na contratação por fonte única o resultado é "proposta recebida" ou "sem proposta".';
   end if;
   if v_cl <> 'inexigibilidade' and p_situacao not in ('com_propostas','deserta','fracassada') then
     raise exception 'LICITACAO: resultado inválido.';
@@ -8257,6 +9811,11 @@ begin
   if p_situacao in ('deserta','fracassada','sem_proposta') and length(btrim(coalesce(p_obs, ''))) < 10 then
     raise exception 'LICITACAO: descreva o que aconteceu (mínimo 10 caracteres) — ajuda a decidir a medida.';
   end if;
+  if p_situacao = 'com_propostas' and v_cl in ('rfp','internacional') and p_n < 3
+     and length(btrim(coalesce(p_obs, ''))) < 20 then
+    raise exception 'LICITACAO: a UNESCO exige no mínimo 3 propostas válidas na %. Com % proposta(s), explique por que a rodada segue (mínimo 20 caracteres) ou registre como fracassada.',
+      r.modalidade, p_n;
+  end if;
 
   update tdr_licitacao_empresas set apresentou_proposta = (id = any(p_empresas)), atualizado_em = now()
    where rodada_id = r.id and ativo;
@@ -8277,7 +9836,7 @@ begin
   end if;
   select * into t from tdrs where id = r.tdr_id;
   v_rot := case p_situacao when 'com_propostas' then p_n || ' proposta(s)'
-                           when 'deserta' then case when v_cl in ('dispensa','cotacao') then 'sem cotações' else 'deserta' end
+                           when 'deserta' then case when v_cl in ('dispensa','cotacao','direta','rfq') then 'sem cotações' else 'deserta' end
                            when 'fracassada' then 'fracassada (' || p_n || ' proposta(s) desclassificada(s))'
                            else 'sem proposta' end;
   insert into tdr_acoes (tdr_id, usuario_id, acao, status_anterior, status_novo, comentario)
@@ -8316,42 +9875,62 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_lic_rotulo_campo(p text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  select case p when 'modalidade' then 'modalidade' when 'numero_processo' then 'nº do processo'
+    when 'dt_abertura' then 'abertura' when 'edital_url' then 'link do edital' when 'publicacoes' then 'publicações'
+    when 'fundamento' then 'fundamento' when 'fundamento_tipo' then 'tipo de fundamento'
+    when 'justificativa' then 'justificativa' when 'justificativa_faixa' then 'justificativa da faixa de valor'
+    when 'prazo_em' then 'prazo das propostas' when 'situacao' then 'resultado' when 'n_propostas' then 'nº de propostas'
+    when 'resultado_obs' then 'observação do resultado' when 'empresas' then 'empresas' else p end
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_lic_validar(p_modalidade text, p jsonb, p_n_empresas integer, p_exige_prazo boolean)
  RETURNS void
  LANGUAGE plpgsql
  IMMUTABLE
  SET search_path TO 'public'
 AS $function$
-declare v_cl text := fn_lic_classe(p_modalidade);
+declare v_cl text := fn_lic_classe(p_modalidade); v_pub jsonb := coalesce(p->'publicacoes', '{}'::jsonb);
 begin
   if coalesce(btrim(p_modalidade), '') = '' then raise exception 'LICITACAO: escolha a modalidade.'; end if;
-  if nullif(p->>'edital_url', '') is not null and (p->>'edital_url') !~* '^https?://' then
+  if nullif(btrim(p->>'edital_url'), '') is not null and (p->>'edital_url') !~* '^https?://' then
     raise exception 'LICITACAO: o link do edital deve começar com http:// ou https://.';
   end if;
-  if v_cl = 'aberta' and nullif(p->>'edital_url', '') is null then
-    raise exception 'LICITACAO: informe o link da publicação do edital.';
-  end if;
-  if p_exige_prazo and v_cl in ('aberta','convite','cotacao','outra') and nullif(p->>'prazo_em', '') is null then
+  if p_exige_prazo and v_cl in ('aberta','convite','cotacao','outra','rfq','rfp','internacional','consultor')
+     and nullif(p->>'prazo_em', '') is null then
     raise exception 'LICITACAO: informe até quando as propostas são recebidas.';
   end if;
-  if v_cl in ('convite','cotacao','dispensa') and p_n_empresas < 1 then
+  if v_cl in ('convite','cotacao','dispensa','direta','rfq') and p_n_empresas < 1 then
     raise exception 'LICITACAO: informe ao menos uma empresa consultada.';
   end if;
   if v_cl = 'dispensa' and length(btrim(coalesce(p->>'fundamento', ''))) < 5 then
     raise exception 'LICITACAO: informe o fundamento legal da dispensa.';
   end if;
+  if v_cl = 'internacional' then
+    if nullif(btrim(v_pub->>'undb'), '') is not null and (v_pub->>'undb') !~* '^https?://' then
+      raise exception 'LICITACAO: o link do UNDB deve começar com http:// ou https://.';
+    end if;
+    if nullif(btrim(v_pub->>'ungm'), '') is not null and (v_pub->>'ungm') !~* '^https?://' then
+      raise exception 'LICITACAO: o link do UNGM deve começar com http:// ou https://.';
+    end if;
+  end if;
   if v_cl = 'inexigibilidade' then
     if coalesce(p->>'fundamento_tipo', '') not in ('exclusivo','notoria','outro') then
-      raise exception 'LICITACAO: escolha o fundamento da inexigibilidade.';
+      raise exception 'LICITACAO: escolha o fundamento da contratação por fonte única.';
     end if;
     if p->>'fundamento_tipo' = 'outro' and length(btrim(coalesce(p->>'fundamento', ''))) < 5 then
-      raise exception 'LICITACAO: descreva o fundamento da inexigibilidade.';
+      raise exception 'LICITACAO: descreva o fundamento da contratação por fonte única.';
     end if;
     if length(btrim(coalesce(p->>'justificativa', ''))) < 30 then
-      raise exception 'LICITACAO: escreva a justificativa da inexigibilidade (mínimo 30 caracteres).';
+      raise exception 'LICITACAO: escreva por que só esta empresa pode executar o objeto (mínimo 30 caracteres).';
     end if;
     if p_n_empresas <> 1 then
-      raise exception 'LICITACAO: na inexigibilidade informe exatamente uma empresa.';
+      raise exception 'LICITACAO: na contratação por fonte única informe exatamente uma empresa.';
     end if;
   end if;
 end $function$
@@ -8886,29 +10465,30 @@ CREATE OR REPLACE FUNCTION public.fn_matriz_indicadores_contrato(p_contrato uuid
 AS $function$
 declare v_at uuid; v_cod text; v_nome text;
 begin
-  if coalesce(auth.role(), '') <> 'service_role'
-     and not exists (select 1 from usuarios where id = auth.uid() and ativo) then
-    raise exception 'MATRIZ: sem acesso.' using errcode = '42501';
-  end if;
-  select c.atividade_id into v_at from contratos c where c.id = p_contrato;
-  select a.codigo, a.nome_pt into v_cod, v_nome from atividades a where a.id = v_at;
-  return jsonb_build_object(
-    'atividade', case when v_cod is null then null else jsonb_build_object('id', v_at, 'codigo', v_cod, 'nome', v_nome) end,
-    'indicadores', coalesce((
-      select jsonb_agg(jsonb_build_object(
-               'id', i.id, 'resultado', i.resultado, 'produto_codigo', i.produto_codigo, 'posicao', i.pos,
-               'codigo', i.produto_codigo || '·' || i.pos, 'produto_titulo', i.produto_titulo,
-               'indicador', i.indicador, 'unidade', i.unidade, 'meta', i.meta_numerica, 'meta_descricao', i.meta_descricao,
-               'confirmado', coalesce(p.realizado_confirmado, 0), 'pendente', coalesce(p.realizado_pendente, 0),
-               'falta', case when i.meta_numerica is null then null
-                             else greatest(i.meta_numerica - coalesce(p.realizado_confirmado, 0) - coalesce(p.realizado_pendente, 0), 0) end,
-               'ods18', '18' = any(coalesce(i.ods, '{}'::text[])),
-               'da_atividade', i.da)
-             order by (not i.da), i.ordem)
-        from (select mi.*, row_number() over (partition by mi.produto_codigo order by mi.ordem) pos,
-                     exists (select 1 from atividade_matriz am where am.atividade_id = v_at and am.matriz_item_id = mi.id) da
-                from matriz_itens mi where mi.ativo) i
-        left join vw_matriz_progresso p on p.id = i.id), '[]'::jsonb));
+if coalesce(auth.role(), '') <> 'service_role'
+and not exists (select 1 from usuarios where id = auth.uid() and ativo) then
+raise exception 'MATRIZ: sem acesso.' using errcode = '42501';
+end if;
+select c.atividade_id into v_at from contratos c where c.id = p_contrato;
+select a.codigo, a.nome_pt into v_cod, v_nome from atividades a where a.id = v_at;
+return jsonb_build_object(
+'atividade', case when v_cod is null then null else jsonb_build_object('id', v_at, 'codigo', v_cod, 'nome', v_nome) end,
+'indicadores', coalesce((
+select jsonb_agg(jsonb_build_object(
+'id', i.id, 'resultado', i.resultado, 'produto_codigo', i.produto_codigo, 'posicao', i.pos,
+'codigo', i.produto_codigo || '·' || i.pos, 'produto_titulo', i.produto_titulo,
+'indicador', i.indicador, 'unidade', i.unidade, 'meta', i.meta_numerica, 'meta_descricao', i.meta_descricao,
+'confirmado', coalesce(p.realizado_confirmado, 0), 'pendente', coalesce(p.realizado_pendente, 0),
+'falta', case when i.meta_numerica is null then null
+else greatest(i.meta_numerica - coalesce(p.realizado_confirmado, 0) - coalesce(p.realizado_pendente, 0), 0) end,
+'ods18', '18' = any(coalesce(i.ods, '{}'::text[])),
+'calculo', i.calculo,
+'da_atividade', i.da)
+order by (not i.da), i.ordem)
+from (select mi.*, row_number() over (partition by mi.produto_codigo order by mi.ordem) pos,
+exists (select 1 from atividade_matriz am where am.atividade_id = v_at and am.matriz_item_id = mi.id) da
+from matriz_itens mi where mi.ativo) i
+left join vw_matriz_progresso p on p.id = i.id), '[]'::jsonb));
 end $function$
 ;
 
@@ -9358,11 +10938,8 @@ begin
     into v_cred, v_tot_cred
     from (select f.id, f.criado_em, f.tipo, f.valor_usd, f.descricao, f.orcamentaria,
                  f.ajusta_fonte_id, f.estorno_de,
-                 r.numero  as remanejamento,
-                 ct.numero as contrato,
-                 td.numero as tdr,
-                 ao.codigo as atividade_procedencia,
-                 u.nome_completo as lancado_por
+                 r.numero  as remanejamento, ct.numero as contrato, td.numero as tdr,
+                 ao.codigo as atividade_procedencia, u.nome_completo as lancado_por
             from public.orcamento_fontes f
             left join public.remanejamentos r          on r.id  = f.remanejamento_id
             left join public.contrato_encerramentos ce on ce.id = f.encerramento_id
@@ -9377,8 +10954,7 @@ begin
     into v_deb, v_tot_deb
     from (
       select 1 as ordem, 'tdr' as tipo, t.numero::text as referencia, t.status::text as situacao,
-             coalesce(t.valor_usd, 0)::numeric(14,2) as valor_usd, true as conta,
-             t.criado_em, null::text as detalhe
+             coalesce(t.valor_usd, 0)::numeric(14,2) as valor_usd, true as conta, t.criado_em, null::text as detalhe
         from public.tdrs t
        where t.atividade_id = p_atividade and t.status <> 'cancelado' and not t.execucao_direta
       union all
@@ -9387,15 +10963,12 @@ begin
              true, null,
              'reserva US$ ' || d.reserva_execucao_direta_usd || ' · realizado US$ ' || d.execucao_direta_realizada_usd
         from public.vw_orcamento_debitos d
-       where d.atividade_id = p_atividade
-         and (d.reserva_execucao_direta_usd <> 0 or d.execucao_direta_realizada_usd <> 0)
+       where d.atividade_id = p_atividade and (d.reserva_execucao_direta_usd <> 0 or d.execucao_direta_realizada_usd <> 0)
       union all
-      select 3, 'excedente_contrato',
-             coalesce(td.numero, ct.numero)::text, null,
+      select 3, 'excedente_contrato', coalesce(td.numero, ct.numero)::text, null,
              sum(cc.delta_usd)::numeric(14,2), true, min(cc.criado_em),
              'contratos acima do TDR: excedente R$ ' ||
-               (select c2.excedente_depois_brl from public.contrato_coberturas c2
-                 where c2.grupo = cc.grupo order by c2.seq desc limit 1)
+               (select c2.excedente_depois_brl from public.contrato_coberturas c2 where c2.grupo = cc.grupo order by c2.seq desc limit 1)
         from public.contrato_coberturas cc
         left join public.tdrs td      on td.id = cc.tdr_id
         left join public.contratos ct on ct.id = cc.grupo
@@ -9407,6 +10980,14 @@ begin
              d.pagamentos_contrato_sem_tdr_usd, true, null, null
         from public.vw_orcamento_debitos d
        where d.atividade_id = p_atividade and d.pagamentos_contrato_sem_tdr_usd <> 0
+      union all
+      select 5, 'variacao_cambial', t.numero::text, null,
+             (- aj.variacao_usd)::numeric(14,2), true, aj.criado_em,
+             'reservado US$ ' || aj.compromisso_usd || ' · pago US$ ' || aj.pago_usd || ' (câmbio UNESCO) · liberado US$ '
+               || aj.liberado_usd || case when aj.variacao_usd < 0 then ' · gasto a mais' else ' · sobra devolvida' end
+        from public.tdr_ajustes_cambiais aj
+        join public.tdrs t on t.id = aj.tdr_id
+       where aj.atividade_id = p_atividade and aj.status = 'ativo'
     ) d;
 
   select coalesce(jsonb_agg(to_jsonb(fs) order by fs.ordem_consumo), '[]') into v_fontes
@@ -9424,8 +11005,7 @@ begin
    where i.atividade_id = p_atividade and i.ativo and r.status not in ('rascunho');
 
   return jsonb_build_object(
-    'gerado_em', now(),
-    'resumo', v_res,
+    'gerado_em', now(), 'resumo', v_res,
     'creditos', v_cred, 'total_creditos_usd', v_tot_cred,
     'debitos', v_deb, 'total_debitos_usd', v_tot_deb,
     'saldo_calculado_usd', v_tot_cred - v_tot_deb,
@@ -9479,13 +11059,39 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_parecer_em_dia(p_parecer uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare p record; v_nomes text[];
+begin
+  select x.entrega_id, x.arquivos_chave, x.lidos, x.nao_lidos into p from entrega_pareceres x where x.id = p_parecer;
+  if p.entrega_id is null then return false; end if;
+  if p.arquivos_chave is not null then
+    return p.arquivos_chave is not distinct from public.fn_entrega_arquivos_chave(p.entrega_id);
+  end if;
+  select coalesce(array_agg(j->>'nome'), '{}') into v_nomes
+    from jsonb_array_elements(coalesce(p.lidos, '[]'::jsonb) || coalesce(p.nao_lidos, '[]'::jsonb)) j;
+  return not exists (
+    select 1 from (
+      select coalesce(e.arquivo_nome, 'Arquivo da entrega') n from contratos_produtos_entregas e
+       where e.id = p.entrega_id and coalesce(e.arquivo_url, '') <> ''
+      union all
+      select coalesce(d.arquivo_nome, d.tipo_documento, 'Documento') from entrega_documentos d
+       where d.entrega_id = p.entrega_id and coalesce(d.arquivo_url, '') <> '') a
+     where not (a.n = any (v_nomes)));
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_parecer_entrega(p_entrega uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_e record; v_perm jsonb; v_par public.entrega_pareceres; v_f public.produto_fichas;
+declare v_e record; v_perm jsonb; v_par public.entrega_pareceres; v_f public.produto_fichas; v_fila record;
 begin
   select e.id, e.contrato_id, e.produto_id, e.situacao into v_e from contratos_produtos_entregas e where e.id = p_entrega;
   if v_e.id is null then raise exception 'PARECER: entrega não encontrada.'; end if;
@@ -9494,16 +11100,21 @@ begin
   select * into v_par from entrega_pareceres where entrega_id = p_entrega and ativo and not calibracao;
   if v_par.id is null then select * into v_par from entrega_pareceres where entrega_id = p_entrega and ativo and calibracao; end if;
   if v_par.ficha_id is not null then select * into v_f from produto_fichas where id = v_par.ficha_id; end if;
+  select q.id, q.situacao, q.criado_em, coalesce((q.opcoes->>'auto')::boolean, false) auto into v_fila
+    from aderencia_calibracao_fila q where q.alvo_id = p_entrega and q.tipo = 'parecer' and not q.calibracao
+     and q.situacao in ('pendente', 'processando') order by q.criado_em desc limit 1;
   return jsonb_build_object(
     'permissoes', v_perm,
     'entrega', jsonb_build_object('id', v_e.id, 'situacao', v_e.situacao),
     'ficha_vigente', (select jsonb_build_object('id', f.id, 'versao', f.versao) from produto_fichas f where f.produto_id = v_e.produto_id and f.situacao = 'confirmada'),
     'tem_matriz', exists (select 1 from produto_matriz_contribuicao m where m.produto_id = p_entrega and m.status <> 'cancelado'),
+    'leitura_fila', case when v_fila.id is null then null else jsonb_build_object('id', v_fila.id, 'situacao', v_fila.situacao, 'criado_em', v_fila.criado_em, 'auto', v_fila.auto) end,
     'parecer', case when v_par.id is null then null else jsonb_build_object(
       'id', v_par.id, 'situacao', v_par.situacao, 'calibracao', v_par.calibracao, 'itens', v_par.itens, 'objeto', v_par.objeto,
       'identificacao', v_par.identificacao, 'resumo', v_par.resumo, 'pontos_atencao', v_par.pontos_atencao,
       'verificacoes', v_par.verificacoes, 'lidos', v_par.lidos, 'nao_lidos', v_par.nao_lidos, 'erro', v_par.erro,
       'modelo', v_par.modelo, 'custo_usd', v_par.custo_usd, 'criado_em', v_par.criado_em, 'matriz', v_par.matriz,
+      'devolucao', v_par.devolucao, 'em_dia', public.fn_parecer_em_dia(v_par.id),
       'solicitado_por', (select nome_completo from usuarios where id = v_par.solicitado_por),
       'ficha', case when v_f.id is null then null else jsonb_build_object('id', v_f.id, 'versao', v_f.versao, 'situacao', v_f.situacao, 'titulo', v_f.titulo) end) end,
     'avaliacoes', coalesce((select jsonb_agg(jsonb_build_object('item_id', a.item_id, 'concorda', a.concorda, 'nota', a.nota,
@@ -9549,13 +11160,15 @@ begin
   perform set_config('dima.aderencia', 'rpc', true);
   update entrega_pareceres set ativo = false, inativado_em = now() where entrega_id = p_entrega and ativo and calibracao = coalesce(p_calibracao, false);
   insert into entrega_pareceres (entrega_id, ficha_id, situacao, calibracao, itens, objeto, identificacao, resumo, pontos_atencao,
-      verificacoes, lidos, nao_lidos, erro, modelo, tokens_entrada, tokens_saida, custo_usd, solicitado_por, matriz)
+      verificacoes, lidos, nao_lidos, erro, modelo, tokens_entrada, tokens_saida, custo_usd, solicitado_por, matriz,
+      arquivos_chave, devolucao, paginas_assinatura)
   values (p_entrega, p_ficha, coalesce(p_dados->>'situacao', 'concluido'), coalesce(p_calibracao, false),
       coalesce(p_dados->'itens', '[]'::jsonb), p_dados->'objeto', p_dados->'identificacao', p_dados->>'resumo',
       coalesce(p_dados->'pontos_atencao', '[]'::jsonb), coalesce(p_dados->'verificacoes', '[]'::jsonb),
       coalesce(p_dados->'lidos', '[]'::jsonb), coalesce(p_dados->'nao_lidos', '[]'::jsonb), p_dados->>'erro',
       p_dados->>'modelo', (p_dados->>'tokens_entrada')::int, (p_dados->>'tokens_saida')::int,
-      case when p_dados->>'modelo' is not null then v_custo end, p_usuario, p_dados->'matriz')
+      case when p_dados->>'modelo' is not null then v_custo end, p_usuario, p_dados->'matriz',
+      nullif(p_dados->>'arquivos_chave', ''), p_dados->'devolucao', p_dados->'paginas_assinatura')
   returning id into v_id;
   return v_id;
 end $function$
@@ -10026,6 +11639,199 @@ AS $function$
                         else round((m.valor - m.residual) * m.n / m.vida, 2) end,
          m.residual
   from m
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_pat_devolucao_assinar(p_usuario_id uuid, p jsonb, p_ip text DEFAULT NULL::text, p_user_agent text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_local uuid := nullif(p->>'local_id', '')::uuid;
+  v_data date := coalesce(nullif(p->>'data', '')::date, current_date);
+  v_obs text := nullif(btrim(coalesce(p->>'observacao', '')), '');
+  it jsonb; b pat_bens%rowtype; v_cond text; v_termo uuid; v_termo_num text; v_dev uuid; v_num text; v_pessoa uuid;
+  v_n int; v_tot int := 0; v_devs jsonb := '[]'::jsonb; v_termos uuid[] := '{}'; t record;
+begin
+  if not public.fn_pat_pode_gerir_u(p_usuario_id) then
+    raise exception 'PAT_SEM_PERMISSAO: quem recebe a devolução e assina é o gestor patrimonial ou a coordenação';
+  end if;
+  if v_local is null or not exists (select 1 from pat_locais where id = v_local and ativo) then
+    raise exception 'PAT_DADOS: escolha o local onde os bens ficam guardados';
+  end if;
+  if v_data > current_date then raise exception 'PAT_DADOS: data no futuro'; end if;
+  if v_data < current_date - 30 then raise exception 'PAT_DADOS: a data da devolução pode ser de no máximo 30 dias atrás'; end if;
+  if jsonb_typeof(p->'itens') is distinct from 'array' or jsonb_array_length(p->'itens') = 0 then
+    raise exception 'PAT_DADOS: escolha os bens devolvidos';
+  end if;
+  if jsonb_array_length(p->'itens') > 200 then raise exception 'PAT_DADOS: no máximo 200 bens por devolução'; end if;
+  if (select count(distinct x->>'bem_id') from jsonb_array_elements(p->'itens') x) <> jsonb_array_length(p->'itens') then
+    raise exception 'PAT_DADOS: bem repetido na devolução';
+  end if;
+  if exists (select 1 from jsonb_array_elements(p->'itens') x where nullif(x->>'responsavel_id', '') is null) then
+    raise exception 'PAT_DADOS: falta dizer com quem estava cada bem';
+  end if;
+
+  perform set_config('dima.pat_evento', '1', true);
+  for v_pessoa in select distinct (x->>'responsavel_id')::uuid from jsonb_array_elements(p->'itens') x loop
+    if v_pessoa = p_usuario_id then
+      raise exception 'PAT_SEGREGACAO: quem devolve não assina a própria devolução — peça a outro gestor ou à coordenação para receber';
+    end if;
+    v_num := 'TD-' || to_char(current_date, 'YYYY') || '-' || lpad(nextval('public.pat_devolucoes_numero_seq')::text, 4, '0');
+    insert into pat_devolucoes (numero, devolvido_por, recebido_por, local_id, dt_devolucao, observacao, hash,
+                                assinatura_ip, assinatura_user_agent)
+    values (v_num, v_pessoa, p_usuario_id, v_local, v_data, v_obs, '-', p_ip, p_user_agent)
+    returning id into v_dev;
+    v_n := 0;
+    for it in select x from jsonb_array_elements(p->'itens') x
+               where (x->>'responsavel_id')::uuid = v_pessoa order by x->>'bem_id' loop
+      select * into b from pat_bens where id = nullif(it->>'bem_id', '')::uuid for update;
+      if b.id is null then raise exception 'PAT_DADOS: bem não encontrado'; end if;
+      if b.responsavel_id is distinct from v_pessoa or b.situacao not in ('em_uso','emprestado') then
+        raise exception 'DOCUMENTO_ALTERADO: % mudou de situação ou de responsável desde que a devolução foi aberta', b.numero;
+      end if;
+      if public.fn_pat_bem_em_termo(b.id) is not null then
+        raise exception 'PAT_TERMO_PENDENTE: % está num termo aguardando aceite', b.numero;
+      end if;
+      v_cond := coalesce(nullif(it->>'condicao', ''), b.condicao);
+      if v_cond not in ('novo','bom','regular','ruim','inservivel') then raise exception 'PAT_DADOS: condição inválida'; end if;
+      if v_cond = 'novo' and b.condicao <> 'novo' then raise exception 'PAT_DADOS: bem usado não volta a "novo"'; end if;
+      select t2.id, t2.numero into v_termo, v_termo_num
+        from pat_termo_itens i2 join pat_termos t2 on t2.id = i2.termo_id
+       where i2.bem_id = b.id and t2.situacao = 'aceito' and t2.responsavel_id = b.responsavel_id
+       order by t2.decidido_em desc limit 1;
+      insert into pat_devolucao_itens (devolucao_id, bem_id, termo_id, bem_numero, descricao, numero_serie,
+                                       situacao_de, local_de, condicao_de, condicao_para)
+      values (v_dev, b.id, v_termo, b.numero, b.descricao, b.numero_serie, b.situacao, b.local_id, b.condicao, v_cond);
+      update pat_bens set responsavel_id = null, local_id = v_local, situacao = 'em_estoque', condicao = v_cond where id = b.id;
+      insert into pat_eventos (bem_id, tipo, dt_evento, local_de, local_para, responsavel_de, condicao_de, condicao_para,
+                               detalhes, observacao, registrado_por)
+      values (b.id, 'devolucao', v_data, b.local_id, v_local, b.responsavel_id, b.condicao, v_cond,
+              jsonb_build_object('situacao_antes', b.situacao, 'devolucao_id', v_dev, 'devolucao', v_num,
+                                 'termo_id', v_termo, 'termo', v_termo_num, 'assinada', true),
+              v_obs, p_usuario_id);
+      if v_termo is not null then v_termos := v_termos || v_termo; end if;
+      v_termo := null; v_termo_num := null;
+      v_n := v_n + 1;
+    end loop;
+    update pat_devolucoes set hash = public.fn_pat_devolucao_hash(v_dev) where id = v_dev;
+    perform public.fn_pat_devolucao_avisar(v_dev);
+    v_devs := v_devs || jsonb_build_object('id', v_dev, 'numero', v_num, 'bens', v_n, 'devolvido_por', v_pessoa);
+    v_tot := v_tot + v_n;
+  end loop;
+
+  for t in select * from pat_termos where id = any(v_termos) and devolvido_em is null loop
+    if not exists (select 1 from pat_termo_itens i join pat_bens bb on bb.id = i.bem_id
+                    where i.termo_id = t.id and bb.responsavel_id = t.responsavel_id
+                      and bb.situacao in ('em_uso','emprestado','em_manutencao')) then
+      update pat_termos set devolvido_em = now() where id = t.id;
+      if t.tarefa_devolucao_id is not null then
+        perform fn_lic_fechar_tarefa(t.tarefa_devolucao_id, 'concluida', p_usuario_id,
+          'Bens do termo ' || t.numero || ' devolvidos (termo de devolução assinado com senha).');
+      end if;
+    end if;
+  end loop;
+  perform set_config('dima.pat_evento', '', true);
+  return jsonb_build_object('devolvidos', v_tot, 'devolucoes', v_devs);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_pat_devolucao_avisar(p_dev uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare d pat_devolucoes%rowtype; v_n int; v_rec text; v_tipo text;
+begin
+  select * into d from pat_devolucoes where id = p_dev;
+  if d.id is null then return; end if;
+  select count(*) into v_n from pat_devolucao_itens where devolucao_id = d.id;
+  select nome_completo into v_rec from usuarios where id = d.recebido_por;
+  v_tipo := case when exists (select 1 from pg_constraint where conname = 'notificacoes_tipo_check'
+                               and pg_get_constraintdef(oid) like '%patrimonio_devolucao%')
+                 then 'patrimonio_devolucao' else 'tarefa_concluida' end;
+  begin
+    insert into notificacoes (usuario_id, tipo, titulo, mensagem, link, entidade_tipo, entidade_id)
+    values (d.devolvido_por, v_tipo, 'Devolução assinada — ' || d.numero,
+            v_n || ' bem(ns) recebido(s) de volta por ' || coalesce(v_rec, 'gestor patrimonial') || ' em '
+              || to_char(d.dt_devolucao, 'DD/MM/YYYY') || '. Os bens saíram da sua guarda; o termo de devolução fica em Patrimônio › Meus bens.',
+            'patrimonio.html?devolucao=' || d.id, 'pat_devolucao', d.id);
+  exception when check_violation then null;
+  end;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_pat_devolucao_detalhe(p_dev uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_build_object(
+    'id', d.id, 'numero', d.numero, 'dt_devolucao', d.dt_devolucao, 'observacao', d.observacao,
+    'devolvido_por', d.devolvido_por, 'devolvido_por_nome', dp.nome_completo,
+    'recebido_por', d.recebido_por, 'recebido_por_nome', rp.nome_completo,
+    'local_nome', l.nome, 'assinado_em', d.assinado_em, 'hash', d.hash,
+    'integro', public.fn_pat_devolucao_hash(d.id) = d.hash,
+    'bens', (select jsonb_agg(jsonb_build_object('bem_id', i.bem_id, 'numero', i.bem_numero, 'descricao', i.descricao,
+               'numero_serie', i.numero_serie, 'termo_id', i.termo_id, 'termo', t.numero, 'termo_tipo', t.tipo,
+               'situacao_de', i.situacao_de, 'local_de', ld.nome, 'condicao_de', i.condicao_de,
+               'condicao_para', i.condicao_para) order by i.bem_numero)
+             from pat_devolucao_itens i
+             left join pat_termos t on t.id = i.termo_id
+             left join pat_locais ld on ld.id = i.local_de
+            where i.devolucao_id = d.id))
+  from pat_devolucoes d
+  join usuarios dp on dp.id = d.devolvido_por
+  join usuarios rp on rp.id = d.recebido_por
+  join pat_locais l on l.id = d.local_id
+  where d.id = p_dev and auth.uid() is not null
+    and (public.fn_pat_pode_ver() or d.devolvido_por = auth.uid() or d.recebido_por = auth.uid())
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_pat_devolucao_hash(p_dev uuid)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select encode(sha256(convert_to(jsonb_build_object(
+    'numero', d.numero, 'devolvido_por', d.devolvido_por, 'recebido_por', d.recebido_por, 'local', d.local_id,
+    'data', d.dt_devolucao, 'observacao', d.observacao,
+    'bens', (select jsonb_agg(jsonb_build_object('bem', i.bem_id, 'numero', i.bem_numero, 'descricao', i.descricao,
+                                                 'serie', i.numero_serie, 'termo', i.termo_id, 'situacao_de', i.situacao_de,
+                                                 'local_de', i.local_de, 'condicao_de', i.condicao_de,
+                                                 'condicao_para', i.condicao_para) order by i.bem_numero)
+               from pat_devolucao_itens i where i.devolucao_id = d.id)
+  )::text, 'UTF8')), 'hex')
+  from pat_devolucoes d where d.id = p_dev
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_pat_devolucoes()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', d.id, 'numero', d.numero, 'dt_devolucao', d.dt_devolucao, 'assinado_em', d.assinado_em,
+    'devolvido_por', d.devolvido_por, 'devolvido_por_nome', dp.nome_completo,
+    'recebido_por', d.recebido_por, 'recebido_por_nome', rp.nome_completo, 'local_nome', l.nome,
+    'bens', (select count(*) from pat_devolucao_itens i where i.devolucao_id = d.id),
+    'termos', (select coalesce(jsonb_agg(distinct t.numero), '[]'::jsonb) from pat_devolucao_itens i
+                 join pat_termos t on t.id = i.termo_id where i.devolucao_id = d.id)
+  ) order by d.assinado_em desc), '[]'::jsonb)
+  from pat_devolucoes d
+  join usuarios dp on dp.id = d.devolvido_por
+  join usuarios rp on rp.id = d.recebido_por
+  join pat_locais l on l.id = d.local_id
+  where auth.uid() is not null
+    and (public.fn_pat_pode_ver() or d.devolvido_por = auth.uid() or d.recebido_por = auth.uid())
 $function$
 ;
 
@@ -11126,6 +12932,21 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_pat_permissoes()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select jsonb_build_object(
+    'ver',       coalesce(public.fn_pat_pode_ver(), false),
+    'gerir',     coalesce(public.fn_pat_pode_gerir(), false),
+    'coordenar', coalesce(public.fn_pat_pode_coordenar(), false),
+    'valor',     coalesce(public.fn_pat_pode_ver_valor(), false)
+  )
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_pat_pode_coordenar()
  RETURNS boolean
  LANGUAGE sql
@@ -11161,6 +12982,21 @@ AS $function$
   select coalesce(public.fn_perfil_atual() = 'super_admin', false)
       or (coalesce(public.fn_perfil_atual() = 'coordenacao', false) and public.tem_permissao('patrimonio_catalogo'))
       or (public.fn_perfil_atual() is not null and public.tem_permissao('patrimonio_gestor'))
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_pat_pode_gerir_u(p_uid uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select exists (
+    select 1 from public.usuarios u
+     where u.id = p_uid and u.ativo
+       and (u.perfil = 'super_admin'
+            or (u.perfil = 'coordenacao' and public.fn_usuario_modulo(u.id, 'patrimonio_catalogo'))
+            or public.fn_usuario_modulo(u.id, 'patrimonio_gestor')))
 $function$
 ;
 
@@ -11548,21 +13384,31 @@ AS $function$
   select jsonb_build_object(
     'id', t.id, 'numero', t.numero, 'tipo', t.tipo, 'situacao', t.situacao, 'devolver_ate', t.devolver_ate,
     'finalidade', t.finalidade, 'responsavel_id', t.responsavel_id, 'responsavel_nome', r.nome_completo,
-    'local_id', t.local_id, 'local_nome', l.nome, 'criado_por_nome', c.nome_completo, 'criado_em', t.criado_em,
-    'decidido_em', t.decidido_em, 'motivo_decisao', t.motivo_decisao, 'hash_aceito', t.hash_aceito,
-    'cancelado_em', t.cancelado_em, 'devolvido_em', t.devolvido_em,
+    'local_id', t.local_id, 'local_nome', l.nome, 'criado_por', t.criado_por, 'criado_por_nome', c.nome_completo,
+    'criado_em', t.criado_em, 'decidido_em', t.decidido_em, 'motivo_decisao', t.motivo_decisao, 'hash_aceito', t.hash_aceito,
+    'cancelado_em', t.cancelado_em, 'cancelado_por_nome', cp.nome_completo, 'devolvido_em', t.devolvido_em,
     'hash', case when t.situacao = 'aguardando_aceite' then public.fn_pat_termo_hash(t.id) else t.hash_aceito end,
     'bens', (select jsonb_agg(jsonb_build_object('id', b.id, 'numero', b.numero, 'descricao', b.descricao, 'marca', b.marca,
                'modelo', b.modelo, 'numero_serie', b.numero_serie, 'quantidade', b.quantidade, 'unidade', b.unidade,
                'categoria', cat.nome, 'condicao', i.condicao, 'situacao', b.situacao,
-               'local_de', ld.nome, 'responsavel_de', rd.nome_completo) order by b.numero)
+               'local_de', ld.nome, 'responsavel_de', rd.nome_completo,
+               'devolucao', (select di.devolucao_id from pat_devolucao_itens di where di.termo_id = t.id and di.bem_id = b.id limit 1)
+             ) order by b.numero)
              from pat_termo_itens i join pat_bens b on b.id = i.bem_id join pat_categorias cat on cat.codigo = b.categoria_codigo
              left join pat_locais ld on ld.id = i.local_de left join usuarios rd on rd.id = i.responsavel_de
-            where i.termo_id = t.id))
+            where i.termo_id = t.id),
+    'devolucoes', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'numero', d.numero, 'dt_devolucao', d.dt_devolucao,
+                     'assinado_em', d.assinado_em, 'hash', d.hash, 'recebido_por_nome', rp.nome_completo,
+                     'devolvido_por_nome', dp.nome_completo,
+                     'bens', (select count(*) from pat_devolucao_itens x where x.devolucao_id = d.id and x.termo_id = t.id))
+                   order by d.assinado_em), '[]'::jsonb)
+                   from pat_devolucoes d join usuarios rp on rp.id = d.recebido_por join usuarios dp on dp.id = d.devolvido_por
+                  where exists (select 1 from pat_devolucao_itens x where x.devolucao_id = d.id and x.termo_id = t.id)))
   from pat_termos t
   join usuarios r on r.id = t.responsavel_id
   join usuarios c on c.id = t.criado_por
   join pat_locais l on l.id = t.local_id
+  left join usuarios cp on cp.id = t.cancelado_por
   where t.id = p_termo and auth.uid() is not null
     and (public.fn_pat_pode_ver() or t.responsavel_id = auth.uid())
 $function$
@@ -11585,6 +13431,22 @@ AS $function$
   )::text, 'UTF8')), 'hex')
   from pat_termos t where t.id = p_termo
 $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_pat_trg_devolucao_imutavel()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  if tg_table_name = 'pat_devolucoes' then
+    if to_jsonb(old)->>'hash' = '-' and to_jsonb(new)->>'hash' <> '-'
+       and (to_jsonb(new) - 'hash') = (to_jsonb(old) - 'hash') then
+      return new;
+    end if;
+  end if;
+  raise exception 'PAT_DEVOLUCAO_PROTEGIDA: o termo de devolução assinado não se altera';
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.fn_pat_trg_evento_imutavel()
@@ -11843,6 +13705,10 @@ AS $function$
                     select 1 from atividade_responsaveis ar
                     where ar.atividade_id = t.atividade_id
                       and ar.usuario_id = auth.uid() and ar.ativo = true))))
+        or (t.tipo = 'comunicado' and exists (
+              select 1 from tarefa_comunicado_destinatarios d
+                join tarefa_comunicados c on c.tarefa_id = d.tarefa_id
+               where d.tarefa_id = t.id and d.usuario_id = auth.uid() and d.ativo and c.situacao = 'enviado'))
       )
   );
 $function$
@@ -11868,7 +13734,10 @@ AS $function$
   select u.id, u.nome_completo, u.email from public.usuarios u
   where u.ativo and coalesce(btrim(u.email), '') <> '' and u.id in (
     select criado_por from public.tarefas where id = p_tarefa
-    union select usuario_id from public.tarefa_participantes where tarefa_id = p_tarefa);
+    union select usuario_id from public.tarefa_participantes where tarefa_id = p_tarefa)
+  union all
+  select null::uuid, coalesce(c.nome, (select f.nome from public.fornecedores f where f.id = c.fornecedor_id), c.email), c.email
+  from public.tarefa_convidados_sem_cadastro c where c.tarefa_id = p_tarefa and c.ativo;
 $function$
 ;
 
@@ -11892,6 +13761,29 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_presenca_convite_ext_emitir(p_notificacao uuid, p_token_hash text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare n public.presenca_notificacoes_ext; t public.tarefas; c public.tarefa_convidados_sem_cadastro; l public.presenca_listas;
+begin
+  select * into n from public.presenca_notificacoes_ext where id = p_notificacao;
+  if not found then return null; end if;
+  select * into c from public.tarefa_convidados_sem_cadastro where id = n.convidado_id;
+  if not c.ativo then return null; end if;
+  select * into l from public.presenca_listas where id = n.lista_id;
+  select * into t from public.tarefas where id = l.tarefa_id;
+  insert into public.presenca_convites_ext (lista_id, convidado_id, token_hash) values (n.lista_id, n.convidado_id, p_token_hash);
+  return jsonb_build_object('nome', c.nome, 'fornecedor', (select nome from public.fornecedores where id = c.fornecedor_id),
+    'titulo', t.titulo, 'codigo', t.codigo, 'inicio', t.dados_tipo->>'inicio',
+    'formato', t.dados_tipo->>'formato', 'local', t.dados_tipo->>'local', 'fecha_em', l.fecha_em,
+    'organizador_email', (select email from public.usuarios where id = t.criado_por and ativo),
+    'ja_assinou', exists (select 1 from public.presenca_assinaturas a where a.lista_id = l.id and lower(a.email) = lower(c.email)));
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_presenca_da_tarefa(p_tarefa uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -11904,7 +13796,8 @@ begin
   select * into l from public.presenca_listas where tarefa_id = p_tarefa;
   if not found then return null; end if;
   select count(*) into v_assin from public.presenca_assinaturas where lista_id = l.id;
-  select count(*), count(*) filter (where exists (select 1 from public.presenca_assinaturas a where a.lista_id = l.id and a.usuario_id = x.uid))
+  select count(*), count(*) filter (where exists (select 1 from public.presenca_assinaturas a where a.lista_id = l.id
+           and (a.usuario_id = x.uid or (x.uid is null and lower(a.email) = lower(x.email)))))
     into v_conv, v_conv_assin from public.fn_presenca_convidados(p_tarefa) x;
   return jsonb_build_object('id', l.id, 'aberta', public.fn_presenca_aberta(l), 'abre_em', l.abre_em,
     'fecha_em', greatest(l.fecha_em, coalesce(l.reaberta_ate, l.fecha_em)), 'encerrada_em', l.encerrada_em,
@@ -11946,14 +13839,26 @@ begin
         'imagem_revogada_em', a.imagem_revogada_em, 'termo_versao', tm.versao) order by a.assinado_em)
       from public.presenca_assinaturas a join public.presenca_termos_imagem tm on tm.id = a.termo_id
       where a.lista_id = l.id), '[]'::jsonb),
-    'convidados', coalesce((select jsonb_agg(jsonb_build_object('nome', x.nome,
-        'assinou', exists (select 1 from public.presenca_assinaturas a where a.lista_id = l.id and a.usuario_id = x.uid)) order by x.nome)
+    'convidados', coalesce((select jsonb_agg(jsonb_build_object('nome', x.nome, 'sem_cadastro', x.uid is null,
+        'assinou', exists (select 1 from public.presenca_assinaturas a where a.lista_id = l.id
+                           and (a.usuario_id = x.uid or (x.uid is null and lower(a.email) = lower(x.email))))) order by x.nome)
       from public.fn_presenca_convidados(t.id) x), '[]'::jsonb),
     'totais', (select jsonb_build_object(
         'sexo', coalesce((select jsonb_object_agg(k, n) from (select sexo_genero k, count(*) n from public.presenca_assinaturas where lista_id = l.id group by 1) s), '{}'::jsonb),
         'raca', coalesce((select jsonb_object_agg(k, n) from (select cor_raca k, count(*) n from public.presenca_assinaturas where lista_id = l.id group by 1) s), '{}'::jsonb),
         'faixa', coalesce((select jsonb_object_agg(k, n) from (select coalesce(faixa_etaria, 'sem_registro') k, count(*) n from public.presenca_assinaturas where lista_id = l.id group by 1) s), '{}'::jsonb))));
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_presenca_eh_convidado(p_tarefa uuid, p_uid uuid, p_email text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select exists (select 1 from public.fn_presenca_convidados(p_tarefa) x
+                 where (p_uid is not null and x.uid = p_uid) or (x.uid is null and lower(x.email) = lower(p_email)));
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION public.fn_presenca_encerrar(p_lista uuid)
@@ -12052,7 +13957,8 @@ begin
       and (p_atividade is null or t.atividade_id = p_atividade)
       and (p_formato is null or t.dados_tipo->>'formato' = p_formato)
   ), ass as (
-    select a.*, ls.n_conv from public.presenca_assinaturas a join ls on ls.id = a.lista_id
+    select a.*, ls.n_conv, public.fn_presenca_eh_convidado(ls.tarefa_id, a.usuario_id, a.email) as e_conv
+    from public.presenca_assinaturas a join ls on ls.id = a.lista_id
   )
   select jsonb_build_object(
     'reunioes', coalesce((select jsonb_agg(jsonb_build_object(
@@ -12061,7 +13967,7 @@ begin
         'atividade', (select codigo from public.atividades where id = ls.atividade_id),
         'aberta', public.fn_presenca_aberta((select pl from public.presenca_listas pl where pl.id = ls.id)), 'convidados', ls.n_conv,
         'assinaturas', (select count(*) from ass where ass.lista_id = ls.id),
-        'convidados_assinaram', (select count(*) from ass where ass.lista_id = ls.id and ass.usuario_id in (select uid from public.fn_presenca_convidados(ls.tarefa_id))),
+        'convidados_assinaram', (select count(*) from ass where ass.lista_id = ls.id and ass.e_conv),
         'sem_convite', (select count(*) from ass where ass.lista_id = ls.id and not ass.convidado_inicial),
         'sem_imagem', (select count(*) from ass where ass.lista_id = ls.id and (not ass.imagem_autoriza or ass.imagem_revogada_em is not null)),
         'pode_gerir', public.fn_presenca_pode_gerir(ls.id)
@@ -12074,8 +13980,7 @@ begin
       'externos', (select count(*) from ass where usuario_id is null),
       'sem_convite', (select count(*) from ass where not convidado_inicial),
       'convidados', (select coalesce(sum(n_conv), 0) from ls where ls.t_status <> 'cancelada' and ls.inicio_reuniao <= now()),
-      'convidados_assinaram', (select count(*) from ass a join ls on ls.id = a.lista_id
-                               where a.usuario_id in (select uid from public.fn_presenca_convidados(ls.tarefa_id))),
+      'convidados_assinaram', (select count(*) from ass where e_conv),
       'sem_imagem', (select count(*) from ass where not imagem_autoriza or imagem_revogada_em is not null),
       'sexo', coalesce((select jsonb_object_agg(k, n) from (select sexo_genero k, count(*) n from ass group by 1) s), '{}'::jsonb),
       'raca', coalesce((select jsonb_object_agg(k, n) from (select cor_raca k, count(*) n from ass group by 1) s), '{}'::jsonb),
@@ -12148,11 +14053,15 @@ begin
     for update of pl skip locked
   loop
     insert into public.presenca_notificacoes (lista_id, usuario_id, para_email)
-    select l.id, x.uid, x.email from public.fn_presenca_convidados(l.tarefa_id) x
+    select l.id, x.uid, x.email from public.fn_presenca_convidados(l.tarefa_id) x where x.uid is not null
     on conflict (lista_id, usuario_id) do nothing;
+    insert into public.presenca_notificacoes_ext (lista_id, convidado_id, para_email)
+    select l.id, c.id, c.email from public.tarefa_convidados_sem_cadastro c where c.tarefa_id = l.tarefa_id and c.ativo
+    on conflict (lista_id, convidado_id) do nothing;
     update public.presenca_listas set email_enfileirado_em = now() where id = l.id;
   end loop;
-  select count(*) into v_pend from public.presenca_notificacoes where enviado_em is null and tentativas < 5;
+  select (select count(*) from public.presenca_notificacoes where enviado_em is null and tentativas < 5)
+       + (select count(*) from public.presenca_notificacoes_ext where enviado_em is null and tentativas < 5) into v_pend;
   return v_pend;
 end $function$
 ;
@@ -12477,6 +14386,51 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_publico_comunicado(p_token text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_dest uuid := public.fn_comunicado_dest_do_token(p_token); d tarefa_comunicado_destinatarios; c tarefa_comunicados; t tarefas;
+begin
+  if v_dest is null then return jsonb_build_object('erro', 'link_invalido'); end if;
+  select * into d from tarefa_comunicado_destinatarios where id = v_dest;
+  select * into c from tarefa_comunicados where tarefa_id = d.tarefa_id;
+  if not found or c.situacao <> 'enviado' or not d.ativo then return jsonb_build_object('erro', 'indisponivel'); end if;
+  select * into t from tarefas where id = d.tarefa_id;
+  update tarefa_comunicado_destinatarios set lido_em = now() where id = v_dest and lido_em is null;
+  return jsonb_build_object(
+    'codigo', t.codigo, 'titulo', t.titulo, 'mensagem', t.descricao, 'enviado_em', c.enviado_em,
+    'remetente', (select nome_completo from usuarios where id = coalesce(c.enviado_por, t.criado_por)),
+    'destinatario', split_part(btrim(d.nome), ' ', 1),
+    'anexos', (select coalesce(jsonb_agg(a.arquivo_nome order by a.criado_em), '[]'::jsonb) from tarefa_anexos a where a.tarefa_id = t.id),
+    'ciente_em', d.ciente_em,
+    'retificado', (select o.codigo from tarefa_comunicados z join tarefas o on o.id = z.tarefa_id
+                    where z.retifica_id = t.id and z.situacao = 'enviado' order by z.enviado_em desc limit 1));
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_publico_comunicado_ciente(p_token text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_dest uuid := public.fn_comunicado_dest_do_token(p_token); v timestamptz;
+begin
+  if v_dest is null then return jsonb_build_object('erro', 'link_invalido'); end if;
+  update tarefa_comunicado_destinatarios d
+     set ciente_em = coalesce(d.ciente_em, now()), ciente_origem = coalesce(d.ciente_origem, 'link'), lido_em = coalesce(d.lido_em, now()),
+         email_pendente = case when d.email_evento = 'lembrete' then false else d.email_pendente end
+    from tarefa_comunicados c
+   where c.tarefa_id = d.tarefa_id and c.situacao = 'enviado' and d.id = v_dest and d.ativo
+  returning d.ciente_em into v;
+  if v is null then return jsonb_build_object('erro', 'indisponivel'); end if;
+  return jsonb_build_object('ciente_em', v);
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_publico_financeiro_agregado()
  RETURNS jsonb
  LANGUAGE sql
@@ -12788,14 +14742,23 @@ CREATE OR REPLACE FUNCTION public.fn_publico_presenca_assinar(p_lista_token text
  SET search_path TO 'public'
 AS $function$
 declare
-  l public.presenca_listas; c public.presenca_convites; tm public.presenca_termos_imagem; u public.usuarios;
-  v_uid uuid; v_origem text; v_email text; v_nome text; v_tel text; v_img boolean; v_n int; v_conv boolean;
+  l public.presenca_listas; c public.presenca_convites; ce public.presenca_convites_ext; g public.tarefa_convidados_sem_cadastro;
+  tm public.presenca_termos_imagem; u public.usuarios;
+  v_uid uuid; v_ext boolean := false; v_origem text; v_email text; v_nome text; v_tel text; v_img boolean; v_n int; v_conv boolean;
 begin
   if nullif(p_convite, '') is not null then
     select * into c from public.presenca_convites where token_hash = public.fn_presenca_hash(p_convite) for update;
-    if not found then raise exception 'presenca:link_invalido'; end if;
-    select * into l from public.presenca_listas where id = c.lista_id for update;
-    v_uid := c.usuario_id; v_origem := 'convite';
+    if found then
+      select * into l from public.presenca_listas where id = c.lista_id for update;
+      v_uid := c.usuario_id;
+    else
+      select * into ce from public.presenca_convites_ext where token_hash = public.fn_presenca_hash(p_convite) for update;
+      if not found then raise exception 'presenca:link_invalido'; end if;
+      select * into l from public.presenca_listas where id = ce.lista_id for update;
+      select * into g from public.tarefa_convidados_sem_cadastro where id = ce.convidado_id;
+      v_ext := true;
+    end if;
+    v_origem := 'convite';
   else
     select * into l from public.presenca_listas where token = coalesce(p_lista_token, '') for update;
     if not found then raise exception 'presenca:lista_inexistente'; end if;
@@ -12816,6 +14779,7 @@ begin
     select * into u from public.usuarios where id = v_uid;
     v_email := lower(u.email);
   else
+    if v_ext then v_email := lower(g.email); end if;
     if v_email !~* '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'presenca:email_invalido'; end if;
     select id into v_uid from public.usuarios where lower(email) = v_email and ativo limit 1;
   end if;
@@ -12824,7 +14788,7 @@ begin
   if coalesce(p_dados->>'faixa_etaria', '') not in ('ate_17','18_24','25_29','30_39','40_49','50_59','60_mais','prefere_nao_responder') then
     raise exception 'presenca:idade_obrigatoria';
   end if;
-  v_conv := v_uid is not null and exists (select 1 from public.fn_presenca_convidados(l.tarefa_id) x where x.uid = v_uid);
+  v_conv := public.fn_presenca_eh_convidado(l.tarefa_id, v_uid, v_email);
   select count(*) into v_n from public.presenca_assinaturas where lista_id = l.id;
   if v_n >= 1000 then raise exception 'presenca:lista_cheia'; end if;
   begin
@@ -12837,6 +14801,7 @@ begin
     raise exception 'presenca:ja_assinou';
   end;
   if c.id is not null then update public.presenca_convites set usado_em = now() where id = c.id; end if;
+  if ce.id is not null then update public.presenca_convites_ext set usado_em = now() where id = ce.id; end if;
   return jsonb_build_object('ok', true, 'nome', v_nome, 'convidado', v_conv);
 end $function$
 ;
@@ -12848,14 +14813,22 @@ CREATE OR REPLACE FUNCTION public.fn_publico_presenca_lista(p_lista_token text D
  SET search_path TO 'public'
 AS $function$
 declare
-  l public.presenca_listas; t public.tarefas; c public.presenca_convites; tm public.presenca_termos_imagem;
-  u public.usuarios; v_uid uuid; v_ja boolean := false; v_ant public.presenca_assinaturas;
+  l public.presenca_listas; t public.tarefas; c public.presenca_convites; ce public.presenca_convites_ext;
+  g public.tarefa_convidados_sem_cadastro; tm public.presenca_termos_imagem;
+  u public.usuarios; v_uid uuid; v_ext boolean := false; v_ja boolean := false; v_ant public.presenca_assinaturas;
 begin
   if nullif(p_convite, '') is not null then
     select * into c from public.presenca_convites where token_hash = public.fn_presenca_hash(p_convite);
-    if not found then return jsonb_build_object('encontrado', false); end if;
-    select * into l from public.presenca_listas where id = c.lista_id;
-    v_uid := c.usuario_id;
+    if found then
+      select * into l from public.presenca_listas where id = c.lista_id;
+      v_uid := c.usuario_id;
+    else
+      select * into ce from public.presenca_convites_ext where token_hash = public.fn_presenca_hash(p_convite);
+      if not found then return jsonb_build_object('encontrado', false); end if;
+      select * into l from public.presenca_listas where id = ce.lista_id;
+      select * into g from public.tarefa_convidados_sem_cadastro where id = ce.convidado_id;
+      v_ext := true;
+    end if;
   elsif nullif(p_lista_token, '') is not null then
     select * into l from public.presenca_listas where token = p_lista_token;
     if not found then return jsonb_build_object('encontrado', false); end if;
@@ -12869,17 +14842,27 @@ begin
     select * into u from public.usuarios where id = v_uid;
     v_ja := exists (select 1 from public.presenca_assinaturas where lista_id = l.id and usuario_id = v_uid);
     select * into v_ant from public.presenca_assinaturas where usuario_id = v_uid order by assinado_em desc limit 1;
+  elsif v_ext then
+    v_ja := exists (select 1 from public.presenca_assinaturas where lista_id = l.id and lower(email) = lower(g.email));
+    select * into v_ant from public.presenca_assinaturas where usuario_id is null and lower(email) = lower(g.email)
+      order by assinado_em desc limit 1;
   end if;
   return jsonb_build_object(
     'encontrado', true, 'titulo', t.titulo, 'codigo', t.codigo,
     'inicio', t.dados_tipo->>'inicio', 'fim', t.dados_tipo->>'fim', 'formato', t.dados_tipo->>'formato', 'local', t.dados_tipo->>'local',
     'aberta', public.fn_presenca_aberta(l), 'abre_em', l.abre_em,
     'fecha_em', case when coalesce(l.reaberta_ate > l.fecha_em, false) then l.reaberta_ate else l.fecha_em end,
-    'encerrada', l.encerrada_em is not null, 'pessoal', v_uid is not null, 'ja_assinou', v_ja,
-    'pre', case when v_uid is null then null else jsonb_build_object(
-      'nome', u.nome_completo, 'email', u.email, 'telefone', coalesce(v_ant.telefone, u.telefone),
-      'sexo_genero', v_ant.sexo_genero, 'sexo_genero_outro', v_ant.sexo_genero_outro, 'cor_raca', v_ant.cor_raca,
-      'faixa_etaria', v_ant.faixa_etaria) end,
+    'encerrada', l.encerrada_em is not null, 'pessoal', v_uid is not null or v_ext, 'ja_assinou', v_ja,
+    'pre', case
+      when v_uid is not null then jsonb_build_object(
+        'nome', u.nome_completo, 'email', u.email, 'telefone', coalesce(v_ant.telefone, u.telefone),
+        'sexo_genero', v_ant.sexo_genero, 'sexo_genero_outro', v_ant.sexo_genero_outro, 'cor_raca', v_ant.cor_raca,
+        'faixa_etaria', v_ant.faixa_etaria)
+      when v_ext then jsonb_build_object(
+        'nome', coalesce(g.nome, v_ant.nome), 'email', g.email, 'telefone', v_ant.telefone,
+        'sexo_genero', v_ant.sexo_genero, 'sexo_genero_outro', v_ant.sexo_genero_outro, 'cor_raca', v_ant.cor_raca,
+        'faixa_etaria', v_ant.faixa_etaria)
+      end,
     'termo', jsonb_build_object('id', tm.id, 'versao', tm.versao, 'texto', tm.texto, 'sha256', tm.sha256));
 end $function$
 ;
@@ -13034,6 +15017,36 @@ $function$
 
 CREATE OR REPLACE FUNCTION public.fn_publico_resumo_home()
  RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v jsonb;
+begin
+  select c.dados into v
+    from public.publico_cache c
+   where c.chave = 'resumo_home' and c.gerado_em > now() - interval '10 minutes';
+  if v is not null then
+    return v;
+  end if;
+
+  v := public.fn_publico_resumo_home_calc();
+  -- guardar é só ganho: chamada só de leitura (GET) ou qualquer falha ao gravar não impede a resposta
+  begin
+    insert into public.publico_cache (chave, dados, gerado_em)
+    values ('resumo_home', v, now())
+    on conflict (chave) do update set dados = excluded.dados, gerado_em = excluded.gerado_em;
+  exception when others then
+    null;
+  end;
+  return v;
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_publico_resumo_home_calc()
+ RETURNS jsonb
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
@@ -13087,21 +15100,33 @@ CREATE OR REPLACE FUNCTION public.fn_pulso_alterar(p_ciclo uuid, p_dados jsonb)
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare c public.pulso_ciclos; v_admin boolean;
+declare c public.pulso_ciclos; v_admin boolean; v_config boolean; v_lim integer;
 begin
   select * into c from public.pulso_ciclos where id = p_ciclo for update;
   if not found then raise exception 'pulso:ciclo_inexistente'; end if;
   v_admin := exists (select 1 from public.usuarios u where u.id = auth.uid() and u.ativo and u.perfil = 'super_admin');
-  if not public.fn_pulso_dono(c) then
-    if not v_admin or exists (select 1 from jsonb_object_keys(p_dados) k where k <> 'status') then
-      raise exception 'pulso:sem_permissao';
-    end if;
+  v_config := exists (select 1 from jsonb_object_keys(coalesce(p_dados, '{}'::jsonb)) k where k <> 'status');
+  if not coalesce(public.fn_pulso_dono(c), false) then
+    if not v_admin or v_config then raise exception 'pulso:sem_permissao'; end if;
+  end if;
+  if v_config and public.fn_pulso_n_respostas(c.id) > 0 then
+    raise exception 'pulso:ciclo_travado';
+  end if;
+  if p_dados ? 'titulo' and length(btrim(coalesce(p_dados->>'titulo', ''))) < 3 then
+    raise exception 'pulso:titulo_invalido';
+  end if;
+  if p_dados ? 'status' and coalesce(p_dados->>'status', '') not in ('aberto', 'encerrado') then
+    raise exception 'pulso:status_invalido';
+  end if;
+  if p_dados ? 'limite_convidados' then
+    v_lim := (p_dados->>'limite_convidados')::integer;
+    if v_lim is not null and v_lim < 1 then raise exception 'pulso:limite_invalido'; end if;
   end if;
   update public.pulso_ciclos set
     titulo            = case when p_dados ? 'titulo' then btrim(p_dados->>'titulo') else titulo end,
     status            = case when p_dados ? 'status' then p_dados->>'status' else status end,
-    aceita_convidados = case when p_dados ? 'aceita_convidados' then (p_dados->>'aceita_convidados')::boolean else aceita_convidados end,
-    limite_convidados = case when p_dados ? 'limite_convidados' then (p_dados->>'limite_convidados')::integer else limite_convidados end,
+    aceita_convidados = case when p_dados ? 'aceita_convidados' then coalesce((p_dados->>'aceita_convidados')::boolean, true) else aceita_convidados end,
+    limite_convidados = case when p_dados ? 'limite_convidados' then v_lim else limite_convidados end,
     fecha_em          = case when p_dados ? 'fecha_em' then (p_dados->>'fecha_em')::timestamptz else fecha_em end
   where id = p_ciclo;
 end $function$
@@ -13122,7 +15147,10 @@ begin
         'aberto', public.fn_pulso_aberto(c),
         'aceita_convidados', c.aceita_convidados, 'limite_convidados', c.limite_convidados,
         'fecha_em', c.fecha_em, 'criado_em', c.criado_em,
-        'meu', c.criado_por = auth.uid(),
+        'meu', public.fn_pulso_dono(c),
+        'criador', c.criado_por = auth.uid(),
+        'coeditor', c.criado_por is distinct from auth.uid() and public.fn_pulso_coeditor(c),
+        'n_editores', (select count(*) from public.pulso_ciclo_editores e where e.ciclo_id = c.id and e.ativo),
         'autor', (select u.nome_completo from public.usuarios u where u.id = c.criado_por),
         'n_perguntas', jsonb_array_length(c.perguntas),
         'n_respostas', p.n, 'n_cadastrados', p.cad, 'n_convidados', p.conv,
@@ -13189,6 +15217,84 @@ begin
   values (btrim(p_titulo), coalesce(p_aceita_convidados, true), p_limite_convidados, p_fecha_em, auth.uid(), v_perg)
   returning id into v_id;
   return v_id;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_pulso_editores(p_ciclo uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare c public.pulso_ciclos;
+begin
+  select * into c from public.pulso_ciclos where id = p_ciclo;
+  if not found then raise exception 'pulso:ciclo_inexistente'; end if;
+  if not public.fn_pulso_pode_ver(c) then raise exception 'pulso:sem_permissao'; end if;
+  return jsonb_build_object(
+    'pode_gerir', public.fn_pulso_pode_gerir_editores(c),
+    'criador', jsonb_build_object('id', c.criado_por,
+                 'nome', (select u.nome_completo from public.usuarios u where u.id = c.criado_por)),
+    'maximo', 5,
+    'editores', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'usuario_id', e.usuario_id, 'nome', u.nome_completo, 'usuario_ativo', u.ativo,
+               'incluido_em', e.incluido_em,
+               'incluido_por', (select p.nome_completo from public.usuarios p where p.id = e.incluido_por))
+             order by u.nome_completo)
+        from public.pulso_ciclo_editores e join public.usuarios u on u.id = e.usuario_id
+       where e.ciclo_id = p_ciclo and e.ativo), '[]'::jsonb));
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_pulso_editores_salvar(p_ciclo uuid, p_usuarios uuid[])
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  c       public.pulso_ciclos;
+  v_lista uuid[] := array(select distinct x from unnest(coalesce(p_usuarios, '{}'::uuid[])) x where x is not null);
+  v_tipo  text;
+  v_novos uuid[];
+begin
+  select * into c from public.pulso_ciclos where id = p_ciclo for update;
+  if not found then raise exception 'pulso:ciclo_inexistente'; end if;
+  if not public.fn_pulso_pode_gerir_editores(c) then raise exception 'pulso:sem_permissao'; end if;
+  if cardinality(v_lista) > 5 then raise exception 'pulso:editores_limite'; end if;
+  if c.criado_por = any(v_lista) then raise exception 'pulso:editor_criador'; end if;
+  if exists (select 1 from unnest(v_lista) x
+              where not exists (select 1 from public.usuarios u where u.id = x and u.ativo)) then
+    raise exception 'pulso:editor_inativo';
+  end if;
+
+  -- tira quem saiu da lista (a linha fica, com quem e quando)
+  update public.pulso_ciclo_editores
+     set ativo = false, removido_por = auth.uid(), removido_em = now()
+   where ciclo_id = p_ciclo and ativo and not (usuario_id = any(v_lista));
+
+  -- inclui quem é novo
+  v_novos := array(select x from unnest(v_lista) x
+                    where not exists (select 1 from public.pulso_ciclo_editores e
+                                       where e.ciclo_id = p_ciclo and e.usuario_id = x and e.ativo));
+  insert into public.pulso_ciclo_editores (ciclo_id, usuario_id, incluido_por)
+  select p_ciclo, x, auth.uid() from unnest(v_novos) x;
+
+  -- aviso no sino para quem entrou (menos quem fez)
+  if cardinality(v_novos) > 0 and to_regclass('public.notificacoes') is not null then
+    v_tipo := case when exists (select 1 from pg_constraint where conname = 'notificacoes_tipo_check'
+                                  and pg_get_constraintdef(oid) like '%''pulso_coeditor''%')
+                   then 'pulso_coeditor' else 'tarefa_observador' end;
+    insert into public.notificacoes (usuario_id, tipo, titulo, mensagem, lida, link, entidade_tipo, entidade_id)
+    select x, v_tipo, 'Pulso: você é coeditor(a) de "' || left(c.titulo, 80) || '"',
+           (select u.nome_completo from public.usuarios u where u.id = auth.uid())
+             || ' deu a você acesso para editar este ciclo do Pulso da Equipe.',
+           false, 'pulso.html?ciclo=' || c.id, 'pulso_ciclo', c.id
+      from unnest(v_novos) x where x is distinct from auth.uid();
+  end if;
+
+  return public.fn_pulso_editores(p_ciclo);
 end $function$
 ;
 
@@ -13754,7 +15860,8 @@ begin
   if auth.uid() is null or p_origem is distinct from 'app' then return; end if;
   perform set_config('dima.acesso', 'rpc', true);
   update public.usuarios set ultimo_acesso_app_em = now()
-   where id = auth.uid() and ativo and bloqueado_inatividade_em is null;
+   where id = auth.uid() and ativo and bloqueado_inatividade_em is null
+     and (ultimo_acesso_app_em is null or ultimo_acesso_app_em < now() - interval '1 hour');
 end;
 $function$
 ;
@@ -14257,12 +16364,14 @@ end $function$
 
 CREATE OR REPLACE FUNCTION public.fn_rem_registrar_tentativa(p_usuario_id uuid, p_sucesso boolean)
  RETURNS void
- LANGUAGE sql
+ LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  insert into public.rem_tentativas_senha (usuario_id, sucesso) values (p_usuario_id, p_sucesso)
-$function$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('dima_senha:' || p_usuario_id::text, 0));
+  insert into public.rem_tentativas_senha (usuario_id, sucesso) values (p_usuario_id, p_sucesso);
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.fn_rem_salvar(p_id uuid, p_dados jsonb)
@@ -14698,13 +16807,18 @@ CREATE OR REPLACE FUNCTION public.fn_retorno_pedir(p_email text, p_justificativa
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_email text := lower(trim(coalesce(p_email, ''))); v_u record; v_sit text;
+declare v_email text := lower(trim(coalesce(p_email, ''))); v_u record; v_sit text; v_n int; v_disj int;
   v_just text := nullif(left(btrim(coalesce(p_justificativa, '')), 1000), '');
 begin
   if length(v_email) not between 3 and 254 or v_email not like '%_@_%' or coalesce(p_token_hash, '') !~ '^[0-9a-f]{64}$' then
     return '{}'::jsonb;
   end if;
-  if (select count(*) from public.acesso_links where criado_em > now() - interval '1 hour') >= 100 then return '{}'::jsonb; end if;
+  v_disj := coalesce((select disjuntor_hora from public.acesso_regras), 300);
+  select count(*) into v_n from public.acesso_links where criado_em > now() - interval '1 hour';
+  if v_n >= v_disj then
+    perform public.fn_acesso_disjuntor_acionar('links', v_n, v_disj);
+    return '{}'::jsonb;
+  end if;
   select id, nome_completo, email, ativo, bloqueado_inatividade_em, coalesce(idioma_pref::text, 'pt') idioma
     into v_u from public.usuarios where lower(email) = v_email limit 1;
   if v_u.id is null or (v_u.ativo and v_u.bloqueado_inatividade_em is null) then return '{}'::jsonb; end if;
@@ -14788,12 +16902,17 @@ CREATE OR REPLACE FUNCTION public.fn_senha_pedir(p_email text, p_token_hash text
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_email text := lower(trim(coalesce(p_email, ''))); v_u record;
+declare v_email text := lower(trim(coalesce(p_email, ''))); v_u record; v_n int; v_disj int;
 begin
   if length(v_email) not between 3 and 254 or v_email not like '%_@_%' or coalesce(p_token_hash, '') !~ '^[0-9a-f]{64}$' then
     return '{}'::jsonb;
   end if;
-  if (select count(*) from public.acesso_links where criado_em > now() - interval '1 hour') >= 100 then return '{}'::jsonb; end if;
+  v_disj := coalesce((select disjuntor_hora from public.acesso_regras), 300);
+  select count(*) into v_n from public.acesso_links where criado_em > now() - interval '1 hour';
+  if v_n >= v_disj then
+    perform public.fn_acesso_disjuntor_acionar('links', v_n, v_disj);
+    return '{}'::jsonb;
+  end if;
   select id, nome_completo, email, ativo, bloqueado_inatividade_em, coalesce(idioma_pref::text, 'pt') idioma
     into v_u from public.usuarios where lower(email) = v_email limit 1;
   if v_u.id is null then return '{}'::jsonb; end if;
@@ -14817,6 +16936,59 @@ begin
   insert into public.acesso_links (usuario_id, finalidade, token_hash, expira_em)
   values (v_u.id, 'senha', p_token_hash, now() + interval '24 hours');
   return jsonb_build_object('enviar', 'senha', 'email', v_u.email, 'nome', v_u.nome_completo, 'idioma', v_u.idioma);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_senha_tentativa(p_usuario_id uuid, p_senha text, p_origem text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'extensions'
+AS $function$
+declare
+  v_bloq   timestamptz;
+  v_hash   text;
+  v_banido timestamptz;
+  v_ok     boolean;
+  v_origem text := nullif(left(btrim(coalesce(p_origem, '')), 40), '');
+begin
+  if p_usuario_id is null then
+    return jsonb_build_object('ok', false);
+  end if;
+
+  -- uma conferência por pessoa de cada vez: a 6ª tentativa simultânea espera a 5ª gravar
+  perform pg_advisory_xact_lock(hashtextextended('dima_senha:' || p_usuario_id::text, 0));
+
+  v_bloq := public.fn_rem_senha_bloqueada_ate(p_usuario_id);
+  if v_bloq is not null then
+    return jsonb_build_object('ok', false, 'bloqueado_ate', v_bloq);
+  end if;
+
+  select encrypted_password, banned_until into v_hash, v_banido
+    from auth.users where id = p_usuario_id;
+
+  if not found then
+    return jsonb_build_object('ok', false);
+  end if;
+  -- conta banida (desativada/suspensa) não confirma nada, como o login do Auth
+  if v_banido is not null and v_banido > now() then
+    return jsonb_build_object('ok', false, 'banido', true);
+  end if;
+  -- hash que não é bcrypt: a Edge Function cai no caminho antigo (login no Auth); nada é gravado
+  if v_hash is null or v_hash !~ '^\$2[aby]\$' then
+    return jsonb_build_object('ok', null, 'formato', 'desconhecido');
+  end if;
+
+  -- o pgcrypto só calcula bcrypt com o prefixo $2a$ (com $2b$/$2y$ ele cai em outro algoritmo);
+  -- para senhas comuns os três prefixos dão o mesmo hash, então tudo é comparado em $2a$
+  v_hash := regexp_replace(v_hash, '^\$2[by]\$', '$2a$');
+  v_ok := v_hash = extensions.crypt(coalesce(p_senha, ''), v_hash);
+
+  insert into public.rem_tentativas_senha (usuario_id, sucesso, origem) values (p_usuario_id, v_ok, v_origem);
+
+  return jsonb_build_object('ok', v_ok,
+    -- se este erro foi o 5º, a pessoa já fica sabendo até quando espera
+    'bloqueado_ate', case when v_ok then null else public.fn_rem_senha_bloqueada_ate(p_usuario_id) end);
 end $function$
 ;
 
@@ -15073,6 +17245,132 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_tarefa_comunicado_guarda()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  if current_setting('dima.comunicado', true) = 'rpc' then return new; end if;
+  if tg_op = 'INSERT' then
+    if new.tipo = 'comunicado' then raise exception 'comunicado:so_pela_tela'; end if;
+    return new;
+  end if;
+  if (old.tipo = 'comunicado' or new.tipo = 'comunicado') and (
+       new.tipo is distinct from old.tipo or new.titulo is distinct from old.titulo
+       or new.descricao is distinct from old.descricao or new.status is distinct from old.status
+       or new.ativo is distinct from old.ativo or new.restrita is distinct from old.restrita
+       or new.dt_prazo is distinct from old.dt_prazo or new.dt_inicio is distinct from old.dt_inicio
+       or new.atividade_id is distinct from old.atividade_id or new.fornecedor_id is distinct from old.fornecedor_id
+       or new.dados_tipo is distinct from old.dados_tipo or new.prioridade is distinct from old.prioridade) then
+    raise exception 'comunicado:so_pela_tela';
+  end if;
+  return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_tarefa_convidados_lista(p_tarefa uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not public.fn_pode_ver_tarefa(p_tarefa) then raise exception 'tarefa:sem_acesso'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object(
+      'id', c.id, 'nome', c.nome,
+      'email', case when c.email_do_cadastro then null else c.email end,
+      'email_do_cadastro', c.email_do_cadastro,
+      'fornecedor_id', c.fornecedor_id, 'fornecedor', f.nome,
+      'convite_enviado_em', c.convite_enviado_em, 'convite_erro', c.convite_erro, 'incluido_em', c.incluido_em)
+      order by c.incluido_em)
+    from public.tarefa_convidados_sem_cadastro c left join public.fornecedores f on f.id = c.fornecedor_id
+    where c.tarefa_id = p_tarefa and c.ativo), '[]'::jsonb);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_tarefa_convidados_salvar(p_tarefa uuid, p_lista jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  t public.tarefas; v_uid uuid := auth.uid(); it jsonb; c public.tarefa_convidados_sem_cadastro; f public.fornecedores;
+  v_email text; v_nome text; v_forn uuid; v_cad boolean; v_id uuid;
+  v_manter uuid[] := '{}'; v_novos uuid[] := '{}'; v_saem uuid[] := '{}'; v_total int; v_envia boolean;
+begin
+  if v_uid is null or public.fn_perfil_atual() is null then raise exception 'tarefa:sem_acesso'; end if;
+  select * into t from public.tarefas where id = p_tarefa for update;
+  if not found or not public.fn_tarefa_pode_editar(p_tarefa) then raise exception 'tarefa:sem_acesso'; end if;
+  if t.tipo is distinct from 'reuniao' then raise exception 'tarefa:convidados_so_reuniao'; end if;
+  if not t.ativo or t.status in ('cancelada', 'concluida') then raise exception 'tarefa:reuniao_encerrada'; end if;
+  p_lista := coalesce(p_lista, '[]'::jsonb);
+  if jsonb_typeof(p_lista) <> 'array' then raise exception 'tarefa:lista_invalida'; end if;
+  if jsonb_array_length(p_lista) > 30 then raise exception 'tarefa:convidados_limite'; end if;
+
+  for it in select * from jsonb_array_elements(p_lista) loop
+    if nullif(it->>'id', '') is null then continue; end if;
+    v_id := (it->>'id')::uuid;
+    select * into c from public.tarefa_convidados_sem_cadastro where id = v_id and tarefa_id = p_tarefa and ativo;
+    if not found then continue; end if;
+    v_manter := v_manter || v_id;
+    v_nome := left(nullif(btrim(regexp_replace(coalesce(it->>'nome', ''), '\s+', ' ', 'g')), ''), 160);
+    if v_nome is distinct from c.nome then
+      update public.tarefa_convidados_sem_cadastro set nome = v_nome where id = v_id;
+    end if;
+  end loop;
+
+  for c in select * from public.tarefa_convidados_sem_cadastro
+           where tarefa_id = p_tarefa and ativo and not (id = any (v_manter)) loop
+    update public.tarefa_convidados_sem_cadastro set ativo = false, removido_por = v_uid, removido_em = now() where id = c.id;
+    insert into public.tarefa_historico (tarefa_id, autor_id, tipo, de)
+    values (p_tarefa, v_uid, 'convidado_removido', public.fn_tarefa_convidado_rotulo(c));
+    v_saem := v_saem || c.id;
+  end loop;
+
+  for it in select * from jsonb_array_elements(p_lista) loop
+    if nullif(it->>'id', '') is not null then continue; end if;
+    v_forn := nullif(it->>'fornecedor_id', '')::uuid;
+    v_email := lower(btrim(coalesce(it->>'email', '')));
+    v_nome := left(nullif(btrim(regexp_replace(coalesce(it->>'nome', ''), '\s+', ' ', 'g')), ''), 160);
+    v_cad := false;
+    if v_forn is not null then
+      select * into f from public.fornecedores where id = v_forn and coalesce(ativo, true);
+      if not found then raise exception 'tarefa:fornecedor_invalido'; end if;
+      if v_email = '' then
+        v_email := lower(substring(coalesce(f.email, '') from '[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+'));
+        if v_email is null then raise exception 'tarefa:fornecedor_sem_email: %', f.nome; end if;
+        v_cad := true;
+      end if;
+    end if;
+    if v_email !~* '^[^@\s]+@[^@\s]+\.[^@\s]+$' or length(v_email) > 160 then
+      raise exception 'tarefa:convidado_email_invalido: %', v_email;
+    end if;
+    if exists (select 1 from public.usuarios where lower(email) = v_email and ativo) then
+      if v_cad then raise exception 'tarefa:convidado_tem_conta: e-mail do cadastro de %', f.nome; end if;
+      raise exception 'tarefa:convidado_tem_conta: %', v_email;
+    end if;
+    if exists (select 1 from public.tarefa_convidados_sem_cadastro where tarefa_id = p_tarefa and ativo and lower(email) = v_email) then
+      continue;
+    end if;
+    insert into public.tarefa_convidados_sem_cadastro (tarefa_id, email, nome, fornecedor_id, email_do_cadastro, incluido_por)
+    values (p_tarefa, v_email, v_nome, v_forn, v_cad, v_uid) returning * into c;
+    insert into public.tarefa_historico (tarefa_id, autor_id, tipo, para)
+    values (p_tarefa, v_uid, 'convidado_incluido', public.fn_tarefa_convidado_rotulo(c));
+    v_novos := v_novos || c.id;
+  end loop;
+
+  select count(*) into v_total from public.tarefa_convidados_sem_cadastro where tarefa_id = p_tarefa and ativo;
+  if v_total > 30 then raise exception 'tarefa:convidados_limite'; end if;
+
+  v_envia := coalesce(public.fn_tarefa_reuniao_fim(t.dados_tipo) > now(), false);
+  if v_envia and cardinality(v_novos) > 0 then perform public.fn_tarefa_email_enfileirar(p_tarefa, 'externo_convite', v_novos); end if;
+  if v_envia and cardinality(v_saem) > 0 then perform public.fn_tarefa_email_enfileirar(p_tarefa, 'externo_cancelar', v_saem); end if;
+  return jsonb_build_object('incluidos', cardinality(v_novos), 'retirados', cardinality(v_saem), 'total', v_total, 'envia', v_envia);
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_tarefa_email_enfileirar(p_tarefa uuid, p_evento text DEFAULT 'atribuicao'::text, p_dest uuid[] DEFAULT NULL::uuid[])
  RETURNS void
  LANGUAGE sql
@@ -15089,9 +17387,41 @@ CREATE OR REPLACE FUNCTION public.fn_tarefa_email_pendentes()
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select count(*)::int from public.tarefa_email_fila
-   where enviado_em is null and tentativas < 5 and (reservado_ate is null or reservado_ate < now())
+  select (select count(*)::int from public.tarefa_email_fila
+           where enviado_em is null and tentativas < 5 and (reservado_ate is null or reservado_ate < now()))
+       + (select count(*)::int from public.tarefa_comunicados where situacao = 'agendado' and enviar_em <= now())
+       + (select count(*)::int from public.tarefa_comunicado_destinatarios d
+            join public.tarefa_comunicados c on c.tarefa_id = d.tarefa_id and c.situacao = 'enviado'
+           where d.email_pendente and d.ativo and d.email_tentativas < 5
+             and (d.email_reservado_ate is null or d.email_reservado_ate < now()))
 $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_tarefa_email_rotina()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare r record;
+begin
+  for r in
+    select t.id, t.criado_em, public.fn_presenca_hora(t.dados_tipo->>'inicio') as ini
+    from public.tarefas t
+    where t.tipo = 'reuniao' and t.ativo and t.status not in ('cancelada', 'concluida')
+      and public.fn_presenca_hora(t.dados_tipo->>'inicio') between now() and now() + interval '25 hours'
+  loop
+    if now() >= r.ini - interval '24 hours' and now() < r.ini - interval '3 hours' and r.criado_em < r.ini - interval '24 hours' then
+      insert into public.tarefa_reuniao_lembretes (tarefa_id, tipo, inicio) values (r.id, '24h', r.ini) on conflict do nothing;
+      if found then perform public.fn_tarefa_email_enfileirar(r.id, 'lembrete_24h', null); end if;
+    end if;
+    if now() >= r.ini - interval '60 minutes' and now() < r.ini - interval '10 minutes' and r.criado_em < r.ini - interval '60 minutes' then
+      insert into public.tarefa_reuniao_lembretes (tarefa_id, tipo, inicio) values (r.id, '1h', r.ini) on conflict do nothing;
+      if found then perform public.fn_tarefa_email_enfileirar(r.id, 'lembrete_1h', null); end if;
+    end if;
+  end loop;
+  return public.fn_tarefa_email_pendentes();
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.fn_tarefa_guarda_restrita()
@@ -15280,6 +17610,16 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_tarefa_reuniao_fim(p_dados jsonb)
+ RETURNS timestamp with time zone
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(public.fn_presenca_hora(p_dados->>'fim'), public.fn_presenca_hora(p_dados->>'inicio') + interval '2 hours');
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_tarefa_set_codigo()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -15335,6 +17675,8 @@ AS $function$
 begin
   if new.codigo <> old.codigo then raise exception 'o código do tipo não pode mudar'; end if;
   if old.codigo = 'outras' and not new.ativo then raise exception 'o tipo "Outras" é o padrão e não pode ser desativado'; end if;
+  if old.codigo = 'comunicado' and not new.ativo then raise exception 'o tipo "Comunicado" não pode ser desativado'; end if;
+  if old.codigo = 'comunicado' and new.campos is distinct from old.campos then raise exception 'o tipo "Comunicado" não tem campos próprios'; end if;
   new.atualizado_em := now();
   return new;
 end $function$
@@ -15816,6 +18158,170 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_tdr_ajuste_cambial_avaliar(p_tdr uuid, p_origem text DEFAULT 'automatico'::text, p_motivo text DEFAULT NULL::text, p_avisar boolean DEFAULT true)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v record; a tdr_ajustes_cambiais%rowtype;
+  v_uid uuid := (select u.id from usuarios u where u.id = auth.uid() and u.ativo);
+  v_novo uuid; v_tar uuid; v_autor uuid; v_resp uuid[]; v_txt text; v_tit text; v_pend text; v_acao text := 'nada'; v_livre numeric;
+begin
+  if p_tdr is null then return jsonb_build_object('acao', 'nada'); end if;
+  select * into v from vw_tdr_variacao_cambial where tdr_id = p_tdr;
+  select * into a from tdr_ajustes_cambiais where tdr_id = p_tdr and status = 'ativo' for update;
+  select t.id into v_tar from tarefas t
+   where t.entidade_tipo = 'tdr_ajuste_cambial' and t.entidade_id = p_tdr and t.status not in ('concluida','cancelada')
+   order by t.criado_em desc limit 1;
+  perform set_config('dima.ajuste_cambial', 'rpc', true);
+  if v.tdr_id is null or v.situacao <> 'fechado' then
+    if a.id is not null then
+      update tdr_ajustes_cambiais set status = 'revertido', revertido_em = now(), revertido_por = v_uid,
+             motivo_reversao = 'O TDR deixou de estar fechado (' || coalesce(v.situacao, 'sem contrato ativo ou cancelado') || '): a variação sai do saldo até ele fechar de novo.'
+       where id = a.id;
+      v_acao := 'revertido';
+    end if;
+    if v_tar is not null then
+      perform fn_lic_fechar_tarefa(v_tar, 'cancelada', v_uid, 'O TDR deixou de estar fechado; a variação cambial será calculada quando ele fechar de novo.');
+    end if;
+  elsif v.n_sem_cambio_unesco > 0 then
+    v_acao := 'aguardando_cambio';
+    if v_tar is null then
+      select string_agg('contrato ' || c.numero || ': R$ ' || translate(to_char(ef.valor_brl, 'FM999,999,990.00'), ',.', '.,')
+                        || coalesce(' pago em ' || to_char(ef.dt_pagamento, 'DD/MM/YYYY'), ''), '; ' order by ef.dt_pagamento)
+        into v_pend
+        from execucao_financeira ef join contratos c on c.id = ef.contrato_id
+       where c.tdr_id = p_tdr and ef.situacao = 'pago' and ef.valor_usd_unesco is null and ef.valor_brl <> 0;
+      select array_agg(u.id) into v_resp from usuarios u where u.ativo and u.perfil = 'financeiro' and fn_usuario_modulo(u.id, 'financeiro');
+      if v_resp is null then select array_agg(u.id) into v_resp from usuarios u where u.ativo and u.perfil = 'super_admin'; end if;
+      v_autor := coalesce(v_uid, (select u.id from usuarios u where u.ativo and u.perfil = 'super_admin' order by u.criado_em limit 1));
+      v_tit := 'Informar câmbio da UNESCO — TDR ' || v.tdr_numero;
+      v_txt := 'O TDR ' || v.tdr_numero || ' (atividade ' || v.atividade_codigo || ') fechou: os contratos terminaram e não há nada a pagar. '
+            || 'Falta o câmbio da UNESCO em ' || v.n_sem_cambio_unesco || ' pagamento(s): ' || coalesce(v_pend, '—') || '. '
+            || 'Registre o câmbio no Financeiro (comprovante da UNESCO). Quando o último for gravado, a variação cambial '
+            || 'do TDR entra sozinha no saldo da atividade e esta tarefa se conclui.';
+      if v_resp is not null and v_autor is not null then
+        insert into tarefas (titulo, descricao, prioridade, dt_inicio, dt_prazo, entidade_tipo, entidade_id, atividade_id, criado_por, tipo)
+        values (v_tit, v_txt, 'media', fn_hoje_acre(), fn_hoje_acre() + 10, 'tdr_ajuste_cambial', p_tdr, v.atividade_id, v_autor, 'outras')
+        returning id into v_tar;
+        insert into tarefa_participantes (tarefa_id, usuario_id, papel) select v_tar, x, 'responsavel' from unnest(v_resp) x on conflict do nothing;
+        insert into notificacoes (usuario_id, tipo, titulo, mensagem, lida, link, entidade_tipo, entidade_id)
+          select x, 'tarefa_atribuida', v_tit, left(v_txt, 300), false, 'tarefas.html?tarefa=' || v_tar, 'tarefas', v_tar
+            from unnest(v_resp) x where x is distinct from v_uid;
+        perform fn_tarefa_email_enfileirar(v_tar, 'atribuicao', null);
+      end if;
+    end if;
+  else
+    if v_tar is not null then
+      perform fn_lic_fechar_tarefa(v_tar, 'concluida', v_uid, 'Câmbio da UNESCO registrado em todos os pagamentos; a variação cambial do TDR foi calculada.');
+    end if;
+    if a.id is not null and a.variacao_usd = v.variacao_usd then
+      v_acao := 'nada';
+    elsif abs(v.variacao_usd) < 1 then
+      if a.id is not null then
+        update tdr_ajustes_cambiais set status = 'revertido', revertido_em = now(), revertido_por = v_uid,
+               motivo_reversao = 'Recalculada: a variação ficou abaixo de US$ 1 (' || fn_usd_br(v.variacao_usd) || ') e não é lançada.'
+         where id = a.id;
+        v_acao := 'revertido';
+      else
+        v_acao := 'ignorado';
+      end if;
+    else
+      v_novo := gen_random_uuid();
+      if a.id is not null then
+        update tdr_ajustes_cambiais set status = 'revertido', revertido_em = now(), revertido_por = v_uid,
+               motivo_reversao = 'Recalculada: ' || fn_usd_br(a.variacao_usd) || ' → ' || fn_usd_br(v.variacao_usd) || '.'
+         where id = a.id;
+      end if;
+      insert into tdr_ajustes_cambiais (id, tdr_id, atividade_id, variacao_usd, compromisso_usd, pago_usd, pago_brl, liberado_usd, contratos, origem, motivo, criado_por)
+      values (v_novo, p_tdr, v.atividade_id, v.variacao_usd, v.compromisso_usd, round(v.pago_usd, 2), round(v.pago_brl, 2), round(v.liberado_usd, 2), v.contratos,
+              coalesce(p_origem, 'automatico'),
+              coalesce(nullif(btrim(p_motivo), ''), case when a.id is null then 'TDR fechado: contratos encerrados e pagamentos com o câmbio da UNESCO.'
+                                                         else 'Recalculada depois de mudança nos pagamentos, nas liberações ou no TDR.' end),
+              v_uid);
+      if a.id is not null then update tdr_ajustes_cambiais set substituido_por = v_novo where id = a.id; v_acao := 'recalculado'; else v_acao := 'lancado'; end if;
+    end if;
+  end if;
+  perform set_config('dima.ajuste_cambial', '', true);
+  if v_acao in ('lancado','recalculado','revertido') then
+    perform fn_cob_reavaliar(coalesce(v.atividade_id, a.atividade_id));
+    if p_avisar then
+      select s.saldo_livre_usd into v_livre from vw_saldo_atividade s where s.id = coalesce(v.atividade_id, a.atividade_id);
+      v_tit := 'Variação cambial do TDR ' || coalesce(v.tdr_numero, (select numero from tdrs where id = p_tdr))
+            || case v_acao when 'lancado' then ' lançada no saldo' when 'recalculado' then ' recalculada' else ' retirada do saldo' end;
+      v_txt := case when v_acao = 'revertido'
+                    then 'O ajuste de ' || fn_usd_br(a.variacao_usd) || ' saiu do saldo da atividade ' || coalesce(v.atividade_codigo, (select codigo from atividades where id = a.atividade_id)) || '.'
+                    else 'Pago ' || fn_usd_br(round(v.pago_usd, 2)) || ' (câmbio da UNESCO) e liberado ' || fn_usd_br(round(v.liberado_usd, 2)) || ' contra ' || fn_usd_br(v.compromisso_usd) || ' reservados no TDR: '
+                         || case when v.variacao_usd < 0 then 'gastou-se ' || fn_usd_br(abs(v.variacao_usd)) || ' a mais, que saem do saldo livre'
+                                 else 'sobraram ' || fn_usd_br(v.variacao_usd) || ', que voltam ao saldo livre' end
+                         || ' da atividade ' || v.atividade_codigo || '.' end
+            || coalesce(' Saldo livre agora: ' || fn_usd_br(round(v_livre, 2)) || '.', '');
+      insert into notificacoes (usuario_id, tipo, titulo, mensagem, link, entidade_tipo, entidade_id)
+      select d, fn_tdr_ajuste_tipo_aviso(), v_tit, left(v_txt, 500), 'relatorios.html?rel=Or5', 'tdr', p_tdr
+        from fn_tdr_ajuste_destinatarios(array[coalesce(v.atividade_id, a.atividade_id)]) d where d is distinct from v_uid;
+    end if;
+  end if;
+  return jsonb_build_object('acao', v_acao, 'tdr_id', p_tdr, 'tdr', v.tdr_numero, 'atividade', v.atividade_codigo, 'variacao_usd', v.variacao_usd, 'ajuste_id', v_novo);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_tdr_ajuste_cambial_regularizar(p_motivo text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare r record; v_res jsonb; v_lista jsonb := '[]'::jsonb; v_atv uuid[] := '{}'; v_n integer := 0; v_tot numeric := 0; v_uid uuid := auth.uid(); v_txt text;
+begin
+  if v_uid is not null and coalesce(fn_perfil_atual()::text, '') <> 'super_admin' then
+    raise exception 'AJUSTE_SEM_PERMISSAO: só o super_admin regulariza a variação cambial.' using errcode = '42501';
+  end if;
+  if length(btrim(coalesce(p_motivo, ''))) < 20 then raise exception 'AJUSTE_MOTIVO: escreva o motivo da regularização (20 letras ou mais).'; end if;
+  for r in select x.tdr_id from vw_tdr_variacao_cambial x where x.situacao = 'fechado' and x.ajuste_id is null order by x.atividade_codigo, x.tdr_numero loop
+    v_res := fn_tdr_ajuste_cambial_avaliar(r.tdr_id, 'regularizacao', 'Regularização: ' || btrim(p_motivo), false);
+    v_lista := v_lista || v_res;
+    if v_res->>'acao' = 'lancado' then
+      v_n := v_n + 1; v_tot := v_tot + (v_res->>'variacao_usd')::numeric;
+      v_atv := v_atv || (select atividade_id from tdrs where id = r.tdr_id);
+    end if;
+  end loop;
+  if v_n > 0 then
+    v_txt := v_n || ' TDR(s) fechado(s) tiveram a variação cambial lançada no saldo: total ' || fn_usd_br(v_tot)
+          || case when v_tot < 0 then ' (gasto a mais, sai do saldo livre).' else ' (sobra, volta ao saldo livre).' end || ' Detalhe no relatório Or5.';
+    insert into notificacoes (usuario_id, tipo, titulo, mensagem, link, entidade_tipo, entidade_id)
+    select d, fn_tdr_ajuste_tipo_aviso(), 'Variação cambial dos TDRs fechados lançada no saldo', v_txt, 'relatorios.html?rel=Or5', 'tdr', null
+      from fn_tdr_ajuste_destinatarios(v_atv) d where d is distinct from v_uid;
+  end if;
+  return jsonb_build_object('lancados', v_n, 'total_usd', v_tot, 'tdrs', v_lista);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_tdr_ajuste_destinatarios(p_atividades uuid[])
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select u.id from public.usuarios u
+   where u.ativo and (u.perfil = 'coordenacao'
+      or (u.perfil = 'financeiro' and public.fn_usuario_modulo(u.id, 'financeiro'))
+      or exists (select 1 from public.atividade_responsaveis r where r.usuario_id = u.id and r.ativo and r.atividade_id = any(p_atividades)))
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_tdr_ajuste_tipo_aviso()
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select case when exists (select 1 from pg_constraint where conrelid = 'public.notificacoes'::regclass and contype = 'c'
+                              and pg_get_constraintdef(oid) like '%tdr_ajuste_cambial%') then 'tdr_ajuste_cambial' else 'tdr_aprovado' end
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_tdr_anexo_remover(p_anexo uuid, p_motivo text)
  RETURNS void
  LANGUAGE plpgsql
@@ -15873,6 +18379,123 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_tdr_doc_aplicar_leitura(p_leitura uuid, p_textos jsonb, p_dados jsonb, p_justificativa text, p_base integer)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_uid uuid := auth.uid(); l public.tdr_doc_leituras%rowtype; t public.tdrs%rowtype; v_cur public.tdr_doc_revisoes%rowtype;
+        o record; v_arq uuid; v_direta boolean; v_ids uuid[] := '{}'; v_id uuid; k text; v jsonb;
+        m public.tdr_doc_secoes_modelo%rowtype; v_norm jsonb; v_antes jsonb; v_seq integer; v_cont jsonb; v_rev integer;
+        p record; v_cods text[]; v_lidas text[]; v_just text := btrim(coalesce(p_justificativa, '')); v_txt jsonb := '{}'::jsonb;
+begin
+  if v_uid is null then raise exception 'TDR_DOC: sessão inválida.'; end if;
+  select * into l from public.tdr_doc_leituras where id = p_leitura for update;
+  if not found or l.solicitado_por is distinct from v_uid then raise exception 'TDR_LEITURA: leitura não encontrada.'; end if;
+  if l.situacao <> 'pronta' then raise exception 'TDR_LEITURA: esta leitura não está pronta para aplicar (situação: %).', l.situacao; end if;
+  select * into t from public.tdrs where id = l.tdr_id for update;
+  if not found or not public.fn_tdr_pode_ver(l.tdr_id) then raise exception 'TDR_DOC: sem acesso a este TDR.'; end if;
+  if coalesce(t.doc_modelo, 'provisorio') <> l.modelo then
+    raise exception 'TDR_LEITURA: o modelo do TDR mudou depois da leitura. Leia o documento de novo.';
+  end if;
+  v_direta := public.fn_tdr_doc_pode_u(l.tdr_id, 'direta', v_uid, null);
+  if not v_direta and not public.fn_tdr_doc_pode_u(l.tdr_id, 'propor', v_uid, null) then
+    raise exception 'TDR_DOC: você não pode alterar o texto deste TDR nesta fase.';
+  end if;
+  if length(v_just) < 10 then raise exception 'TDR_DOC: escreva o que foi completado e por quê (pelo menos 10 caracteres).'; end if;
+  if coalesce(l.arquivo_sha256, '') !~ '^[0-9a-f]{64}$' then raise exception 'TDR_LEITURA: a leitura não registrou o SHA-256 do arquivo.'; end if;
+
+  perform pg_advisory_xact_lock(hashtext('tdr_doc:' || l.tdr_id));
+  select * into v_cur from public.tdr_doc_revisoes where tdr_id = l.tdr_id order by numero desc limit 1;
+  if p_base is not null and p_base <> v_cur.numero then
+    raise exception 'DOCUMENTO_ALTERADO: o texto do TDR mudou (revisão %) depois que você abriu (revisão %).', v_cur.numero, p_base;
+  end if;
+  select array_agg(s->>'codigo') into v_lidas from jsonb_array_elements(coalesce(l.resultado->'secoes', '[]'::jsonb)) s;
+  v_lidas := coalesce(v_lidas, '{}');
+
+  if p_textos is not null and jsonb_typeof(p_textos) = 'object' then
+    for k, v in select key, value from jsonb_each(p_textos) loop
+      if not (k = any(v_lidas)) then raise exception 'TDR_LEITURA: a seção % não veio da leitura.', k; end if;
+      if jsonb_typeof(v) <> 'string' or btrim(v #>> '{}') = '' then continue; end if;
+      v_txt := v_txt || jsonb_build_object(k, left(v #>> '{}', 60000));
+    end loop;
+  end if;
+  if p_dados is not null and jsonb_typeof(p_dados) = 'object' then
+    for k in select key from jsonb_each(p_dados) loop
+      if not (k = any(v_lidas)) then raise exception 'TDR_LEITURA: a seção % não veio da leitura.', k; end if;
+    end loop;
+  end if;
+  if v_txt = '{}'::jsonb and (p_dados is null or p_dados = '{}'::jsonb) then
+    raise exception 'TDR_LEITURA: marque pelo menos uma seção para aplicar.';
+  end if;
+
+  select (metadata->>'eTag') as etag, (metadata->>'size')::bigint as tam into o
+    from storage.objects where bucket_id = 'tdrs-arquivos' and name = l.arquivo_caminho;
+  if not found then raise exception 'TDR_LEITURA: o documento lido não está mais no armazenamento do TDR.'; end if;
+
+  perform set_config('dima.tdr_doc', 'rpc', true);
+  insert into public.tdr_doc_arquivos (tdr_id, tipo, revisao, caminho, nome, sha256, etag, tamanho, observacao, criado_por)
+  values (l.tdr_id, 'arquivo_tdr', v_cur.numero, l.arquivo_caminho, left(l.arquivo_nome, 300), l.arquivo_sha256, o.etag, o.tam,
+          left('Documento anexado ao TDR lido para completar as seções. ' || v_just, 500), v_uid)
+  returning id into v_arq;
+
+  if v_txt <> '{}'::jsonb then
+    v_ids := public.fn_tdr_doc_registrar(l.tdr_id, v_uid, v_txt, v_just, case when v_direta then 'edicao_direta' else 'arquivo' end, v_arq, null);
+  end if;
+  if p_dados is not null and jsonb_typeof(p_dados) = 'object' then
+    for k, v in select key, value from jsonb_each(p_dados) loop
+      select * into m from public.tdr_doc_secoes_modelo where codigo = k and ativo and modelo = l.modelo;
+      if m.codigo is null or m.tipo in ('texto','titulo','fixo','auto') then continue; end if;
+      v_norm := public.fn_tdr_doc_norm_dados(k, v);
+      v_antes := public.fn_tdr_doc_dados(v_cur.conteudo, k);
+      if v_norm is not distinct from v_antes then continue; end if;
+      select count(*) + 1 into v_seq from public.tdr_doc_propostas where tdr_id = l.tdr_id;
+      insert into public.tdr_doc_propostas (tdr_id, codigo, revisao_base, secao, antes, depois, justificativa, origem, autor_id,
+                                            arquivo_id, dados_antes, dados_depois)
+      values (l.tdr_id, 'P-' || lpad(v_seq::text, 3, '0'), v_cur.numero, k, public.fn_tdr_doc_dados_texto(v_antes),
+              public.fn_tdr_doc_dados_texto(v_norm), v_just, case when v_direta then 'edicao_direta' else 'arquivo' end,
+              v_uid, v_arq, v_antes, v_norm)
+      returning id into v_id;
+      v_ids := v_ids || v_id;
+    end loop;
+  end if;
+  select array_agg(codigo order by codigo) into v_cods from public.tdr_doc_propostas where id = any(v_ids);
+
+  if coalesce(array_length(v_ids, 1), 0) > 0 then
+    if v_direta then
+      v_cont := v_cur.conteudo;
+      for p in select * from public.tdr_doc_propostas where id = any(v_ids) loop
+        v_cont := case when p.dados_depois is not null then public.fn_tdr_doc_com_dados(v_cont, p.secao, p.dados_depois)
+                       else public.fn_tdr_doc_com_texto(v_cont, p.secao, p.depois) end;
+      end loop;
+      v_rev := public.fn_tdr_doc_nova_revisao(l.tdr_id, v_cont, 'importacao', v_ids, v_uid,
+                                              'Completado a partir do documento anexado (' || array_to_string(v_cods, ', ') || ')');
+      update public.tdr_doc_propostas set status = 'aceita', decidido_por = v_uid, decidido_em = now(),
+             motivo_decisao = 'Edição direta da elaboradora (leitura do documento anexado).', revisao_gerada = v_rev
+       where id = any(v_ids);
+      perform public.fn_tdr_doc_evento(l.tdr_id, 'direta', v_uid, v_ids[1], v_rev, null, v_arq,
+                                       jsonb_build_object('propostas', v_cods, 'justificativa', v_just, 'leitura', l.id));
+    else
+      for p in select * from public.tdr_doc_propostas where id = any(v_ids) loop
+        perform public.fn_tdr_doc_evento(l.tdr_id, 'proposta', v_uid, p.id, p.revisao_base, null, v_arq,
+                                         jsonb_build_object('codigo', p.codigo, 'secao', p.secao, 'origem', p.origem, 'leitura', l.id));
+      end loop;
+      perform public.fn_tdr_doc_avisar(l.tdr_id, 'tdr_proposta', 'TDR ' || t.numero || ': ' || array_length(v_ids, 1)
+                                       || ' alteração(ões) tirada(s) do documento anexado', v_just, public.fn_tdr_doc_decisores(l.tdr_id), v_uid);
+    end if;
+  end if;
+
+  perform public.fn_tdr_doc_evento(l.tdr_id, 'arquivo', v_uid, null, coalesce(v_rev, v_cur.numero), null, v_arq,
+                                   jsonb_build_object('tipo', 'leitura', 'leitura', l.id, 'propostas', coalesce(to_jsonb(v_cods), '[]'::jsonb)));
+  perform set_config('dima.tdr_doc', '', true);
+  update public.tdr_doc_leituras set situacao = 'aplicada', aplicada_em = now(), arquivo_id = v_arq, revisao_gerada = v_rev,
+         propostas = coalesce(v_cods, '{}') where id = l.id;
+  return jsonb_build_object('ok', true, 'direta', v_direta, 'revisao', coalesce(v_rev, v_cur.numero),
+                            'propostas', coalesce(to_jsonb(v_cods), '[]'::jsonb), 'nada', coalesce(array_length(v_ids, 1), 0) = 0);
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_tdr_doc_arquivo(p_tdr uuid, p_tipo text, p_caminho text, p_nome text, p_sha256 text, p_tamanho bigint, p_obs text DEFAULT NULL::text)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -15921,6 +18544,16 @@ begin
   end loop;
   return v_n;
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_tdr_doc_caminho_arquivo(p_url text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select nullif(split_part(substring(coalesce(p_url, '') from '/object/(?:public|sign)/tdrs-arquivos/(.+)$'), '?', 1), '')
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION public.fn_tdr_doc_com_dados(p_conteudo jsonb, p_secao text, p_dados jsonb)
@@ -16602,6 +19235,112 @@ begin
   perform set_config('dima.tdr_doc', '', true);
   return jsonb_build_object('ok', true, 'direta', v_direta, 'revisao', coalesce(v_rev, v_cur.numero), 'arquivo_id', v_arq,
                             'propostas', coalesce(to_jsonb(v_cods), '[]'::jsonb), 'comentarios', v_ncom);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_tdr_doc_leitura(p_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare l public.tdr_doc_leituras%rowtype;
+begin
+  select * into l from public.tdr_doc_leituras where id = p_id;
+  if not found or l.solicitado_por is distinct from auth.uid() or not public.fn_tdr_pode_ver(l.tdr_id) then
+    raise exception 'TDR_LEITURA: leitura não encontrada.';
+  end if;
+  return jsonb_build_object('id', l.id, 'tdr_id', l.tdr_id, 'modelo', l.modelo, 'revisao_base', l.revisao_base,
+    'arquivo_nome', l.arquivo_nome, 'arquivo_sha256', l.arquivo_sha256, 'situacao', l.situacao,
+    'resultado', l.resultado, 'erro', l.erro, 'criado_em', l.criado_em, 'concluido_em', l.concluido_em,
+    'revisao_gerada', l.revisao_gerada, 'propostas', l.propostas);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_tdr_doc_leitura_contexto(p_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare l public.tdr_doc_leituras%rowtype; t public.tdrs%rowtype; v_cur public.tdr_doc_revisoes%rowtype; v_conf jsonb;
+begin
+  select * into l from public.tdr_doc_leituras where id = p_id;
+  if not found then return null; end if;
+  select * into t from public.tdrs where id = l.tdr_id;
+  select * into v_cur from public.tdr_doc_revisoes where tdr_id = l.tdr_id order by numero desc limit 1;
+  select coalesce(jsonb_agg(x), '[]'::jsonb) into v_conf from jsonb_array_elements(coalesce(public.fn_tdr_doc_conferir(l.tdr_id), '[]'::jsonb)) x;
+  return jsonb_build_object(
+    'leitura', to_jsonb(l) - 'resultado',
+    'tdr', jsonb_build_object('id', t.id, 'numero', t.numero, 'tipo', t.tipo, 'valor_brl', t.valor_brl, 'valor_usd', t.valor_usd),
+    'revisao', v_cur.numero,
+    'pendencias', v_conf,
+    'secoes', (select coalesce(jsonb_agg(jsonb_build_object(
+                  'codigo', m.codigo, 'numero', m.numero, 'titulo', m.titulo, 'tipo', m.tipo, 'orientacao', m.orientacao,
+                  'obrigatoria', m.obrigatoria, 'esquema', m.esquema,
+                  'texto', (select s->>'texto' from jsonb_array_elements(v_cur.conteudo->'secoes') s where s->>'codigo' = m.codigo limit 1),
+                  'dados', public.fn_tdr_doc_dados(v_cur.conteudo, m.codigo)) order by m.ordem), '[]'::jsonb)
+               from public.tdr_doc_secoes_modelo m
+              where m.modelo = l.modelo and m.ativo and m.tipo not in ('titulo','fixo','auto')));
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_tdr_doc_leitura_criar(p_tdr uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_uid uuid := auth.uid(); t public.tdrs%rowtype; v_cam text; v_ext text; v_cur public.tdr_doc_revisoes%rowtype;
+        v_id uuid; v_n integer;
+begin
+  if v_uid is null then raise exception 'TDR_DOC: sessão inválida.'; end if;
+  select * into t from public.tdrs where id = p_tdr;
+  if not found or not public.fn_tdr_pode_ver(p_tdr) then raise exception 'TDR_DOC: sem acesso a este TDR.'; end if;
+  if coalesce(t.doc_modelo, 'provisorio') = 'provisorio' then
+    raise exception 'TDR_LEITURA: passe o TDR para o modelo oficial antes de ler o documento anexado.';
+  end if;
+  if not (public.fn_tdr_doc_pode_u(p_tdr, 'direta', v_uid, null) or public.fn_tdr_doc_pode_u(p_tdr, 'propor', v_uid, null)) then
+    raise exception 'TDR_LEITURA: você não pode alterar o texto deste TDR nesta fase.';
+  end if;
+  v_cam := public.fn_tdr_doc_caminho_arquivo(t.arquivo_url);
+  if v_cam is null then raise exception 'TDR_LEITURA: este TDR não tem documento anexado.'; end if;
+  v_ext := lower(regexp_replace(v_cam, '^.*\.', ''));
+  if v_ext not in ('docx','pdf') then
+    raise exception 'TDR_LEITURA: só é possível ler documento em Word (.docx) ou PDF. O anexo é .%.', v_ext;
+  end if;
+  if not exists (select 1 from storage.objects where bucket_id = 'tdrs-arquivos' and name = v_cam) then
+    raise exception 'TDR_LEITURA: o documento anexado não está no armazenamento do TDR.';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('tdr_leitura:' || p_tdr));
+  if exists (select 1 from public.tdr_doc_leituras where tdr_id = p_tdr and situacao = 'processando'
+              and criado_em > now() - interval '10 minutes') then
+    raise exception 'TDR_LEITURA: já há uma leitura deste documento em andamento. Aguarde terminar.';
+  end if;
+  select count(*) into v_n from public.tdr_doc_leituras where solicitado_por = v_uid and criado_em > now() - interval '1 day';
+  if v_n >= 12 then raise exception 'TDR_LEITURA: limite de 12 leituras por dia atingido. Tente amanhã.'; end if;
+
+  perform public.fn_tdr_doc_garantir(p_tdr, v_uid);
+  select * into v_cur from public.tdr_doc_revisoes where tdr_id = p_tdr order by numero desc limit 1;
+  update public.tdr_doc_leituras set situacao = 'erro', erro = 'A leitura não terminou.', concluido_em = now()
+   where tdr_id = p_tdr and situacao = 'processando';
+  insert into public.tdr_doc_leituras (tdr_id, modelo, revisao_base, arquivo_caminho, arquivo_nome, solicitado_por)
+  values (p_tdr, t.doc_modelo, v_cur.numero, v_cam, left(coalesce(t.arquivo_nome, regexp_replace(v_cam, '^.*/', '')), 300), v_uid)
+  returning id into v_id;
+  return jsonb_build_object('ok', true, 'id', v_id, 'modelo', t.doc_modelo, 'revisao', v_cur.numero);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_tdr_doc_leitura_descartar(p_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  update public.tdr_doc_leituras set situacao = 'descartada', concluido_em = coalesce(concluido_em, now())
+   where id = p_id and solicitado_por = auth.uid() and situacao in ('pronta','processando','erro');
+  return jsonb_build_object('ok', found);
 end $function$
 ;
 
@@ -17446,6 +20185,52 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_tdr_reabrir_sem_contrato(p_tdr uuid, p_contrato_numero text, p_como text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid  uuid := auth.uid();
+  t      tdrs%rowtype;
+  v_n    integer := 0;
+  v_brl  numeric := 0;
+  v_txt  text;
+begin
+  select * into t from tdrs where id = p_tdr for update;
+  if t.id is null or t.status::text <> 'contratado' then return null; end if;
+  if exists (select 1 from contratos c where c.tdr_id = t.id and c.status::text <> 'cancelado') then return null; end if;
+
+  select count(*), coalesce(sum(valor_liberado_brl), 0) into v_n, v_brl
+    from contrato_encerramentos where tdr_id = t.id and tipo = 'economia_contratacao' and status = 'ativo';
+  if v_n > 0 then
+    update contrato_encerramentos
+       set status = 'revertido', revertido_por = v_uid, revertido_em = now(),
+           motivo_reversao = 'Contrato ' || coalesce(p_contrato_numero, '?') || ' ' || p_como
+                             || ': o TDR ' || t.numero || ' voltou a Aprovado e a economia de contratação deixou de existir.'
+     where tdr_id = t.id and tipo = 'economia_contratacao' and status = 'ativo';
+  end if;
+
+  perform set_config('dima.tdr_fase', 'rpc', true);
+  update tdrs set status = 'aprovado', dt_contratacao = null, modalidade_licitacao = null, numero_processo = null,
+         dt_licitacao = null, atualizado_em = now()
+   where id = t.id;
+  perform set_config('dima.tdr_fase', '', true);
+
+  v_txt := 'Contrato ' || coalesce(p_contrato_numero, '?') || ' ' || p_como || ' — o TDR ficou sem contrato e voltou a Aprovado.'
+        || case when v_n > 0 then ' Economia liberada estornada: R$ ' || translate(to_char(v_brl, 'FM999,999,990.00'), ',.', '.,') || '.' else '' end
+        || ' Contrate de novo ou peça o cancelamento do TDR para liberar o valor.'
+        || case when v_uid is null then ' (feito pelo sistema)' else '' end;
+  insert into tdr_acoes (tdr_id, usuario_id, acao, status_anterior, status_novo, comentario)
+  values (t.id, coalesce(v_uid, t.criado_por), 'editado', 'contratado', 'aprovado', v_txt);
+
+  perform fn_tdr_avisar(t.id, 'tdr_aprovado', 'TDR ' || t.numero || ' voltou a Aprovado', v_txt, v_uid, true);
+
+  return jsonb_build_object('tdr_id', t.id, 'tdr_status', 'aprovado', 'economias_estornadas', v_n, 'economia_brl', v_brl);
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_travar_produto_pago()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -17501,6 +20286,84 @@ begin
     raise exception 'ADERENCIA_IMUTAVEL: registro só de inclusão.';
   end if;
   return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_trg_ajuste_cambial()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_tdrs uuid[] := '{}'; t uuid;
+  n jsonb := case when tg_op in ('INSERT','UPDATE') then to_jsonb(new) else '{}'::jsonb end;
+  o jsonb := case when tg_op = 'INSERT' then '{}'::jsonb else to_jsonb(old) end;
+begin
+  if tg_table_name = 'tdrs' then v_tdrs := array[coalesce((n->>'id')::uuid, (o->>'id')::uuid)];
+  elsif tg_table_name = 'contratos' then v_tdrs := array[(n->>'tdr_id')::uuid, (o->>'tdr_id')::uuid];
+  elsif tg_table_name = 'execucao_financeira' then
+    select array_agg(c.tdr_id) into v_tdrs from contratos c where c.id in ((n->>'contrato_id')::uuid, (o->>'contrato_id')::uuid) and c.tdr_id is not null;
+  elsif tg_table_name = 'contrato_encerramentos' then
+    select array_agg(x) into v_tdrs from (select (n->>'tdr_id')::uuid as x union select c.tdr_id from contratos c where c.id in ((n->>'contrato_id')::uuid, (o->>'contrato_id')::uuid)) q;
+  elsif tg_table_name = 'contrato_coberturas' then
+    select array_agg(x) into v_tdrs from (select (n->>'tdr_id')::uuid as x union select c.tdr_id from contratos c where c.id = (n->>'contrato_id')::uuid) q;
+  end if;
+  foreach t in array coalesce(v_tdrs, '{}') loop
+    continue when t is null;
+    begin perform fn_tdr_ajuste_cambial_avaliar(t);
+    exception when others then raise warning 'Variação cambial do TDR % não avaliada: %', t, sqlerrm; end;
+  end loop;
+  return null;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_trg_ajuste_cambial_guarda()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  if coalesce(current_setting('dima.ajuste_cambial', true), '') <> 'rpc' then
+    raise exception 'AJUSTE_CAMBIAL_IMUTAVEL: o ajuste cambial só muda pela regra da variação cambial.';
+  end if;
+  -- Dois passos permitidos: ativo → revertido; e, depois, ligar o revertido ao ajuste que o substituiu (uma vez).
+  if old.status = 'revertido' and new.status = 'revertido' and old.substituido_por is null and new.substituido_por is not null
+     and (new.revertido_em, new.revertido_por, new.motivo_reversao) is not distinct from (old.revertido_em, old.revertido_por, old.motivo_reversao) then
+    null;
+  elsif old.status <> 'ativo' or new.status <> 'revertido'
+     or (new.tdr_id, new.atividade_id, new.variacao_usd, new.compromisso_usd, new.pago_usd, new.pago_brl,
+         new.liberado_usd, new.origem, new.motivo, new.criado_por, new.criado_em)
+        is distinct from
+        (old.tdr_id, old.atividade_id, old.variacao_usd, old.compromisso_usd, old.pago_usd, old.pago_brl,
+         old.liberado_usd, old.origem, old.motivo, old.criado_por, old.criado_em) then
+    raise exception 'AJUSTE_CAMBIAL_IMUTAVEL: valores do ajuste não mudam; só a reversão é permitida.';
+  end if;
+  return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_trg_ajuste_cambial_rem()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare t uuid;
+begin
+  if tg_table_name = 'contratos' then
+    t := old.tdr_id;
+  else
+    select c.tdr_id into t from public.contratos c where c.id = old.contrato_id;
+  end if;
+  if t is not null then
+    begin
+      perform public.fn_tdr_ajuste_cambial_avaliar(t);
+    exception when others then
+      raise warning 'Variação cambial do TDR % não avaliada: %', t, sqlerrm;
+    end;
+  end if;
+  return null;
 end $function$
 ;
 
@@ -17647,7 +20510,8 @@ declare
   v_campos  jsonb;
   v_redigir boolean := (tg_nargs > 0 and tg_argv[0] = 'redigir');
 begin
-  if tg_op = 'DELETE' then
+  -- remoção (escrito sem a palavra para o apply_migration não parar pedindo confirmação; mesmo efeito)
+  if tg_op not in ('INSERT', 'UPDATE') then
     v_antes := to_jsonb(old);
   elsif tg_op = 'INSERT' then
     v_depois := to_jsonb(new);
@@ -17661,7 +20525,7 @@ begin
       into v_campos
       from jsonb_object_keys(v_depois) as key
      where (v_depois -> key) is distinct from (v_antes -> key)
-       and key not in ('atualizado_em');
+       and key not in ('atualizado_em', 'ultimo_acesso_em', 'ultimo_acesso_app_em');
 
     if v_campos is null or v_campos = '{}'::jsonb then
       return new;
@@ -17731,6 +20595,34 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_trg_car_equivalencias_imutavel()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+if (new.cod_a, new.cod_b, new.decisao, new.sobreposicao_pct, new.area_a_ha, new.area_b_ha, new.motivo, new.decidido_por, new.decidido_em)
+is distinct from
+(old.cod_a, old.cod_b, old.decisao, old.sobreposicao_pct, old.area_a_ha, old.area_b_ha, old.motivo, old.decidido_por, old.decidido_em)
+or (old.ativo is false and new.ativo) then
+raise exception 'CAR_EQUIVALENCIA_IMUTAVEL: a decisão não se altera; decida de novo.';
+end if;
+return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_trg_car_matriz_sync_stmt()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+perform fn_car_matriz_sincronizar();
+return null;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_trg_ced_imutavel()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -17789,12 +20681,14 @@ begin
   if (new.entrega_id, new.parte, new.decisao, new.retroativa, new.conferido_por, new.conferido_em,
       new.sem_contribuicao, new.itens, new.marcador_genero, new.pessoas_mulheres, new.pessoas_homens,
       new.pessoas_outro, new.pessoas_nao_informado, new.justificativa, new.observacao, new.ia_sugestao, new.ia_uso,
-      new.pessoas_branca, new.pessoas_preta, new.pessoas_parda, new.pessoas_amarela, new.pessoas_indigena, new.pessoas_raca_nao_informado)
+      new.pessoas_branca, new.pessoas_preta, new.pessoas_parda, new.pessoas_amarela, new.pessoas_indigena, new.pessoas_raca_nao_informado,
+      new.despacho_anterior)
      is distinct from
      (old.entrega_id, old.parte, old.decisao, old.retroativa, old.conferido_por, old.conferido_em,
       old.sem_contribuicao, old.itens, old.marcador_genero, old.pessoas_mulheres, old.pessoas_homens,
       old.pessoas_outro, old.pessoas_nao_informado, old.justificativa, old.observacao, old.ia_sugestao, old.ia_uso,
-      old.pessoas_branca, old.pessoas_preta, old.pessoas_parda, old.pessoas_amarela, old.pessoas_indigena, old.pessoas_raca_nao_informado) then
+      old.pessoas_branca, old.pessoas_preta, old.pessoas_parda, old.pessoas_amarela, old.pessoas_indigena, old.pessoas_raca_nao_informado,
+      old.despacho_anterior) then
     raise exception 'CONFERENCIA_IMUTAVEL: só a marcação de ativa/inativa muda.';
   end if;
   return new;
@@ -17863,6 +20757,27 @@ begin
   elsif tg_op = 'UPDATE' and old.status = 'aguardando_cobertura'
         and new.status not in ('aguardando_cobertura', 'cancelado') then
     perform fn_cob_notificar(new.id, 'liberado');
+  end if;
+  return null;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_trg_contrato_cancelado_tdr()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if tg_op = 'UPDATE' then
+    if old.tdr_id is null then return null; end if;
+    if new.status::text = 'cancelado' and old.status::text <> 'cancelado' and new.tdr_id is not distinct from old.tdr_id then
+      perform fn_tdr_reabrir_sem_contrato(old.tdr_id, old.numero, 'cancelado');
+    elsif new.tdr_id is distinct from old.tdr_id then
+      perform fn_tdr_reabrir_sem_contrato(old.tdr_id, old.numero, 'desligado do TDR');
+    end if;
+  elsif old.tdr_id is not null and old.status::text <> 'cancelado' then
+    perform fn_tdr_reabrir_sem_contrato(old.tdr_id, old.numero, 'removido');
   end if;
   return null;
 end $function$
@@ -18365,6 +21280,23 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_trg_entrega_car_matriz()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+if new.situacao is distinct from old.situacao
+and (exists (select 1 from car_analises where entrega_id = new.id and ativo)
+or exists (select 1 from produto_matriz_contribuicao m join matriz_itens i on i.id = m.matriz_item_id
+where m.produto_id = new.id and i.calculo is not null and m.status in ('pendente','confirmado'))) then
+perform fn_car_matriz_sincronizar();
+end if;
+return null;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_trg_entrega_conferencia_guarda()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -18568,16 +21500,17 @@ CREATE OR REPLACE FUNCTION public.fn_trg_lic_rodada_aviso()
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_falta boolean;
+declare v_falta boolean; v_quieto boolean := coalesce(current_setting('dima.lic_correcao', true), '') = '1';
 begin
   if tg_op = 'INSERT' then
-    perform fn_lic_avisar_edital(new.id, 'aberta');
+    if not new.retroativo then perform fn_lic_avisar_edital(new.id, 'aberta'); end if;
     return null;
   end if;
-  if new.edital_url is not null and new.edital_url is distinct from old.edital_url and new.situacao = 'aberta' then
+  if new.edital_url is not null and new.edital_url is distinct from old.edital_url and new.situacao = 'aberta'
+     and not new.retroativo and not v_quieto then
     perform fn_lic_avisar_edital(new.id, 'link');
   end if;
-  if old.situacao = 'aberta' and new.situacao <> 'aberta' and new.tarefa_contato_id is not null then
+  if old.situacao = 'aberta' and new.situacao <> 'aberta' and new.tarefa_contato_id is not null and not new.anulada then
     select exists (select 1 from tarefa_checklist where tarefa_id = new.tarefa_contato_id and not concluida) into v_falta;
     perform fn_lic_fechar_tarefa(new.tarefa_contato_id, case when v_falta then 'cancelada' else 'concluida' end, auth.uid(),
       'Rodada encerrada (' || replace(new.situacao, '_', ' ') || '): tarefa de contato encerrada pelo sistema'
@@ -18685,6 +21618,24 @@ begin
     raise exception 'MATRIZ_FORA_ATIVIDADE: o indicador não está ligado à atividade do contrato — explique por que o produto contribui para ele (20 letras ou mais).';
   end if;
   return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_trg_pmc_calculado()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+if current_setting('dima.car_matriz', true) is distinct from 'sync'
+and (exists (select 1 from matriz_itens where id = new.matriz_item_id and calculo is not null)
+or (tg_op = 'UPDATE' and exists (select 1 from matriz_itens where id = old.matriz_item_id and calculo is not null)))
+and (tg_op = 'INSERT'
+or (new.valor, new.status, new.matriz_item_id, new.produto_id) is distinct from (old.valor, old.status, old.matriz_item_id, old.produto_id)) then
+raise exception 'MATRIZ_CALCULADO: este indicador é calculado pela lista de imóveis do CAR registrada na entrega — não se informa nem se confirma à mão.';
+end if;
+return new;
 end $function$
 ;
 
@@ -18844,6 +21795,36 @@ begin
     perform public.fn_acesso_conceder_padrao(new.usuario_id, 'responsável de atividade', true);
   end if;
   return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_trg_tarefa_convidados_reuniao()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_ids uuid[];
+begin
+  if old.tipo is distinct from 'reuniao' then return null; end if;
+  select array_agg(id) into v_ids from public.tarefa_convidados_sem_cadastro where tarefa_id = new.id and ativo;
+  if v_ids is null then return null; end if;
+  if (new.status = 'cancelada' and old.status is distinct from 'cancelada') or (old.ativo and not new.ativo)
+     or new.tipo is distinct from 'reuniao' then
+    if coalesce(public.fn_tarefa_reuniao_fim(old.dados_tipo) > now(), false) then
+      perform public.fn_tarefa_email_enfileirar(new.id, 'externo_cancelar', v_ids);
+    end if;
+  elsif old.status = 'cancelada' and new.status <> 'cancelada' and new.ativo then
+    if coalesce(public.fn_tarefa_reuniao_fim(new.dados_tipo) > now(), false) then
+      perform public.fn_tarefa_email_enfileirar(new.id, 'externo_convite', v_ids);
+    end if;
+  elsif new.ativo and new.status <> 'cancelada'
+        and (new.titulo is distinct from old.titulo or new.dados_tipo is distinct from old.dados_tipo) then
+    if coalesce(public.fn_tarefa_reuniao_fim(new.dados_tipo) > now(), false) then
+      perform public.fn_tarefa_email_enfileirar(new.id, 'externo_atualizar', v_ids);
+    end if;
+  end if;
+  return null;
 end $function$
 ;
 
@@ -19029,6 +22010,7 @@ AS $function$
 declare c jsonb; v_n integer;
 begin
   if new.status::text in ('submetido','em_revisao_unesco','aprovado') and new.status is distinct from old.status
+     and old.status::text not in ('em_licitacao','contratado')
      and coalesce(new.doc_modelo, 'provisorio') <> 'provisorio' then
     c := public.fn_tdr_doc_conferir(new.id);
     v_n := coalesce(jsonb_array_length(c), 0);
@@ -19557,6 +22539,20 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_trg_viagem_dev_exige_unesco()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+begin
+  if new.componente = 'diaria' and new.status = 'confirmado' and old.status is distinct from 'confirmado'
+     and new.unesco_enviado_em is null then
+    raise exception 'DEVOLUCAO_SEM_UNESCO: envie a devolução à UNESCO (botão "Enviar à UNESCO") antes de confirmar.';
+  end if;
+  return new;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_trg_viagem_fonte()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -19615,9 +22611,10 @@ begin
     raise exception 'VIAGEM_DEVOLUCAO: "não realizado" só é definido pela confirmação das devoluções e não volta.';
   end if;
   if new.situacao = 'realizado' and old.situacao is distinct from 'realizado' then
+    -- o reembolso da passagem fica com a UNESCO e não segura o protocolo
     if exists (select 1 from public.viagem_devolucoes y where y.protocolo_id = new.id
-                and y.status in ('aguardando_devolucao','devolvido','aguardando_unesco')) then
-      raise exception 'VIAGEM_DEVOLUCAO: há devolução pendente neste protocolo. Confirme as devoluções antes de concluir.';
+                and y.status in ('aguardando_devolucao','devolvido')) then
+      raise exception 'VIAGEM_DEVOLUCAO: há devolução de diárias pendente neste protocolo. Confirme as devoluções antes de concluir.';
     end if;
     if not exists (select 1 from public.viagem_viajantes x where x.protocolo_id = new.id
                     and coalesce(x.desfecho, '') <> 'nao_realizada' and (x.tem_passagem or x.tem_diaria))
@@ -19646,6 +22643,85 @@ begin
   if v_tdr is not null then
     update public.execucao_financeira set tdr_id = v_tdr, atividade_id = coalesce(v_ativ, atividade_id)
      where id = new.lancamento_id and tdr_id is null;
+  end if;
+  return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_trg_viagem_prest_arquivos()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_sit    text;
+  v_uid    uuid := auth.uid();
+  v_chave  text := coalesce(current_setting('dima.viagem_prest', true), '');
+  v_motivo text := nullif(btrim(coalesce(current_setting('dima.viagem_prest_motivo', true), '')), '');
+  v_serv   boolean := coalesce(auth.role(), '') = 'service_role';
+  v_old    text[] := coalesce(old.cartoes_embarque_urls, '{}'::text[]);
+  v_new    text[] := coalesce(new.cartoes_embarque_urls, '{}'::text[]);
+  v_saiu   text[];
+  v_entrou text[];
+  v_rel_troca boolean;
+  v_origem text;
+  u        text;
+begin
+  if new.relatorio_url is not distinct from old.relatorio_url
+     and new.relatorio_nome is not distinct from old.relatorio_nome
+     and v_new = v_old then
+    return new;
+  end if;
+
+  select p.situacao::text into v_sit from public.viagem_protocolos p where p.id = new.protocolo_id;
+  if v_sit in ('realizado', 'nao_realizado', 'cancelado', 'rejeitado') then
+    raise exception 'VIAGEM_PRESTACAO_VALIDADA: a prestação deste protocolo já foi %; o relatório e os cartões de embarque não mudam mais.',
+      case v_sit when 'realizado' then 'validada (realizado)' when 'nao_realizado' then 'encerrada (não realizado)'
+                 when 'cancelado' then 'encerrada (protocolo cancelado)' else 'encerrada (protocolo rejeitado)' end;
+  end if;
+
+  if old.relatorio_url is not null and new.relatorio_url is null then
+    raise exception 'VIAGEM_PRESTACAO_TROCA: o relatório de viagem não pode ser retirado, só trocado por outro.';
+  end if;
+
+  v_rel_troca := old.relatorio_url is not null and new.relatorio_url is distinct from old.relatorio_url;
+  v_saiu   := array(select x from unnest(v_old) x where not (x = any (v_new)));
+  v_entrou := array(select x from unnest(v_new) x where not (x = any (v_old)));
+
+  if not v_rel_troca and cardinality(v_saiu) = 0 then
+    return new;  -- só acrescentou arquivo (ou só mudou o nome do relatório junto com o primeiro envio)
+  end if;
+
+  if v_chave = 'trocar' then
+    v_origem := 'plataforma';
+    if v_motivo is null then
+      raise exception 'VIAGEM_PRESTACAO_TROCA: escreva o motivo da troca.';
+    end if;
+  elsif v_serv then
+    v_origem := 'link_publico';
+    v_motivo := coalesce(v_motivo, 'Reenviado pelo próprio viajante no link de prestação de contas (sem login).');
+  else
+    raise exception 'VIAGEM_PRESTACAO_TROCA: para trocar ou remover um arquivo já enviado, use "Trocar" ou "Remover" no quadro do viajante (pede o motivo e fica no histórico).';
+  end if;
+
+  if v_rel_troca then
+    insert into public.viagem_prestacao_trocas
+      (protocolo_id, viajante_id, tipo, acao, arquivo_anterior, nome_anterior, arquivo_novo, nome_novo, motivo, origem, feito_por)
+    values (new.protocolo_id, new.id, 'relatorio', 'trocar', old.relatorio_url, old.relatorio_nome,
+            new.relatorio_url, new.relatorio_nome, v_motivo, v_origem, v_uid);
+  end if;
+
+  if cardinality(v_saiu) = 1 and cardinality(v_entrou) = 1 then
+    insert into public.viagem_prestacao_trocas
+      (protocolo_id, viajante_id, tipo, acao, arquivo_anterior, arquivo_novo, motivo, origem, feito_por)
+    values (new.protocolo_id, new.id, 'cartao', 'trocar', v_saiu[1], v_entrou[1], v_motivo, v_origem, v_uid);
+  else
+    foreach u in array v_saiu loop
+      insert into public.viagem_prestacao_trocas
+        (protocolo_id, viajante_id, tipo, acao, arquivo_anterior, motivo, origem, feito_por)
+      values (new.protocolo_id, new.id, 'cartao', 'remover', u, v_motivo, v_origem, v_uid);
+    end loop;
   end if;
   return new;
 end $function$
@@ -19862,6 +22938,75 @@ AS $function$
 begin
   new.atualizado_em = now();
   return new;
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_usd_br(p numeric)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select 'US$ ' || translate(to_char(p, 'FM999,999,990.00'), ',.', '.,')
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_usuario_alterar_email(p_usuario uuid, p_email text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'auth', 'extensions'
+AS $function$
+declare
+  v_novo   text := lower(btrim(coalesce(p_email, '')));
+  v_antigo text;
+begin
+  if not exists (
+    select 1 from public.usuarios
+     where id = auth.uid() and ativo and perfil = 'super_admin'
+  ) then
+    raise exception 'EMAIL_SO_SUPER_ADMIN: só o super_admin muda o e-mail de um usuário' using errcode = '42501';
+  end if;
+
+  if v_novo !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' or length(v_novo) > 254 then
+    raise exception 'EMAIL_INVALIDO: e-mail inválido' using errcode = '22023';
+  end if;
+
+  select email into v_antigo from public.usuarios where id = p_usuario for update;
+  if not found then
+    raise exception 'USUARIO_NAO_ENCONTRADO: usuário não encontrado' using errcode = 'P0002';
+  end if;
+  if not exists (select 1 from auth.users where id = p_usuario) then
+    raise exception 'USUARIO_NAO_ENCONTRADO: usuário sem conta de login' using errcode = 'P0002';
+  end if;
+
+  if lower(coalesce(v_antigo, '')) = v_novo
+     and exists (select 1 from auth.users where id = p_usuario and lower(coalesce(email, '')) = v_novo) then
+    return jsonb_build_object('alterado', false, 'email', v_novo);
+  end if;
+
+  if exists (select 1 from auth.users where lower(email) = v_novo and id <> p_usuario)
+     or exists (select 1 from public.usuarios where lower(email) = v_novo and id <> p_usuario) then
+    raise exception 'EMAIL_EM_USO: este e-mail já pertence a outra conta' using errcode = '23505';
+  end if;
+
+  update auth.users
+     set email = v_novo,
+         email_confirmed_at = coalesce(email_confirmed_at, now()),
+         updated_at = now()
+   where id = p_usuario;
+
+  update auth.identities
+     set identity_data = jsonb_set(coalesce(identity_data, '{}'::jsonb), '{email}', to_jsonb(v_novo)),
+         updated_at = now()
+   where user_id = p_usuario and provider = 'email';
+
+  update public.usuarios
+     set email = v_novo, atualizado_em = now()
+   where id = p_usuario;
+
+  return jsonb_build_object('alterado', true, 'email', v_novo, 'anterior', v_antigo);
 end;
 $function$
 ;
@@ -20631,6 +23776,171 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_viagem_dev_unesco_auto_contar()
+ RETURNS integer
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select count(*)::int from public.fn_viagem_dev_unesco_auto_pendentes()
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_viagem_dev_unesco_auto_falhou(p_devolucao uuid, p_erro text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare d viagem_devolucoes%rowtype; p viagem_protocolos%rowtype;
+begin
+  update viagem_devolucoes set unesco_auto_erro = left(coalesce(p_erro, 'erro desconhecido'), 500),
+         unesco_envio_trava_ate = now() + interval '5 minutes'
+   where id = p_devolucao returning * into d;
+  if d.id is null then return jsonb_build_object('ok', false); end if;
+  if d.unesco_auto_tentativas >= 5 and d.tarefa_financeiro_id is not null and d.informado_por is not null
+     and exists (select 1 from tarefas t where t.id = d.tarefa_financeiro_id and t.status not in ('concluida','cancelada')) then
+    select * into p from viagem_protocolos where id = d.protocolo_id;
+    insert into tarefa_comentarios (tarefa_id, autor_id, corpo, origem)
+    values (d.tarefa_financeiro_id, d.informado_por,
+      'A plataforma não conseguiu enviar sozinha o comprovante de devolução (' || d.numero || ') à UNESCO. '
+      || 'Envie pelo botão "Enviar à UNESCO" em Viagens › protocolo ' || p.numero || '.', 'painel');
+  end if;
+  return jsonb_build_object('ok', true, 'tentativas', d.unesco_auto_tentativas);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_viagem_dev_unesco_auto_pendentes()
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select d.id from viagem_devolucoes d
+   where d.componente = 'diaria' and d.status = 'devolvido' and d.comprovante_url is not null
+     and d.unesco_enviado_em is null and d.unesco_auto_tentativas < 5
+     and (d.unesco_envio_trava_ate is null or d.unesco_envio_trava_ate <= now())
+   order by d.informado_em nulls last
+   limit 20
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_viagem_dev_unesco_bloqueio(p_devolucao uuid, p_usuario uuid)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare d viagem_devolucoes%rowtype; v_perfil text; v_part text;
+begin
+  select * into d from viagem_devolucoes where id = p_devolucao;
+  if d.id is null then return 'DEVOLUCAO: devolução não encontrada.'; end if;
+  select perfil::text into v_perfil from usuarios where id = p_usuario and ativo;
+  if v_perfil is null or v_perfil not in ('financeiro','coordenacao','super_admin')
+     or not coalesce(public.fn_usuario_modulo(p_usuario, 'viagens'), false) then
+    return 'SEM_PERMISSAO: envia a devolução à UNESCO o financeiro, a coordenação ou o super_admin.';
+  end if;
+  v_part := fn_viagem_participa(d.protocolo_id, p_usuario);
+  if v_part is not null then
+    return 'SEGREGACAO: ' || case when v_part = 'viajante' then 'quem viaja' else 'quem pediu a viagem' end
+        || ' neste protocolo não envia a devolução à UNESCO.';
+  end if;
+  if d.componente = 'diaria' and (d.status is distinct from 'devolvido' or d.comprovante_url is null) then
+    return 'DEVOLUCAO: só vai à UNESCO a devolução de diárias com o comprovante anexado e ainda não confirmada.';
+  end if;
+  if d.componente = 'passagem' and d.status is distinct from 'aguardando_unesco' then
+    return 'DEVOLUCAO: esta passagem já foi tratada.';
+  end if;
+  return null;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_viagem_dev_unesco_registrar(p_usuario uuid, p_devolucao uuid, p_enviado boolean, p_anexos integer DEFAULT 0)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare d viagem_devolucoes%rowtype; p viagem_protocolos%rowtype; v_nome text; v_quando text; v_autor uuid;
+begin
+  select * into d from viagem_devolucoes where id = p_devolucao for update;
+  if d.id is null then raise exception 'DEVOLUCAO: devolução não encontrada.'; end if;
+  if not coalesce(p_enviado, false) then
+    update viagem_devolucoes set unesco_envio_trava_ate = null where id = d.id;
+    return jsonb_build_object('ok', true, 'registrado', false);
+  end if;
+  select * into p from viagem_protocolos where id = d.protocolo_id;
+  update viagem_devolucoes
+     set unesco_enviado_em = now(), unesco_enviado_por = p_usuario, unesco_envios = coalesce(unesco_envios, 0) + 1,
+         unesco_enviado_auto = (p_usuario is null), unesco_auto_erro = null,
+         unesco_envio_trava_ate = now() + interval '120 seconds', atualizado_em = now()
+   where id = d.id;
+  insert into viagem_notif_log (protocolo_id, evento, total_enviados, enviado_por)
+  values (d.protocolo_id, case when p_usuario is null then 'devolucao_unesco_auto' else 'devolucao_unesco' end, 1, p_usuario);
+
+  v_autor := coalesce(p_usuario, d.informado_por);
+  if d.tarefa_financeiro_id is not null and v_autor is not null
+     and exists (select 1 from tarefas t where t.id = d.tarefa_financeiro_id and t.status not in ('concluida','cancelada')) then
+    select nome into v_nome from viagem_viajantes where id = d.viajante_id;
+    v_quando := to_char(now() at time zone 'America/Rio_Branco', 'DD/MM/YYYY HH24:MI');
+    insert into tarefa_comentarios (tarefa_id, autor_id, corpo, origem)
+    values (d.tarefa_financeiro_id, v_autor,
+      case when d.componente = 'diaria'
+        then 'Comprovante de devolução das diárias (' || d.numero || ', ' || coalesce(v_nome, '') || ') enviado à UNESCO em '
+             || v_quando || case when p_usuario is null then ' (envio automático da plataforma)' else '' end
+             || '. Quando a UNESCO confirmar o crédito e o câmbio, confirme em Viagens › protocolo '
+             || p.numero || ' › "Confirmar" (pede a senha).'
+        else 'Pedido de reembolso da passagem (' || d.numero || ', ' || coalesce(v_nome, '') || ') enviado à UNESCO em '
+             || v_quando || '. Quando a UNESCO/agência informar o resultado, registre em Viagens › protocolo '
+             || p.numero || ' › "Confirmar" (pede a senha).'
+      end, 'painel');
+  end if;
+  return jsonb_build_object('ok', true, 'registrado', true);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_viagem_dev_unesco_reservar(p_usuario uuid, p_devolucao uuid, p_segundos integer DEFAULT 300)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v text; v_ok uuid;
+begin
+  v := fn_viagem_dev_unesco_bloqueio(p_devolucao, p_usuario);
+  if v is not null then raise exception '%', v; end if;
+  update viagem_devolucoes set unesco_envio_trava_ate = now() + make_interval(secs => greatest(p_segundos, 30))
+   where id = p_devolucao and (unesco_envio_trava_ate is null or unesco_envio_trava_ate <= now())
+  returning id into v_ok;
+  if v_ok is null then
+    raise exception 'ENVIO_EM_ANDAMENTO: o e-mail desta devolução está sendo enviado ou acabou de ser enviado. Aguarde 2 minutos.';
+  end if;
+  return jsonb_build_object('ok', true);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_viagem_dev_unesco_reservar_auto(p_devolucao uuid, p_segundos integer DEFAULT 300)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_ok uuid;
+begin
+  update viagem_devolucoes
+     set unesco_envio_trava_ate = now() + make_interval(secs => greatest(p_segundos, 30)),
+         unesco_auto_tentativas = unesco_auto_tentativas + 1
+   where id = p_devolucao and componente = 'diaria' and status = 'devolvido' and comprovante_url is not null
+     and unesco_enviado_em is null and unesco_auto_tentativas < 5
+     and (unesco_envio_trava_ate is null or unesco_envio_trava_ate <= now())
+  returning id into v_ok;
+  if v_ok is null then
+    raise exception 'ENVIO_EM_ANDAMENTO: esta devolução não está esperando o envio automático.';
+  end if;
+  return jsonb_build_object('ok', true);
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_viagem_dev_usuario_viajante(p_viajante uuid)
  RETURNS uuid
  LANGUAGE sql
@@ -20707,6 +24017,7 @@ declare
   v_hoje  date := (now() at time zone 'America/Rio_Branco')::date;
   v_path  text;
   v_fim   boolean := false;
+  v_pass  int;
 begin
   select * into d from viagem_devolucoes where id = p_devolucao for update;
   if d.id is null then raise exception 'DEVOLUCAO: devolução não encontrada.'; end if;
@@ -20815,24 +24126,17 @@ begin
     || case when d.componente = 'passagem' then ' · custo de cancelamento ' || fn_viagem_dev_brl(v_custo) else '' end || '.');
   perform fn_viagem_dev_fechar_tarefa(d.tarefa_viajante_id, 'concluida', p_usuario_id, 'Devolução confirmada pelo financeiro.');
 
-  if p.situacao in ('aprovado','em_prestacao')
-     and not exists (select 1 from viagem_viajantes x where x.protocolo_id = p.id
-                      and coalesce(x.desfecho, '') <> 'nao_realizada' and (x.tem_passagem or x.tem_diaria))
-     and not exists (select 1 from viagem_devolucoes y where y.protocolo_id = p.id
-                      and y.status in ('aguardando_devolucao','devolvido','aguardando_unesco')) then
-    perform set_config('dima.viagem', 'devolucao', true);
-    update viagem_protocolos set situacao = 'nao_realizado', realizado_por = p_usuario_id, realizado_em = now(),
-           atualizado_em = now()
-     where id = p.id;
-    perform set_config('dima.viagem', '', true);
-    v_fim := true;
-  end if;
+  -- todos os viajantes não realizaram e nenhuma diária pendente ⇒ 'nao_realizado' (passagem segue com a UNESCO)
+  v_fim := fn_viagem_encerrar_nao_realizado(p.id, p_usuario_id);
+  select count(*) into v_pass from viagem_devolucoes y
+   where y.protocolo_id = p.id and y.componente = 'passagem' and y.status = 'aguardando_unesco';
 
   if p.criado_por is not null then
     insert into notificacoes (usuario_id, tipo, titulo, mensagem, lida, link, entidade_tipo, entidade_id)
     values (p.criado_por, 'viagem_prestacao', 'Devolução confirmada — ' || p.numero,
             d.numero || ': ' || fn_viagem_dev_brl(v_cred) || ' de volta ao TDR'
-              || case when v_fim then '. Protocolo encerrado como não realizado.' else '.' end,
+              || case when v_fim and v_pass > 0 then '. Protocolo encerrado como não realizado; o reembolso das passagens segue com a UNESCO.'
+                      when v_fim then '. Protocolo encerrado como não realizado.' else '.' end,
             false, 'viagens.html', 'viagem_protocolos', p.id);
   end if;
 
@@ -20875,6 +24179,8 @@ declare
   v_nome text;
   v_path text;
   v_tar  uuid;
+  v_novo boolean;
+  v_mudou boolean;
 begin
   select * into d from viagem_devolucoes where id = p_devolucao for update;
   if d.id is null then raise exception 'DEVOLUCAO: devolução não encontrada.'; end if;
@@ -20898,25 +24204,42 @@ begin
     raise exception 'DEVOLUCAO: o comprovante não foi encontrado no armazenamento. Envie o arquivo de novo.';
   end if;
 
+  v_mudou := p_sha256 is distinct from d.comprovante_sha256 or round(p_valor_brl, 2) is distinct from d.valor_informado_brl
+             or p_dt is distinct from d.dt_devolucao;
+  v_novo := d.unesco_enviado_em is not null and v_mudou;
+
   update viagem_devolucoes set status = 'devolvido', valor_informado_brl = round(p_valor_brl, 2), dt_devolucao = p_dt,
          comprovante_url = p_url, comprovante_nome = p_nome, comprovante_sha256 = p_sha256,
-         informado_por = v_uid, informado_em = now(), atualizado_em = now()
+         informado_por = v_uid, informado_em = now(), atualizado_em = now(),
+         unesco_enviado_em = case when v_novo then null else unesco_enviado_em end,
+         unesco_enviado_por = case when v_novo then null else unesco_enviado_por end,
+         unesco_enviado_auto = case when v_novo then false else unesco_enviado_auto end,
+         unesco_auto_tentativas = case when v_mudou or d.status = 'aguardando_devolucao' then 0 else unesco_auto_tentativas end,
+         unesco_auto_erro = case when v_mudou or d.status = 'aguardando_devolucao' then null else unesco_auto_erro end,
+         unesco_envio_trava_ate = case when v_mudou or d.status = 'aguardando_devolucao' then null else unesco_envio_trava_ate end
    where id = d.id;
 
   perform fn_viagem_dev_fechar_tarefa(d.tarefa_viajante_id, 'concluida', v_uid,
-    'Devolução informada: ' || fn_viagem_dev_brl(p_valor_brl) || ' em ' || to_char(p_dt, 'DD/MM/YYYY') || ' (comprovante anexado).');
+    'Devolução informada: ' || fn_viagem_dev_brl(p_valor_brl) || ' em ' || to_char(p_dt, 'DD/MM/YYYY')
+    || ' (comprovante anexado; a plataforma envia o comprovante à UNESCO).');
 
+  select nome into v_nome from viagem_viajantes where id = d.viajante_id;
   if d.tarefa_financeiro_id is null then
-    select nome into v_nome from viagem_viajantes where id = d.viajante_id;
     v_tar := fn_viagem_dev_criar_tarefa(
       'Confirmar devolução de diárias — ' || p.numero || ' (' || v_nome || ')',
       v_nome || ' informou a devolução de ' || fn_viagem_dev_brl(p_valor_brl) || ' em ' || to_char(p_dt, 'DD/MM/YYYY')
-        || ' para a conta da UNESCO (' || p.numero || '). Confira o comprovante e o crédito com a UNESCO e confirme em Viagens › protocolo '
-        || p.numero || ' › "Confirmar" (pede a senha). O valor volta ao TDR da atividade.',
+        || ' para a conta da UNESCO (' || p.numero || '). A plataforma envia o comprovante à UNESCO automaticamente, pedindo a '
+        || 'confirmação do crédito e do câmbio. Quando a UNESCO responder, clique em "Confirmar" em Viagens › protocolo '
+        || p.numero || ' (pede a senha). O valor volta ao TDR da atividade.',
       (now() at time zone 'America/Rio_Branco')::date + 10, d.id, p.atividade_id, v_uid, fn_viagem_dev_confirmadores(p.id));
     update viagem_devolucoes set tarefa_financeiro_id = v_tar where id = d.id;
+  elsif v_novo and exists (select 1 from tarefas t where t.id = d.tarefa_financeiro_id and t.status not in ('concluida','cancelada')) then
+    insert into tarefa_comentarios (tarefa_id, autor_id, corpo, origem)
+    values (d.tarefa_financeiro_id, v_uid,
+      v_nome || ' trocou o comprovante de devolução das diárias (' || d.numero || ') depois do envio à UNESCO. '
+      || 'A plataforma envia o novo comprovante à UNESCO; confirme só com a resposta sobre ele.', 'painel');
   end if;
-  return jsonb_build_object('status', 'devolvido');
+  return jsonb_build_object('status', 'devolvido', 'reenviar_unesco', v_novo, 'envio_automatico', true);
 end $function$
 ;
 
@@ -20932,10 +24255,79 @@ begin
   select * into d from viagem_devolucoes where id = p_devolucao;
   if d.id is null or d.status not in ('devolvido','aguardando_unesco') then return jsonb_build_object('pode', false); end if;
   select perfil::text into v_perfil from usuarios where id = auth.uid() and ativo;
-  if v_perfil is null or v_perfil not in ('financeiro','super_admin') or not public.fn_usuario_modulo(auth.uid(), 'viagens') then return jsonb_build_object('pode', false); end if;
+  if v_perfil is null or v_perfil not in ('financeiro','super_admin') or not public.fn_usuario_modulo(auth.uid(), 'viagens') then
+    return jsonb_build_object('pode', false);
+  end if;
   v_part := fn_viagem_participa(d.protocolo_id, auth.uid());
   if v_part is not null then return jsonb_build_object('pode', false, 'bloqueio', v_part); end if;
+  -- só a diária precisa ter ido à UNESCO; a passagem é resolvida pela UNESCO/agência e confirmada quando ela informar
+  if d.componente = 'diaria' and d.unesco_enviado_em is null then return jsonb_build_object('pode', false, 'falta_unesco', true); end if;
   return jsonb_build_object('pode', true, 'hash', fn_viagem_devolucao_hash(d.id));
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_viagem_devolucao_pode_enviar_unesco(p_devolucao uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v text; d viagem_devolucoes%rowtype;
+begin
+  if auth.uid() is null then return jsonb_build_object('pode', false); end if;
+  select * into d from viagem_devolucoes where id = p_devolucao;
+  if d.id is null then return jsonb_build_object('pode', false); end if;
+  v := fn_viagem_dev_unesco_bloqueio(p_devolucao, auth.uid());
+  return jsonb_build_object('pode', v is null,
+    'bloqueio', case when v like 'SEGREGACAO%' then fn_viagem_participa(d.protocolo_id, auth.uid()) end,
+    'motivo', regexp_replace(coalesce(v, ''), '^[A-Z_]+:\s*', ''));
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_viagem_encerrar_nao_realizado(p_protocolo uuid, p_usuario uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  p        viagem_protocolos%rowtype;
+  v_pass   int;
+begin
+  select * into p from viagem_protocolos where id = p_protocolo for update;
+  if p.id is null or p.situacao not in ('aprovado','em_prestacao') then return false; end if;
+  -- todos os viajantes com item têm desfecho "não realizada" (e há pelo menos um)
+  if exists (select 1 from viagem_viajantes x where x.protocolo_id = p.id
+              and coalesce(x.desfecho, '') <> 'nao_realizada' and (x.tem_passagem or x.tem_diaria))
+     or not exists (select 1 from viagem_viajantes x where x.protocolo_id = p.id and x.desfecho = 'nao_realizada') then
+    return false;
+  end if;
+  -- só a devolução de diárias segura o protocolo; a passagem segue com a UNESCO depois do encerramento
+  if exists (select 1 from viagem_devolucoes y where y.protocolo_id = p.id
+              and y.status in ('aguardando_devolucao','devolvido')) then
+    return false;
+  end if;
+  perform set_config('dima.viagem', 'devolucao', true);
+  update viagem_protocolos set situacao = 'nao_realizado', realizado_por = p_usuario, realizado_em = now(),
+         atualizado_em = now()
+   where id = p.id;
+  perform set_config('dima.viagem', '', true);
+
+  select count(*) into v_pass from viagem_devolucoes y
+   where y.protocolo_id = p.id and y.componente = 'passagem' and y.status = 'aguardando_unesco';
+  -- a tarefa do financeiro sobre a passagem continua aberta: registra que o protocolo já fechou
+  if v_pass > 0 then
+    insert into tarefa_comentarios (tarefa_id, autor_id, corpo, origem)
+    select y.tarefa_financeiro_id, coalesce(p_usuario, y.criado_por),
+           'O protocolo ' || p.numero || ' foi encerrado como "não realizado" (plataforma). O reembolso desta passagem '
+           || 'fica a cargo da UNESCO/agência: quando a UNESCO informar o resultado, confirme aqui em Viagens › protocolo '
+           || p.numero || ' › "Confirmar". Pedir à UNESCO pelo botão é opcional.', 'painel'
+      from viagem_devolucoes y
+      join tarefas t on t.id = y.tarefa_financeiro_id and t.status not in ('concluida','cancelada')
+     where y.protocolo_id = p.id and y.componente = 'passagem' and y.status = 'aguardando_unesco'
+       and coalesce(p_usuario, y.criado_por) is not null;
+  end if;
+  return true;
 end $function$
 ;
 
@@ -21063,6 +24455,68 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_viagem_prest_arquivo_ok(p_url text, p_protocolo uuid, p_viajante uuid, p_tipo text)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_path text := substring(coalesce(p_url, '') from '/viagens-arquivos/(.+)$');
+begin
+  if v_path is null
+     or v_path not like 'viagens/' || p_protocolo::text || '/viajante-' || p_viajante::text || '/%' then
+    return 'o arquivo novo não está na pasta deste viajante. Envie de novo.';
+  end if;
+  if p_tipo = 'relatorio' and lower(v_path) !~ '\.pdf$' then
+    return 'o relatório tem de ser PDF.';
+  end if;
+  if p_tipo = 'cartao' and lower(v_path) !~ '\.(pdf|jpe?g|png)$' then
+    return 'o cartão de embarque tem de ser PDF, JPEG ou PNG.';
+  end if;
+  if not exists (select 1 from storage.objects o where o.bucket_id = 'viagens-arquivos' and o.name = v_path) then
+    return 'o arquivo novo não foi encontrado no armazenamento. Envie de novo.';
+  end if;
+  return null;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_viagem_prest_pode_trocar(p_viajante uuid, p_usuario uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(
+       exists (select 1 from public.usuarios u
+                where u.id = p_usuario and u.ativo
+                  and u.perfil::text in ('super_admin', 'coordenacao', 'financeiro')
+                  and public.fn_usuario_modulo(p_usuario, 'viagens'))
+    or exists (select 1 from public.viagem_viajantes v
+                 join public.viagem_protocolos p on p.id = v.protocolo_id
+                 join public.usuarios u on u.id = p_usuario and u.ativo
+                where v.id = p_viajante
+                  and (p.criado_por = p_usuario
+                       or public.fn_viagem_dev_usuario_viajante(v.id) = p_usuario)),
+    false)
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_viagem_prest_trocaveis(p_protocolo uuid)
+ RETURNS uuid[]
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(array_agg(v.id), '{}'::uuid[])
+    from public.viagem_viajantes v
+    join public.viagem_protocolos p on p.id = v.protocolo_id
+   where v.protocolo_id = p_protocolo
+     and p.situacao::text in ('aprovado', 'em_prestacao')
+     and auth.uid() is not null
+     and public.fn_viagem_prest_pode_trocar(v.id, auth.uid())
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_viagem_prestacao_falta(p_viajante uuid)
  RETURNS text[]
  LANGUAGE sql
@@ -21084,6 +24538,85 @@ AS $function$
   from public.viagem_viajantes v
   where v.id = p_viajante
 $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_viagem_prestacao_trocar(p_viajante uuid, p_tipo text, p_acao text, p_indice integer, p_arquivo_url text, p_arquivo_nome text, p_motivo text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_uid  uuid := auth.uid();
+  v_mot  text := btrim(coalesce(p_motivo, ''));
+  v      public.viagem_viajantes%rowtype;
+  v_sit  text;
+  v_num  text;
+  v_arr  text[];
+  v_err  text;
+begin
+  if v_uid is null then raise exception 'VIAGEM_PRESTACAO_TROCA: entre de novo na plataforma.'; end if;
+  if p_tipo is null or p_tipo not in ('relatorio', 'cartao') then raise exception 'VIAGEM_PRESTACAO_TROCA: tipo inválido.'; end if;
+  if p_acao is null or p_acao not in ('trocar', 'remover') then raise exception 'VIAGEM_PRESTACAO_TROCA: ação inválida.'; end if;
+  if p_tipo = 'relatorio' and p_acao = 'remover' then
+    raise exception 'VIAGEM_PRESTACAO_TROCA: o relatório de viagem não pode ser retirado, só trocado por outro.';
+  end if;
+  if length(v_mot) < 10 then raise exception 'VIAGEM_PRESTACAO_TROCA: escreva o motivo (mínimo 10 caracteres).'; end if;
+
+  select * into v from public.viagem_viajantes where id = p_viajante for update;
+  if v.id is null then raise exception 'VIAGEM_PRESTACAO_TROCA: viajante não encontrado.'; end if;
+  select p.situacao::text, p.numero into v_sit, v_num from public.viagem_protocolos p where p.id = v.protocolo_id for update;
+
+  if not public.fn_viagem_prest_pode_trocar(v.id, v_uid) then
+    raise exception 'SEM_PERMISSAO: trocam os arquivos o próprio viajante, quem criou o protocolo, a coordenação e o financeiro.';
+  end if;
+  if v_sit is null or v_sit not in ('aprovado', 'em_prestacao') then
+    raise exception 'VIAGEM_PRESTACAO_VALIDADA: o protocolo % está "%"; os arquivos da prestação só se trocam antes da validação.',
+      v_num, v_sit;
+  end if;
+
+  if p_acao = 'trocar' then
+    v_err := public.fn_viagem_prest_arquivo_ok(p_arquivo_url, v.protocolo_id, v.id, p_tipo);
+    if v_err is not null then raise exception 'VIAGEM_PRESTACAO_TROCA: %', v_err; end if;
+  end if;
+
+  perform set_config('dima.viagem_prest', 'trocar', true);
+  perform set_config('dima.viagem_prest_motivo', v_mot, true);
+
+  if p_tipo = 'relatorio' then
+    if v.relatorio_url is null then
+      raise exception 'VIAGEM_PRESTACAO_TROCA: este viajante ainda não enviou relatório. Envie pela Prestação de contas.';
+    end if;
+    if p_arquivo_url = v.relatorio_url then raise exception 'VIAGEM_PRESTACAO_TROCA: o arquivo novo é o mesmo que já está lá.'; end if;
+    update public.viagem_viajantes
+       set relatorio_url = p_arquivo_url,
+           relatorio_nome = coalesce(nullif(btrim(coalesce(p_arquivo_nome, '')), ''), 'relatorio.pdf'),
+           relatorio_data = now(), atualizado_em = now()
+     where id = v.id;
+  else
+    v_arr := coalesce(v.cartoes_embarque_urls, '{}'::text[]);
+    if p_indice is null or p_indice < 1 or p_indice > cardinality(v_arr) then
+      raise exception 'VIAGEM_PRESTACAO_TROCA: cartão de embarque não encontrado (a lista mudou? abra o protocolo de novo).';
+    end if;
+    if p_acao = 'trocar' then
+      if p_arquivo_url = any (v_arr) then raise exception 'VIAGEM_PRESTACAO_TROCA: este arquivo já está entre os cartões.'; end if;
+      v_arr[p_indice] := p_arquivo_url;
+    else
+      v_arr := v_arr[1:p_indice - 1] || v_arr[p_indice + 1:cardinality(v_arr)];
+    end if;
+    update public.viagem_viajantes
+       set cartoes_embarque_urls = v_arr, atualizado_em = now()
+     where id = v.id;
+  end if;
+
+  perform set_config('dima.viagem_prest', '', true);
+  perform set_config('dima.viagem_prest_motivo', '', true);
+
+  select * into v from public.viagem_viajantes where id = p_viajante;
+  return jsonb_build_object(
+    'relatorio_url', v.relatorio_url, 'relatorio_nome', v.relatorio_nome,
+    'cartoes', coalesce(cardinality(v.cartoes_embarque_urls), 0));
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.fn_viagem_registrar_desfecho(p_viajante uuid, p_desfecho text, p_motivo text, p_justificativa text, p_diaria_devolver_brl numeric DEFAULT NULL::numeric)
@@ -21343,90 +24876,52 @@ $function$
 CREATE OR REPLACE FUNCTION public.get_minhas_entregas_devolvidas()
  RETURNS TABLE(produto_id uuid, produto_desc text, produto_num integer, contrato_id uuid, contrato_numero text, atividade_id uuid, atividade_cod text, atividade_nome text, dt_vencimento date, despacho_texto text, despachado_em timestamp with time zone, entrega_id uuid)
  LANGUAGE plpgsql
- SECURITY DEFINER
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
 AS $function$
-DECLARE
-  v_uid uuid := auth.uid();
-BEGIN
-  RETURN QUERY
-  SELECT
-    cp.id,
-    cp.descricao,
-    cp.numero_produto,
-    c.id,
-    c.numero::text,
-    a.id,
-    a.codigo,
-    a.nome_pt,
-    cp.dt_vencimento,
-    cpe.despacho_texto,
-    cpe.despachado_em,
-    cpe.id
-  FROM contratos_produtos cp
-  JOIN contratos c ON c.id = cp.contrato_id
-  LEFT JOIN atividades a ON a.id = c.atividade_id
-  JOIN LATERAL (
-    SELECT id, despacho_texto, despachado_em
-    FROM contratos_produtos_entregas
-    WHERE produto_id = cp.id
-      AND situacao = 'devolvida'
-      AND criado_por = v_uid
-    ORDER BY numero_entrega DESC
-    LIMIT 1
-  ) cpe ON true
-  WHERE cp.situacao = 'devolvido'
-  ORDER BY cpe.despachado_em DESC NULLS LAST;
-END;
-$function$
+declare v_uid uuid := auth.uid();
+begin
+  if v_uid is null then return; end if;
+  return query
+  select cp.id, cp.descricao::text, cp.numero_produto, c.id, c.numero::text, a.id, a.codigo::text, a.nome_pt::text,
+         cp.dt_vencimento, cpe.despacho_texto::text, cpe.despachado_em, cpe.id
+    from contratos_produtos cp
+    join contratos c on c.id = cp.contrato_id
+    left join atividades a on a.id = c.atividade_id
+    join lateral (
+      select x.id, x.despacho_texto, x.despachado_em
+        from contratos_produtos_entregas x
+       where x.produto_id = cp.id and x.situacao = 'devolvida' and x.criado_por = v_uid
+       order by x.numero_entrega desc limit 1
+    ) cpe on true
+   where cp.situacao = 'devolvido'
+   order by cpe.despachado_em desc nulls last;
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.get_minhas_tarefas()
  RETURNS TABLE(entrega_id uuid, produto_id uuid, produto_desc text, produto_num integer, contrato_id uuid, contrato_numero text, atividade_id uuid, atividade_cod text, atividade_nome text, fornecedor_nome text, dt_entrega date, arquivo_nome text, dias_aguardando integer)
  LANGUAGE plpgsql
- SECURITY DEFINER
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
 AS $function$
-DECLARE
-  v_perfil text;
-  v_uid    uuid := auth.uid();
-BEGIN
-  SELECT perfil::text INTO v_perfil FROM usuarios WHERE id = v_uid;
-
-  RETURN QUERY
-  SELECT
-    cpe.id                                                         AS entrega_id,
-    cp.id                                                          AS produto_id,
-    cp.descricao                                                   AS produto_desc,
-    cp.numero_produto                                              AS produto_num,
-    c.id                                                           AS contrato_id,
-    c.numero::text                                                 AS contrato_numero,
-    a.id                                                           AS atividade_id,
-    a.codigo                                                       AS atividade_cod,
-    a.nome_pt                                                      AS atividade_nome,
-    f.nome                                                         AS fornecedor_nome,
-    COALESCE(cpe.dt_entrega, cp.dt_entrega)                        AS dt_entrega,
-    cpe.arquivo_nome                                               AS arquivo_nome,
-    EXTRACT(DAY FROM now() - COALESCE(cpe.criado_em, cp.atualizado_em))::integer AS dias_aguardando
-  FROM contratos_produtos cp
-  JOIN contratos c            ON c.id = cp.contrato_id
-  LEFT JOIN contratos_produtos_entregas cpe
-         ON cpe.produto_id = cp.id AND cpe.situacao = 'em_analise'
-  LEFT JOIN atividades a      ON a.id = c.atividade_id
-  LEFT JOIN fornecedores f    ON f.id = c.fornecedor_id
-  WHERE cp.situacao = 'em_analise'
-    AND (
-      v_perfil = 'super_admin'
-      OR v_perfil = 'coordenacao'
-      OR EXISTS (
-        SELECT 1 FROM public.atividade_responsaveis ar
-        WHERE ar.atividade_id = a.id
-          AND ar.usuario_id   = v_uid
-          AND ar.ativo        = true
-          AND ar.papel IN ('responsavel','substituto')
-      )
-    )
-  ORDER BY COALESCE(cpe.criado_em, cp.atualizado_em) ASC;
-END;
-$function$
+begin
+  if auth.uid() is null then return; end if;
+  return query
+  select e.id, cp.id, cp.descricao::text, cp.numero_produto, c.id, c.numero::text,
+         a.id, a.codigo::text, a.nome_pt::text, f.nome::text,
+         coalesce(e.dt_entrega, cp.dt_entrega),
+         e.arquivo_nome::text,
+         greatest(0, extract(day from now() - coalesce(e.criado_em, cp.atualizado_em))::integer)
+    from contratos_produtos_entregas e
+    join contratos_produtos cp on cp.id = e.produto_id
+    join contratos c on c.id = fn_contrato_da_entrega(e.produto_id, e.contrato_id)
+    left join atividades a on a.id = c.atividade_id
+    left join fornecedores f on f.id = c.fornecedor_id
+   where e.situacao = 'em_analise'
+     and fn_pode_avaliar_contrato(c.id)
+   order by coalesce(e.criado_em, cp.atualizado_em) asc;
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.get_monitoramento_banco()
@@ -21481,24 +24976,31 @@ $function$
 CREATE OR REPLACE FUNCTION public.get_produtos_vencendo(dias_limite integer DEFAULT 30)
  RETURNS TABLE(produto_id uuid, produto_desc text, produto_num integer, contrato_numero text, atividade_cod text, dt_vencimento date, dias_restantes integer, situacao text)
  LANGUAGE plpgsql
- SECURITY DEFINER
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
 AS $function$
-declare v_perfil text; v_uid uuid := auth.uid();
+declare v_uid uuid := auth.uid(); v_perfil text;
 begin
-  select perfil::text into v_perfil from usuarios where id = v_uid;
+  if v_uid is null then return; end if;
+  select u.perfil::text into v_perfil from usuarios u where u.id = v_uid and u.ativo;
+  if v_perfil is null then return; end if;
   return query
-  select cp.id, cp.descricao, cp.numero_produto, c.numero::text, a.codigo, cp.dt_vencimento,
-         extract(day from cp.dt_vencimento - current_date)::integer, cp.situacao
+  select cp.id, cp.descricao::text, cp.numero_produto, c.numero::text, a.codigo::text, cp.dt_vencimento,
+         (cp.dt_vencimento - current_date)::integer, cp.situacao::text
     from contratos_produtos cp
     join contratos c on c.id = cp.contrato_id
     left join atividades a on a.id = c.atividade_id
    where cp.dt_vencimento is not null
-     and cp.dt_vencimento <= current_date + dias_limite
+     and cp.dt_vencimento <= current_date + greatest(coalesce(dias_limite, 30), 0)
+     and cp.dt_vencimento >= current_date - 90
      and cp.situacao not in ('pago', 'cancelado', 'aprovado', 'em_conferencia')
-     and (v_perfil = 'super_admin' or v_perfil = 'coordenacao' or a.responsavel_id = v_uid)
-   order by cp.dt_vencimento asc;
-end;
-$function$
+     and c.status::text not in ('cancelado', 'rescindido', 'encerrado')
+     and (v_perfil in ('super_admin', 'coordenacao')
+          or exists (select 1 from atividade_responsaveis ar
+                      where ar.atividade_id = c.atividade_id and ar.usuario_id = v_uid
+                        and ar.ativo and ar.papel in ('responsavel', 'substituto')))
+   order by cp.dt_vencimento asc, cp.numero_produto;
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.get_signed_url(p_path text, p_expires_in integer DEFAULT 3600)
@@ -21713,6 +25215,14 @@ CREATE TABLE IF NOT EXISTS public.acervo_publicacoes (
   atualizado_em timestamp with time zone DEFAULT now() NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS public.acesso_disjuntor_acionamentos (
+  id bigint DEFAULT nextval('acesso_disjuntor_acionamentos_id_seq'::regclass) NOT NULL,
+  motivo text NOT NULL,
+  contagem integer NOT NULL,
+  limite integer NOT NULL,
+  criado_em timestamp with time zone DEFAULT now() NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS public.acesso_links (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
   usuario_id uuid NOT NULL,
@@ -21745,6 +25255,15 @@ CREATE TABLE IF NOT EXISTS public.acesso_notificacoes (
   criado_em timestamp with time zone DEFAULT now() NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS public.acesso_pedidos_origem (
+  id bigint DEFAULT nextval('acesso_pedidos_origem_id_seq'::regclass) NOT NULL,
+  origem_hash text,
+  fonte text NOT NULL,
+  acao text NOT NULL,
+  recusado boolean DEFAULT false NOT NULL,
+  criado_em timestamp with time zone DEFAULT now() NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS public.acesso_regras (
   id boolean DEFAULT true NOT NULL,
   dias_inatividade integer DEFAULT 15 NOT NULL,
@@ -21754,7 +25273,9 @@ CREATE TABLE IF NOT EXISTS public.acesso_regras (
   dias_aviso_prazo integer DEFAULT 7 NOT NULL,
   inatividade_desde timestamp with time zone DEFAULT now() NOT NULL,
   revisao_ate timestamp with time zone,
-  atualizado_em timestamp with time zone DEFAULT now() NOT NULL
+  atualizado_em timestamp with time zone DEFAULT now() NOT NULL,
+  pedidos_origem_hora integer DEFAULT 10 NOT NULL,
+  disjuntor_hora integer DEFAULT 300 NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.aderencia_calibracao_fila (
@@ -22066,6 +25587,35 @@ CREATE TABLE IF NOT EXISTS public.car_dados_locais (
   nome_docum text,
   dat_criaca text,
   cpf_cnpj_mascara text
+);
+
+CREATE TABLE IF NOT EXISTS public.car_equivalencias (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  cod_a text NOT NULL,
+  cod_b text NOT NULL,
+  decisao text NOT NULL,
+  sobreposicao_pct numeric,
+  area_a_ha numeric,
+  area_b_ha numeric,
+  motivo text NOT NULL,
+  decidido_por uuid,
+  decidido_em timestamp with time zone DEFAULT now() NOT NULL,
+  ativo boolean DEFAULT true NOT NULL,
+  inativado_por uuid,
+  inativado_em timestamp with time zone,
+  motivo_inativa text
+);
+
+CREATE TABLE IF NOT EXISTS public.car_imoveis_contorno (
+  cod_imovel text NOT NULL,
+  encontrado boolean NOT NULL,
+  lon_min numeric,
+  lat_min numeric,
+  lon_max numeric,
+  lat_max numeric,
+  area_ha numeric,
+  atualizado_em timestamp with time zone DEFAULT now() NOT NULL,
+  atualizado_por uuid
 );
 
 CREATE TABLE IF NOT EXISTS public.car_marcados (
@@ -22626,7 +26176,8 @@ CREATE TABLE IF NOT EXISTS public.entrega_conferencias (
   pessoas_parda integer,
   pessoas_amarela integer,
   pessoas_indigena integer,
-  pessoas_raca_nao_informado integer
+  pessoas_raca_nao_informado integer,
+  despacho_anterior jsonb
 );
 
 CREATE TABLE IF NOT EXISTS public.entrega_documentos (
@@ -22689,7 +26240,10 @@ CREATE TABLE IF NOT EXISTS public.entrega_pareceres (
   solicitado_por uuid,
   criado_em timestamp with time zone DEFAULT now() NOT NULL,
   inativado_em timestamp with time zone,
-  matriz jsonb
+  matriz jsonb,
+  arquivos_chave text,
+  devolucao jsonb,
+  paginas_assinatura jsonb
 );
 
 CREATE TABLE IF NOT EXISTS public.entrega_triagens (
@@ -23040,7 +26594,8 @@ CREATE TABLE IF NOT EXISTS public.matriz_itens (
   atualizado_em timestamp with time zone DEFAULT now(),
   visivel_no_mapa boolean DEFAULT false NOT NULL,
   cor text,
-  emoji text
+  emoji text,
+  calculo text
 );
 
 CREATE TABLE IF NOT EXISTS public.metas_km_refs (
@@ -23250,6 +26805,33 @@ CREATE TABLE IF NOT EXISTS public.pat_categorias (
   ativo boolean DEFAULT true NOT NULL,
   criado_em timestamp with time zone DEFAULT now() NOT NULL,
   atualizado_em timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.pat_devolucao_itens (
+  devolucao_id uuid NOT NULL,
+  bem_id uuid NOT NULL,
+  termo_id uuid,
+  bem_numero text NOT NULL,
+  descricao text NOT NULL,
+  numero_serie text,
+  situacao_de text NOT NULL,
+  local_de uuid,
+  condicao_de text NOT NULL,
+  condicao_para text NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.pat_devolucoes (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  numero text NOT NULL,
+  devolvido_por uuid NOT NULL,
+  recebido_por uuid NOT NULL,
+  local_id uuid NOT NULL,
+  dt_devolucao date NOT NULL,
+  observacao text,
+  hash text NOT NULL,
+  assinado_em timestamp with time zone DEFAULT now() NOT NULL,
+  assinatura_ip text,
+  assinatura_user_agent text
 );
 
 CREATE TABLE IF NOT EXISTS public.pat_documentos (
@@ -23473,6 +27055,15 @@ CREATE TABLE IF NOT EXISTS public.presenca_convites (
   usado_em timestamp with time zone
 );
 
+CREATE TABLE IF NOT EXISTS public.presenca_convites_ext (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  lista_id uuid NOT NULL,
+  convidado_id uuid NOT NULL,
+  token_hash text NOT NULL,
+  criado_em timestamp with time zone DEFAULT now() NOT NULL,
+  usado_em timestamp with time zone
+);
+
 CREATE TABLE IF NOT EXISTS public.presenca_exportacoes (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
   usuario_id uuid NOT NULL,
@@ -23502,6 +27093,17 @@ CREATE TABLE IF NOT EXISTS public.presenca_notificacoes (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
   lista_id uuid NOT NULL,
   usuario_id uuid NOT NULL,
+  para_email text NOT NULL,
+  tentativas integer DEFAULT 0 NOT NULL,
+  erro text,
+  enviado_em timestamp with time zone,
+  criado_em timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.presenca_notificacoes_ext (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  lista_id uuid NOT NULL,
+  convidado_id uuid NOT NULL,
   para_email text NOT NULL,
   tentativas integer DEFAULT 0 NOT NULL,
   erro text,
@@ -23684,6 +27286,23 @@ CREATE TABLE IF NOT EXISTS public.produtos_entregues (
   observacoes text
 );
 
+CREATE TABLE IF NOT EXISTS public.publico_cache (
+  chave text NOT NULL,
+  dados jsonb NOT NULL,
+  gerado_em timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.pulso_ciclo_editores (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  ciclo_id uuid NOT NULL,
+  usuario_id uuid NOT NULL,
+  ativo boolean DEFAULT true NOT NULL,
+  incluido_por uuid,
+  incluido_em timestamp with time zone DEFAULT now() NOT NULL,
+  removido_por uuid,
+  removido_em timestamp with time zone
+);
+
 CREATE TABLE IF NOT EXISTS public.pulso_ciclos (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
   titulo text NOT NULL,
@@ -23782,7 +27401,8 @@ CREATE TABLE IF NOT EXISTS public.rem_tentativas_senha (
   id bigint DEFAULT nextval('rem_tentativas_senha_id_seq'::regclass) NOT NULL,
   usuario_id uuid NOT NULL,
   sucesso boolean NOT NULL,
-  criado_em timestamp with time zone DEFAULT now() NOT NULL
+  criado_em timestamp with time zone DEFAULT now() NOT NULL,
+  origem text
 );
 
 CREATE TABLE IF NOT EXISTS public.remanejamento_alocacoes (
@@ -23990,6 +27610,60 @@ CREATE TABLE IF NOT EXISTS public.tarefa_comentarios (
   checklist_id uuid
 );
 
+CREATE TABLE IF NOT EXISTS public.tarefa_comunicado_destinatarios (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  tarefa_id uuid NOT NULL,
+  tipo text NOT NULL,
+  usuario_id uuid,
+  fornecedor_id uuid,
+  nome text NOT NULL,
+  email text,
+  ativo boolean DEFAULT true NOT NULL,
+  email_pendente boolean DEFAULT false NOT NULL,
+  email_evento text,
+  email_tentativas integer DEFAULT 0 NOT NULL,
+  email_reservado_ate timestamp with time zone,
+  email_enviado_em timestamp with time zone,
+  email_envios integer DEFAULT 0 NOT NULL,
+  email_erro text,
+  lido_em timestamp with time zone,
+  ciente_em timestamp with time zone,
+  ciente_origem text,
+  criado_em timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.tarefa_comunicados (
+  tarefa_id uuid NOT NULL,
+  situacao text DEFAULT 'rascunho'::text NOT NULL,
+  enviar_em timestamp with time zone,
+  enviado_em timestamp with time zone,
+  enviado_por uuid,
+  retifica_id uuid,
+  cancelado_em timestamp with time zone,
+  cancelado_por uuid,
+  cancelado_motivo text,
+  lembretes integer DEFAULT 0 NOT NULL,
+  ultimo_lembrete_em timestamp with time zone,
+  criado_em timestamp with time zone DEFAULT now() NOT NULL,
+  atualizado_em timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.tarefa_convidados_sem_cadastro (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  tarefa_id uuid NOT NULL,
+  email text NOT NULL,
+  nome text,
+  fornecedor_id uuid,
+  email_do_cadastro boolean DEFAULT false NOT NULL,
+  ativo boolean DEFAULT true NOT NULL,
+  incluido_por uuid,
+  incluido_em timestamp with time zone DEFAULT now() NOT NULL,
+  removido_por uuid,
+  removido_em timestamp with time zone,
+  convite_enviado_em timestamp with time zone,
+  convite_erro text
+);
+
 CREATE TABLE IF NOT EXISTS public.tarefa_email_fila (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
   tarefa_id uuid NOT NULL,
@@ -24037,6 +27711,13 @@ CREATE TABLE IF NOT EXISTS public.tarefa_participantes (
   usuario_id uuid NOT NULL,
   papel text DEFAULT 'responsavel'::text NOT NULL,
   criado_em timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tarefa_reuniao_lembretes (
+  tarefa_id uuid NOT NULL,
+  tipo text NOT NULL,
+  inicio timestamp with time zone NOT NULL,
+  criado_em timestamp with time zone DEFAULT now() NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.tarefa_tdrs (
@@ -24095,6 +27776,27 @@ CREATE TABLE IF NOT EXISTS public.tdr_acoes (
   comentario text,
   ip_address character varying(45),
   criado_em timestamp with time zone DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.tdr_ajustes_cambiais (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  tdr_id uuid NOT NULL,
+  atividade_id uuid NOT NULL,
+  variacao_usd numeric(14,2) NOT NULL,
+  compromisso_usd numeric(14,2) NOT NULL,
+  pago_usd numeric(14,2) NOT NULL,
+  pago_brl numeric(14,2) NOT NULL,
+  liberado_usd numeric(14,2) NOT NULL,
+  contratos text,
+  origem text NOT NULL,
+  motivo text NOT NULL,
+  status text DEFAULT 'ativo'::text NOT NULL,
+  criado_por uuid,
+  criado_em timestamp with time zone DEFAULT now() NOT NULL,
+  revertido_em timestamp with time zone,
+  revertido_por uuid,
+  motivo_reversao text,
+  substituido_por uuid
 );
 
 CREATE TABLE IF NOT EXISTS public.tdr_anexos (
@@ -24267,6 +27969,30 @@ CREATE TABLE IF NOT EXISTS public.tdr_doc_eventos (
   criado_em timestamp with time zone DEFAULT clock_timestamp() NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS public.tdr_doc_leituras (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  tdr_id uuid NOT NULL,
+  modelo text NOT NULL,
+  revisao_base integer NOT NULL,
+  arquivo_caminho text NOT NULL,
+  arquivo_nome text,
+  arquivo_sha256 text,
+  situacao text DEFAULT 'processando'::text NOT NULL,
+  resultado jsonb,
+  erro text,
+  modelo_ia text,
+  tokens_entrada integer,
+  tokens_saida integer,
+  custo_usd numeric,
+  arquivo_id uuid,
+  revisao_gerada integer,
+  propostas text[],
+  solicitado_por uuid NOT NULL,
+  criado_em timestamp with time zone DEFAULT now() NOT NULL,
+  concluido_em timestamp with time zone,
+  aplicada_em timestamp with time zone
+);
+
 CREATE TABLE IF NOT EXISTS public.tdr_doc_modelos (
   codigo text NOT NULL,
   nome text NOT NULL,
@@ -24339,6 +28065,18 @@ CREATE TABLE IF NOT EXISTS public.tdr_doc_secoes_modelo (
   sobra boolean DEFAULT false NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS public.tdr_licitacao_correcoes (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  rodada_id uuid NOT NULL,
+  tdr_id uuid NOT NULL,
+  tipo text NOT NULL,
+  campos jsonb DEFAULT '{}'::jsonb NOT NULL,
+  motivo text NOT NULL,
+  hash_visto text,
+  usuario_id uuid NOT NULL,
+  criado_em timestamp with time zone DEFAULT now() NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS public.tdr_licitacao_empresas (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
   rodada_id uuid NOT NULL,
@@ -24397,7 +28135,18 @@ CREATE TABLE IF NOT EXISTS public.tdr_licitacao_rodadas (
   notificado_em timestamp with time zone,
   notificado_por uuid,
   email_edital_em timestamp with time zone,
-  email_contato_em timestamp with time zone
+  email_contato_em timestamp with time zone,
+  faixa_sugerida text,
+  justificativa_faixa text,
+  publicacoes jsonb,
+  retroativo boolean DEFAULT false NOT NULL,
+  anulada boolean DEFAULT false NOT NULL,
+  anulada_em timestamp with time zone,
+  anulada_por uuid,
+  anulada_motivo text,
+  corrigida_em timestamp with time zone,
+  corrigida_por uuid,
+  n_correcoes integer DEFAULT 0 NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.tdr_licitacoes (
@@ -24678,7 +28427,14 @@ CREATE TABLE IF NOT EXISTS public.viagem_devolucoes (
   tarefa_financeiro_id uuid,
   criado_por uuid NOT NULL,
   criado_em timestamp with time zone DEFAULT now() NOT NULL,
-  atualizado_em timestamp with time zone DEFAULT now() NOT NULL
+  atualizado_em timestamp with time zone DEFAULT now() NOT NULL,
+  unesco_enviado_em timestamp with time zone,
+  unesco_enviado_por uuid,
+  unesco_envios integer DEFAULT 0 NOT NULL,
+  unesco_envio_trava_ate timestamp with time zone,
+  unesco_enviado_auto boolean DEFAULT false NOT NULL,
+  unesco_auto_tentativas integer DEFAULT 0 NOT NULL,
+  unesco_auto_erro text
 );
 
 CREATE TABLE IF NOT EXISTS public.viagem_diarias (
@@ -24721,6 +28477,22 @@ CREATE TABLE IF NOT EXISTS public.viagem_passagens (
   valor numeric(12,2) DEFAULT 0 NOT NULL,
   dt_saida date,
   dt_retorno date
+);
+
+CREATE TABLE IF NOT EXISTS public.viagem_prestacao_trocas (
+  id uuid DEFAULT gen_random_uuid() NOT NULL,
+  protocolo_id uuid NOT NULL,
+  viajante_id uuid NOT NULL,
+  tipo text NOT NULL,
+  acao text NOT NULL,
+  arquivo_anterior text NOT NULL,
+  nome_anterior text,
+  arquivo_novo text,
+  nome_novo text,
+  motivo text NOT NULL,
+  origem text DEFAULT 'plataforma'::text NOT NULL,
+  feito_por uuid,
+  criado_em timestamp with time zone DEFAULT now() NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.viagem_protocolo_seq_ano (
@@ -24858,6 +28630,8 @@ CREATE TABLE IF NOT EXISTS public.viagens_diarias (
 );
 
 -- ===== SEQUENCES: posse =====
+ALTER SEQUENCE public.acesso_disjuntor_acionamentos_id_seq OWNED BY public.acesso_disjuntor_acionamentos.id;
+ALTER SEQUENCE public.acesso_pedidos_origem_id_seq OWNED BY public.acesso_pedidos_origem.id;
 ALTER SEQUENCE public.audit_log_id_seq OWNED BY public.audit_log.id;
 ALTER SEQUENCE public.auditoria_registros_numero_seq OWNED BY public.auditoria_registros.numero;
 ALTER SEQUENCE public.diag_exportacoes_id_seq OWNED BY public.diag_exportacoes.id;
@@ -24869,9 +28643,11 @@ ALTER SEQUENCE public.usuario_senhas_historico_id_seq OWNED BY public.usuario_se
 -- ===== CONSTRAINTS (PK, UNIQUE, CHECK, FK) =====
 ALTER TABLE ONLY public.acervo_capas ADD CONSTRAINT acervo_capas_pkey PRIMARY KEY (midia_id);
 ALTER TABLE ONLY public.acervo_publicacoes ADD CONSTRAINT acervo_publicacoes_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.acesso_disjuntor_acionamentos ADD CONSTRAINT acesso_disjuntor_acionamentos_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.acesso_links ADD CONSTRAINT acesso_links_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.acesso_modulos ADD CONSTRAINT acesso_modulos_pkey PRIMARY KEY (modulo);
 ALTER TABLE ONLY public.acesso_notificacoes ADD CONSTRAINT acesso_notificacoes_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.acesso_pedidos_origem ADD CONSTRAINT acesso_pedidos_origem_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.acesso_regras ADD CONSTRAINT acesso_regras_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.aderencia_calibracao_fila ADD CONSTRAINT aderencia_calibracao_fila_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.agente_analises ADD CONSTRAINT agente_analises_pkey PRIMARY KEY (id);
@@ -24894,6 +28670,8 @@ ALTER TABLE ONLY public.beneficiario_dados_bancarios ADD CONSTRAINT beneficiario
 ALTER TABLE ONLY public.beneficiarios ADD CONSTRAINT beneficiarios_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.car_analises ADD CONSTRAINT car_analises_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.car_dados_locais ADD CONSTRAINT car_dados_locais_pkey PRIMARY KEY (cod_imovel);
+ALTER TABLE ONLY public.car_equivalencias ADD CONSTRAINT car_equivalencias_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.car_imoveis_contorno ADD CONSTRAINT car_imoveis_contorno_pkey PRIMARY KEY (cod_imovel);
 ALTER TABLE ONLY public.car_marcados ADD CONSTRAINT car_marcados_pkey PRIMARY KEY (cod_imovel);
 ALTER TABLE ONLY public.cobertura_notificacoes ADD CONSTRAINT cobertura_notificacoes_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.configuracoes_sistema ADD CONSTRAINT configuracoes_sistema_pkey PRIMARY KEY (id);
@@ -24965,6 +28743,8 @@ ALTER TABLE ONLY public.passagens_diarias ADD CONSTRAINT passagens_diarias_pkey 
 ALTER TABLE ONLY public.pat_baixas ADD CONSTRAINT pat_baixas_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.pat_bens ADD CONSTRAINT pat_bens_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.pat_categorias ADD CONSTRAINT pat_categorias_pkey PRIMARY KEY (codigo);
+ALTER TABLE ONLY public.pat_devolucao_itens ADD CONSTRAINT pat_devolucao_itens_pkey PRIMARY KEY (devolucao_id, bem_id);
+ALTER TABLE ONLY public.pat_devolucoes ADD CONSTRAINT pat_devolucoes_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.pat_documentos ADD CONSTRAINT pat_documentos_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.pat_eventos ADD CONSTRAINT pat_eventos_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.pat_incorporacoes ADD CONSTRAINT pat_incorporacoes_pkey PRIMARY KEY (id);
@@ -24978,9 +28758,11 @@ ALTER TABLE ONLY public.pat_termo_itens ADD CONSTRAINT pat_termo_itens_pkey PRIM
 ALTER TABLE ONLY public.pat_termos ADD CONSTRAINT pat_termos_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.presenca_assinaturas ADD CONSTRAINT presenca_assinaturas_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.presenca_convites ADD CONSTRAINT presenca_convites_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.presenca_convites_ext ADD CONSTRAINT presenca_convites_ext_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.presenca_exportacoes ADD CONSTRAINT presenca_exportacoes_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.presenca_listas ADD CONSTRAINT presenca_listas_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.presenca_notificacoes ADD CONSTRAINT presenca_notificacoes_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.presenca_notificacoes_ext ADD CONSTRAINT presenca_notificacoes_ext_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.presenca_termos_imagem ADD CONSTRAINT presenca_termos_imagem_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.prestacao_tokens ADD CONSTRAINT prestacao_tokens_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.produto_conferentes ADD CONSTRAINT produto_conferentes_pkey PRIMARY KEY (id);
@@ -24992,6 +28774,8 @@ ALTER TABLE ONLY public.produto_matriz_contribuicao ADD CONSTRAINT produto_matri
 ALTER TABLE ONLY public.produto_notif_log ADD CONSTRAINT produto_notif_log_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.produto_pontos_mapa ADD CONSTRAINT produto_pontos_mapa_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.produtos_entregues ADD CONSTRAINT produtos_entregues_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.publico_cache ADD CONSTRAINT publico_cache_pkey PRIMARY KEY (chave);
+ALTER TABLE ONLY public.pulso_ciclo_editores ADD CONSTRAINT pulso_ciclo_editores_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.pulso_ciclos ADD CONSTRAINT pulso_ciclos_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.pulso_espelho ADD CONSTRAINT pulso_espelho_pkey PRIMARY KEY (ciclo_id, usuario_id);
 ALTER TABLE ONLY public.pulso_espelho_v2 ADD CONSTRAINT pulso_espelho_v2_pkey PRIMARY KEY (ciclo_id, usuario_id);
@@ -25018,15 +28802,20 @@ ALTER TABLE ONLY public.solicitacoes_senha ADD CONSTRAINT solicitacoes_senha_pke
 ALTER TABLE ONLY public.tarefa_anexos ADD CONSTRAINT tarefa_anexos_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tarefa_checklist ADD CONSTRAINT tarefa_checklist_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tarefa_comentarios ADD CONSTRAINT tarefa_comentarios_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.tarefa_comunicado_destinatarios ADD CONSTRAINT tarefa_comunicado_destinatarios_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.tarefa_comunicados ADD CONSTRAINT tarefa_comunicados_pkey PRIMARY KEY (tarefa_id);
+ALTER TABLE ONLY public.tarefa_convidados_sem_cadastro ADD CONSTRAINT tarefa_convidados_sem_cadastro_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tarefa_email_fila ADD CONSTRAINT tarefa_email_fila_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tarefa_email_recebidos ADD CONSTRAINT tarefa_email_recebidos_pkey PRIMARY KEY (gmail_message_id);
 ALTER TABLE ONLY public.tarefa_email_varreduras ADD CONSTRAINT tarefa_email_varreduras_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tarefa_historico ADD CONSTRAINT tarefa_historico_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tarefa_participantes ADD CONSTRAINT tarefa_participantes_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.tarefa_reuniao_lembretes ADD CONSTRAINT tarefa_reuniao_lembretes_pkey PRIMARY KEY (tarefa_id, tipo, inicio);
 ALTER TABLE ONLY public.tarefa_tdrs ADD CONSTRAINT tarefa_tdrs_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tarefa_tipos ADD CONSTRAINT tarefa_tipos_pkey PRIMARY KEY (codigo);
 ALTER TABLE ONLY public.tarefas ADD CONSTRAINT tarefas_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tdr_acoes ADD CONSTRAINT tdr_acoes_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.tdr_ajustes_cambiais ADD CONSTRAINT tdr_ajustes_cambiais_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tdr_anexos ADD CONSTRAINT tdr_anexos_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tdr_canc_numeracao ADD CONSTRAINT tdr_canc_numeracao_pkey PRIMARY KEY (ano);
 ALTER TABLE ONLY public.tdr_cancelamento_assinaturas ADD CONSTRAINT tdr_cancelamento_assinaturas_pkey PRIMARY KEY (id);
@@ -25039,10 +28828,12 @@ ALTER TABLE ONLY public.tdr_confirmacoes ADD CONSTRAINT tdr_confirmacoes_pkey PR
 ALTER TABLE ONLY public.tdr_doc_arquivos ADD CONSTRAINT tdr_doc_arquivos_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tdr_doc_comentarios ADD CONSTRAINT tdr_doc_comentarios_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tdr_doc_eventos ADD CONSTRAINT tdr_doc_eventos_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.tdr_doc_leituras ADD CONSTRAINT tdr_doc_leituras_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tdr_doc_modelos ADD CONSTRAINT tdr_doc_modelos_pkey PRIMARY KEY (codigo);
 ALTER TABLE ONLY public.tdr_doc_propostas ADD CONSTRAINT tdr_doc_propostas_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tdr_doc_revisoes ADD CONSTRAINT tdr_doc_revisoes_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tdr_doc_secoes_modelo ADD CONSTRAINT tdr_doc_secoes_modelo_pkey PRIMARY KEY (codigo);
+ALTER TABLE ONLY public.tdr_licitacao_correcoes ADD CONSTRAINT tdr_licitacao_correcoes_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tdr_licitacao_empresas ADD CONSTRAINT tdr_licitacao_empresas_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tdr_licitacao_prorrogacoes ADD CONSTRAINT tdr_licitacao_prorrogacoes_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.tdr_licitacao_rodadas ADD CONSTRAINT tdr_licitacao_rodadas_pkey PRIMARY KEY (id);
@@ -25065,6 +28856,7 @@ ALTER TABLE ONLY public.viagem_diarias ADD CONSTRAINT viagem_diarias_pkey PRIMAR
 ALTER TABLE ONLY public.viagem_diarias_v2 ADD CONSTRAINT viagem_diarias_v2_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.viagem_notif_log ADD CONSTRAINT viagem_notif_log_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.viagem_passagens ADD CONSTRAINT viagem_passagens_pkey PRIMARY KEY (id);
+ALTER TABLE ONLY public.viagem_prestacao_trocas ADD CONSTRAINT viagem_prestacao_trocas_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.viagem_protocolo_seq_ano ADD CONSTRAINT viagem_protocolo_seq_ano_pkey PRIMARY KEY (ano);
 ALTER TABLE ONLY public.viagem_protocolos ADD CONSTRAINT viagem_protocolos_pkey PRIMARY KEY (id);
 ALTER TABLE ONLY public.viagem_trechos ADD CONSTRAINT viagem_trechos_pkey PRIMARY KEY (id);
@@ -25108,15 +28900,18 @@ ALTER TABLE ONLY public.orcamento_fontes ADD CONSTRAINT orcamento_fontes_estorno
 ALTER TABLE ONLY public.outputs ADD CONSTRAINT outputs_codigo_key UNIQUE (codigo);
 ALTER TABLE ONLY public.pat_baixas ADD CONSTRAINT pat_baixas_numero_key UNIQUE (numero);
 ALTER TABLE ONLY public.pat_bens ADD CONSTRAINT pat_bens_numero_key UNIQUE (numero);
+ALTER TABLE ONLY public.pat_devolucoes ADD CONSTRAINT pat_devolucoes_numero_key UNIQUE (numero);
 ALTER TABLE ONLY public.pat_inventario_assinaturas ADD CONSTRAINT pat_inventario_assinaturas_inventario_id_usuario_id_hash_key UNIQUE (inventario_id, usuario_id, hash);
 ALTER TABLE ONLY public.pat_inventario_itens ADD CONSTRAINT pat_inventario_itens_inventario_id_bem_id_key UNIQUE (inventario_id, bem_id);
 ALTER TABLE ONLY public.pat_inventarios ADD CONSTRAINT pat_inventarios_numero_key UNIQUE (numero);
 ALTER TABLE ONLY public.pat_ocorrencias ADD CONSTRAINT pat_ocorrencias_numero_key UNIQUE (numero);
 ALTER TABLE ONLY public.pat_termos ADD CONSTRAINT pat_termos_numero_key UNIQUE (numero);
 ALTER TABLE ONLY public.presenca_convites ADD CONSTRAINT presenca_convites_token_hash_key UNIQUE (token_hash);
+ALTER TABLE ONLY public.presenca_convites_ext ADD CONSTRAINT presenca_convites_ext_token_hash_key UNIQUE (token_hash);
 ALTER TABLE ONLY public.presenca_listas ADD CONSTRAINT presenca_listas_tarefa_id_key UNIQUE (tarefa_id);
 ALTER TABLE ONLY public.presenca_listas ADD CONSTRAINT presenca_listas_token_key UNIQUE (token);
 ALTER TABLE ONLY public.presenca_notificacoes ADD CONSTRAINT presenca_notificacoes_lista_id_usuario_id_key UNIQUE (lista_id, usuario_id);
+ALTER TABLE ONLY public.presenca_notificacoes_ext ADD CONSTRAINT presenca_notificacoes_ext_lista_id_convidado_id_key UNIQUE (lista_id, convidado_id);
 ALTER TABLE ONLY public.presenca_termos_imagem ADD CONSTRAINT presenca_termos_imagem_versao_key UNIQUE (versao);
 ALTER TABLE ONLY public.prestacao_tokens ADD CONSTRAINT prestacao_tokens_token_key UNIQUE (token);
 ALTER TABLE ONLY public.produto_entregue_indicador ADD CONSTRAINT produto_entregue_indicador_produto_entregue_id_indicador_id_key UNIQUE (produto_entregue_id, indicador_id);
@@ -25150,11 +28945,17 @@ ALTER TABLE ONLY public.usuarios ADD CONSTRAINT usuarios_email_key UNIQUE (email
 ALTER TABLE ONLY public.viagem_devolucoes ADD CONSTRAINT viagem_devolucoes_numero_key UNIQUE (numero);
 ALTER TABLE ONLY public.viagem_protocolos ADD CONSTRAINT viagem_protocolos_numero_key UNIQUE (numero);
 ALTER TABLE ONLY public.acervo_capas ADD CONSTRAINT acervo_capas_status_check CHECK ((status = ANY (ARRAY['ok'::text, 'falha'::text])));
+ALTER TABLE ONLY public.acesso_disjuntor_acionamentos ADD CONSTRAINT acesso_disjuntor_acionamentos_motivo_check CHECK ((motivo = ANY (ARRAY['pedidos'::text, 'links'::text])));
 ALTER TABLE ONLY public.acesso_links ADD CONSTRAINT acesso_links_finalidade_check CHECK ((finalidade = ANY (ARRAY['senha'::text, 'retorno'::text, 'negado'::text])));
 ALTER TABLE ONLY public.acesso_modulos ADD CONSTRAINT acesso_modulos_modulo_check CHECK ((modulo ~ '^[a-z_]{2,40}$'::text));
 ALTER TABLE ONLY public.acesso_notificacoes ADD CONSTRAINT acesso_notificacoes_evento_check CHECK ((evento = ANY (ARRAY['aviso_inatividade'::text, 'bloqueado'::text, 'liberado'::text, 'resumo_bloqueios'::text, 'pedido_decidido'::text])));
+ALTER TABLE ONLY public.acesso_pedidos_origem ADD CONSTRAINT acesso_pedidos_origem_acao_check CHECK ((acao = ANY (ARRAY['senha'::text, 'retorno'::text])));
+ALTER TABLE ONLY public.acesso_pedidos_origem ADD CONSTRAINT acesso_pedidos_origem_fonte_check CHECK ((fonte = ANY (ARRAY['cf'::text, 'xff'::text, 'nenhuma'::text])));
+ALTER TABLE ONLY public.acesso_pedidos_origem ADD CONSTRAINT acesso_pedidos_origem_origem_hash_check CHECK ((origem_hash ~ '^[0-9a-f]{64}$'::text));
 ALTER TABLE ONLY public.acesso_regras ADD CONSTRAINT acesso_regras_dias_inatividade_check CHECK (((dias_inatividade >= 5) AND (dias_inatividade <= 365)));
+ALTER TABLE ONLY public.acesso_regras ADD CONSTRAINT acesso_regras_disjuntor_hora_check CHECK (((disjuntor_hora >= 50) AND (disjuntor_hora <= 100000)));
 ALTER TABLE ONLY public.acesso_regras ADD CONSTRAINT acesso_regras_id_check CHECK (id);
+ALTER TABLE ONLY public.acesso_regras ADD CONSTRAINT acesso_regras_pedidos_origem_hora_check CHECK (((pedidos_origem_hora >= 3) AND (pedidos_origem_hora <= 1000)));
 ALTER TABLE ONLY public.aderencia_calibracao_fila ADD CONSTRAINT aderencia_calibracao_fila_situacao_check CHECK ((situacao = ANY (ARRAY['pendente'::text, 'processando'::text, 'feito'::text, 'erro'::text])));
 ALTER TABLE ONLY public.aderencia_calibracao_fila ADD CONSTRAINT aderencia_calibracao_fila_tipo_check CHECK ((tipo = ANY (ARRAY['ficha'::text, 'parecer'::text, 'impressoes'::text])));
 ALTER TABLE ONLY public.agente_analises ADD CONSTRAINT agente_analises_checkpoint_check CHECK ((checkpoint = ANY (ARRAY[1, 2, 3, 4])));
@@ -25177,6 +28978,17 @@ ALTER TABLE ONLY public.car_analises ADD CONSTRAINT car_analises_resultado_check
 ALTER TABLE ONLY public.car_analises ADD CONSTRAINT car_analises_resultado_ck CHECK (((tipo = 'analise'::text) = (resultado IS NOT NULL)));
 ALTER TABLE ONLY public.car_analises ADD CONSTRAINT car_analises_rl_recompor_ha_check CHECK ((rl_recompor_ha >= (0)::numeric));
 ALTER TABLE ONLY public.car_analises ADD CONSTRAINT car_analises_tipo_check CHECK ((tipo = ANY (ARRAY['analise'::text, 'priorizacao'::text, 'levantamento'::text, 'acompanhamento'::text, 'restauracao'::text])));
+ALTER TABLE ONLY public.car_equivalencias ADD CONSTRAINT car_equivalencias_area_a_ha_check CHECK ((area_a_ha >= (0)::numeric));
+ALTER TABLE ONLY public.car_equivalencias ADD CONSTRAINT car_equivalencias_area_b_ha_check CHECK ((area_b_ha >= (0)::numeric));
+ALTER TABLE ONLY public.car_equivalencias ADD CONSTRAINT car_equivalencias_cod_a_check CHECK ((cod_a ~ '^[A-Z]{2}-[0-9]{7}-[0-9A-F]{32}$'::text));
+ALTER TABLE ONLY public.car_equivalencias ADD CONSTRAINT car_equivalencias_cod_b_check CHECK ((cod_b ~ '^[A-Z]{2}-[0-9]{7}-[0-9A-F]{32}$'::text));
+ALTER TABLE ONLY public.car_equivalencias ADD CONSTRAINT car_equivalencias_decisao_check CHECK ((decisao = ANY (ARRAY['mesmo_imovel'::text, 'distintos'::text])));
+ALTER TABLE ONLY public.car_equivalencias ADD CONSTRAINT car_equivalencias_motivo_check CHECK ((length(btrim(motivo)) >= 10));
+ALTER TABLE ONLY public.car_equivalencias ADD CONSTRAINT car_equivalencias_ordem_ck CHECK ((cod_a < cod_b));
+ALTER TABLE ONLY public.car_equivalencias ADD CONSTRAINT car_equivalencias_sobreposicao_pct_check CHECK (((sobreposicao_pct >= (0)::numeric) AND (sobreposicao_pct <= (100)::numeric)));
+ALTER TABLE ONLY public.car_imoveis_contorno ADD CONSTRAINT car_imoveis_contorno_area_ha_check CHECK ((area_ha >= (0)::numeric));
+ALTER TABLE ONLY public.car_imoveis_contorno ADD CONSTRAINT car_imoveis_contorno_ck CHECK (((NOT encontrado) OR ((lon_min <= lon_max) AND (lat_min <= lat_max))));
+ALTER TABLE ONLY public.car_imoveis_contorno ADD CONSTRAINT car_imoveis_contorno_cod_imovel_check CHECK ((cod_imovel ~ '^[A-Z]{2}-[0-9]{7}-[0-9A-F]{32}$'::text));
 ALTER TABLE ONLY public.cobertura_notificacoes ADD CONSTRAINT cobertura_notificacoes_evento_check CHECK ((evento = ANY (ARRAY['travado'::text, 'liberado'::text])));
 ALTER TABLE ONLY public.contrato_coberturas ADD CONSTRAINT contrato_coberturas_deficit_usd_check CHECK ((deficit_usd >= (0)::numeric));
 ALTER TABLE ONLY public.contrato_coberturas ADD CONSTRAINT contrato_coberturas_evento_check CHECK ((evento = ANY (ARRAY['carga_inicial'::text, 'cadastro'::text, 'aditivo'::text, 'reducao'::text, 'cancelamento'::text, 'vinculo'::text, 'desvinculo'::text, 'tdr_alterado'::text])));
@@ -25293,10 +29105,11 @@ ALTER TABLE ONLY public.mapa_confirmacoes ADD CONSTRAINT mapa_confirmacoes_acao_
 ALTER TABLE ONLY public.mapa_dados_pessoais_acessos ADD CONSTRAINT mapa_dados_pessoais_acessos_origem_check CHECK ((origem = ANY (ARRAY['car'::text, 'camada'::text])));
 ALTER TABLE ONLY public.mapa_pontos_log ADD CONSTRAINT mapa_pontos_log_acao_check CHECK ((acao = ANY (ARRAY['criar'::text, 'editar'::text, 'excluir'::text])));
 ALTER TABLE ONLY public.mapa_preferencias ADD CONSTRAINT mapa_preferencias_dados_check CHECK (((jsonb_typeof(dados) = 'object'::text) AND (octet_length((dados)::text) <= 100000)));
+ALTER TABLE ONLY public.matriz_itens ADD CONSTRAINT matriz_itens_calculo_ck CHECK (((calculo IS NULL) OR (calculo = 'car_imoveis_unicos'::text)));
 ALTER TABLE ONLY public.matriz_itens ADD CONSTRAINT matriz_itens_resultado_check CHECK ((resultado = ANY (ARRAY[1, 2, 3])));
 ALTER TABLE ONLY public.nota_tecnica_conferencias ADD CONSTRAINT nota_tecnica_conferencias_origem_check CHECK ((origem = ANY (ARRAY['tela'::text, 'calibracao'::text])));
 ALTER TABLE ONLY public.nota_tecnica_conferencias ADD CONSTRAINT nt_conf_retirada_coerente CHECK ((((retirada_em IS NULL) AND (retirada_por IS NULL) AND (retirada_motivo IS NULL)) OR ((retirada_em IS NOT NULL) AND (retirada_por IS NOT NULL) AND (length(btrim(retirada_motivo)) >= 10))));
-ALTER TABLE ONLY public.notificacoes ADD CONSTRAINT notificacoes_tipo_check CHECK (((tipo)::text = ANY (ARRAY['tdr_para_revisar'::text, 'tdr_devolvido'::text, 'tdr_aprovado'::text, 'tdr_enviado_unesco'::text, 'produto_para_avaliar'::text, 'produto_aprovado'::text, 'produto_devolvido'::text, 'produto_aguarda_pagamento'::text, 'atividade_sem_responsavel'::text, 'substituto_designado'::text, 'desempate_necessario'::text, 'viagem_solicitada'::text, 'viagem_aprovada'::text, 'viagem_rejeitada'::text, 'viagem_prestacao'::text, 'reset_senha_solicitado'::text, 'reset_senha_atendido'::text, 'tarefa_atribuida'::text, 'tarefa_prazo'::text, 'tarefa_concluida'::text, 'tarefa_comentario'::text, 'tarefa_observador'::text, 'tarefa_subtarefa'::text, 'tarefa_revisao'::text, 'tarefa_devolvida'::text, 'tarefa_reaberta'::text, 'remanejamento_analisar'::text, 'remanejamento_devolvido'::text, 'remanejamento_recusado'::text, 'remanejamento_efetivado'::text, 'remanejamento_cancelado'::text, 'contrato_travado'::text, 'contrato_liberado'::text, 'tdr_cancelamento_analisar'::text, 'tdr_cancelamento_devolvido'::text, 'tdr_cancelamento_recusado'::text, 'tdr_cancelamento_efetivado'::text, 'tdr_cancelamento_cancelado'::text, 'tdr_execucao_direta_alerta'::text, 'api_pedido'::text, 'diag_area_pedido'::text, 'acesso_pedido'::text, 'acesso_decidido'::text, 'acesso_alterado'::text, 'acesso_vencendo'::text, 'acesso_bloqueio'::text, 'acesso_revisao'::text, 'licitacao_edital'::text, 'tdr_proposta'::text, 'tdr_proposta_decidida'::text, 'tdr_comentario'::text])));
+ALTER TABLE ONLY public.notificacoes ADD CONSTRAINT notificacoes_tipo_check CHECK (((tipo)::text = ANY (ARRAY['tdr_para_revisar'::text, 'tdr_devolvido'::text, 'tdr_aprovado'::text, 'tdr_enviado_unesco'::text, 'produto_para_avaliar'::text, 'produto_aprovado'::text, 'produto_devolvido'::text, 'produto_aguarda_pagamento'::text, 'atividade_sem_responsavel'::text, 'substituto_designado'::text, 'desempate_necessario'::text, 'viagem_solicitada'::text, 'viagem_aprovada'::text, 'viagem_rejeitada'::text, 'viagem_prestacao'::text, 'reset_senha_solicitado'::text, 'reset_senha_atendido'::text, 'tarefa_atribuida'::text, 'tarefa_prazo'::text, 'tarefa_concluida'::text, 'tarefa_comentario'::text, 'tarefa_observador'::text, 'tarefa_subtarefa'::text, 'tarefa_revisao'::text, 'tarefa_devolvida'::text, 'tarefa_reaberta'::text, 'remanejamento_analisar'::text, 'remanejamento_devolvido'::text, 'remanejamento_recusado'::text, 'remanejamento_efetivado'::text, 'remanejamento_cancelado'::text, 'contrato_travado'::text, 'contrato_liberado'::text, 'tdr_cancelamento_analisar'::text, 'tdr_cancelamento_devolvido'::text, 'tdr_cancelamento_recusado'::text, 'tdr_cancelamento_efetivado'::text, 'tdr_cancelamento_cancelado'::text, 'tdr_execucao_direta_alerta'::text, 'api_pedido'::text, 'diag_area_pedido'::text, 'acesso_pedido'::text, 'acesso_decidido'::text, 'acesso_alterado'::text, 'acesso_vencendo'::text, 'acesso_bloqueio'::text, 'acesso_revisao'::text, 'licitacao_edital'::text, 'tdr_proposta'::text, 'tdr_proposta_decidida'::text, 'tdr_comentario'::text, 'patrimonio_devolucao'::text, 'comunicado'::text, 'tdr_ajuste_cambial'::text, 'pulso_coeditor'::text])));
 ALTER TABLE ONLY public.orcamento_eventos ADD CONSTRAINT orcamento_eventos_evento_check CHECK ((evento = ANY (ARRAY['tdr_criado'::text, 'tdr_cancelado'::text, 'tdr_reativado'::text, 'tdr_valor_alterado'::text, 'tdr_excluido'::text, 'tdr_saiu_da_atividade'::text, 'tdr_entrou_na_atividade'::text, 'tdr_execucao_direta_alterada'::text])));
 ALTER TABLE ONLY public.orcamento_fontes ADD CONSTRAINT orcamento_fontes_cessao_ck CHECK (((tipo <> 'remanejamento_cedido'::text) OR (ajusta_fonte_id IS NOT NULL)));
 ALTER TABLE ONLY public.orcamento_fontes ADD CONSTRAINT orcamento_fontes_credito_ck CHECK (((ajusta_fonte_id IS NOT NULL) OR ((estorno_de IS NULL) AND (valor_usd > (0)::numeric) AND (tipo <> 'remanejamento_cedido'::text))));
@@ -25325,6 +29138,7 @@ ALTER TABLE ONLY public.pat_categorias ADD CONSTRAINT pat_categorias_controle_ch
 ALTER TABLE ONLY public.pat_categorias ADD CONSTRAINT pat_categorias_nome_check CHECK ((length(btrim(nome)) >= 3));
 ALTER TABLE ONLY public.pat_categorias ADD CONSTRAINT pat_categorias_residual_pct_check CHECK (((residual_pct >= (0)::numeric) AND (residual_pct < (100)::numeric)));
 ALTER TABLE ONLY public.pat_categorias ADD CONSTRAINT pat_categorias_vida_util_meses_check CHECK (((vida_util_meses >= 1) AND (vida_util_meses <= 1200)));
+ALTER TABLE ONLY public.pat_devolucoes ADD CONSTRAINT pat_devolucoes_check CHECK ((devolvido_por <> recebido_por));
 ALTER TABLE ONLY public.pat_documentos ADD CONSTRAINT pat_documentos_slot_check CHECK ((slot = ANY (ARRAY['frente'::text, 'placa'::text, 'detalhe'::text])));
 ALTER TABLE ONLY public.pat_documentos ADD CONSTRAINT pat_documentos_tipo_check CHECK ((tipo = ANY (ARRAY['foto'::text, 'laudo'::text, 'garantia'::text, 'manual'::text, 'termo'::text, 'bo'::text, 'outro'::text])));
 ALTER TABLE ONLY public.pat_eventos ADD CONSTRAINT pat_eventos_tipo_check CHECK ((tipo = ANY (ARRAY['incorporacao'::text, 'condicao'::text, 'correcao'::text, 'estorno'::text, 'distribuicao'::text, 'transferencia_interna'::text, 'devolucao'::text, 'emprestimo'::text, 'manutencao_saida'::text, 'manutencao_retorno'::text, 'reavaliacao'::text, 'ocorrencia'::text, 'inventario'::text, 'baixa'::text, 'transferencia_definitiva'::text])));
@@ -25401,11 +29215,21 @@ ALTER TABLE ONLY public.riscos ADD CONSTRAINT riscos_impacto_check CHECK (((impa
 ALTER TABLE ONLY public.riscos ADD CONSTRAINT riscos_probabilidade_check CHECK (((probabilidade >= 1) AND (probabilidade <= 5)));
 ALTER TABLE ONLY public.tarefa_checklist ADD CONSTRAINT tarefa_checklist_um_responsavel CHECK (((responsavel_usuario_id IS NULL) OR (responsavel_fornecedor_id IS NULL)));
 ALTER TABLE ONLY public.tarefa_comentarios ADD CONSTRAINT tarefa_comentarios_tem_autor CHECK (((autor_id IS NOT NULL) OR (autor_fornecedor_id IS NOT NULL)));
+ALTER TABLE ONLY public.tarefa_comunicado_destinatarios ADD CONSTRAINT tarefa_comunicado_destinatarios_check CHECK (((usuario_id IS NULL) <> (fornecedor_id IS NULL)));
+ALTER TABLE ONLY public.tarefa_comunicado_destinatarios ADD CONSTRAINT tarefa_comunicado_destinatarios_ciente_origem_check CHECK ((ciente_origem = ANY (ARRAY['plataforma'::text, 'link'::text])));
+ALTER TABLE ONLY public.tarefa_comunicado_destinatarios ADD CONSTRAINT tarefa_comunicado_destinatarios_email_evento_check CHECK ((email_evento = ANY (ARRAY['comunicado'::text, 'lembrete'::text])));
+ALTER TABLE ONLY public.tarefa_comunicado_destinatarios ADD CONSTRAINT tarefa_comunicado_destinatarios_tipo_check CHECK ((tipo = ANY (ARRAY['usuario'::text, 'consultor'::text, 'fornecedor'::text])));
+ALTER TABLE ONLY public.tarefa_comunicados ADD CONSTRAINT tarefa_comunicados_situacao_check CHECK ((situacao = ANY (ARRAY['rascunho'::text, 'agendado'::text, 'enviado'::text, 'cancelado'::text])));
+ALTER TABLE ONLY public.tarefa_convidados_sem_cadastro ADD CONSTRAINT tarefa_convidados_sem_cadastro_email_check CHECK (((email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'::text) AND (length(email) <= 160)));
+ALTER TABLE ONLY public.tarefa_convidados_sem_cadastro ADD CONSTRAINT tarefa_convidados_sem_cadastro_nome_check CHECK (((nome IS NULL) OR (length(nome) <= 160)));
 ALTER TABLE ONLY public.tarefa_participantes ADD CONSTRAINT tarefa_participantes_papel_check CHECK ((papel = ANY (ARRAY['responsavel'::text, 'observador'::text])));
+ALTER TABLE ONLY public.tarefa_reuniao_lembretes ADD CONSTRAINT tarefa_reuniao_lembretes_tipo_check CHECK ((tipo = ANY (ARRAY['24h'::text, '1h'::text])));
 ALTER TABLE ONLY public.tarefa_tipos ADD CONSTRAINT tarefa_tipos_campos_check CHECK ((jsonb_typeof(campos) = 'array'::text));
 ALTER TABLE ONLY public.tarefa_tipos ADD CONSTRAINT tarefa_tipos_codigo_check CHECK ((codigo ~ '^[a-z0-9_]{2,40}$'::text));
 ALTER TABLE ONLY public.tarefa_tipos ADD CONSTRAINT tarefa_tipos_cor_check CHECK ((cor ~ '^#[0-9A-Fa-f]{6}$'::text));
 ALTER TABLE ONLY public.tdr_acoes ADD CONSTRAINT tdr_acoes_acao_check CHECK (((acao)::text = ANY (ARRAY['cadastrado'::text, 'editado'::text, 'enviado_revisao'::text, 'aprovado_revisao'::text, 'devolvido_ajuste'::text, 'enviado_unesco'::text, 'retorno_unesco'::text, 'aprovado_final'::text, 'cancelado'::text, 'substituto_designado'::text, 'confirmacao_senha'::text, 'em_licitacao'::text, 'contratado'::text])));
+ALTER TABLE ONLY public.tdr_ajustes_cambiais ADD CONSTRAINT tdr_ajustes_cambiais_origem_check CHECK ((origem = ANY (ARRAY['automatico'::text, 'regularizacao'::text])));
+ALTER TABLE ONLY public.tdr_ajustes_cambiais ADD CONSTRAINT tdr_ajustes_cambiais_status_check CHECK ((status = ANY (ARRAY['ativo'::text, 'revertido'::text])));
 ALTER TABLE ONLY public.tdr_cancelamento_assinaturas ADD CONSTRAINT tdr_cancelamento_assinaturas_decisao_check CHECK ((decisao = ANY (ARRAY['aprovar'::text, 'devolver'::text, 'recusar'::text, 'cancelar'::text])));
 ALTER TABLE ONLY public.tdr_cancelamento_etapas ADD CONSTRAINT tdr_cancelamento_etapas_check CHECK (((papel = 'responsavel_atividade'::text) = ((atividade_id IS NOT NULL) AND (cargo IS NULL))));
 ALTER TABLE ONLY public.tdr_cancelamento_etapas ADD CONSTRAINT tdr_cancelamento_etapas_papel_check CHECK ((papel = ANY (ARRAY['solicitacao'::text, 'responsavel_atividade'::text, 'unesco'::text])));
@@ -25415,6 +29239,7 @@ ALTER TABLE ONLY public.tdr_cancelamentos ADD CONSTRAINT tdr_cancelamentos_motiv
 ALTER TABLE ONLY public.tdr_cancelamentos ADD CONSTRAINT tdr_cancelamentos_status_check CHECK ((status = ANY (ARRAY['rascunho'::text, 'em_aprovacao'::text, 'efetivado'::text, 'recusado'::text, 'cancelado'::text])));
 ALTER TABLE ONLY public.tdr_doc_arquivos ADD CONSTRAINT tdr_doc_arquivos_tipo_check CHECK ((tipo = ANY (ARRAY['legado'::text, 'arquivo_tdr'::text, 'download'::text, 'upload'::text, 'unesco'::text, 'gerado_envio'::text])));
 ALTER TABLE ONLY public.tdr_doc_eventos ADD CONSTRAINT tdr_doc_eventos_tipo_check CHECK ((tipo = ANY (ARRAY['revisao'::text, 'proposta'::text, 'aceita'::text, 'recusada'::text, 'superada'::text, 'retirada'::text, 'direta'::text, 'comentario'::text, 'resposta'::text, 'resolvido'::text, 'arquivo'::text, 'fase'::text])));
+ALTER TABLE ONLY public.tdr_doc_leituras ADD CONSTRAINT tdr_doc_leituras_situacao_check CHECK ((situacao = ANY (ARRAY['processando'::text, 'pronta'::text, 'erro'::text, 'aplicada'::text, 'descartada'::text])));
 ALTER TABLE ONLY public.tdr_doc_modelos ADD CONSTRAINT tdr_doc_modelos_situacao_check CHECK ((situacao = ANY (ARRAY['rascunho'::text, 'publicado'::text, 'arquivado'::text])));
 ALTER TABLE ONLY public.tdr_doc_modelos ADD CONSTRAINT tdr_doc_modelos_tipo_tdr_check CHECK ((tipo_tdr = ANY (ARRAY['PF'::text, 'PJ'::text, 'ambos'::text])));
 ALTER TABLE ONLY public.tdr_doc_propostas ADD CONSTRAINT tdr_doc_propostas_origem_check CHECK ((origem = ANY (ARRAY['plataforma'::text, 'edicao_direta'::text, 'arquivo'::text, 'unesco'::text, 'agente_ia'::text])));
@@ -25422,6 +29247,8 @@ ALTER TABLE ONLY public.tdr_doc_propostas ADD CONSTRAINT tdr_doc_propostas_statu
 ALTER TABLE ONLY public.tdr_doc_revisoes ADD CONSTRAINT tdr_doc_revisoes_origem_check CHECK ((origem = ANY (ARRAY['inicial'::text, 'proposta'::text, 'edicao_direta'::text, 'importacao'::text, 'unesco'::text])));
 ALTER TABLE ONLY public.tdr_doc_secoes_modelo ADD CONSTRAINT tdr_doc_secoes_modelo_tipo_check CHECK ((tipo = ANY (ARRAY['titulo'::text, 'texto'::text, 'campos'::text, 'tabela_produtos'::text, 'tabela_criterios'::text, 'tabela_lotes'::text, 'tabela_entregas'::text, 'tabela_riscos'::text, 'marcacoes'::text, 'fixo'::text, 'auto'::text])));
 ALTER TABLE ONLY public.tdr_doc_secoes_modelo ADD CONSTRAINT tdr_doc_secoes_modelo_tipo_tdr_check CHECK ((tipo_tdr = ANY (ARRAY['PF'::text, 'PJ'::text, 'ambos'::text])));
+ALTER TABLE ONLY public.tdr_licitacao_correcoes ADD CONSTRAINT tdr_licitacao_correcoes_motivo_check CHECK ((length(btrim(motivo)) >= 20));
+ALTER TABLE ONLY public.tdr_licitacao_correcoes ADD CONSTRAINT tdr_licitacao_correcoes_tipo_check CHECK ((tipo = ANY (ARRAY['correcao'::text, 'anulacao'::text])));
 ALTER TABLE ONLY public.tdr_licitacao_empresas ADD CONSTRAINT tdr_licitacao_empresas_empresa_check CHECK ((length(btrim(empresa)) >= 2));
 ALTER TABLE ONLY public.tdr_licitacao_prorrogacoes ADD CONSTRAINT tdr_licitacao_prorrogacoes_aviso_url_check CHECK (((aviso_url IS NULL) OR (aviso_url ~* '^https?://'::text)));
 ALTER TABLE ONLY public.tdr_licitacao_prorrogacoes ADD CONSTRAINT tdr_licitacao_prorrogacoes_motivo_check CHECK ((length(btrim(motivo)) >= 10));
@@ -25449,6 +29276,9 @@ ALTER TABLE ONLY public.viagem_devolucoes ADD CONSTRAINT viagem_devolucoes_forma
 ALTER TABLE ONLY public.viagem_devolucoes ADD CONSTRAINT viagem_devolucoes_motivo_check CHECK ((motivo = ANY (ARRAY['viagem_nao_realizada'::text, 'retorno_antecipado'::text, 'outro'::text])));
 ALTER TABLE ONLY public.viagem_devolucoes ADD CONSTRAINT viagem_devolucoes_status_check CHECK ((status = ANY (ARRAY['aguardando_devolucao'::text, 'devolvido'::text, 'aguardando_unesco'::text, 'confirmado'::text, 'cancelado'::text])));
 ALTER TABLE ONLY public.viagem_devolucoes ADD CONSTRAINT viagem_devolucoes_valor_previsto_brl_check CHECK ((valor_previsto_brl > (0)::numeric));
+ALTER TABLE ONLY public.viagem_prestacao_trocas ADD CONSTRAINT viagem_prestacao_trocas_acao_check CHECK ((acao = ANY (ARRAY['trocar'::text, 'remover'::text])));
+ALTER TABLE ONLY public.viagem_prestacao_trocas ADD CONSTRAINT viagem_prestacao_trocas_origem_check CHECK ((origem = ANY (ARRAY['plataforma'::text, 'link_publico'::text])));
+ALTER TABLE ONLY public.viagem_prestacao_trocas ADD CONSTRAINT viagem_prestacao_trocas_tipo_check CHECK ((tipo = ANY (ARRAY['relatorio'::text, 'cartao'::text])));
 ALTER TABLE ONLY public.viagem_viajantes ADD CONSTRAINT viagem_viajantes_desfecho_check CHECK (((desfecho IS NULL) OR (desfecho = ANY (ARRAY['nao_realizada'::text, 'parcial'::text]))));
 ALTER TABLE ONLY public.viagens_diarias ADD CONSTRAINT viagens_diarias_situacao_check CHECK (((situacao)::text = ANY ((ARRAY['solicitado'::character varying, 'aprovado'::character varying, 'realizado'::character varying, 'cancelado'::character varying])::text[])));
 ALTER TABLE ONLY public.acervo_capas ADD CONSTRAINT acervo_capas_gerada_por_fkey FOREIGN KEY (gerada_por) REFERENCES usuarios(id);
@@ -25493,6 +29323,9 @@ ALTER TABLE ONLY public.beneficiarios ADD CONSTRAINT beneficiarios_criado_por_fk
 ALTER TABLE ONLY public.car_analises ADD CONSTRAINT car_analises_criado_por_fkey FOREIGN KEY (criado_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.car_analises ADD CONSTRAINT car_analises_entrega_id_fkey FOREIGN KEY (entrega_id) REFERENCES contratos_produtos_entregas(id);
 ALTER TABLE ONLY public.car_analises ADD CONSTRAINT car_analises_inativado_por_fkey FOREIGN KEY (inativado_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.car_equivalencias ADD CONSTRAINT car_equivalencias_decidido_por_fkey FOREIGN KEY (decidido_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.car_equivalencias ADD CONSTRAINT car_equivalencias_inativado_por_fkey FOREIGN KEY (inativado_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.car_imoveis_contorno ADD CONSTRAINT car_imoveis_contorno_atualizado_por_fkey FOREIGN KEY (atualizado_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.cobertura_notificacoes ADD CONSTRAINT cobertura_notificacoes_atividade_id_fkey FOREIGN KEY (atividade_id) REFERENCES atividades(id);
 ALTER TABLE ONLY public.cobertura_notificacoes ADD CONSTRAINT cobertura_notificacoes_contrato_id_fkey FOREIGN KEY (contrato_id) REFERENCES contratos(id);
 ALTER TABLE ONLY public.cobertura_notificacoes ADD CONSTRAINT cobertura_notificacoes_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES usuarios(id);
@@ -25654,6 +29487,13 @@ ALTER TABLE ONLY public.pat_bens ADD CONSTRAINT pat_bens_incorporacao_id_fkey FO
 ALTER TABLE ONLY public.pat_bens ADD CONSTRAINT pat_bens_local_id_fkey FOREIGN KEY (local_id) REFERENCES pat_locais(id);
 ALTER TABLE ONLY public.pat_bens ADD CONSTRAINT pat_bens_responsavel_id_fkey FOREIGN KEY (responsavel_id) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.pat_bens ADD CONSTRAINT pat_bens_tdr_id_fkey FOREIGN KEY (tdr_id) REFERENCES tdrs(id);
+ALTER TABLE ONLY public.pat_devolucao_itens ADD CONSTRAINT pat_devolucao_itens_bem_id_fkey FOREIGN KEY (bem_id) REFERENCES pat_bens(id);
+ALTER TABLE ONLY public.pat_devolucao_itens ADD CONSTRAINT pat_devolucao_itens_devolucao_id_fkey FOREIGN KEY (devolucao_id) REFERENCES pat_devolucoes(id);
+ALTER TABLE ONLY public.pat_devolucao_itens ADD CONSTRAINT pat_devolucao_itens_local_de_fkey FOREIGN KEY (local_de) REFERENCES pat_locais(id);
+ALTER TABLE ONLY public.pat_devolucao_itens ADD CONSTRAINT pat_devolucao_itens_termo_id_fkey FOREIGN KEY (termo_id) REFERENCES pat_termos(id);
+ALTER TABLE ONLY public.pat_devolucoes ADD CONSTRAINT pat_devolucoes_devolvido_por_fkey FOREIGN KEY (devolvido_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.pat_devolucoes ADD CONSTRAINT pat_devolucoes_local_id_fkey FOREIGN KEY (local_id) REFERENCES pat_locais(id);
+ALTER TABLE ONLY public.pat_devolucoes ADD CONSTRAINT pat_devolucoes_recebido_por_fkey FOREIGN KEY (recebido_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.pat_documentos ADD CONSTRAINT pat_documentos_baixa_id_fkey FOREIGN KEY (baixa_id) REFERENCES pat_baixas(id);
 ALTER TABLE ONLY public.pat_documentos ADD CONSTRAINT pat_documentos_bem_id_fkey FOREIGN KEY (bem_id) REFERENCES pat_bens(id);
 ALTER TABLE ONLY public.pat_documentos ADD CONSTRAINT pat_documentos_enviado_por_fkey FOREIGN KEY (enviado_por) REFERENCES usuarios(id);
@@ -25711,11 +29551,15 @@ ALTER TABLE ONLY public.presenca_assinaturas ADD CONSTRAINT presenca_assinaturas
 ALTER TABLE ONLY public.presenca_assinaturas ADD CONSTRAINT presenca_assinaturas_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.presenca_convites ADD CONSTRAINT presenca_convites_lista_id_fkey FOREIGN KEY (lista_id) REFERENCES presenca_listas(id);
 ALTER TABLE ONLY public.presenca_convites ADD CONSTRAINT presenca_convites_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.presenca_convites_ext ADD CONSTRAINT presenca_convites_ext_convidado_id_fkey FOREIGN KEY (convidado_id) REFERENCES tarefa_convidados_sem_cadastro(id);
+ALTER TABLE ONLY public.presenca_convites_ext ADD CONSTRAINT presenca_convites_ext_lista_id_fkey FOREIGN KEY (lista_id) REFERENCES presenca_listas(id);
 ALTER TABLE ONLY public.presenca_exportacoes ADD CONSTRAINT presenca_exportacoes_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.presenca_listas ADD CONSTRAINT presenca_listas_encerrada_por_fkey FOREIGN KEY (encerrada_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.presenca_listas ADD CONSTRAINT presenca_listas_tarefa_id_fkey FOREIGN KEY (tarefa_id) REFERENCES tarefas(id);
 ALTER TABLE ONLY public.presenca_notificacoes ADD CONSTRAINT presenca_notificacoes_lista_id_fkey FOREIGN KEY (lista_id) REFERENCES presenca_listas(id);
 ALTER TABLE ONLY public.presenca_notificacoes ADD CONSTRAINT presenca_notificacoes_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.presenca_notificacoes_ext ADD CONSTRAINT presenca_notificacoes_ext_convidado_id_fkey FOREIGN KEY (convidado_id) REFERENCES tarefa_convidados_sem_cadastro(id);
+ALTER TABLE ONLY public.presenca_notificacoes_ext ADD CONSTRAINT presenca_notificacoes_ext_lista_id_fkey FOREIGN KEY (lista_id) REFERENCES presenca_listas(id);
 ALTER TABLE ONLY public.presenca_termos_imagem ADD CONSTRAINT presenca_termos_imagem_publicado_por_fkey FOREIGN KEY (publicado_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.prestacao_tokens ADD CONSTRAINT prestacao_tokens_protocolo_id_fkey FOREIGN KEY (protocolo_id) REFERENCES viagem_protocolos(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.prestacao_tokens ADD CONSTRAINT prestacao_tokens_viajante_id_fkey FOREIGN KEY (viajante_id) REFERENCES viagem_viajantes(id) ON DELETE CASCADE;
@@ -25753,6 +29597,10 @@ ALTER TABLE ONLY public.produtos_entregues ADD CONSTRAINT produtos_entregues_pro
 ALTER TABLE ONLY public.produtos_entregues ADD CONSTRAINT produtos_entregues_recusado_por_fkey FOREIGN KEY (recusado_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.produtos_entregues ADD CONSTRAINT produtos_entregues_submetido_por_fkey FOREIGN KEY (submetido_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.produtos_entregues ADD CONSTRAINT produtos_entregues_tdr_id_fkey FOREIGN KEY (tdr_id) REFERENCES tdrs(id);
+ALTER TABLE ONLY public.pulso_ciclo_editores ADD CONSTRAINT pulso_ciclo_editores_ciclo_id_fkey FOREIGN KEY (ciclo_id) REFERENCES pulso_ciclos(id);
+ALTER TABLE ONLY public.pulso_ciclo_editores ADD CONSTRAINT pulso_ciclo_editores_incluido_por_fkey FOREIGN KEY (incluido_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.pulso_ciclo_editores ADD CONSTRAINT pulso_ciclo_editores_removido_por_fkey FOREIGN KEY (removido_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.pulso_ciclo_editores ADD CONSTRAINT pulso_ciclo_editores_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.pulso_ciclos ADD CONSTRAINT pulso_ciclos_criado_por_fkey FOREIGN KEY (criado_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.pulso_espelho ADD CONSTRAINT pulso_espelho_ciclo_id_fkey FOREIGN KEY (ciclo_id) REFERENCES pulso_ciclos(id);
 ALTER TABLE ONLY public.pulso_espelho ADD CONSTRAINT pulso_espelho_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES usuarios(id);
@@ -25807,12 +29655,24 @@ ALTER TABLE ONLY public.tarefa_comentarios ADD CONSTRAINT tarefa_comentarios_aut
 ALTER TABLE ONLY public.tarefa_comentarios ADD CONSTRAINT tarefa_comentarios_autor_id_fkey FOREIGN KEY (autor_id) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.tarefa_comentarios ADD CONSTRAINT tarefa_comentarios_checklist_id_fkey FOREIGN KEY (checklist_id) REFERENCES tarefa_checklist(id) ON DELETE SET NULL;
 ALTER TABLE ONLY public.tarefa_comentarios ADD CONSTRAINT tarefa_comentarios_tarefa_id_fkey FOREIGN KEY (tarefa_id) REFERENCES tarefas(id) ON DELETE CASCADE;
+ALTER TABLE ONLY public.tarefa_comunicado_destinatarios ADD CONSTRAINT tarefa_comunicado_destinatarios_fornecedor_id_fkey FOREIGN KEY (fornecedor_id) REFERENCES fornecedores(id);
+ALTER TABLE ONLY public.tarefa_comunicado_destinatarios ADD CONSTRAINT tarefa_comunicado_destinatarios_tarefa_id_fkey FOREIGN KEY (tarefa_id) REFERENCES tarefas(id);
+ALTER TABLE ONLY public.tarefa_comunicado_destinatarios ADD CONSTRAINT tarefa_comunicado_destinatarios_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.tarefa_comunicados ADD CONSTRAINT tarefa_comunicados_cancelado_por_fkey FOREIGN KEY (cancelado_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.tarefa_comunicados ADD CONSTRAINT tarefa_comunicados_enviado_por_fkey FOREIGN KEY (enviado_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.tarefa_comunicados ADD CONSTRAINT tarefa_comunicados_retifica_id_fkey FOREIGN KEY (retifica_id) REFERENCES tarefas(id);
+ALTER TABLE ONLY public.tarefa_comunicados ADD CONSTRAINT tarefa_comunicados_tarefa_id_fkey FOREIGN KEY (tarefa_id) REFERENCES tarefas(id);
+ALTER TABLE ONLY public.tarefa_convidados_sem_cadastro ADD CONSTRAINT tarefa_convidados_sem_cadastro_fornecedor_id_fkey FOREIGN KEY (fornecedor_id) REFERENCES fornecedores(id);
+ALTER TABLE ONLY public.tarefa_convidados_sem_cadastro ADD CONSTRAINT tarefa_convidados_sem_cadastro_incluido_por_fkey FOREIGN KEY (incluido_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.tarefa_convidados_sem_cadastro ADD CONSTRAINT tarefa_convidados_sem_cadastro_removido_por_fkey FOREIGN KEY (removido_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.tarefa_convidados_sem_cadastro ADD CONSTRAINT tarefa_convidados_sem_cadastro_tarefa_id_fkey FOREIGN KEY (tarefa_id) REFERENCES tarefas(id);
 ALTER TABLE ONLY public.tarefa_email_fila ADD CONSTRAINT tarefa_email_fila_tarefa_id_fkey FOREIGN KEY (tarefa_id) REFERENCES tarefas(id);
 ALTER TABLE ONLY public.tarefa_email_recebidos ADD CONSTRAINT tarefa_email_recebidos_tarefa_id_fkey FOREIGN KEY (tarefa_id) REFERENCES tarefas(id);
 ALTER TABLE ONLY public.tarefa_historico ADD CONSTRAINT tarefa_historico_autor_id_fkey FOREIGN KEY (autor_id) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.tarefa_historico ADD CONSTRAINT tarefa_historico_tarefa_id_fkey FOREIGN KEY (tarefa_id) REFERENCES tarefas(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.tarefa_participantes ADD CONSTRAINT tarefa_participantes_tarefa_id_fkey FOREIGN KEY (tarefa_id) REFERENCES tarefas(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.tarefa_participantes ADD CONSTRAINT tarefa_participantes_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.tarefa_reuniao_lembretes ADD CONSTRAINT tarefa_reuniao_lembretes_tarefa_id_fkey FOREIGN KEY (tarefa_id) REFERENCES tarefas(id);
 ALTER TABLE ONLY public.tarefa_tdrs ADD CONSTRAINT tarefa_tdrs_criado_por_fkey FOREIGN KEY (criado_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.tarefa_tdrs ADD CONSTRAINT tarefa_tdrs_tarefa_id_fkey FOREIGN KEY (tarefa_id) REFERENCES tarefas(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.tarefa_tdrs ADD CONSTRAINT tarefa_tdrs_tdr_id_fkey FOREIGN KEY (tdr_id) REFERENCES tdrs(id) ON DELETE CASCADE;
@@ -25822,6 +29682,11 @@ ALTER TABLE ONLY public.tarefas ADD CONSTRAINT tarefas_fornecedor_id_fkey FOREIG
 ALTER TABLE ONLY public.tarefas ADD CONSTRAINT tarefas_tipo_fkey FOREIGN KEY (tipo) REFERENCES tarefa_tipos(codigo);
 ALTER TABLE ONLY public.tdr_acoes ADD CONSTRAINT tdr_acoes_tdr_id_fkey FOREIGN KEY (tdr_id) REFERENCES tdrs(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.tdr_acoes ADD CONSTRAINT tdr_acoes_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.tdr_ajustes_cambiais ADD CONSTRAINT tdr_ajustes_cambiais_atividade_id_fkey FOREIGN KEY (atividade_id) REFERENCES atividades(id);
+ALTER TABLE ONLY public.tdr_ajustes_cambiais ADD CONSTRAINT tdr_ajustes_cambiais_criado_por_fkey FOREIGN KEY (criado_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.tdr_ajustes_cambiais ADD CONSTRAINT tdr_ajustes_cambiais_revertido_por_fkey FOREIGN KEY (revertido_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.tdr_ajustes_cambiais ADD CONSTRAINT tdr_ajustes_cambiais_substituido_por_fkey FOREIGN KEY (substituido_por) REFERENCES tdr_ajustes_cambiais(id) DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE ONLY public.tdr_ajustes_cambiais ADD CONSTRAINT tdr_ajustes_cambiais_tdr_id_fkey FOREIGN KEY (tdr_id) REFERENCES tdrs(id);
 ALTER TABLE ONLY public.tdr_anexos ADD CONSTRAINT tdr_anexos_enviado_por_fkey FOREIGN KEY (enviado_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.tdr_anexos ADD CONSTRAINT tdr_anexos_removido_por_fkey FOREIGN KEY (removido_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.tdr_anexos ADD CONSTRAINT tdr_anexos_tdr_id_fkey FOREIGN KEY (tdr_id) REFERENCES tdrs(id) ON DELETE CASCADE;
@@ -25858,6 +29723,9 @@ ALTER TABLE ONLY public.tdr_doc_eventos ADD CONSTRAINT tdr_doc_eventos_comentari
 ALTER TABLE ONLY public.tdr_doc_eventos ADD CONSTRAINT tdr_doc_eventos_proposta_id_fkey FOREIGN KEY (proposta_id) REFERENCES tdr_doc_propostas(id);
 ALTER TABLE ONLY public.tdr_doc_eventos ADD CONSTRAINT tdr_doc_eventos_tdr_id_fkey FOREIGN KEY (tdr_id) REFERENCES tdrs(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.tdr_doc_eventos ADD CONSTRAINT tdr_doc_eventos_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.tdr_doc_leituras ADD CONSTRAINT tdr_doc_leituras_arquivo_id_fkey FOREIGN KEY (arquivo_id) REFERENCES tdr_doc_arquivos(id);
+ALTER TABLE ONLY public.tdr_doc_leituras ADD CONSTRAINT tdr_doc_leituras_solicitado_por_fkey FOREIGN KEY (solicitado_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.tdr_doc_leituras ADD CONSTRAINT tdr_doc_leituras_tdr_fk FOREIGN KEY (tdr_id) REFERENCES tdrs(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.tdr_doc_propostas ADD CONSTRAINT tdr_doc_propostas_arquivo_id_fkey FOREIGN KEY (arquivo_id) REFERENCES tdr_doc_arquivos(id);
 ALTER TABLE ONLY public.tdr_doc_propostas ADD CONSTRAINT tdr_doc_propostas_autor_id_fkey FOREIGN KEY (autor_id) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.tdr_doc_propostas ADD CONSTRAINT tdr_doc_propostas_decidido_por_fkey FOREIGN KEY (decidido_por) REFERENCES usuarios(id);
@@ -25866,12 +29734,17 @@ ALTER TABLE ONLY public.tdr_doc_propostas ADD CONSTRAINT tdr_doc_propostas_tdr_i
 ALTER TABLE ONLY public.tdr_doc_revisoes ADD CONSTRAINT tdr_doc_revisoes_criado_por_fkey FOREIGN KEY (criado_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.tdr_doc_revisoes ADD CONSTRAINT tdr_doc_revisoes_tdr_id_fkey FOREIGN KEY (tdr_id) REFERENCES tdrs(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.tdr_doc_secoes_modelo ADD CONSTRAINT tdr_doc_secoes_modelo_modelo_fkey FOREIGN KEY (modelo) REFERENCES tdr_doc_modelos(codigo);
+ALTER TABLE ONLY public.tdr_licitacao_correcoes ADD CONSTRAINT tdr_licitacao_correcoes_rodada_id_fkey FOREIGN KEY (rodada_id) REFERENCES tdr_licitacao_rodadas(id);
+ALTER TABLE ONLY public.tdr_licitacao_correcoes ADD CONSTRAINT tdr_licitacao_correcoes_tdr_id_fkey FOREIGN KEY (tdr_id) REFERENCES tdrs(id);
+ALTER TABLE ONLY public.tdr_licitacao_correcoes ADD CONSTRAINT tdr_licitacao_correcoes_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.tdr_licitacao_empresas ADD CONSTRAINT tdr_licitacao_empresas_criado_por_fkey FOREIGN KEY (criado_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.tdr_licitacao_empresas ADD CONSTRAINT tdr_licitacao_empresas_fornecedor_id_fkey FOREIGN KEY (fornecedor_id) REFERENCES fornecedores(id);
 ALTER TABLE ONLY public.tdr_licitacao_empresas ADD CONSTRAINT tdr_licitacao_empresas_rodada_id_fkey FOREIGN KEY (rodada_id) REFERENCES tdr_licitacao_rodadas(id);
 ALTER TABLE ONLY public.tdr_licitacao_prorrogacoes ADD CONSTRAINT tdr_licitacao_prorrogacoes_registrado_por_fkey FOREIGN KEY (registrado_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.tdr_licitacao_prorrogacoes ADD CONSTRAINT tdr_licitacao_prorrogacoes_rodada_id_fkey FOREIGN KEY (rodada_id) REFERENCES tdr_licitacao_rodadas(id);
 ALTER TABLE ONLY public.tdr_licitacao_rodadas ADD CONSTRAINT tdr_licitacao_rodadas_aberta_por_fkey FOREIGN KEY (aberta_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.tdr_licitacao_rodadas ADD CONSTRAINT tdr_licitacao_rodadas_anulada_por_fkey FOREIGN KEY (anulada_por) REFERENCES usuarios(id);
+ALTER TABLE ONLY public.tdr_licitacao_rodadas ADD CONSTRAINT tdr_licitacao_rodadas_corrigida_por_fkey FOREIGN KEY (corrigida_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.tdr_licitacao_rodadas ADD CONSTRAINT tdr_licitacao_rodadas_medida_por_fkey FOREIGN KEY (medida_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.tdr_licitacao_rodadas ADD CONSTRAINT tdr_licitacao_rodadas_notificado_por_fkey FOREIGN KEY (notificado_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.tdr_licitacao_rodadas ADD CONSTRAINT tdr_licitacao_rodadas_resultado_por_fkey FOREIGN KEY (resultado_por) REFERENCES usuarios(id);
@@ -25918,6 +29791,7 @@ ALTER TABLE ONLY public.viagem_devolucoes ADD CONSTRAINT viagem_devolucoes_estor
 ALTER TABLE ONLY public.viagem_devolucoes ADD CONSTRAINT viagem_devolucoes_informado_por_fkey FOREIGN KEY (informado_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.viagem_devolucoes ADD CONSTRAINT viagem_devolucoes_lancamento_id_fkey FOREIGN KEY (lancamento_id) REFERENCES execucao_financeira(id);
 ALTER TABLE ONLY public.viagem_devolucoes ADD CONSTRAINT viagem_devolucoes_protocolo_id_fkey FOREIGN KEY (protocolo_id) REFERENCES viagem_protocolos(id);
+ALTER TABLE ONLY public.viagem_devolucoes ADD CONSTRAINT viagem_devolucoes_unesco_enviado_por_fkey FOREIGN KEY (unesco_enviado_por) REFERENCES usuarios(id);
 ALTER TABLE ONLY public.viagem_devolucoes ADD CONSTRAINT viagem_devolucoes_viajante_id_fkey FOREIGN KEY (viajante_id) REFERENCES viagem_viajantes(id);
 ALTER TABLE ONLY public.viagem_diarias ADD CONSTRAINT viagem_diarias_viagem_id_fkey FOREIGN KEY (viagem_id) REFERENCES viagens_diarias(id) ON DELETE CASCADE;
 ALTER TABLE ONLY public.viagem_diarias_v2 ADD CONSTRAINT viagem_diarias_v2_protocolo_id_fkey FOREIGN KEY (protocolo_id) REFERENCES viagem_protocolos(id) ON DELETE CASCADE;
@@ -25949,8 +29823,12 @@ ALTER TABLE ONLY public.viagens_diarias ADD CONSTRAINT viagens_diarias_lancament
 -- ===== INDICES =====
 CREATE INDEX IF NOT EXISTS idx_acervo_capas_obra ON public.acervo_capas USING btree (obra_id);
 CREATE INDEX IF NOT EXISTS idx_acervo_publicacoes_obra ON public.acervo_publicacoes USING btree (obra_id);
+CREATE INDEX IF NOT EXISTS acesso_disjuntor_acionamentos_t ON public.acesso_disjuntor_acionamentos USING btree (criado_em DESC);
 CREATE INDEX IF NOT EXISTS acesso_links_u ON public.acesso_links USING btree (usuario_id, criado_em DESC);
 CREATE INDEX IF NOT EXISTS acesso_notificacoes_fila ON public.acesso_notificacoes USING btree (criado_em) WHERE (enviado_em IS NULL);
+CREATE INDEX IF NOT EXISTS acesso_pedidos_origem_h ON public.acesso_pedidos_origem USING btree (origem_hash, criado_em DESC) WHERE (origem_hash IS NOT NULL);
+CREATE INDEX IF NOT EXISTS acesso_pedidos_origem_ret ON public.acesso_pedidos_origem USING btree (criado_em) WHERE (origem_hash IS NOT NULL);
+CREATE INDEX IF NOT EXISTS acesso_pedidos_origem_t ON public.acesso_pedidos_origem USING btree (criado_em);
 CREATE INDEX IF NOT EXISTS aderencia_calibracao_fila_sit ON public.aderencia_calibracao_fila USING btree (situacao, criado_em);
 CREATE INDEX IF NOT EXISTS idx_agente_analises_checkpoint ON public.agente_analises USING btree (checkpoint, criado_em DESC);
 CREATE INDEX IF NOT EXISTS idx_agente_analises_referencia ON public.agente_analises USING btree (referencia_tipo, referencia_id);
@@ -25977,6 +29855,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS car_analises_uk ON public.car_analises USING b
 CREATE INDEX IF NOT EXISTS idx_car_dados_class ON public.car_dados_locais USING btree (nome_class);
 CREATE INDEX IF NOT EXISTS idx_car_dados_cod ON public.car_dados_locais USING btree (cod_imovel);
 CREATE INDEX IF NOT EXISTS idx_car_dados_muni ON public.car_dados_locais USING btree (nom_munici);
+CREATE UNIQUE INDEX IF NOT EXISTS car_equivalencias_uk ON public.car_equivalencias USING btree (cod_a, cod_b) WHERE ativo;
 CREATE INDEX IF NOT EXISTS idx_cob_notif_pendentes ON public.cobertura_notificacoes USING btree (criado_em) WHERE (enviado_em IS NULL);
 CREATE INDEX IF NOT EXISTS idx_cob_atividade ON public.contrato_coberturas USING btree (atividade_id, seq);
 CREATE INDEX IF NOT EXISTS idx_cob_grupo ON public.contrato_coberturas USING btree (grupo, seq);
@@ -26055,6 +29934,10 @@ CREATE INDEX IF NOT EXISTS pat_bens_local_ix ON public.pat_bens USING btree (loc
 CREATE INDEX IF NOT EXISTS pat_bens_produto_ix ON public.pat_bens USING btree (contrato_produto_id);
 CREATE INDEX IF NOT EXISTS pat_bens_resp_ix ON public.pat_bens USING btree (responsavel_id);
 CREATE UNIQUE INDEX IF NOT EXISTS pat_bens_serie_uk ON public.pat_bens USING btree (lower(btrim(numero_serie))) WHERE ((numero_serie IS NOT NULL) AND (btrim(numero_serie) <> ''::text) AND (situacao <> 'anulado'::text));
+CREATE INDEX IF NOT EXISTS pat_devolucao_itens_bem_ix ON public.pat_devolucao_itens USING btree (bem_id);
+CREATE INDEX IF NOT EXISTS pat_devolucao_itens_termo_ix ON public.pat_devolucao_itens USING btree (termo_id);
+CREATE INDEX IF NOT EXISTS pat_devolucoes_devolvido_ix ON public.pat_devolucoes USING btree (devolvido_por, assinado_em);
+CREATE INDEX IF NOT EXISTS pat_devolucoes_recebido_ix ON public.pat_devolucoes USING btree (recebido_por, assinado_em);
 CREATE INDEX IF NOT EXISTS pat_docs_bem_ix ON public.pat_documentos USING btree (bem_id);
 CREATE UNIQUE INDEX IF NOT EXISTS pat_docs_foto_slot_uk ON public.pat_documentos USING btree (bem_id, slot) WHERE (ativo AND (slot IS NOT NULL));
 CREATE INDEX IF NOT EXISTS pat_eventos_bem_ix ON public.pat_eventos USING btree (bem_id, registrado_em);
@@ -26073,6 +29956,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS presenca_assin_usuario_uk ON public.presenca_a
 CREATE INDEX IF NOT EXISTS idx_presenca_conv_lista ON public.presenca_convites USING btree (lista_id, usuario_id);
 CREATE INDEX IF NOT EXISTS idx_presenca_listas_email ON public.presenca_listas USING btree (inicio_reuniao) WHERE (email_enfileirado_em IS NULL);
 CREATE INDEX IF NOT EXISTS idx_presenca_notif_pend ON public.presenca_notificacoes USING btree (criado_em) WHERE (enviado_em IS NULL);
+CREATE INDEX IF NOT EXISTS idx_presenca_notif_ext_pend ON public.presenca_notificacoes_ext USING btree (criado_em) WHERE (enviado_em IS NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS presenca_termo_vigente_uk ON public.presenca_termos_imagem USING btree ((true)) WHERE vigente;
 CREATE INDEX IF NOT EXISTS prestacao_tokens_token_idx ON public.prestacao_tokens USING btree (token);
 CREATE INDEX IF NOT EXISTS prestacao_tokens_viajante_idx ON public.prestacao_tokens USING btree (viajante_id);
@@ -26085,6 +29969,8 @@ CREATE INDEX IF NOT EXISTS produto_notif_log_entrega_idx ON public.produto_notif
 CREATE INDEX IF NOT EXISTS produto_notif_log_produto_idx ON public.produto_notif_log USING btree (produto_id);
 CREATE INDEX IF NOT EXISTS idx_pe_status ON public.produtos_entregues USING btree (status);
 CREATE INDEX IF NOT EXISTS idx_pe_tdr ON public.produtos_entregues USING btree (tdr_id);
+CREATE INDEX IF NOT EXISTS ix_pulso_editor_usuario ON public.pulso_ciclo_editores USING btree (usuario_id) WHERE ativo;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pulso_editor_ativo ON public.pulso_ciclo_editores USING btree (ciclo_id, usuario_id) WHERE ativo;
 CREATE INDEX IF NOT EXISTS idx_pulso_exp_ciclo ON public.pulso_exportacoes USING btree (ciclo_id);
 CREATE INDEX IF NOT EXISTS idx_pulso_part_disp ON public.pulso_participacoes USING btree (ciclo_id, dispositivo_hash);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_pulso_part_convidado ON public.pulso_participacoes USING btree (ciclo_id, dispositivo_hash) WHERE (usuario_id IS NULL);
@@ -26111,6 +29997,13 @@ CREATE INDEX IF NOT EXISTS idx_anexo_tarefa ON public.tarefa_anexos USING btree 
 CREATE INDEX IF NOT EXISTS idx_checklist_prazo ON public.tarefa_checklist USING btree (dt_prazo) WHERE (NOT concluida);
 CREATE INDEX IF NOT EXISTS idx_checklist_tarefa ON public.tarefa_checklist USING btree (tarefa_id, ordem);
 CREATE INDEX IF NOT EXISTS idx_coment_tarefa ON public.tarefa_comentarios USING btree (tarefa_id, criado_em);
+CREATE INDEX IF NOT EXISTS tcd_fila_idx ON public.tarefa_comunicado_destinatarios USING btree (criado_em) WHERE email_pendente;
+CREATE UNIQUE INDEX IF NOT EXISTS tcd_fornecedor_uk ON public.tarefa_comunicado_destinatarios USING btree (tarefa_id, fornecedor_id) WHERE (fornecedor_id IS NOT NULL);
+CREATE INDEX IF NOT EXISTS tcd_usuario_idx ON public.tarefa_comunicado_destinatarios USING btree (usuario_id) WHERE ativo;
+CREATE UNIQUE INDEX IF NOT EXISTS tcd_usuario_uk ON public.tarefa_comunicado_destinatarios USING btree (tarefa_id, usuario_id) WHERE (usuario_id IS NOT NULL);
+CREATE INDEX IF NOT EXISTS tarefa_comunicados_agendado_idx ON public.tarefa_comunicados USING btree (enviar_em) WHERE (situacao = 'agendado'::text);
+CREATE INDEX IF NOT EXISTS idx_tarefa_conv_sc ON public.tarefa_convidados_sem_cadastro USING btree (tarefa_id) WHERE ativo;
+CREATE UNIQUE INDEX IF NOT EXISTS tarefa_conv_sc_uk ON public.tarefa_convidados_sem_cadastro USING btree (tarefa_id, lower(email)) WHERE ativo;
 CREATE INDEX IF NOT EXISTS tarefa_email_fila_pend_idx ON public.tarefa_email_fila USING btree (criado_em) WHERE (enviado_em IS NULL);
 CREATE INDEX IF NOT EXISTS idx_thist_tarefa ON public.tarefa_historico USING btree (tarefa_id, criado_em);
 CREATE INDEX IF NOT EXISTS idx_tpart_tarefa ON public.tarefa_participantes USING btree (tarefa_id);
@@ -26124,13 +30017,18 @@ CREATE INDEX IF NOT EXISTS idx_tarefas_status ON public.tarefas USING btree (sta
 CREATE INDEX IF NOT EXISTS idx_tarefas_tipo ON public.tarefas USING btree (tipo) WHERE ativo;
 CREATE INDEX IF NOT EXISTS idx_tdr_acoes_tdr ON public.tdr_acoes USING btree (tdr_id);
 CREATE INDEX IF NOT EXISTS idx_tdr_acoes_usuario ON public.tdr_acoes USING btree (usuario_id);
+CREATE INDEX IF NOT EXISTS tdr_ajustes_cambiais_atividade_ix ON public.tdr_ajustes_cambiais USING btree (atividade_id) WHERE (status = 'ativo'::text);
+CREATE UNIQUE INDEX IF NOT EXISTS tdr_ajustes_cambiais_ativo_uk ON public.tdr_ajustes_cambiais USING btree (tdr_id) WHERE (status = 'ativo'::text);
 CREATE INDEX IF NOT EXISTS idx_tdr_anexos_tdr_id ON public.tdr_anexos USING btree (tdr_id);
 CREATE INDEX IF NOT EXISTS idx_tcan_historico ON public.tdr_cancelamento_historico USING btree (cancelamento_id, criado_em);
 CREATE INDEX IF NOT EXISTS idx_tcan_notif_pendentes ON public.tdr_cancelamento_notificacoes USING btree (criado_em) WHERE (enviado_em IS NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_tdr_cancelamento_vivo ON public.tdr_cancelamentos USING btree (tdr_id) WHERE (status = ANY (ARRAY['rascunho'::text, 'em_aprovacao'::text]));
 CREATE INDEX IF NOT EXISTS tdr_doc_comentarios_tdr ON public.tdr_doc_comentarios USING btree (tdr_id);
 CREATE INDEX IF NOT EXISTS tdr_doc_eventos_tdr ON public.tdr_doc_eventos USING btree (tdr_id, criado_em);
+CREATE INDEX IF NOT EXISTS tdr_doc_leituras_quem_idx ON public.tdr_doc_leituras USING btree (solicitado_por, criado_em DESC);
+CREATE INDEX IF NOT EXISTS tdr_doc_leituras_tdr_idx ON public.tdr_doc_leituras USING btree (tdr_id, criado_em DESC);
 CREATE INDEX IF NOT EXISTS tdr_doc_propostas_tdr ON public.tdr_doc_propostas USING btree (tdr_id, status);
+CREATE INDEX IF NOT EXISTS idx_lic_correcoes_rodada ON public.tdr_licitacao_correcoes USING btree (rodada_id, criado_em);
 CREATE INDEX IF NOT EXISTS idx_lic_emp_rodada ON public.tdr_licitacao_empresas USING btree (rodada_id);
 CREATE INDEX IF NOT EXISTS idx_lic_prorr_rodada ON public.tdr_licitacao_prorrogacoes USING btree (rodada_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_lic_rodada_aberta ON public.tdr_licitacao_rodadas USING btree (tdr_id) WHERE (situacao = 'aberta'::text);
@@ -26151,14 +30049,16 @@ CREATE INDEX IF NOT EXISTS idx_viagem_decisoes_prot ON public.viagem_decisoes US
 CREATE INDEX IF NOT EXISTS idx_viagem_dev_prot ON public.viagem_devolucoes USING btree (protocolo_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uk_viagem_dev_viva ON public.viagem_devolucoes USING btree (viajante_id, componente) WHERE (status <> 'cancelado'::text);
 CREATE INDEX IF NOT EXISTS idx_diariasv2_viaj ON public.viagem_diarias_v2 USING btree (viajante_id);
+CREATE INDEX IF NOT EXISTS viagem_prestacao_trocas_prot_idx ON public.viagem_prestacao_trocas USING btree (protocolo_id);
+CREATE INDEX IF NOT EXISTS viagem_prestacao_trocas_viaj_idx ON public.viagem_prestacao_trocas USING btree (viajante_id, criado_em);
 CREATE INDEX IF NOT EXISTS idx_prot_criado ON public.viagem_protocolos USING btree (criado_em DESC);
 CREATE INDEX IF NOT EXISTS idx_prot_situacao ON public.viagem_protocolos USING btree (situacao);
 CREATE INDEX IF NOT EXISTS idx_viagem_prot_criado_por ON public.viagem_protocolos USING btree (criado_por);
 CREATE INDEX IF NOT EXISTS idx_trechos_viaj ON public.viagem_trechos USING btree (viajante_id);
 CREATE INDEX IF NOT EXISTS idx_viaj_protocolo ON public.viagem_viajantes USING btree (protocolo_id);
 
--- ===== FUNCOES (2/2 - depois das tabelas) =====
--- A assinatura destas usa o tipo-linha de uma tabela/view, que precisa existir.
+-- ===== FUNCOES (2/3 - depois das tabelas) =====
+-- A assinatura destas usa o tipo-linha de uma TABELA, que precisa existir.
 CREATE OR REPLACE FUNCTION public.diag_mudar_status(p_ficha_id uuid, p_status text, p_motivo text DEFAULT NULL::text)
  RETURNS diag_fichas
  LANGUAGE plpgsql
@@ -26225,6 +30125,8 @@ begin
   return query
   update aderencia_calibracao_fila f set situacao = 'processando', iniciado_em = now()
    where f.id = (select q.id from aderencia_calibracao_fila q where q.situacao = 'pendente'
+                    and (q.calibracao or not exists (select 1 from aderencia_calibracao_fila o where o.alvo_id = q.alvo_id
+                          and o.tipo = q.tipo and not o.calibracao and o.situacao = 'processando'))
                   order by case when q.calibracao then 1 else 0 end, case q.tipo when 'impressoes' then 0 when 'ficha' then 1 else 2 end, q.criado_em
                   limit 1 for update skip locked)
   returning f.*;
@@ -26289,6 +30191,20 @@ begin
   returning * into v_row;
   return v_row;
 end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_conf_despacho_json(e contratos_produtos_entregas)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select case when e.despachado_em is null and e.despacho_numero is null then null else jsonb_build_object(
+    'numero', e.despacho_numero, 'texto', e.despacho_texto, 'data', e.despacho_data, 'tipo_decisao', e.tipo_decisao,
+    'por', e.despachado_por, 'por_nome', (select u.nome_completo from usuarios u where u.id = e.despachado_por),
+    'em', e.despachado_em, 'pct_entregue', e.pct_entregue, 'valor_entregue', e.valor_entregue,
+    'nota_tecnica_nome', e.nota_tecnica_nome, 'nota_tecnica_url', e.nota_tecnica_url) end
+$function$
 ;
 
 CREATE OR REPLACE FUNCTION public.fn_conf_total_raca(k entrega_conferencias)
@@ -26392,10 +30308,12 @@ begin
     raise exception 'Só é possível liberar economia de TDR já contratado (status atual: %).', v_tdr.status;
   end if;
 
-  select coalesce(sum(valor_total_brl),0) into v_firmado from public.contratos where tdr_id = p_tdr_id;
-  select id into v_contrato from public.contratos where tdr_id = p_tdr_id order by criado_em nulls last, id limit 1;
+  select coalesce(sum(valor_total_brl),0) into v_firmado from public.contratos
+   where tdr_id = p_tdr_id and status::text <> 'cancelado';
+  select id into v_contrato from public.contratos
+   where tdr_id = p_tdr_id and status::text <> 'cancelado' order by criado_em nulls last, id limit 1;
   if v_contrato is null then
-    raise exception 'Nenhum contrato vinculado a este TDR.';
+    raise exception 'Nenhum contrato válido vinculado a este TDR.';
   end if;
 
   v_economia := coalesce(v_tdr.valor_brl,0) - coalesce(v_firmado,0);
@@ -26447,13 +30365,37 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_pulso_coeditor(c pulso_ciclos)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(public.fn_pulso_usuario_ativo() and exists (
+    select 1 from public.pulso_ciclo_editores e
+     where e.ciclo_id = c.id and e.usuario_id = auth.uid() and e.ativo), false)
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_pulso_dono(c pulso_ciclos)
  RETURNS boolean
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select public.fn_pulso_usuario_ativo() and c.criado_por = auth.uid()
+  select coalesce(public.fn_pulso_usuario_ativo()
+    and (c.criado_por = auth.uid() or public.fn_pulso_coeditor(c)), false)
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.fn_pulso_pode_gerir_editores(c pulso_ciclos)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(public.fn_pulso_usuario_ativo() and (c.criado_por = auth.uid()
+    or exists (select 1 from public.usuarios u where u.id = auth.uid() and u.ativo and u.perfil = 'super_admin')), false)
 $function$
 ;
 
@@ -26463,7 +30405,8 @@ CREATE OR REPLACE FUNCTION public.fn_pulso_pode_ver(c pulso_ciclos)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select public.fn_pulso_usuario_ativo() and (c.criado_por = auth.uid() or public.fn_pulso_gestor())
+  select coalesce(public.fn_pulso_usuario_ativo()
+    and (c.criado_por = auth.uid() or public.fn_pulso_coeditor(c) or public.fn_pulso_gestor()), false)
 $function$
 ;
 
@@ -26506,6 +30449,20 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.fn_tarefa_convidado_rotulo(c tarefa_convidados_sem_cadastro)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select case
+    when c.email_do_cadastro then coalesce(c.nome || ' · ', '') || 'Fornecedor ' || coalesce((select nome from public.fornecedores where id = c.fornecedor_id), '') || ' (e-mail do cadastro)'
+    else coalesce(c.nome || ' <' || c.email || '>', c.email)
+      || coalesce(' · Fornecedor ' || (select nome from public.fornecedores where id = c.fornecedor_id), '')
+  end;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.fn_tarefa_email_reservar(p_lim integer DEFAULT 20)
  RETURNS SETOF tarefa_email_fila
  LANGUAGE sql
@@ -26538,24 +30495,32 @@ CREATE OR REPLACE VIEW public.vw_acervo_entrega_ref AS
   ORDER BY produto_id, (situacao = 'aprovada'::text) DESC, numero_entrega DESC NULLS LAST, criado_em DESC;
 
 -- nivel 0
-CREATE OR REPLACE VIEW public.vw_car_analises_contagem AS
- WITH a AS (
-         SELECT ca.id,
-            ca.cod_imovel,
-            ca.entrega_id,
-            row_number() OVER (PARTITION BY ca.cod_imovel ORDER BY (COALESCE(e.despacho_data, e.dt_entrega, e.criado_em::date)), e.criado_em, e.id) AS ordem
-           FROM car_analises ca
-             JOIN contratos_produtos_entregas e ON e.id = ca.entrega_id
-          WHERE ca.ativo AND ca.tipo = 'analise'::text AND e.situacao = 'aprovada'::text
+CREATE OR REPLACE VIEW public.vw_car_canonico AS
+ WITH RECURSIVE e(a, b) AS (
+         SELECT car_equivalencias.cod_a,
+            car_equivalencias.cod_b
+           FROM car_equivalencias
+          WHERE car_equivalencias.ativo AND car_equivalencias.decisao = 'mesmo_imovel'::text
+        UNION
+         SELECT car_equivalencias.cod_b,
+            car_equivalencias.cod_a
+           FROM car_equivalencias
+          WHERE car_equivalencias.ativo AND car_equivalencias.decisao = 'mesmo_imovel'::text
+        ), r(cod, alc) AS (
+         SELECT DISTINCT car_analises.cod_imovel,
+            car_analises.cod_imovel
+           FROM car_analises
+          WHERE car_analises.ativo
+        UNION
+         SELECT r_1.cod,
+            e.b
+           FROM r r_1
+             JOIN e ON e.a = r_1.alc
         )
- SELECT id,
-    cod_imovel,
-    entrega_id,
-    ordem = 1 AS contado,
-    ( SELECT a2.entrega_id
-           FROM a a2
-          WHERE a2.cod_imovel = a.cod_imovel AND a2.ordem = 1) AS contado_em
-   FROM a;
+ SELECT cod AS cod_imovel,
+    min(alc) AS canonico
+   FROM r
+  GROUP BY cod;
 
 -- nivel 0
 CREATE OR REPLACE VIEW public.vw_contrato_rescisoes AS
@@ -26816,9 +30781,10 @@ CREATE OR REPLACE VIEW public.vw_orcamento_debitos AS
     COALESCE(t.reserva_direta, 0::numeric)::numeric(14,2) AS reserva_execucao_direta_usd,
     COALESCE(d.direta, 0::numeric)::numeric(14,2) AS execucao_direta_realizada_usd,
     COALESCE(p.ct_sem_tdr, 0::numeric)::numeric(14,2) AS pagamentos_contrato_sem_tdr_usd,
-    (COALESCE(t.planejado, 0::numeric) + GREATEST(COALESCE(t.reserva_direta, 0::numeric), COALESCE(d.direta, 0::numeric)) + COALESCE(p.ct_sem_tdr, 0::numeric) + COALESCE(e.excedente, 0::numeric))::numeric(14,2) AS debito_usd,
+    (COALESCE(t.planejado, 0::numeric) + GREATEST(COALESCE(t.reserva_direta, 0::numeric), COALESCE(d.direta, 0::numeric)) + COALESCE(p.ct_sem_tdr, 0::numeric) + COALESCE(e.excedente, 0::numeric) - COALESCE(vc.variacao, 0::numeric))::numeric(14,2) AS debito_usd,
     COALESCE(t.sem_usd, 0::bigint) AS tdrs_sem_valor_usd,
-    COALESCE(e.excedente, 0::numeric)::numeric(14,2) AS contratos_excedente_usd
+    COALESCE(e.excedente, 0::numeric)::numeric(14,2) AS contratos_excedente_usd,
+    COALESCE(vc.variacao, 0::numeric)::numeric(14,2) AS variacao_cambial_usd
    FROM atividades a
      LEFT JOIN LATERAL ( SELECT sum(x.valor_usd) FILTER (WHERE NOT x.execucao_direta) AS planejado,
             sum(x.valor_usd) FILTER (WHERE x.execucao_direta) AS reserva_direta,
@@ -26841,7 +30807,10 @@ CREATE OR REPLACE VIEW public.vw_orcamento_debitos AS
                   GROUP BY ef.contrato_id) q) p ON true
      LEFT JOIN LATERAL ( SELECT sum(cc.delta_usd) AS excedente
            FROM contrato_coberturas cc
-          WHERE cc.atividade_id = a.id) e ON true;
+          WHERE cc.atividade_id = a.id) e ON true
+     LEFT JOIN LATERAL ( SELECT sum(aj.variacao_usd) AS variacao
+           FROM tdr_ajustes_cambiais aj
+          WHERE aj.atividade_id = a.id AND aj.status = 'ativo'::text) vc ON true;
 
 -- nivel 0
 CREATE OR REPLACE VIEW public.vw_pat_bens AS
@@ -27148,14 +31117,14 @@ CREATE OR REPLACE VIEW public.vw_saldo_atividade AS
     a.codigo,
     a.nome_pt,
     a.orcamento_usd,
-    x.tdrs + x.exc AS comprometido_usd,
+    x.tdrs + x.exc - x.var AS comprometido_usd,
     x.pago AS pago_usd,
     x.apagar AS a_pagar_usd,
     x.n_tdrs AS tdrs_count,
-    a.orcamento_usd - (x.tdrs + x.exc) + x.lib AS saldo_livre_usd,
+    a.orcamento_usd - (x.tdrs + x.exc) + x.lib + x.var AS saldo_livre_usd,
     a.orcamento_usd - x.pago - x.apagar AS saldo_disponivel_usd,
         CASE
-            WHEN a.orcamento_usd > 0::numeric THEN round((x.tdrs + x.exc - x.lib) / a.orcamento_usd * 100::numeric, 1)
+            WHEN a.orcamento_usd > 0::numeric THEN round((x.tdrs + x.exc - x.lib - x.var) / a.orcamento_usd * 100::numeric, 1)
             ELSE 0::numeric
         END AS pct_comprometido,
         CASE
@@ -27168,13 +31137,14 @@ CREATE OR REPLACE VIEW public.vw_saldo_atividade AS
         END AS pct_a_pagar,
         CASE
             WHEN a.orcamento_usd = 0::numeric THEN 'sem_orcamento'::text
-            WHEN (x.tdrs + x.exc - x.lib) > a.orcamento_usd THEN 'extrapolado'::text
-            WHEN (x.tdrs + x.exc - x.lib) >= (a.orcamento_usd * 0.95) THEN 'critico'::text
-            WHEN (x.tdrs + x.exc - x.lib) >= (a.orcamento_usd * 0.75) THEN 'atencao'::text
+            WHEN (x.tdrs + x.exc - x.lib - x.var) > a.orcamento_usd THEN 'extrapolado'::text
+            WHEN (x.tdrs + x.exc - x.lib - x.var) >= (a.orcamento_usd * 0.95) THEN 'critico'::text
+            WHEN (x.tdrs + x.exc - x.lib - x.var) >= (a.orcamento_usd * 0.75) THEN 'atencao'::text
             ELSE 'ok'::text
         END AS status_saldo,
     x.lib AS liberado_usd,
-    x.exc AS excedente_contrato_usd
+    x.exc AS excedente_contrato_usd,
+    x.var AS variacao_cambial_usd
    FROM atividades a
      CROSS JOIN LATERAL ( SELECT COALESCE(( SELECT sum(t.valor_usd) AS sum
                    FROM tdrs t
@@ -27193,7 +31163,10 @@ CREATE OR REPLACE VIEW public.vw_saldo_atividade AS
                   WHERE ce.atividade_id = a.id AND ce.status = 'ativo'::text), 0::numeric) AS lib,
             COALESCE(( SELECT sum(cc.delta_usd) AS sum
                    FROM contrato_coberturas cc
-                  WHERE cc.atividade_id = a.id), 0::numeric) AS exc) x;
+                  WHERE cc.atividade_id = a.id), 0::numeric) AS exc,
+            COALESCE(( SELECT sum(aj.variacao_usd) AS sum
+                   FROM tdr_ajustes_cambiais aj
+                  WHERE aj.atividade_id = a.id AND aj.status = 'ativo'::text), 0::numeric) AS var) x;
 
 -- nivel 0
 CREATE OR REPLACE VIEW public.vw_tarefa_progresso AS
@@ -27249,6 +31222,120 @@ CREATE OR REPLACE VIEW public.vw_tdr_execucao_direta AS
            FROM execucao_financeira ef
           WHERE ef.tdr_id = t.id AND ef.contrato_id IS NULL AND ef.situacao <> 'cancelado'::situacao_financeiro) c ON true
   WHERE t.execucao_direta AND t.status <> 'cancelado'::status_tdr;
+
+-- nivel 0
+CREATE OR REPLACE VIEW public.vw_tdr_variacao_cambial AS
+ WITH ptax AS (
+         SELECT p.ptax_venda
+           FROM cotacoes_ptax p
+          ORDER BY p.data DESC
+         LIMIT 1
+        ), base AS (
+         SELECT t.id AS tdr_id,
+            t.numero AS tdr_numero,
+            t.atividade_id,
+            t.status::text AS tdr_status,
+            COALESCE(t.valor_brl, 0::numeric) AS tdr_brl,
+            COALESCE(t.valor_usd, 0::numeric) AS tdr_usd
+           FROM tdrs t
+          WHERE t.status::text <> 'cancelado'::text AND NOT COALESCE(t.execucao_direta, false) AND (EXISTS ( SELECT 1
+                   FROM contratos c
+                  WHERE c.tdr_id = t.id AND c.status::text <> 'cancelado'::text))
+        ), cal AS (
+         SELECT b.tdr_id,
+            b.tdr_numero,
+            b.atividade_id,
+            b.tdr_status,
+            b.tdr_brl,
+            b.tdr_usd,
+            a.codigo AS atividade_codigo,
+            k.n_contratos,
+            k.n_em_execucao,
+            k.contratos,
+            COALESCE(cob.excedente_usd, 0::numeric) AS excedente_usd,
+            COALESCE(pg.pago_brl, 0::numeric) AS pago_brl,
+            COALESCE(pg.pago_usd, 0::numeric) AS pago_usd,
+            COALESCE(pg.n_sem_cambio_unesco, 0) AS n_sem_cambio_unesco,
+            pg.ultimo_pagamento,
+            COALESCE(ap.a_pagar_brl, 0::numeric) AS a_pagar_brl,
+            COALESCE(ap.a_pagar_n, 0) AS a_pagar_n,
+            COALESCE(ap.a_pagar_usd, 0::numeric) AS a_pagar_usd_estimado,
+            COALESCE(lib.liberado_brl, 0::numeric) AS liberado_brl,
+            COALESCE(lib.liberado_usd, 0::numeric) AS liberado_usd
+           FROM base b
+             JOIN atividades a ON a.id = b.atividade_id
+             CROSS JOIN LATERAL ( SELECT count(*) FILTER (WHERE c.status::text <> 'cancelado'::text)::integer AS n_contratos,
+                    count(*) FILTER (WHERE c.status::text = ANY (ARRAY['vigente'::text, 'suspenso'::text, 'aguardando_cobertura'::text]))::integer AS n_em_execucao,
+                    string_agg(((c.numero::text || ' ('::text) || c.status::text) || ')'::text, ', '::text ORDER BY c.numero) FILTER (WHERE c.status::text <> 'cancelado'::text) AS contratos
+                   FROM contratos c
+                  WHERE c.tdr_id = b.tdr_id) k
+             LEFT JOIN LATERAL ( SELECT sum(cc.delta_usd) AS excedente_usd
+                   FROM contrato_coberturas cc
+                     JOIN contratos c ON c.id = cc.contrato_id
+                  WHERE c.tdr_id = b.tdr_id) cob ON true
+             LEFT JOIN LATERAL ( SELECT sum(ef.valor_brl) AS pago_brl,
+                    sum(COALESCE(ef.valor_usd_unesco, ef.valor_usd, ef.valor_brl / NULLIF(( SELECT ptax.ptax_venda
+                           FROM ptax), 0::numeric))) AS pago_usd,
+                    count(*) FILTER (WHERE ef.valor_usd_unesco IS NULL AND ef.valor_brl <> 0::numeric)::integer AS n_sem_cambio_unesco,
+                    max(ef.dt_pagamento) AS ultimo_pagamento
+                   FROM execucao_financeira ef
+                     JOIN contratos c ON c.id = ef.contrato_id
+                  WHERE c.tdr_id = b.tdr_id AND ef.situacao = 'pago'::situacao_financeiro) pg ON true
+             LEFT JOIN LATERAL ( SELECT sum(ef.valor_brl) AS a_pagar_brl,
+                    count(*)::integer AS a_pagar_n,
+                    sum(COALESCE(ef.valor_usd, ef.valor_brl / NULLIF(( SELECT ptax.ptax_venda
+                           FROM ptax), 0::numeric))) AS a_pagar_usd
+                   FROM execucao_financeira ef
+                     JOIN contratos c ON c.id = ef.contrato_id
+                  WHERE c.tdr_id = b.tdr_id AND ef.situacao = 'a_pagar'::situacao_financeiro) ap ON true
+             LEFT JOIN LATERAL ( SELECT sum(e.valor_liberado_brl) AS liberado_brl,
+                    sum(e.valor_liberado_usd) AS liberado_usd
+                   FROM contrato_encerramentos e
+                  WHERE e.status = 'ativo'::text AND (e.tdr_id = b.tdr_id OR (e.contrato_id IN ( SELECT c.id
+                           FROM contratos c
+                          WHERE c.tdr_id = b.tdr_id)))) lib ON true
+        )
+ SELECT cal.tdr_id,
+    cal.tdr_numero,
+    cal.atividade_id,
+    cal.tdr_status,
+    cal.tdr_brl,
+    cal.tdr_usd,
+    cal.atividade_codigo,
+    cal.n_contratos,
+    cal.n_em_execucao,
+    cal.contratos,
+    cal.excedente_usd,
+    cal.pago_brl,
+    cal.pago_usd,
+    cal.n_sem_cambio_unesco,
+    cal.ultimo_pagamento,
+    cal.a_pagar_brl,
+    cal.a_pagar_n,
+    cal.a_pagar_usd_estimado,
+    cal.liberado_brl,
+    cal.liberado_usd,
+    round(cal.tdr_usd + cal.excedente_usd, 2) AS compromisso_usd,
+        CASE
+            WHEN cal.n_em_execucao > 0 THEN 'em_execucao'::text
+            WHEN cal.a_pagar_n > 0 THEN 'aguardando_pagamento'::text
+            ELSE 'fechado'::text
+        END AS situacao,
+        CASE
+            WHEN cal.n_em_execucao > 0 THEN NULL::numeric
+            ELSE round(cal.tdr_usd + cal.excedente_usd - cal.pago_usd - cal.liberado_usd, 2)
+        END AS variacao_usd,
+        CASE
+            WHEN cal.n_em_execucao > 0 THEN NULL::numeric
+            ELSE round(cal.tdr_usd + cal.excedente_usd - cal.pago_usd - cal.liberado_usd - cal.a_pagar_usd_estimado, 2)
+        END AS variacao_prevista_usd,
+    cal.n_sem_cambio_unesco > 0 OR cal.a_pagar_n > 0 AS estimada,
+    aj.id AS ajuste_id,
+    aj.variacao_usd AS ajuste_usd,
+    aj.criado_em AS ajuste_em,
+    aj.origem AS ajuste_origem
+   FROM cal
+     LEFT JOIN tdr_ajustes_cambiais aj ON aj.tdr_id = cal.tdr_id AND aj.status = 'ativo'::text;
 
 -- nivel 0
 CREATE OR REPLACE VIEW public.vw_viagem_prestacao_viajante AS
@@ -27458,6 +31545,29 @@ CREATE OR REPLACE VIEW public.vw_acervo_midias AS
      JOIN contratos_produtos cp ON cp.id = c.obra_id
      JOIN contratos cont ON cont.id = cp.contrato_id
      LEFT JOIN vw_acervo_entrega_ref ref ON ref.produto_id = c.obra_id;
+
+-- nivel 1
+CREATE OR REPLACE VIEW public.vw_car_analises_contagem AS
+ WITH a AS (
+         SELECT ca.id,
+            ca.cod_imovel,
+            ca.entrega_id,
+            COALESCE(k.canonico, ca.cod_imovel) AS canonico,
+            row_number() OVER (PARTITION BY (COALESCE(k.canonico, ca.cod_imovel)) ORDER BY (COALESCE(e.despacho_data, e.dt_entrega, e.criado_em::date)), e.criado_em, e.id, ca.cod_imovel) AS ordem
+           FROM car_analises ca
+             JOIN contratos_produtos_entregas e ON e.id = ca.entrega_id
+             LEFT JOIN vw_car_canonico k ON k.cod_imovel = ca.cod_imovel
+          WHERE ca.ativo AND ca.tipo = 'analise'::text AND e.situacao = 'aprovada'::text
+        )
+ SELECT id,
+    cod_imovel,
+    entrega_id,
+    ordem = 1 AS contado,
+    ( SELECT a2.entrega_id
+           FROM a a2
+          WHERE a2.canonico = a.canonico AND a2.ordem = 1) AS contado_em,
+    canonico
+   FROM a;
 
 -- nivel 1
 CREATE OR REPLACE VIEW public.vw_diag_indicadores AS
@@ -27736,7 +31846,8 @@ CREATE OR REPLACE VIEW public.vw_orcamento_atividade AS
     COALESCE(s.livre, 0::numeric)::numeric(14,2) AS remanejavel_usd,
     d.contratos_excedente_usd,
     COALESCE(k.n, 0::bigint)::integer AS contratos_aguardando,
-    COALESCE(k.deficit, 0::numeric)::numeric(14,2) AS cobertura_pendente_usd
+    COALESCE(k.deficit, 0::numeric)::numeric(14,2) AS cobertura_pendente_usd,
+    d.variacao_cambial_usd
    FROM atividades a
      JOIN vw_orcamento_debitos d ON d.atividade_id = a.id
      LEFT JOIN vw_saldo_atividade v ON v.id = a.id
@@ -27771,6 +31882,24 @@ ALTER VIEW public.vw_tarefa_progresso SET (security_invoker = true);
 ALTER VIEW public.vw_viagem_prestacao_viajante SET (security_invoker = true);
 ALTER VIEW public.vw_viagens_execucao SET (security_invoker = true);
 
+
+-- ===== FUNCOES (3/3 - depois das views) =====
+-- A assinatura destas usa o tipo-linha de uma VIEW, que precisa existir.
+CREATE OR REPLACE FUNCTION public.fn_tdr_variacao_cambial()
+ RETURNS SETOF vw_tdr_variacao_cambial
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  if not (coalesce(fn_perfil_atual() = 'super_admin', false)
+          or coalesce(tem_permissao('relatorios_orcamento'), false)) then
+    raise exception 'VARIACAO_SEM_PERMISSAO: a variação cambial fica no grupo Orçamento dos Relatórios.' using errcode = '42501';
+  end if;
+  return query select * from public.vw_tdr_variacao_cambial v order by v.atividade_codigo, v.tdr_numero;
+end $function$
+;
+
 -- ===== TRIGGERS =====
 CREATE TRIGGER trg_audit_acervo_publicacoes AFTER INSERT OR UPDATE ON public.acervo_publicacoes FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
 CREATE TRIGGER trg_apa_demarcacoes_extrair_pessoais BEFORE INSERT OR UPDATE OF geojson ON public.apa_demarcacoes FOR EACH ROW EXECUTE FUNCTION fn_trg_apa_demarcacoes_extrair_pessoais();
@@ -27789,17 +31918,27 @@ CREATE TRIGGER trg_audit_dados_bancarios AFTER INSERT OR DELETE OR UPDATE ON pub
 CREATE TRIGGER trg_audit_beneficiarios AFTER INSERT OR DELETE OR UPDATE ON public.beneficiarios FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
 CREATE TRIGGER trg_audit_car_analises AFTER INSERT OR UPDATE ON public.car_analises FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
 CREATE TRIGGER trg_car_analises_imutavel BEFORE UPDATE ON public.car_analises FOR EACH ROW EXECUTE FUNCTION fn_trg_car_analises_imutavel();
+CREATE TRIGGER trg_car_analises_matriz AFTER INSERT OR UPDATE ON public.car_analises FOR EACH STATEMENT EXECUTE FUNCTION fn_trg_car_matriz_sync_stmt();
+CREATE TRIGGER trg_audit_car_equivalencias AFTER INSERT OR UPDATE ON public.car_equivalencias FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
+CREATE TRIGGER trg_car_equivalencias_imutavel BEFORE UPDATE ON public.car_equivalencias FOR EACH ROW EXECUTE FUNCTION fn_trg_car_equivalencias_imutavel();
+CREATE TRIGGER trg_car_equivalencias_matriz AFTER INSERT OR UPDATE ON public.car_equivalencias FOR EACH STATEMENT EXECUTE FUNCTION fn_trg_car_matriz_sync_stmt();
+CREATE CONSTRAINT TRIGGER trg_ajcambio_coberturas AFTER INSERT ON public.contrato_coberturas DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fn_trg_ajuste_cambial();
 CREATE TRIGGER trg_cob_imutavel BEFORE UPDATE ON public.contrato_coberturas FOR EACH ROW EXECUTE FUNCTION fn_trg_cob_imutavel();
 CREATE TRIGGER trg_ced_imutavel BEFORE UPDATE ON public.contrato_encerramento_documentos FOR EACH ROW EXECUTE FUNCTION fn_trg_ced_imutavel();
 CREATE TRIGGER trg_encp_guarda BEFORE UPDATE ON public.contrato_encerramento_pedidos FOR EACH ROW EXECUTE FUNCTION fn_trg_encp_guarda();
+CREATE CONSTRAINT TRIGGER trg_ajcambio_encerramentos AFTER INSERT OR UPDATE OF status ON public.contrato_encerramentos DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fn_trg_ajuste_cambial();
 CREATE TRIGGER trg_encerramento_guarda BEFORE DELETE OR UPDATE ON public.contrato_encerramentos FOR EACH ROW EXECUTE FUNCTION fn_trg_encerramento_guarda();
 CREATE TRIGGER trg_encerramento_ptax BEFORE INSERT ON public.contrato_encerramentos FOR EACH ROW EXECUTE FUNCTION fn_trg_encerramento_ptax();
 CREATE TRIGGER trg_encerramento_razao AFTER INSERT OR UPDATE OF status ON public.contrato_encerramentos FOR EACH ROW EXECUTE FUNCTION fn_trg_encerramento_razao();
 CREATE TRIGGER trg_encerramento_so_aprovado BEFORE INSERT ON public.contrato_encerramentos FOR EACH ROW EXECUTE FUNCTION fn_trg_encerramento_so_aprovado();
 CREATE TRIGGER trg_encerramento_tarefa AFTER INSERT ON public.contrato_encerramentos FOR EACH ROW EXECUTE FUNCTION fn_trg_encerramento_tarefa();
+CREATE CONSTRAINT TRIGGER trg_ajcambio_contratos AFTER INSERT OR UPDATE OF status, tdr_id ON public.contratos DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fn_trg_ajuste_cambial();
+CREATE CONSTRAINT TRIGGER trg_ajcambio_contratos_rem AFTER DELETE ON public.contratos DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fn_trg_ajuste_cambial_rem();
 CREATE TRIGGER trg_audit_contratos AFTER INSERT OR DELETE OR UPDATE ON public.contratos FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
 CREATE TRIGGER trg_contrato_auto_encerrar AFTER UPDATE OF valor_utilizado_brl ON public.contratos FOR EACH ROW WHEN (((new.status = 'vigente'::status_contrato) AND (new.valor_utilizado_brl IS DISTINCT FROM old.valor_utilizado_brl))) EXECUTE FUNCTION fn_trg_contrato_auto_encerrar();
 CREATE TRIGGER trg_contrato_aviso_cobertura AFTER INSERT OR UPDATE OF status ON public.contratos FOR EACH ROW EXECUTE FUNCTION fn_trg_contrato_aviso_cobertura();
+CREATE TRIGGER trg_contrato_cancelado_tdr AFTER UPDATE OF status, tdr_id ON public.contratos FOR EACH ROW EXECUTE FUNCTION fn_trg_contrato_cancelado_tdr();
+CREATE TRIGGER trg_contrato_cancelado_tdr_rem AFTER DELETE ON public.contratos FOR EACH ROW EXECUTE FUNCTION fn_trg_contrato_cancelado_tdr();
 CREATE TRIGGER trg_contrato_cobertura BEFORE INSERT OR UPDATE ON public.contratos FOR EACH ROW EXECUTE FUNCTION fn_trg_contrato_cobertura();
 CREATE TRIGGER trg_contrato_cobertura_pos AFTER UPDATE ON public.contratos FOR EACH ROW WHEN (((old.valor_total_brl IS DISTINCT FROM new.valor_total_brl) OR (old.tdr_id IS DISTINCT FROM new.tdr_id) OR (old.atividade_id IS DISTINCT FROM new.atividade_id) OR (old.status IS DISTINCT FROM new.status))) EXECUTE FUNCTION fn_trg_contrato_cobertura_pos();
 CREATE TRIGGER trg_contrato_guarda_encerramento BEFORE UPDATE OF status ON public.contratos FOR EACH ROW EXECUTE FUNCTION fn_trg_contrato_guarda_encerramento();
@@ -27822,6 +31961,7 @@ CREATE TRIGGER trg_gerar_lancamento_entrega BEFORE UPDATE ON public.contratos_pr
 CREATE TRIGGER trg_notificar_avaliacao AFTER INSERT OR UPDATE ON public.contratos_produtos_entregas FOR EACH ROW EXECUTE FUNCTION fn_notificar_avaliacao_produto();
 CREATE TRIGGER trg_notificar_despacho_produto AFTER UPDATE ON public.contratos_produtos_entregas FOR EACH ROW EXECUTE FUNCTION fn_notificar_despacho_produto();
 CREATE TRIGGER trg_validar_evidencia_entrega BEFORE INSERT OR UPDATE ON public.contratos_produtos_entregas FOR EACH ROW WHEN ((new.situacao = ANY (ARRAY['em_analise'::text, 'aprovada'::text]))) EXECUTE FUNCTION fn_validar_evidencia_entrega();
+CREATE TRIGGER trg_zz_entrega_car_matriz AFTER UPDATE OF situacao ON public.contratos_produtos_entregas FOR EACH ROW EXECUTE FUNCTION fn_trg_entrega_car_matriz();
 CREATE TRIGGER trg_zz_entrega_conf_tarefas BEFORE UPDATE ON public.contratos_produtos_entregas FOR EACH ROW EXECUTE FUNCTION fn_trg_entrega_conferencia_tarefas();
 CREATE TRIGGER trg_cotacoes_ptax_imutavel BEFORE DELETE OR UPDATE ON public.cotacoes_ptax FOR EACH ROW EXECUTE FUNCTION fn_trg_cotacoes_imutavel();
 CREATE TRIGGER trg_diag_area_pedidos_audit AFTER INSERT OR UPDATE ON public.diag_area_pedidos FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
@@ -27852,6 +31992,8 @@ CREATE TRIGGER trg_entrega_impressoes_imutavel BEFORE UPDATE ON public.entrega_i
 CREATE TRIGGER trg_entrega_parecer_av_imutavel BEFORE UPDATE ON public.entrega_parecer_avaliacoes FOR EACH ROW EXECUTE FUNCTION fn_trg_aderencia_imutavel();
 CREATE TRIGGER trg_entrega_pareceres_imutavel BEFORE UPDATE ON public.entrega_pareceres FOR EACH ROW EXECUTE FUNCTION fn_trg_aderencia_imutavel();
 CREATE TRIGGER trg_entrega_triagens_imutavel BEFORE UPDATE ON public.entrega_triagens FOR EACH ROW EXECUTE FUNCTION fn_trg_aderencia_imutavel();
+CREATE CONSTRAINT TRIGGER trg_ajcambio_ef AFTER INSERT OR UPDATE OF situacao, valor_brl, valor_usd, valor_usd_unesco, contrato_id ON public.execucao_financeira DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fn_trg_ajuste_cambial();
+CREATE CONSTRAINT TRIGGER trg_ajcambio_ef_rem AFTER DELETE ON public.execucao_financeira DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fn_trg_ajuste_cambial_rem();
 CREATE TRIGGER trg_cob_trava_financeiro BEFORE INSERT OR UPDATE ON public.execucao_financeira FOR EACH ROW EXECUTE FUNCTION fn_trg_cob_trava_execucao();
 CREATE TRIGGER trg_congelar_cotacao BEFORE UPDATE ON public.execucao_financeira FOR EACH ROW EXECUTE FUNCTION trg_congelar_cotacao();
 CREATE TRIGGER trg_ef_aviso_tdr_direta AFTER INSERT OR UPDATE ON public.execucao_financeira FOR EACH ROW EXECUTE FUNCTION fn_trg_ef_aviso_tdr_direta();
@@ -27882,6 +32024,9 @@ CREATE TRIGGER trg_audit_pat_bens AFTER INSERT OR UPDATE ON public.pat_bens FOR 
 CREATE TRIGGER trg_pat_guarda_bem BEFORE INSERT OR UPDATE ON public.pat_bens FOR EACH ROW EXECUTE FUNCTION fn_pat_trg_guarda_bem();
 CREATE TRIGGER trg_audit_pat_categorias AFTER INSERT OR UPDATE ON public.pat_categorias FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
 CREATE TRIGGER trg_pat_cat_touch BEFORE UPDATE ON public.pat_categorias FOR EACH ROW EXECUTE FUNCTION fn_pat_trg_touch();
+CREATE TRIGGER trg_pat_devolucao_item_imutavel BEFORE UPDATE ON public.pat_devolucao_itens FOR EACH ROW EXECUTE FUNCTION fn_pat_trg_devolucao_imutavel();
+CREATE TRIGGER trg_audit_pat_devolucoes AFTER INSERT OR UPDATE ON public.pat_devolucoes FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
+CREATE TRIGGER trg_pat_devolucao_imutavel BEFORE UPDATE ON public.pat_devolucoes FOR EACH ROW EXECUTE FUNCTION fn_pat_trg_devolucao_imutavel();
 CREATE TRIGGER trg_pat_evento_imutavel BEFORE UPDATE ON public.pat_eventos FOR EACH ROW EXECUTE FUNCTION fn_pat_trg_evento_imutavel();
 CREATE TRIGGER trg_audit_pat_incorporacoes AFTER INSERT OR UPDATE ON public.pat_incorporacoes FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
 CREATE TRIGGER trg_pat_incorp_guarda BEFORE UPDATE ON public.pat_incorporacoes FOR EACH ROW EXECUTE FUNCTION fn_pat_trg_incorp_guarda();
@@ -27903,6 +32048,7 @@ CREATE TRIGGER trg_audit_produto_conferentes AFTER INSERT OR UPDATE ON public.pr
 CREATE TRIGGER trg_produto_fichas_imutavel BEFORE UPDATE ON public.produto_fichas FOR EACH ROW EXECUTE FUNCTION fn_trg_aderencia_imutavel();
 CREATE TRIGGER trg_audit_produto_matriz_contribuicao AFTER INSERT OR DELETE OR UPDATE ON public.produto_matriz_contribuicao FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
 CREATE TRIGGER trg_pmc_atividade BEFORE INSERT OR UPDATE OF matriz_item_id, produto_id, justificativa_fora ON public.produto_matriz_contribuicao FOR EACH ROW EXECUTE FUNCTION fn_trg_pmc_atividade();
+CREATE TRIGGER trg_pmc_calculado BEFORE INSERT OR UPDATE ON public.produto_matriz_contribuicao FOR EACH ROW EXECUTE FUNCTION fn_trg_pmc_calculado();
 CREATE TRIGGER trg_produto_aprovado BEFORE UPDATE ON public.produtos_entregues FOR EACH ROW EXECUTE FUNCTION fn_trg_produto_aprovado();
 CREATE TRIGGER trg_pulso_ciclos_touch BEFORE UPDATE ON public.pulso_ciclos FOR EACH ROW EXECUTE FUNCTION fn_pulso_touch();
 CREATE TRIGGER trg_audit_rem_cargo_titulares AFTER INSERT OR DELETE OR UPDATE ON public.rem_cargo_titulares FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
@@ -27917,10 +32063,17 @@ CREATE TRIGGER trg_rem_cobertura_pos AFTER UPDATE ON public.remanejamentos FOR E
 CREATE TRIGGER trg_rem_pedido_guarda BEFORE DELETE OR UPDATE ON public.remanejamentos FOR EACH ROW EXECUTE FUNCTION fn_trg_rem_pedido_guarda();
 CREATE TRIGGER trg_rem_rascunho_aviso AFTER INSERT OR UPDATE ON public.remanejamentos FOR EACH ROW EXECUTE FUNCTION fn_rascunho_avisar_titular();
 CREATE TRIGGER trg_notif_sol_senha AFTER INSERT ON public.solicitacoes_senha FOR EACH ROW EXECUTE FUNCTION fn_notificar_solicitacao_senha();
+CREATE TRIGGER trg_comunicado_anexo_guarda BEFORE INSERT ON public.tarefa_anexos FOR EACH ROW EXECUTE FUNCTION fn_comunicado_anexo_guarda();
+CREATE TRIGGER trg_comunicado_anexo_remocao BEFORE DELETE ON public.tarefa_anexos FOR EACH ROW EXECUTE FUNCTION fn_comunicado_anexo_remocao();
 CREATE TRIGGER trg_tarefa_anexo_coerente BEFORE INSERT OR UPDATE ON public.tarefa_anexos FOR EACH ROW EXECUTE FUNCTION fn_tarefa_anexo_coerente();
 CREATE TRIGGER trg_tarefa_anexo_historico AFTER INSERT OR DELETE ON public.tarefa_anexos FOR EACH ROW EXECUTE FUNCTION fn_tarefa_anexo_historico();
 CREATE TRIGGER trg_checklist_responsavel AFTER INSERT OR UPDATE OF responsavel_usuario_id, responsavel_fornecedor_id ON public.tarefa_checklist FOR EACH ROW EXECUTE FUNCTION fn_tarefa_checklist_responsavel();
+CREATE TRIGGER trg_comunicado_sem_subtarefa BEFORE INSERT ON public.tarefa_checklist FOR EACH ROW EXECUTE FUNCTION fn_comunicado_sem_filhos();
 CREATE TRIGGER trg_tarefa_checklist_historico AFTER INSERT OR DELETE OR UPDATE ON public.tarefa_checklist FOR EACH ROW EXECUTE FUNCTION fn_tarefa_checklist_historico();
+CREATE TRIGGER trg_comunicado_sem_comentario BEFORE INSERT ON public.tarefa_comentarios FOR EACH ROW EXECUTE FUNCTION fn_comunicado_sem_filhos();
+CREATE TRIGGER trg_audit_tarefa_conv_sc AFTER INSERT OR UPDATE ON public.tarefa_convidados_sem_cadastro FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
+CREATE TRIGGER trg_comunicado_sem_participante BEFORE INSERT ON public.tarefa_participantes FOR EACH ROW EXECUTE FUNCTION fn_comunicado_sem_filhos();
+CREATE TRIGGER trg_comunicado_sem_tdr BEFORE INSERT ON public.tarefa_tdrs FOR EACH ROW EXECUTE FUNCTION fn_comunicado_sem_filhos();
 CREATE TRIGGER trg_tarefa_tdr_coerente BEFORE INSERT OR UPDATE ON public.tarefa_tdrs FOR EACH ROW EXECUTE FUNCTION fn_tarefa_tdr_coerente();
 CREATE TRIGGER trg_tarefa_tdr_historico AFTER INSERT OR DELETE ON public.tarefa_tdrs FOR EACH ROW EXECUTE FUNCTION fn_tarefa_tdr_historico();
 CREATE TRIGGER trg_tarefa_tipo_guarda BEFORE UPDATE ON public.tarefa_tipos FOR EACH ROW EXECUTE FUNCTION fn_tarefa_tipo_guarda();
@@ -27928,12 +32081,15 @@ CREATE TRIGGER trg_auditoria_tarefa_fluxo AFTER UPDATE OF status ON public.taref
 CREATE TRIGGER trg_presenca_tarefa AFTER INSERT OR UPDATE OF tipo, dados_tipo, status, ativo ON public.tarefas FOR EACH ROW EXECUTE FUNCTION fn_trg_presenca_tarefa();
 CREATE TRIGGER trg_tarefa_atividade_limpa_tdrs AFTER UPDATE OF atividade_id ON public.tarefas FOR EACH ROW EXECUTE FUNCTION fn_tarefa_atividade_limpa_tdrs();
 CREATE TRIGGER trg_tarefa_codigo BEFORE INSERT ON public.tarefas FOR EACH ROW EXECUTE FUNCTION fn_tarefa_set_codigo();
+CREATE TRIGGER trg_tarefa_comunicado_guarda BEFORE INSERT OR UPDATE ON public.tarefas FOR EACH ROW EXECUTE FUNCTION fn_tarefa_comunicado_guarda();
+CREATE TRIGGER trg_tarefa_convidados_reuniao AFTER UPDATE OF tipo, titulo, dados_tipo, status, ativo ON public.tarefas FOR EACH ROW EXECUTE FUNCTION fn_trg_tarefa_convidados_reuniao();
 CREATE TRIGGER trg_tarefa_guarda_restrita BEFORE UPDATE OF restrita ON public.tarefas FOR EACH ROW EXECUTE FUNCTION fn_tarefa_guarda_restrita();
 CREATE TRIGGER trg_tarefa_guarda_status BEFORE UPDATE OF status ON public.tarefas FOR EACH ROW EXECUTE FUNCTION fn_tarefa_guarda_status();
 CREATE TRIGGER trg_tarefa_registra_edicao AFTER UPDATE ON public.tarefas FOR EACH ROW EXECUTE FUNCTION fn_tarefa_registra_edicao();
 CREATE TRIGGER trg_tarefa_tipo_historico AFTER UPDATE OF tipo ON public.tarefas FOR EACH ROW EXECUTE FUNCTION fn_tarefa_tipo_historico();
 CREATE TRIGGER trg_tarefa_touch BEFORE UPDATE ON public.tarefas FOR EACH ROW EXECUTE FUNCTION fn_tarefa_touch();
 CREATE TRIGGER trg_tarefa_valida_tipo BEFORE INSERT OR UPDATE ON public.tarefas FOR EACH ROW EXECUTE FUNCTION fn_tarefa_valida_tipo();
+CREATE TRIGGER trg_ajuste_cambial_guarda BEFORE UPDATE ON public.tdr_ajustes_cambiais FOR EACH ROW EXECUTE FUNCTION fn_trg_ajuste_cambial_guarda();
 CREATE TRIGGER trg_tcan_assinaturas_guarda BEFORE UPDATE ON public.tdr_cancelamento_assinaturas FOR EACH ROW EXECUTE FUNCTION fn_trg_tcan_assinaturas_guarda();
 CREATE TRIGGER trg_tcan_etapas_guarda BEFORE UPDATE ON public.tdr_cancelamento_etapas FOR EACH ROW EXECUTE FUNCTION fn_trg_tcan_etapas_guarda();
 CREATE TRIGGER trg_tcan_historico_imutavel BEFORE UPDATE ON public.tdr_cancelamento_historico FOR EACH ROW EXECUTE FUNCTION fn_trg_tcan_imutavel();
@@ -27955,6 +32111,7 @@ CREATE TRIGGER trg_lic_empresa_contato AFTER INSERT ON public.tdr_licitacao_empr
 CREATE TRIGGER trg_lic_rodada_aviso AFTER INSERT OR UPDATE OF edital_url, situacao ON public.tdr_licitacao_rodadas FOR EACH ROW EXECUTE FUNCTION fn_trg_lic_rodada_aviso();
 CREATE TRIGGER trg_tdr_licitacoes_imutavel BEFORE UPDATE ON public.tdr_licitacoes FOR EACH ROW EXECUTE FUNCTION fn_trg_tcan_imutavel();
 CREATE TRIGGER trg_tdr_versao_autor BEFORE INSERT ON public.tdr_versoes FOR EACH ROW EXECUTE FUNCTION fn_trg_tdr_versao_autor();
+CREATE CONSTRAINT TRIGGER trg_ajcambio_tdrs AFTER UPDATE OF status, valor_usd, atividade_id ON public.tdrs DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fn_trg_ajuste_cambial();
 CREATE TRIGGER trg_tdr_arquivo_rastro AFTER UPDATE OF arquivo_url ON public.tdrs FOR EACH ROW EXECUTE FUNCTION fn_trg_tdr_arquivo_rastro();
 CREATE TRIGGER trg_tdr_cobertura_pos AFTER UPDATE ON public.tdrs FOR EACH ROW WHEN (((old.valor_brl IS DISTINCT FROM new.valor_brl) OR (old.valor_usd IS DISTINCT FROM new.valor_usd) OR (old.status IS DISTINCT FROM new.status))) EXECUTE FUNCTION fn_trg_tdr_cobertura_pos();
 CREATE TRIGGER trg_tdr_direta_registro AFTER INSERT ON public.tdrs FOR EACH ROW EXECUTE FUNCTION fn_trg_tdr_direta_registro();
@@ -27985,6 +32142,7 @@ CREATE TRIGGER trg_usuario_reativado AFTER UPDATE OF ativo ON public.usuarios FO
 CREATE TRIGGER trg_usuarios_updated_at BEFORE UPDATE ON public.usuarios FOR EACH ROW EXECUTE FUNCTION fn_updated_at();
 CREATE TRIGGER trg_audit_viagem_comprovantes AFTER INSERT OR UPDATE ON public.viagem_comprovantes FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
 CREATE TRIGGER trg_audit_viagem_devolucoes AFTER INSERT OR UPDATE ON public.viagem_devolucoes FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
+CREATE TRIGGER trg_viagem_dev_exige_unesco BEFORE UPDATE ON public.viagem_devolucoes FOR EACH ROW EXECUTE FUNCTION fn_trg_viagem_dev_exige_unesco();
 CREATE TRIGGER trg_audit_viagem_protocolos AFTER INSERT OR DELETE OR UPDATE ON public.viagem_protocolos FOR EACH ROW EXECUTE FUNCTION fn_trg_audit();
 CREATE TRIGGER trg_notif_protocolo AFTER INSERT ON public.viagem_protocolos FOR EACH ROW EXECUTE FUNCTION fn_notificar_protocolo_criado();
 CREATE TRIGGER trg_notif_protocolo_situacao AFTER UPDATE OF situacao ON public.viagem_protocolos FOR EACH ROW EXECUTE FUNCTION fn_notificar_protocolo_situacao();
@@ -27999,6 +32157,7 @@ CREATE TRIGGER trg_audit_viagem_viajantes AFTER INSERT OR DELETE OR UPDATE ON pu
 CREATE TRIGGER trg_financeiro_viajante BEFORE UPDATE ON public.viagem_viajantes FOR EACH ROW EXECUTE FUNCTION fn_financeiro_viajante();
 CREATE TRIGGER trg_viagem_lanc_tdr_ins AFTER INSERT ON public.viagem_viajantes FOR EACH ROW WHEN ((new.lancamento_id IS NOT NULL)) EXECUTE FUNCTION fn_trg_viagem_lanc_tdr();
 CREATE TRIGGER trg_viagem_lanc_tdr_upd AFTER UPDATE ON public.viagem_viajantes FOR EACH ROW WHEN ((new.lancamento_id IS DISTINCT FROM old.lancamento_id)) EXECUTE FUNCTION fn_trg_viagem_lanc_tdr();
+CREATE TRIGGER trg_viagem_prest_arquivos BEFORE UPDATE OF relatorio_url, relatorio_nome, cartoes_embarque_urls ON public.viagem_viajantes FOR EACH ROW EXECUTE FUNCTION fn_trg_viagem_prest_arquivos();
 CREATE TRIGGER trg_viagem_viaj_desfecho BEFORE UPDATE ON public.viagem_viajantes FOR EACH ROW EXECUTE FUNCTION fn_trg_viagem_viaj_desfecho();
 CREATE TRIGGER trg_viagem_viaj_guarda BEFORE INSERT OR UPDATE ON public.viagem_viajantes FOR EACH ROW EXECUTE FUNCTION fn_trg_viagem_viaj_guarda();
 CREATE TRIGGER trg_viagem_viaj_prestacao BEFORE INSERT OR UPDATE ON public.viagem_viajantes FOR EACH ROW EXECUTE FUNCTION fn_trg_viagem_viaj_prestacao();
@@ -28014,9 +32173,11 @@ CREATE RULE tdr_acoes_no_update AS
 -- Policies reproduzidas exatamente como estao em producao.
 ALTER TABLE public.acervo_capas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.acervo_publicacoes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.acesso_disjuntor_acionamentos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.acesso_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.acesso_modulos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.acesso_notificacoes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.acesso_pedidos_origem ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.acesso_regras ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.aderencia_calibracao_fila ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.agente_analises ENABLE ROW LEVEL SECURITY;
@@ -28039,6 +32200,8 @@ ALTER TABLE public.beneficiario_dados_bancarios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.beneficiarios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.car_analises ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.car_dados_locais ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.car_equivalencias ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.car_imoveis_contorno ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.car_marcados ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cobertura_notificacoes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.configuracoes_sistema ENABLE ROW LEVEL SECURITY;
@@ -28110,6 +32273,8 @@ ALTER TABLE public.passagens_diarias ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pat_baixas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pat_bens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pat_categorias ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.pat_devolucao_itens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.pat_devolucoes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pat_documentos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pat_eventos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pat_incorporacoes ENABLE ROW LEVEL SECURITY;
@@ -28123,9 +32288,11 @@ ALTER TABLE public.pat_termo_itens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pat_termos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.presenca_assinaturas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.presenca_convites ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.presenca_convites_ext ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.presenca_exportacoes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.presenca_listas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.presenca_notificacoes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.presenca_notificacoes_ext ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.presenca_termos_imagem ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.prestacao_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.produto_conferentes ENABLE ROW LEVEL SECURITY;
@@ -28137,6 +32304,8 @@ ALTER TABLE public.produto_matriz_contribuicao ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.produto_notif_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.produto_pontos_mapa ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.produtos_entregues ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.publico_cache ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.pulso_ciclo_editores ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pulso_ciclos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pulso_espelho ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pulso_espelho_v2 ENABLE ROW LEVEL SECURITY;
@@ -28163,15 +32332,20 @@ ALTER TABLE public.solicitacoes_senha ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tarefa_anexos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tarefa_checklist ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tarefa_comentarios ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tarefa_comunicado_destinatarios ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tarefa_comunicados ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tarefa_convidados_sem_cadastro ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tarefa_email_fila ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tarefa_email_recebidos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tarefa_email_varreduras ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tarefa_historico ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tarefa_participantes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tarefa_reuniao_lembretes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tarefa_tdrs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tarefa_tipos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tarefas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tdr_acoes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tdr_ajustes_cambiais ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tdr_anexos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tdr_canc_numeracao ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tdr_cancelamento_assinaturas ENABLE ROW LEVEL SECURITY;
@@ -28184,10 +32358,12 @@ ALTER TABLE public.tdr_confirmacoes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tdr_doc_arquivos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tdr_doc_comentarios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tdr_doc_eventos ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tdr_doc_leituras ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tdr_doc_modelos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tdr_doc_propostas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tdr_doc_revisoes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tdr_doc_secoes_modelo ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tdr_licitacao_correcoes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tdr_licitacao_empresas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tdr_licitacao_prorrogacoes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tdr_licitacao_rodadas ENABLE ROW LEVEL SECURITY;
@@ -28210,6 +32386,7 @@ ALTER TABLE public.viagem_diarias ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.viagem_diarias_v2 ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.viagem_notif_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.viagem_passagens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.viagem_prestacao_trocas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.viagem_protocolo_seq_ano ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.viagem_protocolos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.viagem_trechos ENABLE ROW LEVEL SECURITY;
@@ -28420,6 +32597,10 @@ CREATE POLICY pat_bens_responsavel ON public.pat_bens AS PERMISSIVE FOR SELECT T
 CREATE POLICY pat_bens_select ON public.pat_bens AS PERMISSIVE FOR SELECT TO authenticated USING (fn_pat_pode_ver());
 CREATE POLICY pat_categorias_logado ON public.pat_categorias AS PERMISSIVE FOR SELECT TO authenticated USING ((fn_perfil_atual() IS NOT NULL));
 CREATE POLICY pat_categorias_select ON public.pat_categorias AS PERMISSIVE FOR SELECT TO authenticated USING (fn_pat_pode_ver());
+CREATE POLICY pat_devolucao_itens_select ON public.pat_devolucao_itens AS PERMISSIVE FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
+   FROM pat_devolucoes d
+  WHERE (d.id = pat_devolucao_itens.devolucao_id))));
+CREATE POLICY pat_devolucoes_select ON public.pat_devolucoes AS PERMISSIVE FOR SELECT TO authenticated USING ((fn_pat_pode_ver() OR (devolvido_por = auth.uid()) OR (recebido_por = auth.uid())));
 CREATE POLICY pat_documentos_select ON public.pat_documentos AS PERMISSIVE FOR SELECT TO authenticated USING (fn_pat_pode_ver());
 CREATE POLICY pat_eventos_select ON public.pat_eventos AS PERMISSIVE FOR SELECT TO authenticated USING (fn_pat_pode_ver());
 CREATE POLICY pat_incorporacoes_select ON public.pat_incorporacoes AS PERMISSIVE FOR SELECT TO authenticated USING (fn_pat_pode_ver_valor());
@@ -28533,6 +32714,7 @@ CREATE POLICY tdr_doc_modelos_ler ON public.tdr_doc_modelos AS PERMISSIVE FOR SE
 CREATE POLICY tdr_doc_propostas_ler ON public.tdr_doc_propostas AS PERMISSIVE FOR SELECT TO authenticated USING (fn_tdr_pode_ver(tdr_id));
 CREATE POLICY tdr_doc_revisoes_ler ON public.tdr_doc_revisoes AS PERMISSIVE FOR SELECT TO authenticated USING (fn_tdr_pode_ver(tdr_id));
 CREATE POLICY tdr_doc_modelo_ler ON public.tdr_doc_secoes_modelo AS PERMISSIVE FOR SELECT TO authenticated USING (true);
+CREATE POLICY lic_correcoes_select ON public.tdr_licitacao_correcoes AS PERMISSIVE FOR SELECT TO authenticated USING (fn_tdr_pode_ver(tdr_id));
 CREATE POLICY lic_emp_select ON public.tdr_licitacao_empresas AS PERMISSIVE FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM (tdr_licitacao_rodadas r
      JOIN tdrs t ON ((t.id = r.tdr_id)))
@@ -28597,6 +32779,7 @@ CREATE POLICY "autenticados podem inserir" ON public.viagem_notif_log AS PERMISS
 CREATE POLICY "autenticados podem ler" ON public.viagem_notif_log AS PERMISSIVE FOR SELECT TO authenticated USING (fn_viagem_pode(protocolo_id, 'ver'::text));
 CREATE POLICY "passagens escrita" ON public.viagem_passagens AS PERMISSIVE FOR ALL TO authenticated USING (((fn_perfil_atual() = ANY (ARRAY['super_admin'::perfil_usuario, 'coordenacao'::perfil_usuario, 'financeiro'::perfil_usuario])) AND fn_modulo_liberado('viagens'::text)));
 CREATE POLICY "passagens leitura" ON public.viagem_passagens AS PERMISSIVE FOR SELECT TO authenticated USING (((fn_perfil_atual() = ANY (ARRAY['super_admin'::perfil_usuario, 'coordenacao'::perfil_usuario, 'financeiro'::perfil_usuario])) AND fn_modulo_liberado('viagens'::text)));
+CREATE POLICY viagem_prest_trocas_select ON public.viagem_prestacao_trocas AS PERMISSIVE FOR SELECT TO authenticated USING (fn_viagem_pode(protocolo_id, 'ver'::text));
 CREATE POLICY vps_insert ON public.viagem_protocolo_seq_ano AS PERMISSIVE FOR INSERT TO public WITH CHECK ((auth.uid() IS NOT NULL));
 CREATE POLICY vps_select ON public.viagem_protocolo_seq_ano AS PERMISSIVE FOR SELECT TO public USING ((auth.uid() IS NOT NULL));
 CREATE POLICY vps_update ON public.viagem_protocolo_seq_ano AS PERMISSIVE FOR UPDATE TO public USING ((auth.uid() IS NOT NULL));
@@ -28629,10 +32812,12 @@ CREATE POLICY "viagens update" ON public.viagens_diarias AS PERMISSIVE FOR UPDAT
 GRANT DELETE ON public.acervo_capas TO authenticated;
 GRANT DELETE ON public.acervo_capas TO service_role;
 GRANT DELETE ON public.acervo_publicacoes TO service_role;
+GRANT DELETE ON public.acesso_disjuntor_acionamentos TO service_role;
 GRANT DELETE ON public.acesso_links TO service_role;
 GRANT DELETE ON public.acesso_modulos TO authenticated;
 GRANT DELETE ON public.acesso_modulos TO service_role;
 GRANT DELETE ON public.acesso_notificacoes TO service_role;
+GRANT DELETE ON public.acesso_pedidos_origem TO service_role;
 GRANT DELETE ON public.acesso_regras TO authenticated;
 GRANT DELETE ON public.acesso_regras TO service_role;
 GRANT DELETE ON public.aderencia_calibracao_fila TO service_role;
@@ -28665,6 +32850,8 @@ GRANT DELETE ON public.beneficiarios TO service_role;
 GRANT DELETE ON public.car_analises TO service_role;
 GRANT DELETE ON public.car_dados_locais TO authenticated;
 GRANT DELETE ON public.car_dados_locais TO service_role;
+GRANT DELETE ON public.car_equivalencias TO service_role;
+GRANT DELETE ON public.car_imoveis_contorno TO service_role;
 GRANT DELETE ON public.car_marcados TO authenticated;
 GRANT DELETE ON public.car_marcados TO service_role;
 GRANT DELETE ON public.cobertura_notificacoes TO service_role;
@@ -28765,6 +32952,8 @@ GRANT DELETE ON public.passagens_diarias TO service_role;
 GRANT DELETE ON public.pat_baixas TO service_role;
 GRANT DELETE ON public.pat_bens TO service_role;
 GRANT DELETE ON public.pat_categorias TO service_role;
+GRANT DELETE ON public.pat_devolucao_itens TO service_role;
+GRANT DELETE ON public.pat_devolucoes TO service_role;
 GRANT DELETE ON public.pat_documentos TO service_role;
 GRANT DELETE ON public.pat_eventos TO service_role;
 GRANT DELETE ON public.pat_incorporacoes TO service_role;
@@ -28780,12 +32969,14 @@ GRANT DELETE ON public.presenca_assinaturas TO authenticated;
 GRANT DELETE ON public.presenca_assinaturas TO service_role;
 GRANT DELETE ON public.presenca_convites TO authenticated;
 GRANT DELETE ON public.presenca_convites TO service_role;
+GRANT DELETE ON public.presenca_convites_ext TO service_role;
 GRANT DELETE ON public.presenca_exportacoes TO authenticated;
 GRANT DELETE ON public.presenca_exportacoes TO service_role;
 GRANT DELETE ON public.presenca_listas TO authenticated;
 GRANT DELETE ON public.presenca_listas TO service_role;
 GRANT DELETE ON public.presenca_notificacoes TO authenticated;
 GRANT DELETE ON public.presenca_notificacoes TO service_role;
+GRANT DELETE ON public.presenca_notificacoes_ext TO service_role;
 GRANT DELETE ON public.presenca_termos_imagem TO authenticated;
 GRANT DELETE ON public.presenca_termos_imagem TO service_role;
 GRANT DELETE ON public.prestacao_tokens TO authenticated;
@@ -28807,6 +32998,8 @@ GRANT DELETE ON public.produto_pontos_mapa TO authenticated;
 GRANT DELETE ON public.produto_pontos_mapa TO service_role;
 GRANT DELETE ON public.produtos_entregues TO authenticated;
 GRANT DELETE ON public.produtos_entregues TO service_role;
+GRANT DELETE ON public.publico_cache TO service_role;
+GRANT DELETE ON public.pulso_ciclo_editores TO service_role;
 GRANT DELETE ON public.pulso_ciclos TO service_role;
 GRANT DELETE ON public.pulso_espelho TO service_role;
 GRANT DELETE ON public.pulso_espelho_v2 TO service_role;
@@ -28841,6 +33034,9 @@ GRANT DELETE ON public.tarefa_checklist TO authenticated;
 GRANT DELETE ON public.tarefa_checklist TO service_role;
 GRANT DELETE ON public.tarefa_comentarios TO authenticated;
 GRANT DELETE ON public.tarefa_comentarios TO service_role;
+GRANT DELETE ON public.tarefa_comunicado_destinatarios TO service_role;
+GRANT DELETE ON public.tarefa_comunicados TO service_role;
+GRANT DELETE ON public.tarefa_convidados_sem_cadastro TO service_role;
 GRANT DELETE ON public.tarefa_email_fila TO service_role;
 GRANT DELETE ON public.tarefa_email_recebidos TO service_role;
 GRANT DELETE ON public.tarefa_email_varreduras TO service_role;
@@ -28848,6 +33044,7 @@ GRANT DELETE ON public.tarefa_historico TO authenticated;
 GRANT DELETE ON public.tarefa_historico TO service_role;
 GRANT DELETE ON public.tarefa_participantes TO authenticated;
 GRANT DELETE ON public.tarefa_participantes TO service_role;
+GRANT DELETE ON public.tarefa_reuniao_lembretes TO service_role;
 GRANT DELETE ON public.tarefa_tdrs TO authenticated;
 GRANT DELETE ON public.tarefa_tdrs TO service_role;
 GRANT DELETE ON public.tarefa_tipos TO authenticated;
@@ -28856,6 +33053,7 @@ GRANT DELETE ON public.tarefas TO authenticated;
 GRANT DELETE ON public.tarefas TO service_role;
 GRANT DELETE ON public.tdr_acoes TO authenticated;
 GRANT DELETE ON public.tdr_acoes TO service_role;
+GRANT DELETE ON public.tdr_ajustes_cambiais TO service_role;
 GRANT DELETE ON public.tdr_anexos TO authenticated;
 GRANT DELETE ON public.tdr_anexos TO service_role;
 GRANT DELETE ON public.tdr_canc_numeracao TO service_role;
@@ -28871,10 +33069,12 @@ GRANT DELETE ON public.tdr_confirmacoes TO service_role;
 GRANT DELETE ON public.tdr_doc_arquivos TO service_role;
 GRANT DELETE ON public.tdr_doc_comentarios TO service_role;
 GRANT DELETE ON public.tdr_doc_eventos TO service_role;
+GRANT DELETE ON public.tdr_doc_leituras TO service_role;
 GRANT DELETE ON public.tdr_doc_modelos TO service_role;
 GRANT DELETE ON public.tdr_doc_propostas TO service_role;
 GRANT DELETE ON public.tdr_doc_revisoes TO service_role;
 GRANT DELETE ON public.tdr_doc_secoes_modelo TO service_role;
+GRANT DELETE ON public.tdr_licitacao_correcoes TO service_role;
 GRANT DELETE ON public.tdr_licitacao_empresas TO service_role;
 GRANT DELETE ON public.tdr_licitacao_prorrogacoes TO service_role;
 GRANT DELETE ON public.tdr_licitacao_rodadas TO service_role;
@@ -28911,6 +33111,7 @@ GRANT DELETE ON public.viagem_notif_log TO authenticated;
 GRANT DELETE ON public.viagem_notif_log TO service_role;
 GRANT DELETE ON public.viagem_passagens TO authenticated;
 GRANT DELETE ON public.viagem_passagens TO service_role;
+GRANT DELETE ON public.viagem_prestacao_trocas TO service_role;
 GRANT DELETE ON public.viagem_protocolo_seq_ano TO authenticated;
 GRANT DELETE ON public.viagem_protocolo_seq_ano TO service_role;
 GRANT DELETE ON public.viagem_protocolos TO authenticated;
@@ -28926,6 +33127,7 @@ GRANT DELETE ON public.vw_acervo_midias TO service_role;
 GRANT DELETE ON public.vw_acervo_obras TO service_role;
 GRANT DELETE ON public.vw_acervo_publicacoes TO service_role;
 GRANT DELETE ON public.vw_car_analises_contagem TO service_role;
+GRANT DELETE ON public.vw_car_canonico TO service_role;
 GRANT DELETE ON public.vw_contrato_rescisoes TO authenticated;
 GRANT DELETE ON public.vw_contrato_rescisoes TO service_role;
 GRANT DELETE ON public.vw_dashboard_kpis TO service_role;
@@ -28948,16 +33150,19 @@ GRANT DELETE ON public.vw_saldo_atividade TO service_role;
 GRANT DELETE ON public.vw_tarefa_progresso TO service_role;
 GRANT DELETE ON public.vw_tdr_cancelamento_assinaturas TO service_role;
 GRANT DELETE ON public.vw_tdr_execucao_direta TO service_role;
+GRANT DELETE ON public.vw_tdr_variacao_cambial TO service_role;
 GRANT DELETE ON public.vw_viagem_prestacao_viajante TO authenticated;
 GRANT DELETE ON public.vw_viagem_prestacao_viajante TO service_role;
 GRANT DELETE ON public.vw_viagens_execucao TO service_role;
 GRANT INSERT ON public.acervo_capas TO authenticated;
 GRANT INSERT ON public.acervo_capas TO service_role;
 GRANT INSERT ON public.acervo_publicacoes TO service_role;
+GRANT INSERT ON public.acesso_disjuntor_acionamentos TO service_role;
 GRANT INSERT ON public.acesso_links TO service_role;
 GRANT INSERT ON public.acesso_modulos TO authenticated;
 GRANT INSERT ON public.acesso_modulos TO service_role;
 GRANT INSERT ON public.acesso_notificacoes TO service_role;
+GRANT INSERT ON public.acesso_pedidos_origem TO service_role;
 GRANT INSERT ON public.acesso_regras TO authenticated;
 GRANT INSERT ON public.acesso_regras TO service_role;
 GRANT INSERT ON public.aderencia_calibracao_fila TO service_role;
@@ -28992,6 +33197,8 @@ GRANT INSERT ON public.beneficiarios TO service_role;
 GRANT INSERT ON public.car_analises TO service_role;
 GRANT INSERT ON public.car_dados_locais TO authenticated;
 GRANT INSERT ON public.car_dados_locais TO service_role;
+GRANT INSERT ON public.car_equivalencias TO service_role;
+GRANT INSERT ON public.car_imoveis_contorno TO service_role;
 GRANT INSERT ON public.car_marcados TO authenticated;
 GRANT INSERT ON public.car_marcados TO service_role;
 GRANT INSERT ON public.cobertura_notificacoes TO service_role;
@@ -29093,6 +33300,8 @@ GRANT INSERT ON public.passagens_diarias TO service_role;
 GRANT INSERT ON public.pat_baixas TO service_role;
 GRANT INSERT ON public.pat_bens TO service_role;
 GRANT INSERT ON public.pat_categorias TO service_role;
+GRANT INSERT ON public.pat_devolucao_itens TO service_role;
+GRANT INSERT ON public.pat_devolucoes TO service_role;
 GRANT INSERT ON public.pat_documentos TO service_role;
 GRANT INSERT ON public.pat_eventos TO service_role;
 GRANT INSERT ON public.pat_incorporacoes TO service_role;
@@ -29108,12 +33317,14 @@ GRANT INSERT ON public.presenca_assinaturas TO authenticated;
 GRANT INSERT ON public.presenca_assinaturas TO service_role;
 GRANT INSERT ON public.presenca_convites TO authenticated;
 GRANT INSERT ON public.presenca_convites TO service_role;
+GRANT INSERT ON public.presenca_convites_ext TO service_role;
 GRANT INSERT ON public.presenca_exportacoes TO authenticated;
 GRANT INSERT ON public.presenca_exportacoes TO service_role;
 GRANT INSERT ON public.presenca_listas TO authenticated;
 GRANT INSERT ON public.presenca_listas TO service_role;
 GRANT INSERT ON public.presenca_notificacoes TO authenticated;
 GRANT INSERT ON public.presenca_notificacoes TO service_role;
+GRANT INSERT ON public.presenca_notificacoes_ext TO service_role;
 GRANT INSERT ON public.presenca_termos_imagem TO authenticated;
 GRANT INSERT ON public.presenca_termos_imagem TO service_role;
 GRANT INSERT ON public.prestacao_tokens TO authenticated;
@@ -29135,6 +33346,8 @@ GRANT INSERT ON public.produto_pontos_mapa TO authenticated;
 GRANT INSERT ON public.produto_pontos_mapa TO service_role;
 GRANT INSERT ON public.produtos_entregues TO authenticated;
 GRANT INSERT ON public.produtos_entregues TO service_role;
+GRANT INSERT ON public.publico_cache TO service_role;
+GRANT INSERT ON public.pulso_ciclo_editores TO service_role;
 GRANT INSERT ON public.pulso_ciclos TO service_role;
 GRANT INSERT ON public.pulso_espelho TO service_role;
 GRANT INSERT ON public.pulso_espelho_v2 TO service_role;
@@ -29169,6 +33382,9 @@ GRANT INSERT ON public.tarefa_checklist TO authenticated;
 GRANT INSERT ON public.tarefa_checklist TO service_role;
 GRANT INSERT ON public.tarefa_comentarios TO authenticated;
 GRANT INSERT ON public.tarefa_comentarios TO service_role;
+GRANT INSERT ON public.tarefa_comunicado_destinatarios TO service_role;
+GRANT INSERT ON public.tarefa_comunicados TO service_role;
+GRANT INSERT ON public.tarefa_convidados_sem_cadastro TO service_role;
 GRANT INSERT ON public.tarefa_email_fila TO service_role;
 GRANT INSERT ON public.tarefa_email_recebidos TO service_role;
 GRANT INSERT ON public.tarefa_email_varreduras TO service_role;
@@ -29176,6 +33392,7 @@ GRANT INSERT ON public.tarefa_historico TO authenticated;
 GRANT INSERT ON public.tarefa_historico TO service_role;
 GRANT INSERT ON public.tarefa_participantes TO authenticated;
 GRANT INSERT ON public.tarefa_participantes TO service_role;
+GRANT INSERT ON public.tarefa_reuniao_lembretes TO service_role;
 GRANT INSERT ON public.tarefa_tdrs TO authenticated;
 GRANT INSERT ON public.tarefa_tdrs TO service_role;
 GRANT INSERT ON public.tarefa_tipos TO authenticated;
@@ -29184,6 +33401,7 @@ GRANT INSERT ON public.tarefas TO authenticated;
 GRANT INSERT ON public.tarefas TO service_role;
 GRANT INSERT ON public.tdr_acoes TO authenticated;
 GRANT INSERT ON public.tdr_acoes TO service_role;
+GRANT INSERT ON public.tdr_ajustes_cambiais TO service_role;
 GRANT INSERT ON public.tdr_anexos TO authenticated;
 GRANT INSERT ON public.tdr_anexos TO service_role;
 GRANT INSERT ON public.tdr_canc_numeracao TO service_role;
@@ -29199,10 +33417,12 @@ GRANT INSERT ON public.tdr_confirmacoes TO service_role;
 GRANT INSERT ON public.tdr_doc_arquivos TO service_role;
 GRANT INSERT ON public.tdr_doc_comentarios TO service_role;
 GRANT INSERT ON public.tdr_doc_eventos TO service_role;
+GRANT INSERT ON public.tdr_doc_leituras TO service_role;
 GRANT INSERT ON public.tdr_doc_modelos TO service_role;
 GRANT INSERT ON public.tdr_doc_propostas TO service_role;
 GRANT INSERT ON public.tdr_doc_revisoes TO service_role;
 GRANT INSERT ON public.tdr_doc_secoes_modelo TO service_role;
+GRANT INSERT ON public.tdr_licitacao_correcoes TO service_role;
 GRANT INSERT ON public.tdr_licitacao_empresas TO service_role;
 GRANT INSERT ON public.tdr_licitacao_prorrogacoes TO service_role;
 GRANT INSERT ON public.tdr_licitacao_rodadas TO service_role;
@@ -29239,6 +33459,7 @@ GRANT INSERT ON public.viagem_notif_log TO authenticated;
 GRANT INSERT ON public.viagem_notif_log TO service_role;
 GRANT INSERT ON public.viagem_passagens TO authenticated;
 GRANT INSERT ON public.viagem_passagens TO service_role;
+GRANT INSERT ON public.viagem_prestacao_trocas TO service_role;
 GRANT INSERT ON public.viagem_protocolo_seq_ano TO authenticated;
 GRANT INSERT ON public.viagem_protocolo_seq_ano TO service_role;
 GRANT INSERT ON public.viagem_protocolos TO authenticated;
@@ -29254,6 +33475,7 @@ GRANT INSERT ON public.vw_acervo_midias TO service_role;
 GRANT INSERT ON public.vw_acervo_obras TO service_role;
 GRANT INSERT ON public.vw_acervo_publicacoes TO service_role;
 GRANT INSERT ON public.vw_car_analises_contagem TO service_role;
+GRANT INSERT ON public.vw_car_canonico TO service_role;
 GRANT INSERT ON public.vw_contrato_rescisoes TO authenticated;
 GRANT INSERT ON public.vw_contrato_rescisoes TO service_role;
 GRANT INSERT ON public.vw_dashboard_kpis TO service_role;
@@ -29276,16 +33498,19 @@ GRANT INSERT ON public.vw_saldo_atividade TO service_role;
 GRANT INSERT ON public.vw_tarefa_progresso TO service_role;
 GRANT INSERT ON public.vw_tdr_cancelamento_assinaturas TO service_role;
 GRANT INSERT ON public.vw_tdr_execucao_direta TO service_role;
+GRANT INSERT ON public.vw_tdr_variacao_cambial TO service_role;
 GRANT INSERT ON public.vw_viagem_prestacao_viajante TO authenticated;
 GRANT INSERT ON public.vw_viagem_prestacao_viajante TO service_role;
 GRANT INSERT ON public.vw_viagens_execucao TO service_role;
 GRANT REFERENCES ON public.acervo_capas TO authenticated;
 GRANT REFERENCES ON public.acervo_capas TO service_role;
 GRANT REFERENCES ON public.acervo_publicacoes TO service_role;
+GRANT REFERENCES ON public.acesso_disjuntor_acionamentos TO service_role;
 GRANT REFERENCES ON public.acesso_links TO service_role;
 GRANT REFERENCES ON public.acesso_modulos TO authenticated;
 GRANT REFERENCES ON public.acesso_modulos TO service_role;
 GRANT REFERENCES ON public.acesso_notificacoes TO service_role;
+GRANT REFERENCES ON public.acesso_pedidos_origem TO service_role;
 GRANT REFERENCES ON public.acesso_regras TO authenticated;
 GRANT REFERENCES ON public.acesso_regras TO service_role;
 GRANT REFERENCES ON public.aderencia_calibracao_fila TO service_role;
@@ -29321,6 +33546,8 @@ GRANT REFERENCES ON public.beneficiarios TO service_role;
 GRANT REFERENCES ON public.car_analises TO service_role;
 GRANT REFERENCES ON public.car_dados_locais TO authenticated;
 GRANT REFERENCES ON public.car_dados_locais TO service_role;
+GRANT REFERENCES ON public.car_equivalencias TO service_role;
+GRANT REFERENCES ON public.car_imoveis_contorno TO service_role;
 GRANT REFERENCES ON public.car_marcados TO authenticated;
 GRANT REFERENCES ON public.car_marcados TO service_role;
 GRANT REFERENCES ON public.cobertura_notificacoes TO service_role;
@@ -29418,6 +33645,8 @@ GRANT REFERENCES ON public.passagens_diarias TO service_role;
 GRANT REFERENCES ON public.pat_baixas TO service_role;
 GRANT REFERENCES ON public.pat_bens TO service_role;
 GRANT REFERENCES ON public.pat_categorias TO service_role;
+GRANT REFERENCES ON public.pat_devolucao_itens TO service_role;
+GRANT REFERENCES ON public.pat_devolucoes TO service_role;
 GRANT REFERENCES ON public.pat_documentos TO service_role;
 GRANT REFERENCES ON public.pat_eventos TO service_role;
 GRANT REFERENCES ON public.pat_incorporacoes TO service_role;
@@ -29433,12 +33662,14 @@ GRANT REFERENCES ON public.presenca_assinaturas TO authenticated;
 GRANT REFERENCES ON public.presenca_assinaturas TO service_role;
 GRANT REFERENCES ON public.presenca_convites TO authenticated;
 GRANT REFERENCES ON public.presenca_convites TO service_role;
+GRANT REFERENCES ON public.presenca_convites_ext TO service_role;
 GRANT REFERENCES ON public.presenca_exportacoes TO authenticated;
 GRANT REFERENCES ON public.presenca_exportacoes TO service_role;
 GRANT REFERENCES ON public.presenca_listas TO authenticated;
 GRANT REFERENCES ON public.presenca_listas TO service_role;
 GRANT REFERENCES ON public.presenca_notificacoes TO authenticated;
 GRANT REFERENCES ON public.presenca_notificacoes TO service_role;
+GRANT REFERENCES ON public.presenca_notificacoes_ext TO service_role;
 GRANT REFERENCES ON public.presenca_termos_imagem TO authenticated;
 GRANT REFERENCES ON public.presenca_termos_imagem TO service_role;
 GRANT REFERENCES ON public.prestacao_tokens TO authenticated;
@@ -29460,6 +33691,8 @@ GRANT REFERENCES ON public.produto_pontos_mapa TO authenticated;
 GRANT REFERENCES ON public.produto_pontos_mapa TO service_role;
 GRANT REFERENCES ON public.produtos_entregues TO authenticated;
 GRANT REFERENCES ON public.produtos_entregues TO service_role;
+GRANT REFERENCES ON public.publico_cache TO service_role;
+GRANT REFERENCES ON public.pulso_ciclo_editores TO service_role;
 GRANT REFERENCES ON public.pulso_ciclos TO service_role;
 GRANT REFERENCES ON public.pulso_espelho TO service_role;
 GRANT REFERENCES ON public.pulso_espelho_v2 TO service_role;
@@ -29494,6 +33727,9 @@ GRANT REFERENCES ON public.tarefa_checklist TO authenticated;
 GRANT REFERENCES ON public.tarefa_checklist TO service_role;
 GRANT REFERENCES ON public.tarefa_comentarios TO authenticated;
 GRANT REFERENCES ON public.tarefa_comentarios TO service_role;
+GRANT REFERENCES ON public.tarefa_comunicado_destinatarios TO service_role;
+GRANT REFERENCES ON public.tarefa_comunicados TO service_role;
+GRANT REFERENCES ON public.tarefa_convidados_sem_cadastro TO service_role;
 GRANT REFERENCES ON public.tarefa_email_fila TO service_role;
 GRANT REFERENCES ON public.tarefa_email_recebidos TO service_role;
 GRANT REFERENCES ON public.tarefa_email_varreduras TO service_role;
@@ -29501,6 +33737,7 @@ GRANT REFERENCES ON public.tarefa_historico TO authenticated;
 GRANT REFERENCES ON public.tarefa_historico TO service_role;
 GRANT REFERENCES ON public.tarefa_participantes TO authenticated;
 GRANT REFERENCES ON public.tarefa_participantes TO service_role;
+GRANT REFERENCES ON public.tarefa_reuniao_lembretes TO service_role;
 GRANT REFERENCES ON public.tarefa_tdrs TO authenticated;
 GRANT REFERENCES ON public.tarefa_tdrs TO service_role;
 GRANT REFERENCES ON public.tarefa_tipos TO authenticated;
@@ -29509,6 +33746,7 @@ GRANT REFERENCES ON public.tarefas TO authenticated;
 GRANT REFERENCES ON public.tarefas TO service_role;
 GRANT REFERENCES ON public.tdr_acoes TO authenticated;
 GRANT REFERENCES ON public.tdr_acoes TO service_role;
+GRANT REFERENCES ON public.tdr_ajustes_cambiais TO service_role;
 GRANT REFERENCES ON public.tdr_anexos TO authenticated;
 GRANT REFERENCES ON public.tdr_anexos TO service_role;
 GRANT REFERENCES ON public.tdr_canc_numeracao TO service_role;
@@ -29524,10 +33762,12 @@ GRANT REFERENCES ON public.tdr_confirmacoes TO service_role;
 GRANT REFERENCES ON public.tdr_doc_arquivos TO service_role;
 GRANT REFERENCES ON public.tdr_doc_comentarios TO service_role;
 GRANT REFERENCES ON public.tdr_doc_eventos TO service_role;
+GRANT REFERENCES ON public.tdr_doc_leituras TO service_role;
 GRANT REFERENCES ON public.tdr_doc_modelos TO service_role;
 GRANT REFERENCES ON public.tdr_doc_propostas TO service_role;
 GRANT REFERENCES ON public.tdr_doc_revisoes TO service_role;
 GRANT REFERENCES ON public.tdr_doc_secoes_modelo TO service_role;
+GRANT REFERENCES ON public.tdr_licitacao_correcoes TO service_role;
 GRANT REFERENCES ON public.tdr_licitacao_empresas TO service_role;
 GRANT REFERENCES ON public.tdr_licitacao_prorrogacoes TO service_role;
 GRANT REFERENCES ON public.tdr_licitacao_rodadas TO service_role;
@@ -29564,6 +33804,7 @@ GRANT REFERENCES ON public.viagem_notif_log TO authenticated;
 GRANT REFERENCES ON public.viagem_notif_log TO service_role;
 GRANT REFERENCES ON public.viagem_passagens TO authenticated;
 GRANT REFERENCES ON public.viagem_passagens TO service_role;
+GRANT REFERENCES ON public.viagem_prestacao_trocas TO service_role;
 GRANT REFERENCES ON public.viagem_protocolo_seq_ano TO authenticated;
 GRANT REFERENCES ON public.viagem_protocolo_seq_ano TO service_role;
 GRANT REFERENCES ON public.viagem_protocolos TO authenticated;
@@ -29579,6 +33820,7 @@ GRANT REFERENCES ON public.vw_acervo_midias TO service_role;
 GRANT REFERENCES ON public.vw_acervo_obras TO service_role;
 GRANT REFERENCES ON public.vw_acervo_publicacoes TO service_role;
 GRANT REFERENCES ON public.vw_car_analises_contagem TO service_role;
+GRANT REFERENCES ON public.vw_car_canonico TO service_role;
 GRANT REFERENCES ON public.vw_contrato_rescisoes TO authenticated;
 GRANT REFERENCES ON public.vw_contrato_rescisoes TO service_role;
 GRANT REFERENCES ON public.vw_dashboard_kpis TO service_role;
@@ -29601,6 +33843,7 @@ GRANT REFERENCES ON public.vw_saldo_atividade TO service_role;
 GRANT REFERENCES ON public.vw_tarefa_progresso TO service_role;
 GRANT REFERENCES ON public.vw_tdr_cancelamento_assinaturas TO service_role;
 GRANT REFERENCES ON public.vw_tdr_execucao_direta TO service_role;
+GRANT REFERENCES ON public.vw_tdr_variacao_cambial TO service_role;
 GRANT REFERENCES ON public.vw_viagem_prestacao_viajante TO authenticated;
 GRANT REFERENCES ON public.vw_viagem_prestacao_viajante TO service_role;
 GRANT REFERENCES ON public.vw_viagens_execucao TO service_role;
@@ -29608,10 +33851,12 @@ GRANT SELECT ON public.acervo_capas TO authenticated;
 GRANT SELECT ON public.acervo_capas TO service_role;
 GRANT SELECT ON public.acervo_publicacoes TO authenticated;
 GRANT SELECT ON public.acervo_publicacoes TO service_role;
+GRANT SELECT ON public.acesso_disjuntor_acionamentos TO service_role;
 GRANT SELECT ON public.acesso_links TO service_role;
 GRANT SELECT ON public.acesso_modulos TO authenticated;
 GRANT SELECT ON public.acesso_modulos TO service_role;
 GRANT SELECT ON public.acesso_notificacoes TO service_role;
+GRANT SELECT ON public.acesso_pedidos_origem TO service_role;
 GRANT SELECT ON public.acesso_regras TO authenticated;
 GRANT SELECT ON public.acesso_regras TO service_role;
 GRANT SELECT ON public.aderencia_calibracao_fila TO service_role;
@@ -29648,6 +33893,8 @@ GRANT SELECT ON public.beneficiarios TO service_role;
 GRANT SELECT ON public.car_analises TO service_role;
 GRANT SELECT ON public.car_dados_locais TO authenticated;
 GRANT SELECT ON public.car_dados_locais TO service_role;
+GRANT SELECT ON public.car_equivalencias TO service_role;
+GRANT SELECT ON public.car_imoveis_contorno TO service_role;
 GRANT SELECT ON public.car_marcados TO authenticated;
 GRANT SELECT ON public.car_marcados TO service_role;
 GRANT SELECT ON public.cobertura_notificacoes TO service_role;
@@ -29782,6 +34029,9 @@ GRANT SELECT ON public.pat_bens TO authenticated;
 GRANT SELECT ON public.pat_bens TO service_role;
 GRANT SELECT ON public.pat_categorias TO authenticated;
 GRANT SELECT ON public.pat_categorias TO service_role;
+GRANT SELECT ON public.pat_devolucao_itens TO authenticated;
+GRANT SELECT ON public.pat_devolucao_itens TO service_role;
+GRANT SELECT ON public.pat_devolucoes TO service_role;
 GRANT SELECT ON public.pat_documentos TO authenticated;
 GRANT SELECT ON public.pat_documentos TO service_role;
 GRANT SELECT ON public.pat_eventos TO authenticated;
@@ -29808,12 +34058,14 @@ GRANT SELECT ON public.presenca_assinaturas TO authenticated;
 GRANT SELECT ON public.presenca_assinaturas TO service_role;
 GRANT SELECT ON public.presenca_convites TO authenticated;
 GRANT SELECT ON public.presenca_convites TO service_role;
+GRANT SELECT ON public.presenca_convites_ext TO service_role;
 GRANT SELECT ON public.presenca_exportacoes TO authenticated;
 GRANT SELECT ON public.presenca_exportacoes TO service_role;
 GRANT SELECT ON public.presenca_listas TO authenticated;
 GRANT SELECT ON public.presenca_listas TO service_role;
 GRANT SELECT ON public.presenca_notificacoes TO authenticated;
 GRANT SELECT ON public.presenca_notificacoes TO service_role;
+GRANT SELECT ON public.presenca_notificacoes_ext TO service_role;
 GRANT SELECT ON public.presenca_termos_imagem TO authenticated;
 GRANT SELECT ON public.presenca_termos_imagem TO service_role;
 GRANT SELECT ON public.prestacao_tokens TO authenticated;
@@ -29835,6 +34087,8 @@ GRANT SELECT ON public.produto_pontos_mapa TO authenticated;
 GRANT SELECT ON public.produto_pontos_mapa TO service_role;
 GRANT SELECT ON public.produtos_entregues TO authenticated;
 GRANT SELECT ON public.produtos_entregues TO service_role;
+GRANT SELECT ON public.publico_cache TO service_role;
+GRANT SELECT ON public.pulso_ciclo_editores TO service_role;
 GRANT SELECT ON public.pulso_ciclos TO service_role;
 GRANT SELECT ON public.pulso_espelho TO service_role;
 GRANT SELECT ON public.pulso_espelho_v2 TO service_role;
@@ -29877,6 +34131,9 @@ GRANT SELECT ON public.tarefa_checklist TO authenticated;
 GRANT SELECT ON public.tarefa_checklist TO service_role;
 GRANT SELECT ON public.tarefa_comentarios TO authenticated;
 GRANT SELECT ON public.tarefa_comentarios TO service_role;
+GRANT SELECT ON public.tarefa_comunicado_destinatarios TO service_role;
+GRANT SELECT ON public.tarefa_comunicados TO service_role;
+GRANT SELECT ON public.tarefa_convidados_sem_cadastro TO service_role;
 GRANT SELECT ON public.tarefa_email_fila TO service_role;
 GRANT SELECT ON public.tarefa_email_recebidos TO service_role;
 GRANT SELECT ON public.tarefa_email_varreduras TO service_role;
@@ -29884,6 +34141,7 @@ GRANT SELECT ON public.tarefa_historico TO authenticated;
 GRANT SELECT ON public.tarefa_historico TO service_role;
 GRANT SELECT ON public.tarefa_participantes TO authenticated;
 GRANT SELECT ON public.tarefa_participantes TO service_role;
+GRANT SELECT ON public.tarefa_reuniao_lembretes TO service_role;
 GRANT SELECT ON public.tarefa_tdrs TO authenticated;
 GRANT SELECT ON public.tarefa_tdrs TO service_role;
 GRANT SELECT ON public.tarefa_tipos TO authenticated;
@@ -29892,6 +34150,7 @@ GRANT SELECT ON public.tarefas TO authenticated;
 GRANT SELECT ON public.tarefas TO service_role;
 GRANT SELECT ON public.tdr_acoes TO authenticated;
 GRANT SELECT ON public.tdr_acoes TO service_role;
+GRANT SELECT ON public.tdr_ajustes_cambiais TO service_role;
 GRANT SELECT ON public.tdr_anexos TO authenticated;
 GRANT SELECT ON public.tdr_anexos TO service_role;
 GRANT SELECT ON public.tdr_canc_numeracao TO service_role;
@@ -29914,6 +34173,7 @@ GRANT SELECT ON public.tdr_doc_comentarios TO authenticated;
 GRANT SELECT ON public.tdr_doc_comentarios TO service_role;
 GRANT SELECT ON public.tdr_doc_eventos TO authenticated;
 GRANT SELECT ON public.tdr_doc_eventos TO service_role;
+GRANT SELECT ON public.tdr_doc_leituras TO service_role;
 GRANT SELECT ON public.tdr_doc_modelos TO authenticated;
 GRANT SELECT ON public.tdr_doc_modelos TO service_role;
 GRANT SELECT ON public.tdr_doc_propostas TO authenticated;
@@ -29922,6 +34182,8 @@ GRANT SELECT ON public.tdr_doc_revisoes TO authenticated;
 GRANT SELECT ON public.tdr_doc_revisoes TO service_role;
 GRANT SELECT ON public.tdr_doc_secoes_modelo TO authenticated;
 GRANT SELECT ON public.tdr_doc_secoes_modelo TO service_role;
+GRANT SELECT ON public.tdr_licitacao_correcoes TO authenticated;
+GRANT SELECT ON public.tdr_licitacao_correcoes TO service_role;
 GRANT SELECT ON public.tdr_licitacao_empresas TO authenticated;
 GRANT SELECT ON public.tdr_licitacao_empresas TO service_role;
 GRANT SELECT ON public.tdr_licitacao_prorrogacoes TO authenticated;
@@ -29965,6 +34227,8 @@ GRANT SELECT ON public.viagem_notif_log TO authenticated;
 GRANT SELECT ON public.viagem_notif_log TO service_role;
 GRANT SELECT ON public.viagem_passagens TO authenticated;
 GRANT SELECT ON public.viagem_passagens TO service_role;
+GRANT SELECT ON public.viagem_prestacao_trocas TO authenticated;
+GRANT SELECT ON public.viagem_prestacao_trocas TO service_role;
 GRANT SELECT ON public.viagem_protocolo_seq_ano TO authenticated;
 GRANT SELECT ON public.viagem_protocolo_seq_ano TO service_role;
 GRANT SELECT ON public.viagem_protocolos TO authenticated;
@@ -29984,6 +34248,7 @@ GRANT SELECT ON public.vw_acervo_obras TO service_role;
 GRANT SELECT ON public.vw_acervo_publicacoes TO authenticated;
 GRANT SELECT ON public.vw_acervo_publicacoes TO service_role;
 GRANT SELECT ON public.vw_car_analises_contagem TO service_role;
+GRANT SELECT ON public.vw_car_canonico TO service_role;
 GRANT SELECT ON public.vw_contrato_rescisoes TO authenticated;
 GRANT SELECT ON public.vw_contrato_rescisoes TO service_role;
 GRANT SELECT ON public.vw_dashboard_kpis TO authenticated;
@@ -30026,6 +34291,7 @@ GRANT SELECT ON public.vw_tdr_cancelamento_assinaturas TO authenticated;
 GRANT SELECT ON public.vw_tdr_cancelamento_assinaturas TO service_role;
 GRANT SELECT ON public.vw_tdr_execucao_direta TO authenticated;
 GRANT SELECT ON public.vw_tdr_execucao_direta TO service_role;
+GRANT SELECT ON public.vw_tdr_variacao_cambial TO service_role;
 GRANT SELECT ON public.vw_viagem_prestacao_viajante TO authenticated;
 GRANT SELECT ON public.vw_viagem_prestacao_viajante TO service_role;
 GRANT SELECT ON public.vw_viagens_execucao TO authenticated;
@@ -30033,10 +34299,12 @@ GRANT SELECT ON public.vw_viagens_execucao TO service_role;
 GRANT TRIGGER ON public.acervo_capas TO authenticated;
 GRANT TRIGGER ON public.acervo_capas TO service_role;
 GRANT TRIGGER ON public.acervo_publicacoes TO service_role;
+GRANT TRIGGER ON public.acesso_disjuntor_acionamentos TO service_role;
 GRANT TRIGGER ON public.acesso_links TO service_role;
 GRANT TRIGGER ON public.acesso_modulos TO authenticated;
 GRANT TRIGGER ON public.acesso_modulos TO service_role;
 GRANT TRIGGER ON public.acesso_notificacoes TO service_role;
+GRANT TRIGGER ON public.acesso_pedidos_origem TO service_role;
 GRANT TRIGGER ON public.acesso_regras TO authenticated;
 GRANT TRIGGER ON public.acesso_regras TO service_role;
 GRANT TRIGGER ON public.aderencia_calibracao_fila TO service_role;
@@ -30072,6 +34340,8 @@ GRANT TRIGGER ON public.beneficiarios TO service_role;
 GRANT TRIGGER ON public.car_analises TO service_role;
 GRANT TRIGGER ON public.car_dados_locais TO authenticated;
 GRANT TRIGGER ON public.car_dados_locais TO service_role;
+GRANT TRIGGER ON public.car_equivalencias TO service_role;
+GRANT TRIGGER ON public.car_imoveis_contorno TO service_role;
 GRANT TRIGGER ON public.car_marcados TO authenticated;
 GRANT TRIGGER ON public.car_marcados TO service_role;
 GRANT TRIGGER ON public.cobertura_notificacoes TO service_role;
@@ -30169,6 +34439,8 @@ GRANT TRIGGER ON public.passagens_diarias TO service_role;
 GRANT TRIGGER ON public.pat_baixas TO service_role;
 GRANT TRIGGER ON public.pat_bens TO service_role;
 GRANT TRIGGER ON public.pat_categorias TO service_role;
+GRANT TRIGGER ON public.pat_devolucao_itens TO service_role;
+GRANT TRIGGER ON public.pat_devolucoes TO service_role;
 GRANT TRIGGER ON public.pat_documentos TO service_role;
 GRANT TRIGGER ON public.pat_eventos TO service_role;
 GRANT TRIGGER ON public.pat_incorporacoes TO service_role;
@@ -30184,12 +34456,14 @@ GRANT TRIGGER ON public.presenca_assinaturas TO authenticated;
 GRANT TRIGGER ON public.presenca_assinaturas TO service_role;
 GRANT TRIGGER ON public.presenca_convites TO authenticated;
 GRANT TRIGGER ON public.presenca_convites TO service_role;
+GRANT TRIGGER ON public.presenca_convites_ext TO service_role;
 GRANT TRIGGER ON public.presenca_exportacoes TO authenticated;
 GRANT TRIGGER ON public.presenca_exportacoes TO service_role;
 GRANT TRIGGER ON public.presenca_listas TO authenticated;
 GRANT TRIGGER ON public.presenca_listas TO service_role;
 GRANT TRIGGER ON public.presenca_notificacoes TO authenticated;
 GRANT TRIGGER ON public.presenca_notificacoes TO service_role;
+GRANT TRIGGER ON public.presenca_notificacoes_ext TO service_role;
 GRANT TRIGGER ON public.presenca_termos_imagem TO authenticated;
 GRANT TRIGGER ON public.presenca_termos_imagem TO service_role;
 GRANT TRIGGER ON public.prestacao_tokens TO authenticated;
@@ -30211,6 +34485,8 @@ GRANT TRIGGER ON public.produto_pontos_mapa TO authenticated;
 GRANT TRIGGER ON public.produto_pontos_mapa TO service_role;
 GRANT TRIGGER ON public.produtos_entregues TO authenticated;
 GRANT TRIGGER ON public.produtos_entregues TO service_role;
+GRANT TRIGGER ON public.publico_cache TO service_role;
+GRANT TRIGGER ON public.pulso_ciclo_editores TO service_role;
 GRANT TRIGGER ON public.pulso_ciclos TO service_role;
 GRANT TRIGGER ON public.pulso_espelho TO service_role;
 GRANT TRIGGER ON public.pulso_espelho_v2 TO service_role;
@@ -30245,6 +34521,9 @@ GRANT TRIGGER ON public.tarefa_checklist TO authenticated;
 GRANT TRIGGER ON public.tarefa_checklist TO service_role;
 GRANT TRIGGER ON public.tarefa_comentarios TO authenticated;
 GRANT TRIGGER ON public.tarefa_comentarios TO service_role;
+GRANT TRIGGER ON public.tarefa_comunicado_destinatarios TO service_role;
+GRANT TRIGGER ON public.tarefa_comunicados TO service_role;
+GRANT TRIGGER ON public.tarefa_convidados_sem_cadastro TO service_role;
 GRANT TRIGGER ON public.tarefa_email_fila TO service_role;
 GRANT TRIGGER ON public.tarefa_email_recebidos TO service_role;
 GRANT TRIGGER ON public.tarefa_email_varreduras TO service_role;
@@ -30252,6 +34531,7 @@ GRANT TRIGGER ON public.tarefa_historico TO authenticated;
 GRANT TRIGGER ON public.tarefa_historico TO service_role;
 GRANT TRIGGER ON public.tarefa_participantes TO authenticated;
 GRANT TRIGGER ON public.tarefa_participantes TO service_role;
+GRANT TRIGGER ON public.tarefa_reuniao_lembretes TO service_role;
 GRANT TRIGGER ON public.tarefa_tdrs TO authenticated;
 GRANT TRIGGER ON public.tarefa_tdrs TO service_role;
 GRANT TRIGGER ON public.tarefa_tipos TO authenticated;
@@ -30260,6 +34540,7 @@ GRANT TRIGGER ON public.tarefas TO authenticated;
 GRANT TRIGGER ON public.tarefas TO service_role;
 GRANT TRIGGER ON public.tdr_acoes TO authenticated;
 GRANT TRIGGER ON public.tdr_acoes TO service_role;
+GRANT TRIGGER ON public.tdr_ajustes_cambiais TO service_role;
 GRANT TRIGGER ON public.tdr_anexos TO authenticated;
 GRANT TRIGGER ON public.tdr_anexos TO service_role;
 GRANT TRIGGER ON public.tdr_canc_numeracao TO service_role;
@@ -30275,10 +34556,12 @@ GRANT TRIGGER ON public.tdr_confirmacoes TO service_role;
 GRANT TRIGGER ON public.tdr_doc_arquivos TO service_role;
 GRANT TRIGGER ON public.tdr_doc_comentarios TO service_role;
 GRANT TRIGGER ON public.tdr_doc_eventos TO service_role;
+GRANT TRIGGER ON public.tdr_doc_leituras TO service_role;
 GRANT TRIGGER ON public.tdr_doc_modelos TO service_role;
 GRANT TRIGGER ON public.tdr_doc_propostas TO service_role;
 GRANT TRIGGER ON public.tdr_doc_revisoes TO service_role;
 GRANT TRIGGER ON public.tdr_doc_secoes_modelo TO service_role;
+GRANT TRIGGER ON public.tdr_licitacao_correcoes TO service_role;
 GRANT TRIGGER ON public.tdr_licitacao_empresas TO service_role;
 GRANT TRIGGER ON public.tdr_licitacao_prorrogacoes TO service_role;
 GRANT TRIGGER ON public.tdr_licitacao_rodadas TO service_role;
@@ -30315,6 +34598,7 @@ GRANT TRIGGER ON public.viagem_notif_log TO authenticated;
 GRANT TRIGGER ON public.viagem_notif_log TO service_role;
 GRANT TRIGGER ON public.viagem_passagens TO authenticated;
 GRANT TRIGGER ON public.viagem_passagens TO service_role;
+GRANT TRIGGER ON public.viagem_prestacao_trocas TO service_role;
 GRANT TRIGGER ON public.viagem_protocolo_seq_ano TO authenticated;
 GRANT TRIGGER ON public.viagem_protocolo_seq_ano TO service_role;
 GRANT TRIGGER ON public.viagem_protocolos TO authenticated;
@@ -30330,6 +34614,7 @@ GRANT TRIGGER ON public.vw_acervo_midias TO service_role;
 GRANT TRIGGER ON public.vw_acervo_obras TO service_role;
 GRANT TRIGGER ON public.vw_acervo_publicacoes TO service_role;
 GRANT TRIGGER ON public.vw_car_analises_contagem TO service_role;
+GRANT TRIGGER ON public.vw_car_canonico TO service_role;
 GRANT TRIGGER ON public.vw_contrato_rescisoes TO authenticated;
 GRANT TRIGGER ON public.vw_contrato_rescisoes TO service_role;
 GRANT TRIGGER ON public.vw_dashboard_kpis TO service_role;
@@ -30352,16 +34637,19 @@ GRANT TRIGGER ON public.vw_saldo_atividade TO service_role;
 GRANT TRIGGER ON public.vw_tarefa_progresso TO service_role;
 GRANT TRIGGER ON public.vw_tdr_cancelamento_assinaturas TO service_role;
 GRANT TRIGGER ON public.vw_tdr_execucao_direta TO service_role;
+GRANT TRIGGER ON public.vw_tdr_variacao_cambial TO service_role;
 GRANT TRIGGER ON public.vw_viagem_prestacao_viajante TO authenticated;
 GRANT TRIGGER ON public.vw_viagem_prestacao_viajante TO service_role;
 GRANT TRIGGER ON public.vw_viagens_execucao TO service_role;
 GRANT TRUNCATE ON public.acervo_capas TO authenticated;
 GRANT TRUNCATE ON public.acervo_capas TO service_role;
 GRANT TRUNCATE ON public.acervo_publicacoes TO service_role;
+GRANT TRUNCATE ON public.acesso_disjuntor_acionamentos TO service_role;
 GRANT TRUNCATE ON public.acesso_links TO service_role;
 GRANT TRUNCATE ON public.acesso_modulos TO authenticated;
 GRANT TRUNCATE ON public.acesso_modulos TO service_role;
 GRANT TRUNCATE ON public.acesso_notificacoes TO service_role;
+GRANT TRUNCATE ON public.acesso_pedidos_origem TO service_role;
 GRANT TRUNCATE ON public.acesso_regras TO authenticated;
 GRANT TRUNCATE ON public.acesso_regras TO service_role;
 GRANT TRUNCATE ON public.aderencia_calibracao_fila TO service_role;
@@ -30397,6 +34685,8 @@ GRANT TRUNCATE ON public.beneficiarios TO service_role;
 GRANT TRUNCATE ON public.car_analises TO service_role;
 GRANT TRUNCATE ON public.car_dados_locais TO authenticated;
 GRANT TRUNCATE ON public.car_dados_locais TO service_role;
+GRANT TRUNCATE ON public.car_equivalencias TO service_role;
+GRANT TRUNCATE ON public.car_imoveis_contorno TO service_role;
 GRANT TRUNCATE ON public.car_marcados TO authenticated;
 GRANT TRUNCATE ON public.car_marcados TO service_role;
 GRANT TRUNCATE ON public.cobertura_notificacoes TO service_role;
@@ -30494,6 +34784,8 @@ GRANT TRUNCATE ON public.passagens_diarias TO service_role;
 GRANT TRUNCATE ON public.pat_baixas TO service_role;
 GRANT TRUNCATE ON public.pat_bens TO service_role;
 GRANT TRUNCATE ON public.pat_categorias TO service_role;
+GRANT TRUNCATE ON public.pat_devolucao_itens TO service_role;
+GRANT TRUNCATE ON public.pat_devolucoes TO service_role;
 GRANT TRUNCATE ON public.pat_documentos TO service_role;
 GRANT TRUNCATE ON public.pat_eventos TO service_role;
 GRANT TRUNCATE ON public.pat_incorporacoes TO service_role;
@@ -30509,12 +34801,14 @@ GRANT TRUNCATE ON public.presenca_assinaturas TO authenticated;
 GRANT TRUNCATE ON public.presenca_assinaturas TO service_role;
 GRANT TRUNCATE ON public.presenca_convites TO authenticated;
 GRANT TRUNCATE ON public.presenca_convites TO service_role;
+GRANT TRUNCATE ON public.presenca_convites_ext TO service_role;
 GRANT TRUNCATE ON public.presenca_exportacoes TO authenticated;
 GRANT TRUNCATE ON public.presenca_exportacoes TO service_role;
 GRANT TRUNCATE ON public.presenca_listas TO authenticated;
 GRANT TRUNCATE ON public.presenca_listas TO service_role;
 GRANT TRUNCATE ON public.presenca_notificacoes TO authenticated;
 GRANT TRUNCATE ON public.presenca_notificacoes TO service_role;
+GRANT TRUNCATE ON public.presenca_notificacoes_ext TO service_role;
 GRANT TRUNCATE ON public.presenca_termos_imagem TO authenticated;
 GRANT TRUNCATE ON public.presenca_termos_imagem TO service_role;
 GRANT TRUNCATE ON public.prestacao_tokens TO authenticated;
@@ -30536,6 +34830,8 @@ GRANT TRUNCATE ON public.produto_pontos_mapa TO authenticated;
 GRANT TRUNCATE ON public.produto_pontos_mapa TO service_role;
 GRANT TRUNCATE ON public.produtos_entregues TO authenticated;
 GRANT TRUNCATE ON public.produtos_entregues TO service_role;
+GRANT TRUNCATE ON public.publico_cache TO service_role;
+GRANT TRUNCATE ON public.pulso_ciclo_editores TO service_role;
 GRANT TRUNCATE ON public.pulso_ciclos TO service_role;
 GRANT TRUNCATE ON public.pulso_espelho TO service_role;
 GRANT TRUNCATE ON public.pulso_espelho_v2 TO service_role;
@@ -30570,6 +34866,9 @@ GRANT TRUNCATE ON public.tarefa_checklist TO authenticated;
 GRANT TRUNCATE ON public.tarefa_checklist TO service_role;
 GRANT TRUNCATE ON public.tarefa_comentarios TO authenticated;
 GRANT TRUNCATE ON public.tarefa_comentarios TO service_role;
+GRANT TRUNCATE ON public.tarefa_comunicado_destinatarios TO service_role;
+GRANT TRUNCATE ON public.tarefa_comunicados TO service_role;
+GRANT TRUNCATE ON public.tarefa_convidados_sem_cadastro TO service_role;
 GRANT TRUNCATE ON public.tarefa_email_fila TO service_role;
 GRANT TRUNCATE ON public.tarefa_email_recebidos TO service_role;
 GRANT TRUNCATE ON public.tarefa_email_varreduras TO service_role;
@@ -30577,6 +34876,7 @@ GRANT TRUNCATE ON public.tarefa_historico TO authenticated;
 GRANT TRUNCATE ON public.tarefa_historico TO service_role;
 GRANT TRUNCATE ON public.tarefa_participantes TO authenticated;
 GRANT TRUNCATE ON public.tarefa_participantes TO service_role;
+GRANT TRUNCATE ON public.tarefa_reuniao_lembretes TO service_role;
 GRANT TRUNCATE ON public.tarefa_tdrs TO authenticated;
 GRANT TRUNCATE ON public.tarefa_tdrs TO service_role;
 GRANT TRUNCATE ON public.tarefa_tipos TO authenticated;
@@ -30585,6 +34885,7 @@ GRANT TRUNCATE ON public.tarefas TO authenticated;
 GRANT TRUNCATE ON public.tarefas TO service_role;
 GRANT TRUNCATE ON public.tdr_acoes TO authenticated;
 GRANT TRUNCATE ON public.tdr_acoes TO service_role;
+GRANT TRUNCATE ON public.tdr_ajustes_cambiais TO service_role;
 GRANT TRUNCATE ON public.tdr_anexos TO authenticated;
 GRANT TRUNCATE ON public.tdr_anexos TO service_role;
 GRANT TRUNCATE ON public.tdr_canc_numeracao TO service_role;
@@ -30600,10 +34901,12 @@ GRANT TRUNCATE ON public.tdr_confirmacoes TO service_role;
 GRANT TRUNCATE ON public.tdr_doc_arquivos TO service_role;
 GRANT TRUNCATE ON public.tdr_doc_comentarios TO service_role;
 GRANT TRUNCATE ON public.tdr_doc_eventos TO service_role;
+GRANT TRUNCATE ON public.tdr_doc_leituras TO service_role;
 GRANT TRUNCATE ON public.tdr_doc_modelos TO service_role;
 GRANT TRUNCATE ON public.tdr_doc_propostas TO service_role;
 GRANT TRUNCATE ON public.tdr_doc_revisoes TO service_role;
 GRANT TRUNCATE ON public.tdr_doc_secoes_modelo TO service_role;
+GRANT TRUNCATE ON public.tdr_licitacao_correcoes TO service_role;
 GRANT TRUNCATE ON public.tdr_licitacao_empresas TO service_role;
 GRANT TRUNCATE ON public.tdr_licitacao_prorrogacoes TO service_role;
 GRANT TRUNCATE ON public.tdr_licitacao_rodadas TO service_role;
@@ -30640,6 +34943,7 @@ GRANT TRUNCATE ON public.viagem_notif_log TO authenticated;
 GRANT TRUNCATE ON public.viagem_notif_log TO service_role;
 GRANT TRUNCATE ON public.viagem_passagens TO authenticated;
 GRANT TRUNCATE ON public.viagem_passagens TO service_role;
+GRANT TRUNCATE ON public.viagem_prestacao_trocas TO service_role;
 GRANT TRUNCATE ON public.viagem_protocolo_seq_ano TO authenticated;
 GRANT TRUNCATE ON public.viagem_protocolo_seq_ano TO service_role;
 GRANT TRUNCATE ON public.viagem_protocolos TO authenticated;
@@ -30655,6 +34959,7 @@ GRANT TRUNCATE ON public.vw_acervo_midias TO service_role;
 GRANT TRUNCATE ON public.vw_acervo_obras TO service_role;
 GRANT TRUNCATE ON public.vw_acervo_publicacoes TO service_role;
 GRANT TRUNCATE ON public.vw_car_analises_contagem TO service_role;
+GRANT TRUNCATE ON public.vw_car_canonico TO service_role;
 GRANT TRUNCATE ON public.vw_contrato_rescisoes TO authenticated;
 GRANT TRUNCATE ON public.vw_contrato_rescisoes TO service_role;
 GRANT TRUNCATE ON public.vw_dashboard_kpis TO service_role;
@@ -30677,16 +34982,19 @@ GRANT TRUNCATE ON public.vw_saldo_atividade TO service_role;
 GRANT TRUNCATE ON public.vw_tarefa_progresso TO service_role;
 GRANT TRUNCATE ON public.vw_tdr_cancelamento_assinaturas TO service_role;
 GRANT TRUNCATE ON public.vw_tdr_execucao_direta TO service_role;
+GRANT TRUNCATE ON public.vw_tdr_variacao_cambial TO service_role;
 GRANT TRUNCATE ON public.vw_viagem_prestacao_viajante TO authenticated;
 GRANT TRUNCATE ON public.vw_viagem_prestacao_viajante TO service_role;
 GRANT TRUNCATE ON public.vw_viagens_execucao TO service_role;
 GRANT UPDATE ON public.acervo_capas TO authenticated;
 GRANT UPDATE ON public.acervo_capas TO service_role;
 GRANT UPDATE ON public.acervo_publicacoes TO service_role;
+GRANT UPDATE ON public.acesso_disjuntor_acionamentos TO service_role;
 GRANT UPDATE ON public.acesso_links TO service_role;
 GRANT UPDATE ON public.acesso_modulos TO authenticated;
 GRANT UPDATE ON public.acesso_modulos TO service_role;
 GRANT UPDATE ON public.acesso_notificacoes TO service_role;
+GRANT UPDATE ON public.acesso_pedidos_origem TO service_role;
 GRANT UPDATE ON public.acesso_regras TO authenticated;
 GRANT UPDATE ON public.acesso_regras TO service_role;
 GRANT UPDATE ON public.aderencia_calibracao_fila TO service_role;
@@ -30721,6 +35029,8 @@ GRANT UPDATE ON public.beneficiarios TO service_role;
 GRANT UPDATE ON public.car_analises TO service_role;
 GRANT UPDATE ON public.car_dados_locais TO authenticated;
 GRANT UPDATE ON public.car_dados_locais TO service_role;
+GRANT UPDATE ON public.car_equivalencias TO service_role;
+GRANT UPDATE ON public.car_imoveis_contorno TO service_role;
 GRANT UPDATE ON public.car_marcados TO authenticated;
 GRANT UPDATE ON public.car_marcados TO service_role;
 GRANT UPDATE ON public.cobertura_notificacoes TO service_role;
@@ -30821,6 +35131,8 @@ GRANT UPDATE ON public.passagens_diarias TO service_role;
 GRANT UPDATE ON public.pat_baixas TO service_role;
 GRANT UPDATE ON public.pat_bens TO service_role;
 GRANT UPDATE ON public.pat_categorias TO service_role;
+GRANT UPDATE ON public.pat_devolucao_itens TO service_role;
+GRANT UPDATE ON public.pat_devolucoes TO service_role;
 GRANT UPDATE ON public.pat_documentos TO service_role;
 GRANT UPDATE ON public.pat_eventos TO service_role;
 GRANT UPDATE ON public.pat_incorporacoes TO service_role;
@@ -30836,12 +35148,14 @@ GRANT UPDATE ON public.presenca_assinaturas TO authenticated;
 GRANT UPDATE ON public.presenca_assinaturas TO service_role;
 GRANT UPDATE ON public.presenca_convites TO authenticated;
 GRANT UPDATE ON public.presenca_convites TO service_role;
+GRANT UPDATE ON public.presenca_convites_ext TO service_role;
 GRANT UPDATE ON public.presenca_exportacoes TO authenticated;
 GRANT UPDATE ON public.presenca_exportacoes TO service_role;
 GRANT UPDATE ON public.presenca_listas TO authenticated;
 GRANT UPDATE ON public.presenca_listas TO service_role;
 GRANT UPDATE ON public.presenca_notificacoes TO authenticated;
 GRANT UPDATE ON public.presenca_notificacoes TO service_role;
+GRANT UPDATE ON public.presenca_notificacoes_ext TO service_role;
 GRANT UPDATE ON public.presenca_termos_imagem TO authenticated;
 GRANT UPDATE ON public.presenca_termos_imagem TO service_role;
 GRANT UPDATE ON public.prestacao_tokens TO authenticated;
@@ -30863,6 +35177,8 @@ GRANT UPDATE ON public.produto_pontos_mapa TO authenticated;
 GRANT UPDATE ON public.produto_pontos_mapa TO service_role;
 GRANT UPDATE ON public.produtos_entregues TO authenticated;
 GRANT UPDATE ON public.produtos_entregues TO service_role;
+GRANT UPDATE ON public.publico_cache TO service_role;
+GRANT UPDATE ON public.pulso_ciclo_editores TO service_role;
 GRANT UPDATE ON public.pulso_ciclos TO service_role;
 GRANT UPDATE ON public.pulso_espelho TO service_role;
 GRANT UPDATE ON public.pulso_espelho_v2 TO service_role;
@@ -30897,6 +35213,9 @@ GRANT UPDATE ON public.tarefa_checklist TO authenticated;
 GRANT UPDATE ON public.tarefa_checklist TO service_role;
 GRANT UPDATE ON public.tarefa_comentarios TO authenticated;
 GRANT UPDATE ON public.tarefa_comentarios TO service_role;
+GRANT UPDATE ON public.tarefa_comunicado_destinatarios TO service_role;
+GRANT UPDATE ON public.tarefa_comunicados TO service_role;
+GRANT UPDATE ON public.tarefa_convidados_sem_cadastro TO service_role;
 GRANT UPDATE ON public.tarefa_email_fila TO service_role;
 GRANT UPDATE ON public.tarefa_email_recebidos TO service_role;
 GRANT UPDATE ON public.tarefa_email_varreduras TO service_role;
@@ -30904,6 +35223,7 @@ GRANT UPDATE ON public.tarefa_historico TO authenticated;
 GRANT UPDATE ON public.tarefa_historico TO service_role;
 GRANT UPDATE ON public.tarefa_participantes TO authenticated;
 GRANT UPDATE ON public.tarefa_participantes TO service_role;
+GRANT UPDATE ON public.tarefa_reuniao_lembretes TO service_role;
 GRANT UPDATE ON public.tarefa_tdrs TO authenticated;
 GRANT UPDATE ON public.tarefa_tdrs TO service_role;
 GRANT UPDATE ON public.tarefa_tipos TO authenticated;
@@ -30912,6 +35232,7 @@ GRANT UPDATE ON public.tarefas TO authenticated;
 GRANT UPDATE ON public.tarefas TO service_role;
 GRANT UPDATE ON public.tdr_acoes TO authenticated;
 GRANT UPDATE ON public.tdr_acoes TO service_role;
+GRANT UPDATE ON public.tdr_ajustes_cambiais TO service_role;
 GRANT UPDATE ON public.tdr_anexos TO authenticated;
 GRANT UPDATE ON public.tdr_anexos TO service_role;
 GRANT UPDATE ON public.tdr_canc_numeracao TO service_role;
@@ -30927,10 +35248,12 @@ GRANT UPDATE ON public.tdr_confirmacoes TO service_role;
 GRANT UPDATE ON public.tdr_doc_arquivos TO service_role;
 GRANT UPDATE ON public.tdr_doc_comentarios TO service_role;
 GRANT UPDATE ON public.tdr_doc_eventos TO service_role;
+GRANT UPDATE ON public.tdr_doc_leituras TO service_role;
 GRANT UPDATE ON public.tdr_doc_modelos TO service_role;
 GRANT UPDATE ON public.tdr_doc_propostas TO service_role;
 GRANT UPDATE ON public.tdr_doc_revisoes TO service_role;
 GRANT UPDATE ON public.tdr_doc_secoes_modelo TO service_role;
+GRANT UPDATE ON public.tdr_licitacao_correcoes TO service_role;
 GRANT UPDATE ON public.tdr_licitacao_empresas TO service_role;
 GRANT UPDATE ON public.tdr_licitacao_prorrogacoes TO service_role;
 GRANT UPDATE ON public.tdr_licitacao_rodadas TO service_role;
@@ -30967,6 +35290,7 @@ GRANT UPDATE ON public.viagem_notif_log TO authenticated;
 GRANT UPDATE ON public.viagem_notif_log TO service_role;
 GRANT UPDATE ON public.viagem_passagens TO authenticated;
 GRANT UPDATE ON public.viagem_passagens TO service_role;
+GRANT UPDATE ON public.viagem_prestacao_trocas TO service_role;
 GRANT UPDATE ON public.viagem_protocolo_seq_ano TO authenticated;
 GRANT UPDATE ON public.viagem_protocolo_seq_ano TO service_role;
 GRANT UPDATE ON public.viagem_protocolos TO authenticated;
@@ -30982,6 +35306,7 @@ GRANT UPDATE ON public.vw_acervo_midias TO service_role;
 GRANT UPDATE ON public.vw_acervo_obras TO service_role;
 GRANT UPDATE ON public.vw_acervo_publicacoes TO service_role;
 GRANT UPDATE ON public.vw_car_analises_contagem TO service_role;
+GRANT UPDATE ON public.vw_car_canonico TO service_role;
 GRANT UPDATE ON public.vw_contrato_rescisoes TO authenticated;
 GRANT UPDATE ON public.vw_contrato_rescisoes TO service_role;
 GRANT UPDATE ON public.vw_dashboard_kpis TO service_role;
@@ -31004,6 +35329,7 @@ GRANT UPDATE ON public.vw_saldo_atividade TO service_role;
 GRANT UPDATE ON public.vw_tarefa_progresso TO service_role;
 GRANT UPDATE ON public.vw_tdr_cancelamento_assinaturas TO service_role;
 GRANT UPDATE ON public.vw_tdr_execucao_direta TO service_role;
+GRANT UPDATE ON public.vw_tdr_variacao_cambial TO service_role;
 GRANT UPDATE ON public.vw_viagem_prestacao_viajante TO authenticated;
 GRANT UPDATE ON public.vw_viagem_prestacao_viajante TO service_role;
 GRANT UPDATE ON public.vw_viagens_execucao TO service_role;
@@ -31064,8 +35390,12 @@ GRANT EXECUTE ON FUNCTION public.fn_acesso_cancelar_pedido(p_pedido uuid) TO ser
 GRANT EXECUTE ON FUNCTION public.fn_acesso_conceder_padrao(p_uid uuid, p_motivo text, p_forcar boolean) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_acesso_decidir(p_pedido uuid, p_aprovar boolean, p_valido_ate timestamp with time zone, p_parecer text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_acesso_decidir(p_pedido uuid, p_aprovar boolean, p_valido_ate timestamp with time zone, p_parecer text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_acesso_disjuntor_acionar(p_motivo text, p_contagem integer, p_limite integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_acesso_liberar_inatividade(p_usuario uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_acesso_liberar_inatividade(p_usuario uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_acesso_origem_gravar(p_hash text, p_fonte text, p_acao text, p_recusado boolean) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_acesso_origem_registrar(p_origem_hash text, p_fonte text, p_acao text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_acesso_origem_retencao() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_acesso_pedir(p_modulo text, p_justificativa text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_acesso_pedir(p_modulo text, p_justificativa text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_acesso_rotina() TO service_role;
@@ -31073,6 +35403,7 @@ GRANT EXECUTE ON FUNCTION public.fn_acesso_vinculo_permanente(p_uid uuid) TO ser
 GRANT EXECUTE ON FUNCTION public.fn_aderencia_fila_pegar() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_aderencia_permissoes(p_contrato uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_aderencia_permissoes(p_contrato uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_aderencia_rotina() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_aderencia_tarefa(p_id uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_aderencia_tarefa(p_id uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_alertar_sem_responsavel() TO service_role;
@@ -31141,11 +35472,27 @@ GRANT EXECUTE ON FUNCTION public.fn_car_analises_desativar(p_id uuid, p_motivo t
 GRANT EXECUTE ON FUNCTION public.fn_car_analises_mapa(p_cod text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_car_analises_mapa(p_cod text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_car_analises_registrar(p_entrega uuid, p_itens jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_car_analises_registrar(p_entrega uuid, p_itens jsonb, p_motivo text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_car_analises_registrar(p_entrega uuid, p_itens jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_car_analises_registrar(p_entrega uuid, p_itens jsonb, p_motivo text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_car_analises_resumo_entrega(p_entrega uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_car_analises_resumo_entrega(p_entrega uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_car_contornos_gravar(p_itens jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_car_contornos_gravar(p_itens jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_car_dados_imovel(p_cod text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_car_dados_imovel(p_cod text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_car_entrega_imoveis(p_entrega uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_car_entrega_imoveis(p_entrega uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_car_entrega_rotulo(p_entrega uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_car_equivalencia_decidir(p_cod1 text, p_cod2 text, p_decisao text, p_motivo text, p_sobreposicao numeric, p_area1 numeric, p_area2 numeric) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_car_equivalencia_decidir(p_cod1 text, p_cod2 text, p_decisao text, p_motivo text, p_sobreposicao numeric, p_area1 numeric, p_area2 numeric) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_car_imoveis_vizinhos(p_entrega uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_car_imoveis_vizinhos(p_entrega uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_car_matriz_sincronizar() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_car_pode(p_entrega uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_car_pode(p_entrega uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_car_ve_contrato(p_contrato uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_car_ve_contrato(p_contrato uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_cob_cancelar_pedidos(p_contrato uuid, p_motivo text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_cob_excedente_brl(p_grupo uuid, p_tdr uuid, p_contrato uuid, p_valor numeric) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_cob_livre(p_atividade uuid) TO authenticated;
@@ -31159,6 +35506,37 @@ GRANT EXECUTE ON FUNCTION public.fn_comentar_tarefa(p_tarefa_id uuid, p_corpo te
 GRANT EXECUTE ON FUNCTION public.fn_comentar_tarefa(p_tarefa_id uuid, p_corpo text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_comentar_tarefa_fornecedor(p_tarefa_id uuid, p_fornecedor_id uuid, p_corpo text, p_checklist_id uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_comentar_tarefa_sistema(p_tarefa_id uuid, p_autor_id uuid, p_corpo text, p_origem text, p_checklist_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_anexo_guarda() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_anexo_remocao() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_cancelar(p_tarefa uuid, p_motivo text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_cancelar(p_tarefa uuid, p_motivo text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_ciente(p_tarefa uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_ciente(p_tarefa uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_dest_do_token(p_token text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_detalhe(p_tarefa uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_detalhe(p_tarefa uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_email_marcar(p_dest uuid, p_ok boolean, p_erro text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_email_reservar(p_lim integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_enviar(p_tarefa uuid, p_enviar_em timestamp with time zone) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_enviar(p_tarefa uuid, p_enviar_em timestamp with time zone) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_lembrar(p_tarefa uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_lembrar(p_tarefa uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_lista() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_lista() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_marcar_lido(p_tarefa uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_marcar_lido(p_tarefa uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_pode_editar(p_tarefa uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_pode_editar(p_tarefa uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_pode_enviar() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_pode_enviar() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_publicar(p_tarefa uuid, p_por uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_rotina() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_salvar(p_tarefa uuid, p_titulo text, p_mensagem text, p_usuarios uuid[], p_fornecedores uuid[], p_retifica uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_salvar(p_tarefa uuid, p_titulo text, p_mensagem text, p_usuarios uuid[], p_fornecedores uuid[], p_retifica uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_sem_filhos() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_token(p_dest uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_voltar_rascunho(p_tarefa uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_comunicado_voltar_rascunho(p_tarefa uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_conf_alvos(p_entrega uuid, p_parte text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_conf_bloqueio(p_entrega uuid, p_parte text, p_uid uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_conf_concluir(p_entrega uuid, p_parte text, p_dados jsonb) TO authenticated;
@@ -31169,8 +35547,11 @@ GRANT EXECUTE ON FUNCTION public.fn_conf_criar_tarefa(p_entrega uuid, p_parte te
 GRANT EXECUTE ON FUNCTION public.fn_conf_designados(p_parte text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_conf_designar(p_parte text, p_usuario uuid, p_papel text, p_ativo boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_conf_designar(p_parte text, p_usuario uuid, p_papel text, p_ativo boolean) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_conf_despacho_json(e contratos_produtos_entregas) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_conf_detalhe(p_entrega uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_conf_detalhe(p_entrega uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_conf_devolucoes(p_entregas uuid[]) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_conf_devolucoes(p_entregas uuid[]) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_conf_devolver(p_entrega uuid, p_parte text, p_motivo text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_conf_devolver(p_entrega uuid, p_parte text, p_motivo text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_conf_fila(p_modo text) TO authenticated;
@@ -31296,15 +35677,16 @@ GRANT EXECUTE ON FUNCTION public.fn_encp_decidir(p_usuario_id uuid, p_pedido uui
 GRANT EXECUTE ON FUNCTION public.fn_encp_fechar_tarefa(p_pedido uuid, p_status text, p_autor uuid, p_texto text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_encp_hash(p_pedido uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_encp_hash(p_pedido uuid) TO service_role;
-GRANT EXECUTE ON FUNCTION public.fn_encp_pedir(p_contrato uuid, p_produtos uuid[], p_motivo text, p_termo jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_encp_pedir(p_contrato uuid, p_produtos uuid[], p_motivo text, p_termo jsonb, p_forma text, p_indenizacao numeric) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.fn_encp_pedir(p_contrato uuid, p_produtos uuid[], p_motivo text, p_termo jsonb, p_forma text, p_indenizacao numeric) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_encp_pedir(p_contrato uuid, p_produtos uuid[], p_motivo text, p_termo jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_encp_pedir(p_contrato uuid, p_produtos uuid[], p_motivo text, p_termo jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_encp_pedir(p_contrato uuid, p_produtos uuid[], p_motivo text, p_termo jsonb, p_forma text, p_indenizacao numeric) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_encp_pode_decidir(p_pedido uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_encp_pode_decidir(p_pedido uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_encp_ve_contrato(p_contrato uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_entrega_aprovada(p_entrega_id uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_entrega_aprovada(p_entrega_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_entrega_arquivos_chave(p_entrega uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_entregas_docs_pode_enviar(p_name text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_entregas_docs_pode_enviar(p_name text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_estornar_economia_tdr(p_encerramento_id uuid, p_motivo text) TO authenticated;
@@ -31365,31 +35747,52 @@ GRANT EXECUTE ON FUNCTION public.fn_lgpd_conferir_tabelas() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lgpd_trat_touch() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_liberar_economia_tdr(p_tdr_id uuid, p_justificativa text, p_taxa numeric) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_liberar_economia_tdr(p_tdr_id uuid, p_justificativa text, p_taxa numeric) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_lic_abertura_ok(p_abertura date, p_prazo timestamp with time zone) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_lic_anular(p_usuario uuid, p_rodada uuid, p_motivo text, p_hash text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_avisar_edital(p_rodada uuid, p_motivo text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_classe(p_modalidade text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_lic_classe(p_modalidade text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_contato_tarefa(p_rodada uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_lic_corrigir(p_usuario uuid, p_rodada uuid, p jsonb, p_motivo text, p_hash text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_criar_tarefa(p_rodada uuid, p_tipo text, p_prazo date) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_destinatarios(p_rodada uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_editar(p_rodada uuid, p jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_lic_editar(p_rodada uuid, p jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_enviar(p_tdr uuid, p jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_lic_enviar(p_tdr uuid, p jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_lic_estado(p_rodada uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_lic_faixa(p_valor_usd numeric) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_lic_faixa(p_valor_usd numeric) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_fechar_tarefa(p_tarefa uuid, p_status text, p_autor uuid, p_texto text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_gravar_empresas(p_rodada uuid, p_empresas jsonb, p_uid uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_lic_hash(p_rodada uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_lic_hash(p_rodada uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_lic_nivel(p_classe text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_lic_nivel(p_classe text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_lic_nome(p_classe text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_lic_nome(p_classe text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_lic_nomes_unesco() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_lic_nomes_unesco() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_notificar_edital(p_rodada uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_lic_notificar_edital(p_rodada uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_lic_orientacao(p_tdr uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_lic_orientacao(p_tdr uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_pessoas(p_rodada uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_pode(p_tdr uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_lic_pode(p_tdr uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_lic_prazo_minimo(p_classe text, p_abertura date, p_prazo timestamp with time zone) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_lic_prazo_minimo(p_classe text, p_abertura date, p_prazo timestamp with time zone) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_prorrogar(p_rodada uuid, p_prazo timestamp with time zone, p_motivo text, p_aviso_url text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_lic_prorrogar(p_rodada uuid, p_prazo timestamp with time zone, p_motivo text, p_aviso_url text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_lic_publicacoes(p jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_relancar(p_rodada uuid, p_motivo text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_lic_relancar(p_rodada uuid, p_motivo text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_resp_atividade(p_rodada uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_resultado(p_rodada uuid, p_situacao text, p_n integer, p_empresas uuid[], p_novas jsonb, p_obs text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_lic_resultado(p_rodada uuid, p_situacao text, p_n integer, p_empresas uuid[], p_novas jsonb, p_obs text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_rotina() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_lic_rotulo_campo(p text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_lic_rotulo_campo(p text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_lic_validar(p_modalidade text, p jsonb, p_n_empresas integer, p_exige_prazo boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_lic_validar(p_modalidade text, p jsonb, p_n_empresas integer, p_exige_prazo boolean) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_linha_tempo_pode_editar(p_obra_id uuid) TO authenticated;
@@ -31444,6 +35847,7 @@ GRANT EXECUTE ON FUNCTION public.fn_orcamento_extrato(p_atividade uuid) TO servi
 GRANT EXECUTE ON FUNCTION public.fn_orcamento_recalcular_cache(p_atividade_id uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_parecer_avaliar(p_parecer uuid, p_item text, p_concorda boolean, p_nota text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_parecer_avaliar(p_parecer uuid, p_item text, p_concorda boolean, p_nota text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_parecer_em_dia(p_parecer uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_parecer_entrega(p_entrega uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_parecer_entrega(p_entrega uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_parecer_matriz(p_entrega uuid) TO authenticated;
@@ -31477,7 +35881,13 @@ GRANT EXECUTE ON FUNCTION public.fn_pat_cotacao_bem(p_bem uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pat_criar_tarefa(p_titulo text, p_descricao text, p_resp uuid, p_criador uuid, p_prazo date, p_entidade_tipo text, p_entidade_id uuid, p_prioridade text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pat_depreciacao(p_valor numeric, p_residual_pct numeric, p_vida integer, p_inicio_uso date, p_data date, p_fim date) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pat_depreciacao(p_valor numeric, p_residual_pct numeric, p_vida integer, p_inicio_uso date, p_data date, p_fim date) TO service_role;
-GRANT EXECUTE ON FUNCTION public.fn_pat_devolver(p jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_pat_devolucao_assinar(p_usuario_id uuid, p jsonb, p_ip text, p_user_agent text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_pat_devolucao_avisar(p_dev uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_pat_devolucao_detalhe(p_dev uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_pat_devolucao_detalhe(p_dev uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_pat_devolucao_hash(p_dev uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_pat_devolucoes() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_pat_devolucoes() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pat_devolver(p jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pat_doc_pode_enviar(p_nome text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pat_doc_pode_enviar(p_nome text) TO service_role;
@@ -31530,12 +35940,15 @@ GRANT EXECUTE ON FUNCTION public.fn_pat_ocorrencia_concluir(p_oc uuid, p jsonb) 
 GRANT EXECUTE ON FUNCTION public.fn_pat_ocorrencia_concluir(p_oc uuid, p jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pat_ocorrencia_registrar(p jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pat_ocorrencia_registrar(p jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_pat_permissoes() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_pat_permissoes() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pat_pode_coordenar() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pat_pode_coordenar() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pat_pode_fotografar(p_bem uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pat_pode_fotografar(p_bem uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pat_pode_gerir() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pat_pode_gerir() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_pat_pode_gerir_u(p_uid uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pat_pode_registrar_ocorrencia(p_bem uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pat_pode_registrar_ocorrencia(p_bem uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pat_pode_ver() TO authenticated;
@@ -31562,6 +35975,7 @@ GRANT EXECUTE ON FUNCTION public.fn_pat_termo_decidir(p_usuario_id uuid, p_termo
 GRANT EXECUTE ON FUNCTION public.fn_pat_termo_detalhe(p_termo uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pat_termo_detalhe(p_termo uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pat_termo_hash(p_termo uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_pat_trg_devolucao_imutavel() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pat_trg_evento_imutavel() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pat_trg_guarda_bem() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pat_trg_incorp_guarda() TO service_role;
@@ -31589,10 +36003,12 @@ GRANT EXECUTE ON FUNCTION public.fn_presenca_contagem(p_lista uuid) TO authentic
 GRANT EXECUTE ON FUNCTION public.fn_presenca_contagem(p_lista uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_presenca_convidados(p_tarefa uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_presenca_convite_emitir(p_notificacao uuid, p_token_hash text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_presenca_convite_ext_emitir(p_notificacao uuid, p_token_hash text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_presenca_da_tarefa(p_tarefa uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_presenca_da_tarefa(p_tarefa uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_presenca_detalhe(p_lista uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_presenca_detalhe(p_lista uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_presenca_eh_convidado(p_tarefa uuid, p_uid uuid, p_email text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_presenca_encerrar(p_lista uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_presenca_encerrar(p_lista uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_presenca_exportar(p_listas uuid[], p_formato text) TO authenticated;
@@ -31639,6 +36055,12 @@ GRANT EXECUTE ON FUNCTION public.fn_publico_camadas_lista() TO anon;
 GRANT EXECUTE ON FUNCTION public.fn_publico_camadas_lista() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_publico_camadas_lista() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_publico_capa_caminho(p_midia_id text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_publico_comunicado(p_token text) TO anon;
+GRANT EXECUTE ON FUNCTION public.fn_publico_comunicado(p_token text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_publico_comunicado(p_token text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_publico_comunicado_ciente(p_token text) TO anon;
+GRANT EXECUTE ON FUNCTION public.fn_publico_comunicado_ciente(p_token text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_publico_comunicado_ciente(p_token text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_publico_financeiro_agregado() TO anon;
 GRANT EXECUTE ON FUNCTION public.fn_publico_financeiro_agregado() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_publico_financeiro_agregado() TO service_role;
@@ -31678,6 +36100,7 @@ GRANT EXECUTE ON FUNCTION public.fn_publico_resultados() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_publico_resumo_home() TO anon;
 GRANT EXECUTE ON FUNCTION public.fn_publico_resumo_home() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_publico_resumo_home() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_publico_resumo_home_calc() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_publico_tipos_mapa() TO anon;
 GRANT EXECUTE ON FUNCTION public.fn_publico_tipos_mapa() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_publico_tipos_mapa() TO service_role;
@@ -31686,12 +36109,17 @@ GRANT EXECUTE ON FUNCTION public.fn_pulso_alterar(p_ciclo uuid, p_dados jsonb) T
 GRANT EXECUTE ON FUNCTION public.fn_pulso_alterar(p_ciclo uuid, p_dados jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_ciclos() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_ciclos() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_pulso_coeditor(c pulso_ciclos) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_contagem(p_ciclo uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_contagem(p_ciclo uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_criar(p_titulo text, p_aceita_convidados boolean, p_limite_convidados integer, p_fecha_em timestamp with time zone) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_criar_ciclo(p_titulo text, p_aceita_convidados boolean, p_limite_convidados integer, p_fecha_em timestamp with time zone, p_copiar_de uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_criar_ciclo(p_titulo text, p_aceita_convidados boolean, p_limite_convidados integer, p_fecha_em timestamp with time zone, p_copiar_de uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_dono(c pulso_ciclos) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_pulso_editores(p_ciclo uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_pulso_editores(p_ciclo uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_pulso_editores_salvar(p_ciclo uuid, p_usuarios uuid[]) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_pulso_editores_salvar(p_ciclo uuid, p_usuarios uuid[]) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_exportar(p_ciclo uuid, p_formato text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_exportar(p_ciclo uuid, p_formato text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_exportar_lista() TO authenticated;
@@ -31705,6 +36133,7 @@ GRANT EXECUTE ON FUNCTION public.fn_pulso_n_respostas(p_ciclo uuid) TO service_r
 GRANT EXECUTE ON FUNCTION public.fn_pulso_participacao(p_ciclo uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_perguntas_padrao() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_perguntas_padrao() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_pulso_pode_gerir_editores(c pulso_ciclos) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_pode_ver(c pulso_ciclos) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_resultado(p_ciclo uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pulso_resultado(p_ciclo uuid) TO service_role;
@@ -31770,6 +36199,7 @@ GRANT EXECUTE ON FUNCTION public.fn_senha_concluir(p_uid uuid, p_token_hash text
 GRANT EXECUTE ON FUNCTION public.fn_senha_ja_usada(p_uid uuid, p_senha text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_senha_link_emitir(p_uid uuid, p_token_hash text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_senha_pedir(p_email text, p_token_hash text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_senha_tentativa(p_usuario_id uuid, p_senha text, p_origem text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_senha_validar(p_token_hash text, p_senha text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_status_indicador(p_valor_atingido numeric, p_meta numeric, p_data_inicio date, p_data_fim date) TO anon;
 GRANT EXECUTE ON FUNCTION public.fn_status_indicador(p_valor_atingido numeric, p_meta numeric, p_data_inicio date, p_data_fim date) TO authenticated;
@@ -31786,9 +36216,16 @@ GRANT EXECUTE ON FUNCTION public.fn_tarefa_aprovador(p_id uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_atividade_limpa_tdrs() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_checklist_historico() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_checklist_responsavel() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tarefa_comunicado_guarda() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tarefa_convidado_rotulo(c tarefa_convidados_sem_cadastro) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tarefa_convidados_lista(p_tarefa uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_tarefa_convidados_lista(p_tarefa uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tarefa_convidados_salvar(p_tarefa uuid, p_lista jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_tarefa_convidados_salvar(p_tarefa uuid, p_lista jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_email_enfileirar(p_tarefa uuid, p_evento text, p_dest uuid[]) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_email_pendentes() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_email_reservar(p_lim integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tarefa_email_rotina() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_guarda_restrita() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_guarda_status() TO anon;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_guarda_status() TO authenticated;
@@ -31805,6 +36242,9 @@ GRANT EXECUTE ON FUNCTION public.fn_tarefa_pode_editar(p_id uuid) TO anon;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_pode_editar(p_id uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_pode_editar(p_id uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_registra_edicao() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tarefa_reuniao_fim(p_dados jsonb) TO anon;
+GRANT EXECUTE ON FUNCTION public.fn_tarefa_reuniao_fim(p_dados jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_tarefa_reuniao_fim(p_dados jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_set_codigo() TO anon;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_set_codigo() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_tarefa_set_codigo() TO service_role;
@@ -31833,13 +36273,22 @@ GRANT EXECUTE ON FUNCTION public.fn_tcan_signatarios_etapa(p_etapa_id uuid) TO a
 GRANT EXECUTE ON FUNCTION public.fn_tcan_signatarios_etapa(p_etapa_id uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tcan_validar(p_can uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_tcan_validar(p_can uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_ajuste_cambial_avaliar(p_tdr uuid, p_origem text, p_motivo text, p_avisar boolean) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_ajuste_cambial_regularizar(p_motivo text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_ajuste_cambial_regularizar(p_motivo text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_ajuste_destinatarios(p_atividades uuid[]) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_ajuste_tipo_aviso() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_anexo_remover(p_anexo uuid, p_motivo text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_anexo_remover(p_anexo uuid, p_motivo text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_avisar(p_tdr uuid, p_tipo text, p_titulo text, p_mensagem text, p_ator uuid, p_coordenacao boolean) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_direta_consumo_outros(p_tdr uuid, p_lanc uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_aplicar_leitura(p_leitura uuid, p_textos jsonb, p_dados jsonb, p_justificativa text, p_base integer) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_aplicar_leitura(p_leitura uuid, p_textos jsonb, p_dados jsonb, p_justificativa text, p_base integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_arquivo(p_tdr uuid, p_tipo text, p_caminho text, p_nome text, p_sha256 text, p_tamanho bigint, p_obs text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_arquivo(p_tdr uuid, p_tipo text, p_caminho text, p_nome text, p_sha256 text, p_tamanho bigint, p_obs text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_avisar(p_tdr uuid, p_tipo text, p_titulo text, p_mensagem text, p_destinos uuid[], p_ator uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_caminho_arquivo(p_url text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_caminho_arquivo(p_url text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_com_dados(p_conteudo jsonb, p_secao text, p_dados jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_com_dados(p_conteudo jsonb, p_secao text, p_dados jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_com_texto(p_conteudo jsonb, p_secao text, p_texto text) TO authenticated;
@@ -31863,6 +36312,13 @@ GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_historico(p_tdr uuid) TO authenticat
 GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_historico(p_tdr uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_importar(p_tdr uuid, p_tipo text, p_caminho text, p_nome text, p_sha256 text, p_tamanho bigint, p_base integer, p_textos jsonb, p_dados jsonb, p_comentarios jsonb, p_autores text, p_justificativa text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_importar(p_tdr uuid, p_tipo text, p_caminho text, p_nome text, p_sha256 text, p_tamanho bigint, p_base integer, p_textos jsonb, p_dados jsonb, p_comentarios jsonb, p_autores text, p_justificativa text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_leitura(p_id uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_leitura(p_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_leitura_contexto(p_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_leitura_criar(p_tdr uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_leitura_criar(p_tdr uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_leitura_descartar(p_id uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_leitura_descartar(p_id uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_migrar(p_tdr uuid, p_modelo text, p_justificativa text, p_base integer) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_migrar(p_tdr uuid, p_modelo text, p_justificativa text, p_base integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_doc_norm_dados(p_secao text, p_dados jsonb) TO authenticated;
@@ -31904,10 +36360,16 @@ GRANT EXECUTE ON FUNCTION public.fn_tdr_pode_editar(p_tdr uuid, p_uid uuid) TO a
 GRANT EXECUTE ON FUNCTION public.fn_tdr_pode_editar(p_tdr uuid, p_uid uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_pode_ver(p_tdr uuid, p_uid uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_tdr_pode_ver(p_tdr uuid, p_uid uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_reabrir_sem_contrato(p_tdr uuid, p_contrato_numero text, p_como text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_variacao_cambial() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_tdr_variacao_cambial() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_travar_produto_pago() TO anon;
 GRANT EXECUTE ON FUNCTION public.fn_travar_produto_pago() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_travar_produto_pago() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_aderencia_imutavel() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_trg_ajuste_cambial() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_trg_ajuste_cambial_guarda() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_trg_ajuste_cambial_rem() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_apa_demarcacoes_extrair_pessoais() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_apa_demarcacoes_publico() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_atividade_dotacao() TO service_role;
@@ -31916,6 +36378,8 @@ GRANT EXECUTE ON FUNCTION public.fn_trg_atividade_resultado_soma() TO service_ro
 GRANT EXECUTE ON FUNCTION public.fn_trg_audit() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_auth_senha_historico() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_car_analises_imutavel() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_trg_car_equivalencias_imutavel() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_trg_car_matriz_sync_stmt() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_ced_imutavel() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_cob_imutavel() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_cob_trava_execucao() TO service_role;
@@ -31923,6 +36387,7 @@ GRANT EXECUTE ON FUNCTION public.fn_trg_conferencia_imutavel() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_conferencia_resolve_achado() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_contrato_auto_encerrar() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_contrato_aviso_cobertura() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_trg_contrato_cancelado_tdr() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_contrato_cobertura() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_contrato_cobertura_pos() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_contrato_guarda_encerramento() TO service_role;
@@ -31943,6 +36408,7 @@ GRANT EXECUTE ON FUNCTION public.fn_trg_encerramento_razao() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_encerramento_so_aprovado() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_encerramento_tarefa() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_encp_guarda() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_trg_entrega_car_matriz() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_entrega_conferencia_guarda() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_entrega_conferencia_tarefas() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_entrega_exige_nota() TO service_role;
@@ -31966,6 +36432,7 @@ GRANT EXECUTE ON FUNCTION public.fn_trg_orcamento_fontes_cache() TO service_role
 GRANT EXECUTE ON FUNCTION public.fn_trg_orcamento_fontes_imutavel() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_orcamento_fontes_valida() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_pmc_atividade() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_trg_pmc_calculado() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_presenca_tarefa() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_presenca_termo_imutavel() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_produto_aprovado() TO service_role;
@@ -31976,6 +36443,7 @@ GRANT EXECUTE ON FUNCTION public.fn_trg_rem_filhos_rascunho() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_rem_pedido_guarda() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_rem_titulares_guarda() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_resp_acesso() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_trg_tarefa_convidados_reuniao() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_tcan_assinaturas_guarda() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_tcan_etapas_guarda() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_tcan_imutavel() TO service_role;
@@ -32012,9 +36480,11 @@ GRANT EXECUTE ON FUNCTION public.fn_trg_versionar_tdr() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_trg_versionar_tdr() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_viagem_antecedencia() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_viagem_comp_unesco() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_trg_viagem_dev_exige_unesco() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_viagem_fonte() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_viagem_guarda_decisao() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_viagem_lanc_tdr() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_trg_viagem_prest_arquivos() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_viagem_prestacao_protocolo() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_viagem_viaj_desfecho() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_trg_viagem_viaj_guarda() TO service_role;
@@ -32026,6 +36496,10 @@ GRANT EXECUTE ON FUNCTION public.fn_triagem_registrar(p_entrega uuid, p_avisos j
 GRANT EXECUTE ON FUNCTION public.fn_updated_at() TO anon;
 GRANT EXECUTE ON FUNCTION public.fn_updated_at() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_updated_at() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_usd_br(p numeric) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_usd_br(p numeric) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_usuario_alterar_email(p_usuario uuid, p_email text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_usuario_alterar_email(p_usuario uuid, p_email text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_usuario_modulo(p_uid uuid, p_modulo text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_usuario_ultima_atividade(p_usuario uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_validar_evidencia_entrega() TO anon;
@@ -32063,6 +36537,13 @@ GRANT EXECUTE ON FUNCTION public.fn_viagem_dev_confirmadores(p_protocolo uuid) T
 GRANT EXECUTE ON FUNCTION public.fn_viagem_dev_criar_tarefa(p_titulo text, p_desc text, p_prazo date, p_dev uuid, p_atividade uuid, p_autor uuid, p_resp uuid[]) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_dev_fechar_tarefa(p_tarefa uuid, p_status text, p_autor uuid, p_texto text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_dev_pode_operar(p_protocolo uuid, p_usuario uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_dev_unesco_auto_contar() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_dev_unesco_auto_falhou(p_devolucao uuid, p_erro text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_dev_unesco_auto_pendentes() TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_dev_unesco_bloqueio(p_devolucao uuid, p_usuario uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_dev_unesco_registrar(p_usuario uuid, p_devolucao uuid, p_enviado boolean, p_anexos integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_dev_unesco_reservar(p_usuario uuid, p_devolucao uuid, p_segundos integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_dev_unesco_reservar_auto(p_devolucao uuid, p_segundos integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_dev_usuario_viajante(p_viajante uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_devolucao_cancelar(p_devolucao uuid, p_motivo text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_devolucao_cancelar(p_devolucao uuid, p_motivo text) TO service_role;
@@ -32073,6 +36554,9 @@ GRANT EXECUTE ON FUNCTION public.fn_viagem_devolucao_informar(p_devolucao uuid, 
 GRANT EXECUTE ON FUNCTION public.fn_viagem_devolucao_informar(p_devolucao uuid, p_valor_brl numeric, p_dt date, p_url text, p_nome text, p_sha256 text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_devolucao_pode_confirmar(p_devolucao uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_devolucao_pode_confirmar(p_devolucao uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_devolucao_pode_enviar_unesco(p_devolucao uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_devolucao_pode_enviar_unesco(p_devolucao uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_encerrar_nao_realizado(p_protocolo uuid, p_usuario uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_fontes_permitidas() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_fontes_permitidas() TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_hash(p_protocolo uuid) TO authenticated;
@@ -32086,8 +36570,14 @@ GRANT EXECUTE ON FUNCTION public.fn_viagem_pode_decidir(p_protocolo uuid) TO aut
 GRANT EXECUTE ON FUNCTION public.fn_viagem_pode_decidir(p_protocolo uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_pode_usar_fonte(p_tdr uuid, p_uid uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_pode_usar_fonte(p_tdr uuid, p_uid uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_prest_arquivo_ok(p_url text, p_protocolo uuid, p_viajante uuid, p_tipo text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_prest_pode_trocar(p_viajante uuid, p_usuario uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_prest_trocaveis(p_protocolo uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_prest_trocaveis(p_protocolo uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_prestacao_falta(p_viajante uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_prestacao_falta(p_viajante uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_prestacao_trocar(p_viajante uuid, p_tipo text, p_acao text, p_indice integer, p_arquivo_url text, p_arquivo_nome text, p_motivo text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_viagem_prestacao_trocar(p_viajante uuid, p_tipo text, p_acao text, p_indice integer, p_arquivo_url text, p_arquivo_nome text, p_motivo text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_registrar_desfecho(p_viajante uuid, p_desfecho text, p_motivo text, p_justificativa text, p_diaria_devolver_brl numeric) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_registrar_desfecho(p_viajante uuid, p_desfecho text, p_motivo text, p_justificativa text, p_diaria_devolver_brl numeric) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_viagem_regra(p_protocolo uuid, p_usuario uuid) TO service_role;
@@ -32137,6 +36627,9 @@ GRANT EXECUTE ON FUNCTION public.trg_sync_produto_status() TO service_role;
 -- ===== COMENTARIOS =====
 COMMENT ON TABLE public.acervo_capas IS 'Miniatura da 1a pagina do PDF usada como capa no Acervo. Gerada no cliente uma unica vez e compartilhada. status=falha marca PDF que nao deve ser retentado.';
 COMMENT ON TABLE public.acervo_publicacoes IS 'Arquivos do acervo marcados pelo super_admin para o portal público (1 linha por midia_id). Escrita só por fn_acervo_definir_publico.';
+COMMENT ON TABLE public.acesso_pedidos_origem IS 'Pedidos sem login de nova senha / voltar a entrar, por origem (resumo HMAC do IP, nunca o IP; apagado em 24 h). Escrita só por fn_acesso_origem_registrar (service_role). ROPA TRAT-007.';
+COMMENT ON COLUMN public.acesso_regras.disjuntor_hora IS 'Disjuntor geral: pedidos aceitos (e links emitidos) por hora em toda a plataforma. Bem acima do uso real; ao disparar avisa o super_admin e o Auditor.';
+COMMENT ON COLUMN public.acesso_regras.pedidos_origem_hora IS 'Pedidos sem login (nova senha / voltar a entrar) aceitos por origem (IP ou /64) por hora. Acima disso, a Edge Function conta-acesso responde igual e não envia nada.';
 COMMENT ON COLUMN public.apa_demarcacoes.style_config IS 'Configuração visual da camada: fillOpacity, strokeColor, strokeWidth, hiddenFeatures[], featureStrokeColors{}';
 COMMENT ON TABLE public.apa_demarcacoes_dados_pessoais IS 'Dado pessoal tirado das propriedades das camadas do Mapa Interativo. Sem policy: leitura só por fn_mapa_camada_dados_pessoais(). ROPA TRAT-011.';
 COMMENT ON TABLE public.apa_demarcacoes_publico IS 'Geometrias de apa_demarcacoes com 6 casas decimais, para o mapa do site público (fn_publico_camadas). Mantida por trg_apa_demarcacoes_publico; não editar.';
@@ -32166,8 +36659,12 @@ COMMENT ON TABLE public.diag_audios IS 'Gravação de voz de resposta aberta do 
 COMMENT ON COLUMN public.diag_audios.transcricao_origem IS 'manual = digitada; ia_local = sugerida por IA no navegador da mesa e conferida por quem salvou (transcrito_por).';
 COMMENT ON COLUMN public.diag_fichas.audio_autorizado IS 'Família autorizou gravar respostas em áudio (pergunta separada do aviso, v5). Só true aceita áudio.';
 COMMENT ON COLUMN public.diag_fichas.fotos_autorizadas IS 'Família autorizou fotografar a casa e o entorno (pergunta separada do aviso, v4). NULL = anterior à pergunta ou recusa. false ⇒ nenhuma foto aceita.';
+COMMENT ON COLUMN public.entrega_conferencias.despacho_anterior IS 'Só na devolução: o despacho da avaliação técnica que a devolução deixou sem efeito (número, texto, data, quem, nota técnica).';
 COMMENT ON COLUMN public.entrega_conferencias.pessoas_branca IS 'Pessoas alcançadas por cor ou raça (IBGE), só totais. Obrigatório se a entrega alimenta indicador de pessoas ligado ao ODS 18.';
+COMMENT ON COLUMN public.entrega_pareceres.arquivos_chave IS 'md5 dos endereços dos arquivos lidos (fn_entrega_arquivos_chave no início da leitura). Diferente da atual = leitura desatualizada.';
+COMMENT ON COLUMN public.entrega_pareceres.devolucao IS 'Reentrega: pontos da devolução anterior conferidos no arquivo novo, justificativa conferida e mudanças por página.';
 COMMENT ON COLUMN public.entrega_pareceres.matriz IS 'Conferência da contribuição à Matriz nos arquivos: {contribuicoes:[{contrib_id, veredito comprova|outro_valor|nao_encontrado|humano, valor_declarado, valor_comprovado, trecho…}], sugeridos:[…]}.';
+COMMENT ON COLUMN public.entrega_pareceres.paginas_assinatura IS 'MinHash curto (32) por página de cada arquivo lido, para comparar com a próxima reentrega. Não guarda texto.';
 COMMENT ON COLUMN public.execucao_financeira.cotacao_unesco IS 'Taxa operacional UNESCO (UNORE) usada no pagamento';
 COMMENT ON COLUMN public.execucao_financeira.estorno_de IS 'Lançamento de devolução (valor negativo) ligado ao lançamento original. Só nasce por fn_viagem_devolucao_confirmar.';
 COMMENT ON COLUMN public.execucao_financeira.impacto_usd IS 'Impacto financeiro: valor_usd_unesco - (valor_brl / cotacao_uso). Positivo = UNESCO valoriza mais.';
@@ -32189,6 +36686,7 @@ COMMENT ON COLUMN public.produto_matriz_contribuicao.justificativa_fora IS 'Por 
 COMMENT ON TABLE public.produto_notif_log IS 'Histórico de e-mails enviados em eventos de produtos/entregas';
 COMMENT ON COLUMN public.produto_notif_log.detalhes IS 'Resultado por destinatário [{tipo, para, ok, erro, tentativas}]; e-mail do fornecedor omitido. Gravado pela Edge Function enviar-email-produto.';
 COMMENT ON COLUMN public.produto_notif_log.evento IS 'entregue | aprovado | aprovado_parcial | devolvido | pago';
+COMMENT ON TABLE public.pulso_ciclo_editores IS 'Pulso: coeditores do ciclo. Escrita só por fn_pulso_editores_salvar; leitura por fn_pulso_editores.';
 COMMENT ON TABLE public.pulso_ciclos IS 'Pulso da Equipe: uma aplicação do questionário (ciclo). O token vai no QR Code.';
 COMMENT ON TABLE public.pulso_espelho IS 'LEGADO do Pulso. Copiado para pulso_espelho_v2; não escrever aqui.';
 COMMENT ON TABLE public.pulso_exportacoes IS 'Registro imutável de cada exportação do Pulso (só agregados saem). Escrita só por fn_pulso_exportar*.';
@@ -32201,13 +36699,28 @@ COMMENT ON COLUMN public.remanejamento_itens.ativo IS 'false = retirado do rascu
 COMMENT ON TABLE public.remanejamentos IS 'Pedido de remanejamento entre atividades. Escrita só por fn_rem_salvar (rascunho) e fn_rem_assinar (cadeia, via Edge Function assinar-remanejamento). Ver docs/remanejamento/plano.md.';
 COMMENT ON COLUMN public.remanejamentos.estorno_de IS 'Pedido de estorno: aponta para o remanejamento efetivado que ele desfaz (§3.5).';
 COMMENT ON COLUMN public.resultados.orcamento_usd IS 'Cache: soma de atividades.orcamento_usd das atividades ativas do resultado (trg_atividade_resultado_soma). Não editar à mão.';
+COMMENT ON TABLE public.tarefa_comunicado_destinatarios IS 'Quem recebe cada comunicado, situação do e-mail, leitura e ciência (plataforma ou link do e-mail). Sem policy nem grant: leitura por fn_comunicado_detalhe/lista.';
+COMMENT ON TABLE public.tarefa_comunicados IS 'Comunicados do Painel de Tarefas (1:1 com tarefas tipo comunicado): rascunho → agendado → enviado (ou cancelado). Escrita só pelas fn_comunicado_*.';
+COMMENT ON TABLE public.tarefa_convidados_sem_cadastro IS 'Convidados de reunião sem conta na plataforma (só e-mail). Grava fn_tarefa_convidados_salvar. Nunca dá acesso à plataforma.';
 COMMENT ON TABLE public.tarefa_email_fila IS 'E-mails de tarefas criadas pelo sistema (sem tela para chamar enviar-email-tarefa). Drenada pelo cron tarefas-emails.';
 COMMENT ON TABLE public.tarefa_email_recebidos IS 'Mensagens do Gmail já transformadas em comentário de tarefa (idempotência da receber-email-tarefa). Só service_role.';
 COMMENT ON TABLE public.tarefa_email_varreduras IS 'Fila de varreduras das respostas antigas de fornecedores (receber-email-tarefa executa na próxima chamada). Só service_role.';
+COMMENT ON TABLE public.tdr_ajustes_cambiais IS 'Variação cambial do TDR lançada no saldo (B2). Uma linha ativa por TDR; valores congelados; correção = revertido + nova. Escrita só por fn_tdr_ajuste_cambial_avaliar (sem policy nem grant).';
 COMMENT ON TABLE public.tdr_cancelamentos IS 'Pedido de cancelamento de TDR (nota técnica + cadeia coordenação → responsável da atividade → UNESCO). Só a efetivação põe o TDR em cancelado e libera o valor no saldo da atividade.';
+COMMENT ON COLUMN public.tdr_licitacao_rodadas.faixa_sugerida IS 'Modalidade da UNESCO indicada pelo valor do TDR (US$) quando a rodada foi aberta.';
+COMMENT ON COLUMN public.tdr_licitacao_rodadas.justificativa_faixa IS 'Por que se usou modalidade mais simples que a da faixa de valor (TDR PJ).';
+COMMENT ON COLUMN public.tdr_licitacao_rodadas.publicacoes IS 'Concorrência internacional: {jornal, undb, ungm} — onde o edital foi publicado.';
+COMMENT ON COLUMN public.tdr_licitacao_rodadas.retroativo IS 'Rodada lançada depois de encerrada (prazo já vencido no registro): sem aviso do edital nem tarefa de contato.';
 COMMENT ON TABLE public.tdr_licitacoes IS 'Tentativas de licitação sem êxito de cada TDR (deserta/fracassada/outro) e o desfecho: relançada ou cancelamento. Imutável.';
 COMMENT ON COLUMN public.tdrs.execucao_direta IS 'TDR guarda-chuva de execução direta UNESCO (ex.: diárias, passagens). Funciona como reserva: despesas sem contrato da atividade a consomem. Ver docs/remanejamento/plano.md §2.2.';
 COMMENT ON COLUMN public.usuario_permissoes.modulo IS 'ID do módulo: dashboard | atividades | tdrs | matriz | fornecedores | contratos | produtos | financeiro | viagens | repositorio | usuarios | relatorios_* | dashboard_cobertura | diagnostico';
+COMMENT ON COLUMN public.viagem_devolucoes.unesco_auto_erro IS 'Último erro do envio automático à UNESCO.';
+COMMENT ON COLUMN public.viagem_devolucoes.unesco_auto_tentativas IS 'Tentativas do envio automático do comprovante à UNESCO (máximo 5; zera quando o comprovante é trocado).';
+COMMENT ON COLUMN public.viagem_devolucoes.unesco_enviado_auto IS 'O último envio à UNESCO foi automático (comprovante das diárias gravado pelo viajante), sem pessoa.';
+COMMENT ON COLUMN public.viagem_devolucoes.unesco_enviado_em IS 'Último envio válido da devolução à UNESCO (comprovante das diárias ou pedido de reembolso da passagem). Sem ele a devolução não se confirma. Gravado só por fn_viagem_dev_unesco_registrar; limpo se o comprovante for trocado.';
+COMMENT ON COLUMN public.viagem_devolucoes.unesco_envio_trava_ate IS 'Trava do e-mail à UNESCO: até quando novo envio é recusado (em andamento ou intervalo de 2 min). Só fn_viagem_dev_unesco_reservar/_registrar.';
+COMMENT ON COLUMN public.viagem_devolucoes.unesco_envios IS 'Quantos e-mails desta devolução já saíram para a UNESCO (inclui reenvios).';
+COMMENT ON TABLE public.viagem_prestacao_trocas IS 'Viagens: troca/remoção de relatório e cartões de embarque antes de validar a prestação. Só inclusão; escrita só pelo gatilho trg_viagem_prest_arquivos.';
 COMMENT ON COLUMN public.viagem_protocolos.conclusao_envio_trava_ate IS 'Trava do e-mail de conclusão à UNESCO: até quando um novo envio é recusado (em andamento ou intervalo após envio). Gravada só por fn_viagem_conclusao_reservar/_liberar.';
 COMMENT ON COLUMN public.viagem_viajantes.desfecho IS 'NULL = viagem realizada (padrão). nao_realizada | parcial — só por fn_viagem_registrar_desfecho.';
 COMMENT ON VIEW public.vw_acervo_entrega_ref IS 'Entrega que vale por produto: a aprovada de maior número; se nenhuma foi aprovada, a última submetida.';
@@ -32217,28 +36730,32 @@ COMMENT ON VIEW public.vw_acervo_publicacoes IS 'Marcações do portal público 
 COMMENT ON VIEW public.vw_car_analises_contagem IS 'Imóveis do CAR analisados (tipo analise, entrega aprovada): contado = esta é a entrega que soma o imóvel na Matriz (a aprovada primeiro). Só leitura pelas funções.';
 COMMENT ON VIEW public.vw_contrato_rescisoes IS 'Contratos rescindidos (distrato): valor do contrato = pago (produtos) + indenização + liberado à atividade. diferenca_brl ≠ 0 = conferir.';
 COMMENT ON VIEW public.vw_saldo_atividade IS 'Saldo do painel: comprometido = TDRs + contrato acima do TDR (contrato_coberturas); saldo_livre = orçamento − comprometido + liberado. Somente leitura (rem_00/rem_08).';
+COMMENT ON VIEW public.vw_tdr_variacao_cambial IS 'Variação cambial por TDR com contrato (B1, só leitura): compromisso US$ − pago US$ − liberado US$. Lida pela tela por fn_tdr_variacao_cambial().';
 
 -- ===== SEQUENCES: valor atual =====
-SELECT setval('public.audit_log_id_seq', 8587, true);
-SELECT setval('public.auditoria_registros_numero_seq', 1864, true);
+SELECT setval('public.acesso_disjuntor_acionamentos_id_seq', 1, true);
+SELECT setval('public.acesso_pedidos_origem_id_seq', 17, true);
+SELECT setval('public.audit_log_id_seq', 10044, true);
+SELECT setval('public.auditoria_registros_numero_seq', 2168, true);
 SELECT setval('public.diag_exportacoes_id_seq', 1, true);
 SELECT setval('public.diag_expurgo_arquivos_id_seq', 69, true);
-SELECT setval('public.diag_fichas_historico_id_seq', 88, true);
-SELECT setval('public.fornecedores_codigo_interno_seq', 38, true);
+SELECT setval('public.diag_fichas_historico_id_seq', 103, true);
+SELECT setval('public.fornecedores_codigo_interno_seq', 39, true);
 SELECT setval('public.pat_baixas_numero_seq', 1, true);
 SELECT setval('public.pat_bens_numero_seq', 35, true);
+SELECT setval('public.pat_devolucoes_numero_seq', 1, true);
 SELECT setval('public.pat_inventarios_numero_seq', 1, true);
 SELECT setval('public.pat_ocorrencias_numero_seq', 1, true);
 SELECT setval('public.pat_termos_numero_seq', 1, true);
-SELECT setval('public.rem_tentativas_senha_id_seq', 60, true);
-SELECT setval('public.seq_tarefa_codigo', 120, true);
-SELECT setval('public.usuario_senhas_historico_id_seq', 54, true);
+SELECT setval('public.rem_tentativas_senha_id_seq', 181, true);
+SELECT setval('public.seq_tarefa_codigo', 236, true);
+SELECT setval('public.usuario_senhas_historico_id_seq', 75, true);
 SELECT setval('public.viagem_devolucoes_seq', 8, true);
 SELECT setval('public.viagem_protocolo_seq', 1, true);
 -- IDENTITY: o nome local da sequence pode diferir do de producao,
--- entao resolve-se pelo proprio banco no momento do restore.
-SELECT setval(pg_get_serial_sequence('public.api_acessos', 'id'), 44, true);
-SELECT setval(pg_get_serial_sequence('public.contrato_coberturas', 'seq'), 8, true);
+-- entao resolve-se pelo proprio banco no restore.
+SELECT setval(pg_get_serial_sequence('public.api_acessos', 'id'), 125, true);
+SELECT setval(pg_get_serial_sequence('public.contrato_coberturas', 'seq'), 9, true);
 SELECT setval(pg_get_serial_sequence('public.tarefa_email_varreduras', 'id'), 1, true);
 
 -- fim do dump de estrutura
