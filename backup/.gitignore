@@ -7,3 +7,6 @@
 03_geodados.sql
 *.sql.gz
 *.dump
+
+# Logins do schema auth: hash de senha bcrypt. Nunca versionar.
+auth_usuarios_*.sql
