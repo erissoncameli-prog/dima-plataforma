@@ -68,10 +68,21 @@
   const tagPapel = t => temSubMinha(t) && !souResponsavel(t)
     ? `<span class="tag papel-sub" title="Você tem uma subtarefa pendente nesta tarefa">${ic('checks')}Sua subtarefa</span>`
     : soObservador(t) ? `<span class="tag papel-obs" title="Você só acompanha esta tarefa: não precisa fazer nada">${ic('eye')}Observador</span>` : ''
-  // Quem aprova, conclui e reabre é o criador; super_admin só se o criador saiu
+  // Quem aprova, conclui e reabre é o criador; super_admin se o criador saiu ou se a entrega
+  // espera validação há 10 dias úteis (S.validacao, de fn_tarefas_em_validacao)
   // (espelha fn_tarefa_aprovador — o banco decide, a tela só orienta).
   const souAprovador = t => t.criado_por === usuario.id ||
-    (appState.perfil === 'super_admin' && !S.usuarios.some(u => u.id === t.criado_por))
+    (appState.perfil === 'super_admin' && !S.usuarios.some(u => u.id === t.criado_por)) ||
+    (t.status === 'em_revisao' && !!(S.validacao && S.validacao[t.id] && S.validacao[t.id].posso_validar))
+  // Atrasada = quem executa ainda deve algo. Entregue (em revisão) espera quem criou: não é atraso.
+  const estaAtrasada = t => { const d = diasAte(t.dt_prazo); return d !== null && d < 0 && !['concluida', 'cancelada', 'em_revisao'].includes(t.status) }
+  function tagValidacao (t) {
+    if (t.status !== 'em_revisao') return ''
+    const v = (S.validacao || {})[t.id], n = v ? v.dias_uteis : 0
+    const ha = n > 0 ? ` · ${n} ${n === 1 ? 'dia útil' : 'dias úteis'}` : ''
+    return t.criado_por === usuario.id ? `<span class="tag aguarda-voce">${ic('clock')}Aguardando você${ha}</span>`
+      : `<span class="tag" title="Entregue. Quem criou a tarefa precisa validar${souAprovador(t) ? '; como passou do prazo, você também pode concluir' : ''}">${ic('clock')}Aguardando ${esc(nomeCurto(nomeUsuario(t.criado_por)))}${ha}</span>`
+  }
   const pilhaAvatares = (t, n = 3) => `<span class="avs">${respsDe(t).slice(0, n)
     .map(p => avatar({ id: p.usuario_id, nome_completo: nomeUsuario(p.usuario_id) })).join('')}</span>`
   // TDRs vinculados: t.vinc_tdrs[].tdr é null quando o usuário não enxerga o TDR (RLS)
@@ -96,7 +107,7 @@
 
   // ── Carregar dados ────────────────────────────────────────────────────
   async function carregarTudo () {
-    const [tj, uj, aj, fj, pj, ttj, mj] = await Promise.all([
+    const [tj, uj, aj, fj, pj, ttj, mj, vj] = await Promise.all([
       db.from('tarefas').select(
         'id,codigo,titulo,descricao,status,prioridade,dt_inicio,dt_prazo,dt_conclusao,' +
         'entidade_tipo,entidade_id,atividade_id,fornecedor_id,notificar_fornecedor,restrita,tipo,dados_tipo,ordem,criado_por,criado_em,atualizado_em,' +
@@ -112,7 +123,11 @@
       db.from('tarefa_tipos').select('codigo,nome,icone,cor,ordem,ativo,campos').order('ordem'),
       // subtarefas pendentes sob minha responsabilidade (entro na tarefa como observador)
       db.from('tarefa_checklist').select('tarefa_id').eq('responsavel_usuario_id', usuario.id).eq('concluida', false),
+      // entregas aguardando validação: há quantos dias úteis e se eu posso validar
+      db.rpc('fn_tarefas_em_validacao'),
     ])
+    S.validacao = {}
+    ;(vj.data || []).forEach(v => { S.validacao[v.tarefa_id] = v })
     S.minhasSubs = new Set((mj.data || []).map(r => r.tarefa_id))
     // comunicado não é tarefa a cumprir: fica na aba Comunicados (js/tarefas-comunicados.js)
     S.tipos = (ttj.data || []).filter(x => x.codigo !== 'comunicado')
@@ -143,7 +158,7 @@
   // ══ RENDER ════════════════════════════════════════════════════════════
   function resumoTopo () {
     const abertas = S.tarefas.filter(t => t.status !== 'concluida' && t.status !== 'cancelada')
-    const atras = abertas.filter(t => { const d = diasAte(t.dt_prazo); return d !== null && d < 0 }).length
+    const atras = abertas.filter(estaAtrasada).length
     const semana = abertas.filter(t => { const d = diasAte(t.dt_prazo); return d !== null && d >= 0 && d <= 7 }).length
     const pl = (n, s, p) => `${n} ${n === 1 ? s : p}`
     return `${pl(abertas.length, 'aberta', 'abertas')} · ${pl(atras, 'atrasada', 'atrasadas')} · ${pl(semana, 'vence', 'vencem')} esta semana`
@@ -224,7 +239,7 @@
     if (S.fPrio && t.prioridade !== S.fPrio) return false
     if (S.fTipo && t.tipo !== S.fTipo) return false
     if (S.fRestrita && !t.restrita) return false
-    if (S.fAtraso) { const d = diasAte(t.dt_prazo); if (!(d !== null && d < 0 && t.status !== 'concluida')) return false }
+    if (S.fAtraso && !estaAtrasada(t)) return false
     if (S.fBusca) {
       const q = semAcento(S.fBusca).trim()
       if (q && !semAcento((t.codigo || '') + ' ' + t.titulo).includes(q)) return false
@@ -250,6 +265,7 @@
       const d = t.dt_conclusao ? t.dt_conclusao.slice(0, 10) : t.dt_prazo
       return d ? `<span class="tag ok">${ic('check')}${fmtBR(d)}</span>` : ''
     }
+    if (t.status === 'em_revisao') return tagValidacao(t)
     const d = diasAte(t.dt_prazo)
     if (d === null) return ''
     if (d < 0) return `<span class="tag late">${ic('alert')}${-d === 1 ? '1 dia atrasada' : -d + ' dias atrasada'}</span>`
@@ -266,7 +282,7 @@
     return `<article class="card${t.status === 'concluida' ? ' feito' : ''}" draggable="true" data-id="${t.id}" onclick="TK.abrir('${t.id}')">
       <div class="c-top">${iconeTipo(t)}<span class="num">${esc(t.codigo || '')}</span>${hr ? `<span class="hora">${hr}</span>` : ''}${cadeado(t)}</div>
       <h3 class="c-tit">${esc(t.titulo)}</h3>
-      <div class="c-meta">${t.status === 'em_revisao' && souAprovador(t) ? `<span class="tag aguarda-voce">${ic('clock')}Aguardando você</span>` : ''}${tagPapel(t)}${prioTag(t.prioridade)}${badgePrazo(t)}${atv}${chipTdrs(t)}${frn}</div>
+      <div class="c-meta">${tagPapel(t)}${prioTag(t.prioridade)}${badgePrazo(t)}${atv}${chipTdrs(t)}${frn}</div>
       <div class="c-foot">${pilhaAvatares(t)}${pr ? `<span class="cnt">${ic('checks', 's')}${pr.feitas}/${pr.total}</span>${barra(pr.pct)}` : ''}</div>
       ${linhaCriador(t)}
     </article>`
@@ -311,15 +327,18 @@
   }
 
   function viewMinhas () {
-    const minhas = S.tarefas.filter(t => (souResponsavel(t) || temSubMinha(t)) && t.status !== 'cancelada').sort(porPrazo)
-    const ativas = minhas.filter(t => t.status !== 'concluida')
+    const minhas = S.tarefas.filter(t => (souResponsavel(t) || temSubMinha(t) || (t.status === 'em_revisao' && t.criado_por === usuario.id)) && t.status !== 'cancelada').sort(porPrazo)
+    const ativas = minhas.filter(t => t.status !== 'concluida' && t.status !== 'em_revisao')
+    const entregues = minhas.filter(t => t.status === 'em_revisao')
     const g = (rotulo, fn) => ({ rotulo: `<span class="g-nm">${rotulo}</span>`, itens: ativas.filter(fn) })
     return tabelaAgrupada([
+      { rotulo: '<span class="g-nm">Para você validar</span>', itens: entregues.filter(t => t.criado_por === usuario.id) },
       g('Atrasadas',   t => { const d = diasAte(t.dt_prazo); return d !== null && d < 0 }),
       g('Hoje',        t => diasAte(t.dt_prazo) === 0),
       g('Esta semana', t => { const d = diasAte(t.dt_prazo); return d !== null && d > 0 && d <= 7 }),
       g('Depois',      t => { const d = diasAte(t.dt_prazo); return d !== null && d > 7 }),
       g('Sem prazo',   t => diasAte(t.dt_prazo) === null),
+      { rotulo: '<span class="g-nm">Entregues, aguardando validação</span>', itens: entregues.filter(t => t.criado_por !== usuario.id) },
       { rotulo: '<span class="g-nm">Concluídas</span>', itens: minhas.filter(t => t.status === 'concluida') },
     ], 'Nenhuma tarefa atribuída a você.')
   }
@@ -460,7 +479,8 @@
         <div class="fld"><label for="cf-nota">${cf.rot}${cf.obrig ? ' *' : ' <span class="opc">opcional</span>'}</label>
           <textarea id="cf-nota" rows="3" placeholder="${esc(cf.ph)}" oninput="TK.confValidar()"></textarea></div>
         ${cf.arq ? `<div class="sub-linha">${botaoArquivo('cf-file', 'cf-file-lbl', 'Anexar evidência')}</div>` : ''}
-        ${acao === 'revisao' ? `<p class="dica">${ic('info', 's')} Quem criou a tarefa (<b>${esc(nomeUsuario(t.criado_por))}</b>) recebe o aviso e aprova ou devolve.</p>` : ''}
+        ${acao === 'revisao' ? `<p class="dica">${ic('info', 's')} Quem criou a tarefa (<b>${esc(nomeUsuario(t.criado_por))}</b>) recebe o aviso e aprova ou devolve. Você não será cobrado(a) enquanto isso.</p>` : ''}
+        ${(acao === 'aprovar' || acao === 'devolver') && t.criado_por !== usuario.id ? `<p class="dica">${ic('info', 's')} <b>${esc(nomeUsuario(t.criado_por))}</b> criou a tarefa e não validou${S.validacao[t.id] ? ' em ' + S.validacao[t.id].dias_uteis + ' dias úteis' : ''}. Como super_admin, você decide no lugar; fica registrado no histórico.</p>` : ''}
         ${bloqueia ? `<p class="dica cf-bloq">${ic('alert', 's')} Conclua as subtarefas pendentes antes de continuar.</p>` : ''}
       </div>
       <div class="tk-modal-f"><span class="sp"></span>

@@ -7,7 +7,10 @@
 //   3) limpa a citação e vira comentário (fn_comentar_tarefa_sistema /
 //      fn_comentar_tarefa_fornecedor)
 //   4) salva anexos no bucket tarefas-anexos LIGADOS ao comentário (comentario_id)
-//   5) marca a mensagem como lida
+//   5) fn_tarefa_resposta_email decide o efeito (25/12/2026): resposta do responsável ENTREGA a tarefa (em revisão),
+//      a do responsável pela subtarefa a conclui; os avisos por e-mail vão para a fila tarefa_email_fila
+//   6) marca a mensagem como lida
+//   Resposta automática (férias, lista) é ignorada: não comenta nem entrega.
 // Idempotência (20261125): cada mensagem é RESERVADA em tarefa_email_recebidos antes de
 //   comentar — o Pub/Sub dispara várias execuções em paralelo a partir da mesma baseline
 //   (TR-051: cada "Ciente" virou até 4 comentários). Quem perde a reserva pula.
@@ -208,7 +211,7 @@ Deno.serve(async (req) => {
 async function processarMensagem (sb: any, H: Record<string, string>, id: string, payload: any, simular: boolean): Promise<string> {
   const to = `${header(payload, 'To')} ${header(payload, 'Delivered-To')} ${header(payload, 'Cc')}`
   const fromEmail = emailDe(header(payload, 'From'))
-  if (!fromEmail || fromEmail === EMAIL_CONTA) return 'ignorada'
+  if (!fromEmail || fromEmail === EMAIL_CONTA || ehAutomatico(payload, fromEmail)) return 'ignorada'
 
   let tarefaId: string | null = null, checklistId: string | null = null, subFornecedor: string | null = null
   const tok = to.match(RE_TOKEN)
@@ -300,6 +303,11 @@ async function processarMensagem (sb: any, H: Record<string, string>, id: string
       if (eAx) console.error('insert anexo:', eAx.message)
     } catch (e) { console.error('anexo:', (e as Error).message) }
   }
+
+  // depois dos anexos: o e-mail de validação lista os arquivos da entrega
+  const { data: efeito, error: eEf } = await sb.rpc('fn_tarefa_resposta_email', { p_comentario: comentarioId })
+  if (eEf) console.error('efeito da resposta:', eEf.message)
+  else console.log('resposta por e-mail:', tarefaId, efeito)
 
   await marcarLida(H, id)
   return 'comentado'

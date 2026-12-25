@@ -38,7 +38,7 @@ const TarefasVinc = (() => {
     porTdr.clear(); porAtv.clear()
     const hoje = hojeISO()
     for (const t of todas) {
-      t.atrasada = !!t.dt_prazo && String(t.dt_prazo).slice(0, 10) < hoje
+      t.atrasada = t.status !== 'em_revisao' && !!t.dt_prazo && String(t.dt_prazo).slice(0, 10) < hoje
       if (t.atividade_id) (porAtv.get(t.atividade_id) || porAtv.set(t.atividade_id, []).get(t.atividade_id)).push(t)
       for (const v of t.vinc || []) (porTdr.get(v.tdr_id) || porTdr.set(v.tdr_id, []).get(v.tdr_id)).push(t)
     }

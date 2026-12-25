@@ -980,6 +980,11 @@ Object.assign(AJUDA, {
       ]},
       { titulo: 'Concluir', itens: [
         'Quem conclui é quem criou a tarefa. O responsável usa "Enviar para revisão" com uma nota de entrega.',
+        'Responder ao e-mail da tarefa também entrega: o texto e os anexos vão para validação. Se ainda houver subtarefa pendente, ou se for reunião ou tarefa que o sistema fecha sozinho, a resposta vira só comentário.',
+        'Responder ao e-mail da subtarefa conclui a subtarefa.',
+        'Depois de entregar, você não recebe mais cobrança. Quem criou a tarefa é que recebe o lembrete, a cada 3 dias úteis.',
+        'Se quem criou não validar em 10 dias úteis, o super_admin também pode aprovar ou devolver.',
+        'O resumo por e-mail sai só em dias úteis e traz só o que depende de você.',
         'Quem criou aprova (conclui) ou devolve com o motivo. Reabrir também pede motivo.',
         'Enviar e concluir só funcionam com todas as subtarefas concluídas.',
         'Arrastar no quadro para Em revisão ou Concluída abre a mesma conferência.',

@@ -14,3 +14,4 @@ tests/tarefas-comunicados/saida/
 tests/produtos-car/saida/
 tests/contratos-cancelar/saida/
 tests/nota-tecnica/saida/
+tests/tarefas-emails/saida/

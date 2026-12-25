@@ -117,7 +117,7 @@
       ],
     },
     {
-      slug: 'tarefas', pagina: 'tarefas', versao: 2, icone: 'tarefa',
+      slug: 'tarefas', pagina: 'tarefas', versao: 3, icone: 'tarefa',
       titulo: 'Minhas tarefas', resumo: 'Ver o que você precisa fazer e avisar quando terminar',
       passos: [
         { titulo: 'O que é esta tela', icone: 'tarefa',
@@ -135,7 +135,7 @@
           texto: 'Clique no cartão para abrir. Lá você pode **Comentar** e **Anexar** arquivos.' },
         { titulo: 'Terminei. E agora?', icone: 'check',
           texto: 'Dentro da tarefa, clique em **Enviar para revisão** e escreva o que fez.',
-          lista: ['Quem pediu a tarefa confere e conclui.', 'Se faltar algo, ela volta para você com o motivo.'] },
+          lista: ['Quem pediu a tarefa confere e conclui.', 'Enquanto isso, você não recebe cobrança.', 'Se faltar algo, ela volta para você com o motivo.'] },
         { titulo: 'Pedir algo a alguém', alvo: '.tk .tk-head .btn-pri', icone: 'mais',
           texto: 'Clique em **Nova tarefa**. Escreva o título, escolha quem faz e o prazo.' },
       ],

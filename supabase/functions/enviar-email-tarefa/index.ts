@@ -8,6 +8,10 @@
 // Nesses eventos, comentario_id aponta a nota/motivo (e os anexos ligados a ela).
 // Tarefa do tipo "reuniao" leva convite de agenda (.ics, METHOD REQUEST/CANCEL)
 // com UID fixo por tarefa e SEQUENCE = tarefas.ics_sequencia.
+// Quem precisa agir (25/12/2026): todo e-mail começa com "Sua ação: …" ou "Nenhuma ação sua: …" (acaoDe).
+// Eventos que só o banco põe na fila (dados jsonb = comentario_id, checklist_id, autor_id, resultado, pendentes):
+// subtarefa_concluida (a quem toca a tarefa) e resposta_registrada (a quem respondeu por e-mail).
+// "revisao" também confirma a entrega a quem entregou (autor_id).
 // "subtarefa" avisa o responsável da subtarefa; se for fornecedor, envia os
 // anexos da subtarefa e Reply-To com o token da subtarefa (resposta → comentário).
 // {acao:"drenar"} (cron tarefas-emails): envia a fila tarefa_email_fila (tarefas criadas pelo sistema).
@@ -307,11 +311,11 @@ async function enviarEdital (req: Request, rodadaId: string): Promise<any> {
 async function processar (supabase: any, p: any): Promise<any> {
   const {
     tarefa_id, evento = 'atribuicao', autor_id = null,
-    destinatarios = null, checklist_id = null, comentario_id = null,
+    destinatarios = null, checklist_id = null, comentario_id = null, resultado = '', pendentes = 0,
   } = p
   const { data: t, error: eT } = await supabase
     .from('tarefas')
-    .select('id,codigo,titulo,descricao,status,prioridade,dt_prazo,criado_por,fornecedor_id,notificar_fornecedor,' +
+    .select('id,codigo,titulo,descricao,status,prioridade,dt_prazo,criado_por,fornecedor_id,notificar_fornecedor,entidade_tipo,' +
             'tipo,dados_tipo,ics_sequencia,tipo_info:tarefa_tipos(nome,icone,campos),' +
             'fornecedor:fornecedores(nome,email,responsavel_nome),' +
             'criador:usuarios(nome_completo,email,ativo)')
@@ -348,17 +352,17 @@ async function processar (supabase: any, p: any): Promise<any> {
 
   // destinatários internos (dedup por e-mail, excluindo quem originou a ação)
   const filtro: string[] | null = Array.isArray(destinatarios) ? destinatarios : null
-  const rec = new Map<string, { nome: string; papel: string }>()
+  const rec = new Map<string, { id: string | null; nome: string; papel: string }>()
   const add = (id: string | null, email?: string, nome?: string, papel = '') => {
     if (!email || (id === autor_id && !reuniao)) return
     if (filtro && (!id || !filtro.includes(id))) return
-    if (!rec.has(email)) rec.set(email, { nome: nome || '', papel })
+    if (!rec.has(email)) rec.set(email, { id, nome: nome || '', papel })
   }
   const addP = (p: any) => add(p.usuario_id, p.usuario?.email, p.usuario?.nome_completo, p.papel)
 
   // subtarefa (evento 'subtarefa')
   let sub: any = null
-  if (evento === 'subtarefa') {
+  if (evento === 'subtarefa' || evento === 'subtarefa_concluida' || (evento === 'resposta_registrada' && checklist_id)) {
     if (!checklist_id) throw new Error('checklist_id obrigatório')
     const { data } = await supabase.from('tarefa_checklist')
       .select('id,tarefa_id,descricao,dt_prazo,concluida,responsavel_usuario_id,responsavel_fornecedor_id,' +
@@ -378,9 +382,23 @@ async function processar (supabase: any, p: any): Promise<any> {
     responsaveis.forEach(addP)
     observadores.forEach(addP)
   } else if (evento === 'revisao') {
-    // criador aprova; observadores só acompanham (avisados do envio para revisão)
-    add(t.criado_por, t.criador?.email, t.criador?.nome_completo)
+    // criador valida; observadores só acompanham (avisados do envio para revisão); quem entregou recebe a confirmação
+    if (t.criador?.ativo) add(t.criado_por, t.criador.email, t.criador.nome_completo, 'validador')
+    else {
+      // quem criou não tem mais acesso: validam os super_admins
+      const { data: sas } = await supabase.from('usuarios').select('id,nome_completo,email').eq('perfil', 'super_admin').eq('ativo', true)
+      for (const u of (sas || []) as any[]) add(u.id, u.email, u.nome_completo, 'validador')
+    }
     observadores.forEach(addP)
+    const autor = (parts || []).find((x: any) => x.usuario_id === autor_id)
+    if (autor?.usuario?.email && autor_id !== t.criado_por && !rec.has(autor.usuario.email)) {
+      rec.set(autor.usuario.email, { id: autor_id, nome: autor.usuario.nome_completo || '', papel: 'entregou' })
+    }
+  } else if (evento === 'subtarefa_concluida') {
+    responsaveis.forEach(addP)
+  } else if (evento === 'resposta_registrada') {
+    const { data: u } = await supabase.from('usuarios').select('id,nome_completo,email').eq('id', autor_id).eq('ativo', true).maybeSingle()
+    if (u?.email) rec.set(u.email, { id: u.id, nome: u.nome_completo || '', papel: 'respondeu' })
   } else if (evento === 'devolvida' || evento === 'reaberta') {
     responsaveis.forEach(addP)
   } else if (evento === 'comentario') {
@@ -388,7 +406,8 @@ async function processar (supabase: any, p: any): Promise<any> {
     // nas mãos + responsável de subtarefa pendente. Observador não recebe comentário.
     const { data: alvo } = await supabase.rpc('fn_tarefa_alvo_comentario', { p_tarefa_id: tarefa_id, p_checklist_id: null })
     const ids = new Set<string>(alvo || [])
-    if (ids.has(t.criado_por)) add(t.criado_por, t.criador?.email, t.criador?.nome_completo)
+    if (ids.has(t.criado_por)) add(t.criado_por, t.criador?.email, t.criador?.nome_completo,
+      responsaveis.some((p: any) => p.usuario_id === t.criado_por) ? 'responsavel' : 'criador')
     for (const p of (parts || []) as any[]) {
       if (!ids.has(p.usuario_id)) continue
       add(p.usuario_id, p.usuario?.email, p.usuario?.nome_completo, p.papel === 'responsavel' ? 'responsavel' : 'subtarefa')
@@ -416,7 +435,7 @@ async function processar (supabase: any, p: any): Promise<any> {
 
   // comentário (o indicado, ou o último) + nomes dos anexos ligados a ele
   let comentTxt = '', comentAnexos: string[] = []
-  if (evento === 'comentario' || (comentario_id && ['revisao', 'devolvida', 'reaberta', 'concluida'].includes(evento))) {
+  if (evento === 'comentario' || (comentario_id && ['revisao', 'devolvida', 'reaberta', 'concluida', 'subtarefa_concluida'].includes(evento))) {
     let q = supabase.from('tarefa_comentarios').select('id,corpo').eq('tarefa_id', tarefa_id)
     q = comentario_id ? q.eq('id', comentario_id) : q.order('criado_em', { ascending: false }).limit(1)
     const { data: c } = await q.maybeSingle()
@@ -430,10 +449,12 @@ async function processar (supabase: any, p: any): Promise<any> {
   const assunto: Record<string, string> = {
     atribuicao:     `Nova tarefa ${t.codigo}: ${t.titulo}`,
     prazo_alterado: `Prazo alterado — ${t.codigo}: ${t.titulo}`,
+    subtarefa_concluida: pendentes > 0 ? `Subtarefa concluída — ${t.codigo}: ${t.titulo}` : `Pronta para enviar — ${t.codigo}: ${t.titulo}`,
+    resposta_registrada: `Resposta registrada — ${t.codigo}: ${t.titulo}`,
     concluida:      `Tarefa concluída — ${t.codigo}: ${t.titulo}`,
     comentario:     `Novo comentário — ${t.codigo}: ${t.titulo}`,
     subtarefa:      `Subtarefa atribuída — ${t.codigo}: ${t.titulo}`,
-    revisao:        `Aguardando sua aprovação — ${t.codigo}: ${t.titulo}`,
+    revisao:        `Para validar — ${t.codigo}: ${t.titulo}`,
     devolvida:      `Entrega devolvida — ${t.codigo}: ${t.titulo}`,
     reaberta:       `Tarefa reaberta — ${t.codigo}: ${t.titulo}`,
   }
@@ -446,7 +467,60 @@ async function processar (supabase: any, p: any): Promise<any> {
   } else if (t.tipo_info && t.tipo !== 'outras') {
     assunto.atribuicao = `${t.tipo_info.icone} ${t.tipo_info.nome} — ${t.codigo}: ${t.titulo}`
   }
+  const assuntoDe = (papel: string): string => {
+    if (evento === 'revisao' && papel === 'entregou') return `Entrega registrada — ${t.codigo}: ${t.titulo}`
+    if (evento === 'revisao' && papel === 'observador') return `Para conhecimento: entregue — ${t.codigo}: ${t.titulo}`
+    return assunto[evento] || assunto.atribuicao
+  }
+
+  // ── De quem é a vez ───────────────────────────────────────────────────
+  const nomeCriador = (t.criador?.nome_completo || 'quem criou a tarefa').split(' ').slice(0, 2).join(' ')
+  const doSistema = !!t.entidade_tipo && t.entidade_tipo !== 'auditoria_proposta' // mesma regra de fn_tarefa_do_sistema
+  const aberta = ['a_fazer', 'em_andamento', 'bloqueada'].includes(t.status)
+  const { data: subsPend } = await supabase.from('tarefa_checklist').select('id').eq('tarefa_id', tarefa_id).eq('concluida', false)
+  const nPend = (subsPend || []).length
+  const quemEntregou = ((parts || []).find((x: any) => x.usuario_id === autor_id)?.usuario?.nome_completo || 'o responsável').split(' ').slice(0, 2).join(' ')
+  const acaoDe = (papel: string, id: string | null): string => {
+    if (papel === 'observador') return 'Nenhuma ação sua: você só acompanha.'
+    if (evento === 'concluida') return 'Nenhuma ação sua: a tarefa está encerrada.'
+    if (evento === 'revisao') return papel === 'entregou'
+      ? `Nenhuma ação sua: agora é com ${nomeCriador}, que vai validar. A tarefa só volta para você se for devolvida.`
+      : `Sua ação: validar a entrega de ${quemEntregou}. Abra a tarefa e escolha Aprovar ou Devolver.`
+    if (evento === 'resposta_registrada') return resultado === 'subtarefa_concluida'
+      ? 'Nenhuma ação sua: sua subtarefa foi concluída com esta resposta.'
+      : resultado === 'falta_subtarefa'
+        ? `Sua ação: ${pendentes === 1 ? 'falta 1 subtarefa' : `faltam ${pendentes} subtarefas`} para a tarefa ir para validação. Sua resposta ficou como comentário.`
+        : 'Sua ação: faça o que a tarefa pede na plataforma; ela fecha sozinha. Sua resposta ficou como comentário.'
+    if (evento === 'subtarefa_concluida') return pendentes > 0
+      ? `Nenhuma ação sua por esta subtarefa. ${pendentes === 1 ? 'Ainda falta 1' : `Ainda faltam ${pendentes}`} para a tarefa ficar pronta.`
+      : id === t.criado_por ? 'Sua ação: todas as subtarefas estão prontas. Confira e conclua a tarefa.'
+        : 'Sua ação: todas as subtarefas estão prontas. Confira e envie a tarefa para validação.'
+    if (evento === 'subtarefa') return `Sua ação: fazer a subtarefa${sub?.dt_prazo ? ' até ' + fmtData(sub.dt_prazo) : ''}.`
+    if (reuniao) return ''
+    if (evento === 'comentario') {
+      if (id === t.criado_por && t.status === 'em_revisao') return 'Sua ação: a entrega continua aguardando a sua validação.'
+      if (papel === 'criador') return 'Nenhuma ação obrigatória: a tarefa segue com os responsáveis.'
+      return papel === 'subtarefa' ? 'Sua ação: concluir a sua subtarefa.' : 'Sua ação: ler o comentário e seguir com a tarefa.'
+    }
+    if (doSistema) return 'Sua ação: fazer o que a tarefa pede na plataforma. Ela fecha sozinha.'
+    if (id === t.criado_por) return `Sua ação: fazer e concluir${t.dt_prazo ? ' até ' + fmtData(t.dt_prazo) : ''}.`
+    if (evento === 'devolvida') return 'Sua ação: corrigir o que foi pedido e enviar de novo para validação.'
+    return `Sua ação: fazer${t.dt_prazo ? ' até ' + fmtData(t.dt_prazo) : ''} e enviar para validação de ${nomeCriador}.`
+  }
+  // O que acontece se a pessoa responder a este e-mail (a regra é a de fn_tarefa_resposta_email)
+  const respostaDe = (papel: string, id: string | null): string => {
+    if (evento === 'subtarefa') return doSistema ? '' : '<b>Responder a este e-mail conclui a subtarefa</b>, com o texto e os anexos da resposta. Para só tirar uma dúvida, comente no painel.'
+    if (papel !== 'responsavel' || id === t.criado_por || reuniao || t.tipo === 'reuniao' || doSistema || !aberta) return ''
+    return nPend > 0
+      ? 'Esta tarefa tem subtarefa pendente: responder a este e-mail só registra um comentário.'
+      : `<b>Responder a este e-mail entrega a tarefa</b>: o texto e os anexos vão para validação de ${esc(nomeCriador)}. Para só tirar uma dúvida, comente no painel.`
+  }
+
   const abertura = (papel: string): string => {
+    if (evento === 'revisao' && papel === 'entregou')
+      return 'Sua entrega foi registrada e enviada para validação. Você não será cobrado(a) enquanto ela estiver em análise.'
+    if (evento === 'resposta_registrada') return 'Recebemos a sua resposta por e-mail.'
+    if (evento === 'subtarefa_concluida') return 'Uma subtarefa de uma tarefa sua foi concluída.'
     if (EVENTOS_LEMBRETE.includes(evento))
       return `Lembrete: a reunião abaixo ${evento === 'lembrete_1h' ? 'começa' : 'é'} <b>${esc(quandoRelativo(t.dados_tipo.inicio))}</b>.`
     if (reuniao && evento === 'atribuicao')
@@ -463,7 +537,6 @@ async function processar (supabase: any, p: any): Promise<any> {
       return 'Uma tarefa que você acompanha foi <b>entregue para revisão</b> e aguarda a aprovação de quem a criou.'
     if (evento === 'subtarefa')
       return `Uma subtarefa foi atribuída a você no Painel de Tarefas do ${PROGRAMA}. ` +
-             '<b>Para responder, basta responder a este e-mail</b> (com anexos, se quiser) — a resposta fica registrada na subtarefa. ' +
              'No painel, você também pode concluir a subtarefa e anexar arquivos.'
     if (evento === 'comentario' && papel === 'subtarefa')
       return 'Há um novo comentário na tarefa em que você tem uma subtarefa pendente.'
@@ -471,7 +544,7 @@ async function processar (supabase: any, p: any): Promise<any> {
       atribuicao:     `Uma tarefa foi atribuída a você no Painel de Tarefas do ${PROGRAMA}.`,
       prazo_alterado: 'O prazo de uma tarefa que você acompanha mudou.',
       concluida:      'Uma tarefa que você acompanha foi concluída.',
-      revisao:        'Uma tarefa que você criou foi <b>entregue para revisão</b>. Confira a entrega, os comentários e os anexos no painel e <b>aprove</b> ou <b>devolva</b>.',
+      revisao:        'Uma tarefa que você criou foi <b>entregue para revisão</b>. Confira a entrega, os comentários e os anexos no painel.',
       devolvida:      'A entrega de uma tarefa sob sua responsabilidade foi <b>devolvida</b> por quem a criou. Veja o motivo abaixo.',
       reaberta:       'Uma tarefa sob sua responsabilidade foi <b>reaberta</b> por quem a criou. Veja o motivo abaixo.',
       comentario:     'Há um novo comentário em uma tarefa que você acompanha.',
@@ -479,10 +552,11 @@ async function processar (supabase: any, p: any): Promise<any> {
   }
 
   const AVISO_OBS = '<b>Você é observador(a): só acompanha. Não precisa fazer nada nem responder a este e-mail.</b>'
-  const PAPEL_TXT: Record<string, string> = { observador: 'Observador(a) — nada a fazer', responsavel: 'Responsável', subtarefa: 'Responsável pela subtarefa' }
-  const corpoInterno = (papel: string) =>
-    (papel === 'observador' ? `${AVISO_OBS}\n\n` : '') +
+  const PAPEL_TXT: Record<string, string> = { observador: 'Observador(a) — nada a fazer', responsavel: 'Responsável', subtarefa: 'Responsável pela subtarefa', criador: 'Criou a tarefa', validador: 'Valida a entrega', entregou: 'Entregou a tarefa', respondeu: 'Respondeu por e-mail' }
+  const corpoInterno = (papel: string, id: string | null) =>
+    (papel === 'observador' ? `${AVISO_OBS}\n\n` : acaoDe(papel, id) ? `<b>${esc(acaoDe(papel, id))}</b>\n\n` : '') +
     `${abertura(papel)}\n\n` +
+    (respostaDe(papel, id) ? `${respostaDe(papel, id)}\n\n` : '') +
     `TAREFA: ${esc(t.codigo)} — ${esc(t.titulo)}\n` +
     (t.tipo_info && t.tipo !== 'outras' ? `TIPO: ${esc(t.tipo_info.icone)} ${esc(t.tipo_info.nome)}\n` : '') +
     linhasTipo(t.tipo_info, t.dados_tipo) +
@@ -493,7 +567,7 @@ async function processar (supabase: any, p: any): Promise<any> {
     (t.criador?.nome_completo ? `CRIADA POR: ${esc(t.criador.nome_completo)}\n` : '') +
     (sub ? `PRAZO DA TAREFA: ${prazoTxt}\n` : reuniao ? '' : `PRAZO: ${prazoTxt}\n`) +
     (papel ? `SEU PAPEL: ${PAPEL_TXT[papel] || 'Responsável'}\n` : '') +
-    (comentTxt ? `${evento === 'comentario' ? 'COMENTÁRIO' : evento === 'revisao' ? 'ENTREGA' : evento === 'concluida' ? 'NOTA' : 'MOTIVO'}: ${esc(comentTxt.replace(/^(Entrega para revisão|Entrega aprovada|Conclusão|Devolvida|Reaberta):\s*/, ''))}\n` : '') +
+    (comentTxt ? `${evento === 'comentario' ? 'COMENTÁRIO' : evento === 'revisao' ? 'ENTREGA' : evento === 'concluida' ? 'NOTA' : evento === 'subtarefa_concluida' ? 'RESPOSTA' : 'MOTIVO'}: ${esc(comentTxt.replace(/^(Entrega para revisão|Entrega aprovada|Conclusão|Devolvida|Reaberta):\s*/, ''))}\n` : '') +
     (comentAnexos.length ? `ANEXOS: ${comentAnexos.map(esc).join(', ')}\n` : '') +
     (t.fornecedor ? `FORNECEDOR: ${esc(t.fornecedor.nome)}\n` : '')
 
@@ -525,8 +599,9 @@ async function processar (supabase: any, p: any): Promise<any> {
   for (const [email, r] of rec) {
     envios.push({
       to: email,
-      assunto: assunto[evento] || assunto.atribuicao,
-      html: wrapHtml(`Olá, ${esc((r.nome || '').split(' ')[0])}.\n\n${corpoInterno(r.papel)}`, linkApp, logos, assunto[evento] || assunto.atribuicao, destaquesTarefa),
+      assunto: assuntoDe(r.papel),
+      html: wrapHtml(`Olá, ${esc((r.nome || '').split(' ')[0])}.\n\n${corpoInterno(r.papel, r.id)}`,
+        { ...linkApp, label: evento === 'revisao' && r.papel === 'validador' ? 'Validar a entrega' : linkApp.label }, logos, assuntoDe(r.papel), destaquesTarefa),
       // resposta de quem tem a subtarefa fica ligada à subtarefa (com os anexos)
       replyTo: evento === 'subtarefa' && sub ? `fundobrasilonuacre+${sub.id}@gmail.com` : replyTo,
       icalEvent: ics || undefined,
@@ -760,7 +835,7 @@ async function drenar (): Promise<any> {
   for (const f of (itens || []) as any[]) {
     let r: any
     try {
-      r = await processar(supabase, { tarefa_id: f.tarefa_id, evento: f.evento, destinatarios: f.destinatarios })
+      r = await processar(supabase, { ...(f.dados || {}), tarefa_id: f.tarefa_id, evento: f.evento, destinatarios: f.destinatarios })
     } catch (e) { r = { ok: false, error: (e as Error).message } }
     const sem = r.enviados === 0 && !r.falhas && !r.error   // ninguém com e-mail: nada a reenviar
     const ok = (r.enviados > 0 && !r.falhas) || sem
@@ -788,7 +863,7 @@ Deno.serve(async (req) => {
     if (!tarefa_id) throw new Error('tarefa_id obrigatório')
     if (evento === 'comunicado_teste') return json(await enviarTesteComunicado(req, tarefa_id))
     // convites de quem não tem cadastro e lembretes só saem pela fila do banco
-    if (EVENTOS_EXTERNOS.includes(evento) || EVENTOS_LEMBRETE.includes(evento)) throw new Error('evento só pelo sistema')
+    if (EVENTOS_EXTERNOS.includes(evento) || EVENTOS_LEMBRETE.includes(evento) || ['subtarefa_concluida', 'resposta_registrada'].includes(evento)) throw new Error('evento só pelo sistema')
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,

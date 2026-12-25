@@ -3,6 +3,13 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
+## Estado atual — 25/12/2026
+
+- **Tarefas: só é cobrado quem precisa agir (pedido do dono) — NO AR.** Quem entregou não recebe mais o resumo diário; a cobrança vai a quem criou, a cada
+  3 dias úteis, e o super_admin pode concluir depois de 10. Responder ao e-mail envia a tarefa para validação (ou conclui a subtarefa). Migração
+  `20261230_tarefa_cobranca_de_quem_age` aplicada; `enviar-email-tarefa` v24, `cron-tarefas` v14, `receber-email-tarefa` v17. Primeiro resumo novo: segunda,
+  28/12. **Falta**: conferir uma resposta de e-mail de verdade (testado só com banco falso e Postgres local).
+
 ## Estado atual — 22/12/2026
 
 - **Mapa do app ainda vazio para o dono — causa: sessão encerrada.** O Sair do computador derrubava também o celular e o app abria pelo PIN sem avisar.
