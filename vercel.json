@@ -1,6 +1,17 @@
 {
   "redirects": [
     {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "fundobrasilonu-plataforma.vercel.app"
+        }
+      ],
+      "destination": "https://fundobrasilonu.ac.gov.br/$1",
+      "permanent": false
+    },
+    {
       "source": "/",
       "destination": "/site-publico/",
       "permanent": false

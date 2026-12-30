@@ -3,6 +3,14 @@
 > Diário de passagem de bastão entre contas do Claude e dispositivos. **Leia ao começar, atualize ao parar.**
 > Curto: o mais recente em cima. Regras permanentes ficam no `CLAUDE.md`.
 
+## Estado atual — 30/12/2026
+
+- **Plataforma e site público mudaram para `https://fundobrasilonu.ac.gov.br` (pedido do dono).** O endereço antigo (`fundobrasilonu-plataforma.vercel.app`)
+  redireciona tudo para lá, mesmo caminho e parâmetros (`vercel.json`, 1ª regra, só para esse host; 307 = temporário). **Não apagar o projeto antigo na
+  Vercel** (o nome ficaria livre para outra pessoa). **Falta**: trocar 307 por permanente quando o novo estiver estável; tirar do ar a cópia do GitHub
+  Pages (Settings › Pages › Unpublish site); entrevistadores sincronizarem no app antigo e instalarem o app pelo endereço novo; conferir se as Edge
+  Functions do banco novo já usam o endereço novo nos links dos e-mails (neste repositório ainda está o antigo).
+
 ## Estado atual — 25/12/2026
 
 - **Tarefas: só é cobrado quem precisa agir (pedido do dono) — NO AR.** Quem entregou não recebe mais o resumo diário; a cobrança vai a quem criou, a cada
