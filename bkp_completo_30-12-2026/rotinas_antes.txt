@@ -1,0 +1,35 @@
+Rotinas (cron.job) do Projeto-SEMA-UNESCO antes da virada
+Lido em 2026-12-30 09:31:31 (Acre) / 14:31:31 UTC — somente leitura
+
+ jobid | jobname                  | schedule           | active
+-------+--------------------------+--------------------+--------
+    11 | acesso-emails            | */15 * * * *       | t
+    17 | acesso-origem-retencao   | 23 * * * *         | t
+    10 | acesso-rotina            | 43 10 * * *        | t
+    19 | aderencia-leituras       | * * * * *          | t
+     9 | api-rotina               | 23 9 * * *         | t
+     6 | cotacao-ptax-diaria      | 20 17,22 * * 1-5   | t
+    16 | cron-historico-limpeza   | 41 7 * * *         | t
+     1 | cron-prestacao-diario    | 0 8 * * *          | t
+     2 | cron-tarefas-digest      | 0 13 * * *         | t
+     5 | diag-expurgo-diario      | 37 6 * * *         | t
+     4 | diag-retencao-diaria     | 17 6 * * *         | t
+     3 | gmail-watch-diario       | 30 5 * * *         | t
+    13 | ia-retencao              | 17 9 * * *         | t
+     8 | licitacao-prazos         | 7 * * * *          | t
+    12 | presenca-emails          | * * * * *          | t
+     7 | remanejamento-emails     | */15 * * * *       | t
+    15 | tarefas-emails           | * * * * *          | t
+    18 | viagem-devolucao-emails  | * * * * *          | t
+
+Total: 18 rotinas, 18 ativas, 0 em execucao no momento da leitura.
+
+Observacao: a coluna "command" nao foi lida nem registrada de proposito —
+ela contem chamadas net.http_post com chaves de servico.
+
+---------------------------------------------------------------------
+Depois do passo 1(b), em 2026-12-30 09:37:38 (Acre):
+  total de rotinas : 18  (nenhuma apagada)
+  ainda ativas     : 0
+  desligadas       : 18
+  em execucao      : 0  (ultima execucao registrada: 09:35:00)

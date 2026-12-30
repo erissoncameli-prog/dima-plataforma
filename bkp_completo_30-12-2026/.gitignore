@@ -1,0 +1,10 @@
+# Backup final da virada (30/12/2026).
+# Os dumps de DADOS e os logins têm dado pessoal (CPF, dados bancários,
+# e-mails) e hash de senha. NUNCA versionar.
+02_dados.sql
+02_dados.sql.gz
+03_geodados.sql
+03_geodados.sql.gz
+auth_usuarios_*.sql
+*.sql.gz
+*.dump
